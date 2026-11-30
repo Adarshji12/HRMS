@@ -7,7 +7,7 @@ ledger's balance; those are linked separately.
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import Request
 from sqlalchemy import func, or_, select
@@ -48,6 +48,8 @@ def _out(db: Session, bill: ErpSaleBill, *, lines: bool) -> dict:
         "id": str(bill.id), "number": bill.number, "bill_date": bill.bill_date.isoformat(), "bill_type": bill.bill_type,
         "ledger_id": str(bill.ledger_id) if bill.ledger_id else None, "walkin_id": str(bill.walkin_id) if bill.walkin_id else None,
         "party_name": bill.party_name, "doc_type": bill.doc_type, "valid_till": bill.valid_till.isoformat() if bill.valid_till else None, "against_number": bill.against_number,
+        "supplier_inv_no": bill.supplier_inv_no, "supplier_inv_date": bill.supplier_inv_date.isoformat() if bill.supplier_inv_date else None,
+        "due_date": bill.due_date.isoformat() if bill.due_date else None, "balance": str(bill.grand_total),
         "status": bill.status, "station": party[0], "mobile": party[1], "warehouse_id": str(bill.warehouse_id) if bill.warehouse_id else None,
         "warehouse_name": wh.name if wh else None, "sub_total": str(bill.sub_total), "discount_total": str(bill.discount_total),
         "tax_total": str(bill.tax_total), "grand_total": str(bill.grand_total), "notes": bill.notes,
@@ -69,7 +71,16 @@ def list_bills(db: Session, viewer: User, *, q: str | None = None, date_from: da
     if q and q.strip():
         like = f"%{q.strip().lower()}%"
         stmt = stmt.where(or_(func.lower(ErpSaleBill.number).like(like), func.lower(ErpSaleBill.party_name).like(like)))
-    return [_out(db, b, lines=False) for b in db.scalars(stmt.order_by(ErpSaleBill.bill_date.desc(), ErpSaleBill.created_at.desc()).limit(500))]
+    bills = list(db.scalars(stmt.order_by(ErpSaleBill.bill_date.desc(), ErpSaleBill.created_at.desc()).limit(500)))
+    qtys = {}
+    if bills and doc_type in ("issue", "receive"):
+        qtys = dict(db.execute(select(ErpSaleBillLine.bill_id, func.sum(ErpSaleBillLine.quantity))
+                               .where(ErpSaleBillLine.bill_id.in_([b.id for b in bills])).group_by(ErpSaleBillLine.bill_id)).all())
+    out = [_out(db, b, lines=False) for b in bills]
+    for row, b in zip(out, bills):
+        if b.id in qtys:
+            row["qty_total"] = str(qtys[b.id])
+    return out
 
 
 def get_bill(db: Session, viewer: User, bill_id: uuid.UUID) -> dict:
@@ -81,20 +92,28 @@ def create_bill(db: Session, viewer: User, payload: S.SaleBillIn, request: Reque
     require(viewer, "can_manage_billing")
     ledger = get_owned(db, ErpLedger, viewer.org_id, payload.ledger_id, "ledger") if payload.ledger_id else None
     walkin = get_owned(db, ErpWalkinCustomer, viewer.org_id, payload.walkin_id, "walk-in customer") if payload.walkin_id else None
-    issue = payload.doc_type == "issue"
+    issue = payload.doc_type in ("issue", "receive")
     if issue:
         if not (payload.issued_to or "").strip():
-            raise ErpError("issued_to_required", "Say who the stock is issued to.", 422)
+            raise ErpError("issued_to_required", "Say who the stock is received from." if payload.doc_type == "receive" else "Say who the stock is issued to.", 422)
+    elif payload.doc_type in ("purchase", "purchase_return") and ledger is None:
+        raise ErpError("party_required", "Choose the supplier.", 422)
     elif ledger is None and walkin is None and not payload.walkin_bill:
         raise ErpError("party_required", "Choose the party.", 422)
     if payload.warehouse_id:
         get_owned(db, ErpWarehouse, viewer.org_id, payload.warehouse_id, "store")
     on = payload.bill_date or date.today()
     series_key = {"quotation": "quotation", "return": "credit_note", "issue": "stock_issue"}.get(payload.doc_type)
-    number = bill_series.issue_number(db, viewer.org_id, series_key, on) if series_key else next_number(db, viewer.org_id, "SB", on)
+    purchase = payload.doc_type == "purchase"
+    number = (bill_series.issue_number(db, viewer.org_id, series_key, on) if series_key
+              else next_number(db, viewer.org_id, {"purchase": "BILL", "purchase_return": "DN", "receive": "SR"}.get(payload.doc_type, "SB"), on))
+    inv_date = payload.supplier_inv_date or on if purchase else None
+    due = (inv_date + timedelta(days=ledger.credit_days or 0)) if purchase and ledger and payload.bill_type == "credit" and inv_date else None
     bill = ErpSaleBill(
         org_id=viewer.org_id, number=number, bill_date=on, bill_type=payload.bill_type, doc_type=payload.doc_type, valid_till=payload.valid_till,
         against_number=(payload.against_number or "").strip() or None,
+        supplier_inv_no=(payload.supplier_inv_no or "").strip() or None if purchase else None,
+        supplier_inv_date=inv_date, due_date=due,
         ledger_id=ledger.id if ledger else None, walkin_id=walkin.id if walkin else None,
         party_name=(payload.issued_to or "").strip() if issue else ledger.name if ledger else (walkin.name if walkin else WALKIN_NAME),
         warehouse_id=payload.warehouse_id, notes=(payload.notes or "").strip() or None, created_by=viewer.id,

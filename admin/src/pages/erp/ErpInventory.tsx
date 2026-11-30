@@ -12,7 +12,7 @@ import { useAuth } from '../../lib/auth'
 import { asUTC, dateTime } from '../../lib/format'
 import { downloadCsv, downloadXlsx } from '../../lib/sheet'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconCard, IconDownload, IconPlus, IconSearch, IconSliders, IconTrash } from '../../components/Icons'
+import { IconCard, IconDownload, IconPlus, IconSearch, IconTrash, IconFilter } from '../../components/Icons'
 import { todayISO } from '../crm/api'
 import { CONDITIONS, erp, erpError, qtyText, rupees, type Movement, type StockBalance, type StockDoc } from './api'
 import { ColumnSettings, useColumns } from '../../components/ViewSettings'
@@ -73,7 +73,7 @@ function FilterMenu({ count, shown, total, onClear, children }: {
   return (
     <div className="ivl-filter">
       <button type="button" className={`btn ivl-filter-btn${count ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <IconSliders size={15} /> Filters{count > 0 && <span className="ivl-filter-n">{count}</span>}
+        <IconFilter size={15} /> Filters{count > 0 && <span className="ivl-filter-n">{count}</span>}
       </button>
       {open && (
         <>

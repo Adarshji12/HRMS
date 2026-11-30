@@ -1,0 +1,63 @@
+"""A purchase order is raised against a ledger, like a sale bill; no vendor master is needed."""
+
+from __future__ import annotations
+
+from tests.test_erp import API, _item, acme, checker, globex, ok  # noqa: F401
+
+
+def _ledger(client, tenant, name="Dell International", **extra) -> dict:
+    body = {"name": name, "account_group": "Sundry Creditors", "gstin": "29AABCD1234E1Z5", "state": "Goa", "credit_days": 45, **extra}
+    return ok(client.post(f"{API}/ledgers", json=body, headers=tenant.headers()), 201)
+
+
+def test_an_order_against_a_ledger_needs_no_vendor_master(client, acme):
+    ledger = _ledger(client, acme)
+    item = _item(client, acme)
+    body = {"ledger_id": ledger["id"], "lines": [{"item_id": item["id"], "quantity": "2", "rate": "1000"}]}
+    po = ok(client.post(f"{API}/purchase-orders", json=body, headers=acme.headers()), 201)
+    assert po["vendor_name"] == "Dell International" and po["ledger_id"] == ledger["id"]
+    assert po["vendor_gstin"] == "29AABCD1234E1Z5" and po["payment_terms"] == "45 days"
+    again = ok(client.post(f"{API}/purchase-orders", json=body, headers=acme.headers()), 201)
+    assert again["vendor_id"] == po["vendor_id"]
+
+
+def test_an_order_needs_a_party(client, acme):
+    item = _item(client, acme)
+    r = client.post(f"{API}/purchase-orders", json={"lines": [{"item_id": item["id"], "quantity": "1", "rate": "1"}]}, headers=acme.headers())
+    assert r.status_code == 422
+
+
+def test_a_purchase_bill_is_a_bill_against_a_supplier_ledger(client, acme):
+    ledger = _ledger(client, acme, name="Paliwal Traders", credit_days=30)
+    item = _item(client, acme)
+    body = {"doc_type": "purchase", "ledger_id": ledger["id"], "bill_date": "2026-11-17", "supplier_inv_no": "SI-77",
+            "supplier_inv_date": "2026-11-10", "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "2", "rate": "100", "gst_percent": "18"}]}
+    bill = ok(client.post(f"{API}/sale-bills", json=body, headers=acme.headers()), 201)
+    assert bill["number"].startswith("BILL/") and bill["supplier_inv_no"] == "SI-77"
+    assert bill["due_date"] == "2026-12-10" and bill["grand_total"] == "236.00" and bill["balance"] == "236.00"
+    rows = ok(client.get(f"{API}/sale-bills", params={"doc_type": "purchase"}, headers=acme.headers()))
+    assert [r["id"] for r in rows] == [bill["id"]]
+    assert ok(client.get(f"{API}/sale-bills", headers=acme.headers())) == []
+    body.pop("ledger_id")
+    assert client.post(f"{API}/sale-bills", json=body, headers=acme.headers()).status_code == 422
+
+
+def test_a_purchase_return_is_a_debit_note_against_a_supplier(client, acme):
+    ledger = _ledger(client, acme, name="Paliwal Traders")
+    item = _item(client, acme)
+    body = {"doc_type": "purchase_return", "ledger_id": ledger["id"], "against_number": "BILL/26-27/0001",
+            "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "1", "rate": "100", "gst_percent": "18"}]}
+    ret = ok(client.post(f"{API}/sale-bills", json=body, headers=acme.headers()), 201)
+    assert ret["number"].startswith("DN/") and ret["against_number"] == "BILL/26-27/0001" and ret["grand_total"] == "118.00"
+    assert ok(client.get(f"{API}/sale-bills", params={"doc_type": "purchase"}, headers=acme.headers())) == []
+
+
+def test_a_stock_receive_records_who_it_came_from(client, acme):
+    item = _item(client, acme)
+    body = {"doc_type": "receive", "issued_to": "Head office", "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "5", "rate": "100"}]}
+    rec = ok(client.post(f"{API}/sale-bills", json=body, headers=acme.headers()), 201)
+    assert rec["number"].startswith("SR/") and rec["party_name"] == "Head office"
+    rows = ok(client.get(f"{API}/sale-bills", params={"doc_type": "receive"}, headers=acme.headers()))
+    assert rows[0]["qty_total"] == "5.000" or float(rows[0]["qty_total"]) == 5
+    body.pop("issued_to")
+    assert client.post(f"{API}/sale-bills", json=body, headers=acme.headers()).status_code == 422

@@ -22,6 +22,7 @@ from app.models.erp import (
     ErpCustomerAccount,
     ErpCustomerSite,
     ErpItem,
+    ErpLedger,
     ErpLookup,
     ErpPurchaseOrder,
     ErpStockBalance,
@@ -535,6 +536,43 @@ def verify_vendor_bank(
     db.commit()
     db.refresh(vendor)
     return _vendor_out(db, vendor)
+
+
+def vendor_for_ledger(db: Session, org_id: uuid.UUID, ledger_id: uuid.UUID) -> ErpVendor:
+    """The purchasing record behind a ledger.
+
+    Orders, receipts and scores hang off a vendor row; people pick a *ledger*, as
+    everywhere else. So the first order to a ledger makes its vendor row (already
+    active: the ledger is the approved master) and later orders refresh it from
+    the ledger, which stays the source of truth.
+    """
+    ledger = get_owned(db, ErpLedger, org_id, ledger_id, "ledger")
+    if not ledger.is_active:
+        raise ErpError("ledger_inactive", f"{ledger.name} is inactive.", 409)
+    vendor = db.scalar(select(ErpVendor).where(ErpVendor.org_id == org_id, ErpVendor.ledger_id == ledger.id))
+    if vendor is None:
+        code = ledger.code[:24]
+        if db.scalar(select(ErpVendor.id).where(ErpVendor.org_id == org_id, ErpVendor.code == code)):
+            code = f"L-{ledger.code}"[:24]
+        vendor = ErpVendor(org_id=org_id, code=code, ledger_id=ledger.id, status=VendorStatus.ACTIVE.value,
+                           approved_at=datetime.now(timezone.utc))
+        db.add(vendor)
+    elif vendor.status != VendorStatus.ACTIVE.value:
+        vendor.status = VendorStatus.ACTIVE.value
+        vendor.status_reason = None
+    vendor.legal_name = ledger.name
+    vendor.gstin = ledger.gstin
+    vendor.pan = ledger.pan
+    vendor.contact_name = ledger.contact_person
+    vendor.email = ledger.email or ledger.mail_to
+    vendor.phone = ledger.mobile
+    vendor.address = ", ".join(x for x in (ledger.address1, ledger.address2, ledger.address3) if x) or None
+    vendor.city = ledger.city
+    vendor.state = ledger.state
+    vendor.pincode = ledger.pincode
+    vendor.payment_terms_days = ledger.credit_days or 30
+    db.flush()
+    return vendor
 
 
 def purchasable_vendor(db: Session, org_id: uuid.UUID, vendor_id: uuid.UUID) -> ErpVendor:

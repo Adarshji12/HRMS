@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconSliders } from './Icons'
+import { IconFilter } from './Icons'
 import '../styles/leads.css'
 
 export function FilterField({ label, children }: { label: string; children: ReactNode }) {
@@ -46,7 +46,7 @@ export default function FilterPopup({ count, onReset, children }: { count: numbe
   return (
     <div className="ml-filter" ref={box} style={{ position: 'relative' }}>
       <button type="button" className={`btn${open || count > 0 ? ' is-on' : ''}`} aria-expanded={open} aria-haspopup="dialog" onClick={toggle}>
-        <IconSliders size={15} /> Filters
+        <IconFilter size={15} /> Filters
         {count > 0 && <span className="ml-filter-count">{count}</span>}
       </button>
       {open && at && createPortal(

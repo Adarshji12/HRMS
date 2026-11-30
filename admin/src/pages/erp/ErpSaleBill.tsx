@@ -7,14 +7,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconSheet } from '../../components/Icons'
+import { IconClose, IconSheet, IconTrash } from '../../components/Icons'
 import { daysFromTodayISO, todayISO } from '../crm/api'
 import AskBox from './AskBox'
 import ErpDocList from './ErpDocList'
 import '../../styles/so-form.css'
 import { Dialog as CrmDialog } from '../crm/parts'
 import { CrmPage } from '../crm/parts'
-import { ErpPage, Field, DateText, useAccess, useRun } from './parts'
+import { ErpPage, Field, DateText, SearchSelect, useAccess, useRun, type PickOption } from './parts'
 import { erp, rupees, type CustomerAccount, type Item, type Ledger, type OpeningLot, type SaleBill, type Walkin, type Warehouse } from './api'
 
 const num = (s: string) => Number(s || 0)
@@ -29,16 +29,28 @@ export function ErpStockIssue() {
   return <ErpSaleBill kind="issue" />
 }
 
+export function ErpPurchase() {
+  return <ErpSaleBill kind="purchase" />
+}
+
+export function ErpStockReceive() {
+  return <ErpSaleBill kind="receive" />
+}
+
+export function ErpPurchaseReturn() {
+  return <ErpSaleBill kind="purchase_return" />
+}
+
 export function ErpSaleReturn() {
   return <ErpSaleBill kind="return" />
 }
 
-export default function ErpSaleBill({ kind = 'bill' }: { kind?: 'bill' | 'quotation' | 'return' | 'issue' }) {
+export default function ErpSaleBill({ kind = 'bill' }: { kind?: 'bill' | 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive' }) {
   const quote = kind === 'quotation'
   const ret = kind === 'return'
-  const issue = kind === 'issue'
-  const slim = quote || ret || issue
-  const word = quote ? 'Quotation' : ret ? 'Sale Return' : issue ? 'Stock Issue' : 'Sale Bill'
+  const issue = kind === 'issue' || kind === 'receive'
+  const slim = quote || ret || issue || kind === 'purchase' || kind === 'purchase_return'
+  const word = quote ? 'Quotation' : ret ? 'Sale Return' : kind === 'receive' ? 'Stock Receive' : issue ? 'Stock Issue' : kind === 'purchase' ? 'Purchase' : kind === 'purchase_return' ? 'Purchase Return' : 'Sale Bill'
   const { can, loaded } = useAccess()
   const [entryKey, setEntryKey] = useState(0)
   const [view, setView] = useState<'new' | 'list' | null>(null)
@@ -48,7 +60,7 @@ export default function ErpSaleBill({ kind = 'bill' }: { kind?: 'bill' | 'quotat
   const rows = list.data ?? []
   const shownView = view ?? (!slim && loaded && can('can_manage_billing') ? 'new' : 'list')
   if (!loaded) return <CrmPage><Loading /></CrmPage>
-  if (shownView === 'new' && can('can_manage_billing')) {
+  if (shownView === 'new' && can('can_manage_billing') && !slim) {
     return (
       <CrmPage>
         <SaleBillEntry key={entryKey} inline kind={kind} onClose={() => { setView('list'); list.reload() }}
@@ -59,9 +71,15 @@ export default function ErpSaleBill({ kind = 'bill' }: { kind?: 'bill' | 'quotat
   if (slim) {
     return (
       <CrmPage>
-        <ErpDocList kind={kind as 'quotation' | 'return' | 'issue'} word={word} rows={rows} loading={!list.data} error={list.error}
+        <ErpDocList kind={kind as 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive'} word={word} rows={rows} loading={!list.data} error={list.error}
           canNew={can('can_manage_billing')} onNew={() => setView('new')} onOpen={(b) => erp.saleBill(b.id).then(setShown)} />
         {shown && <BillView bill={shown} word={word} onClose={() => setShown(null)} />}
+        {shownView === 'new' && can('can_manage_billing') && (
+          <CrmDialog wide title={kind === 'purchase' ? 'New Purchase Bill' : `New ${word}`} onClose={() => { setView('list'); list.reload() }}>
+            <SaleBillEntry key={entryKey} popup kind={kind} onClose={() => { setView('list'); list.reload() }}
+              onSaved={(again) => { list.reload(); if (again) setEntryKey((n) => n + 1); else setView('list') }} />
+          </CrmDialog>
+        )}
       </CrmPage>
     )
   }
@@ -122,6 +140,8 @@ type Party = { kind: 'ledger'; ledger: Ledger } | { kind: 'walkin'; walkin: Walk
 interface Row { item: Item | null; text: string; lot: string; qty: string; free: string; uom: string; mrp: string; rate: string; dis: string; gst: string }
 const blankRow = (): Row => ({ item: null, text: '', lot: '', qty: '', free: '', uom: '', mrp: '', rate: '', dis: '', gst: '' })
 const MIN_ROWS = 8
+const UNITS = ['Nos', 'Pcs', 'Box', 'Set', 'Roll', 'Mtr', 'Kg', 'Ltr', 'Pair', 'Lot', 'Hrs', 'Job']
+const GST_RATES = ['0', '5', '12', '18', '28']
 
 function rowAmount(r: Row, mode: '%' | '₹') {
   const gross = num(r.qty) * num(r.rate)
@@ -132,21 +152,30 @@ function rowAmount(r: Row, mode: '%' | '₹') {
 const cell: React.CSSProperties = { border: 0, background: 'transparent', width: '100%', padding: '6px 8px', font: 'inherit', outline: 'none' }
 const right: React.CSSProperties = { ...cell, textAlign: 'right' }
 
-export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false }: { onClose: () => void; onSaved: (again: boolean) => void; kind?: 'bill' | 'quotation' | 'return' | 'issue'; inline?: boolean }) {
+export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false, popup = false }: { onClose: () => void; onSaved: (again: boolean) => void; kind?: 'bill' | 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive'; inline?: boolean; /** In a popup: no page chrome, themed cards. */ popup?: boolean }) {
   const quote = kind === 'quotation'
-  const ret = kind === 'return'
-  const issue = kind === 'issue'
-  const slim = quote || ret || issue
-  const word = quote ? 'Quotation' : ret ? 'Sale Return' : issue ? 'Stock Issue' : 'Sale Bill'
+  const ret = kind === 'return' || kind === 'purchase_return'
+  const recv = kind === 'receive'
+  const issue = kind === 'issue' || recv
+  const pret = kind === 'purchase_return'
+  const pur = kind === 'purchase' || pret
+  const rp = ret || pur
+  const slim = quote || ret || issue || pur
+  const word = quote ? 'Quotation' : pret ? 'Purchase Return' : ret ? 'Sale Return' : recv ? 'Stock Receive' : issue ? 'Stock Issue' : pur ? 'Purchase Bill' : 'Sale Bill'
+  const [supInv, setSupInv] = useState('')
+  const [recvFrom, setRecvFrom] = useState('')
+  const pl = pur || issue
+  const cardy = rp || (issue && popup)
+  const [supInvDate, setSupInvDate] = useState(todayISO())
   const [against, setAgainst] = useState('')
   const [cur, setCur] = useState(0)
   // The number this document will be given when it is saved: generated, not typed.
-  const nextNoQ = useQuery<{ number: string | null }>(`erp-next-no-${kind}`, () => erp.nextSaleBillNumber(kind ?? 'bill', new Date().toISOString().slice(0, 10)), { enabled: slim })
+  const nextNoQ = useQuery<{ number: string | null }>(`erp-next-no-${kind}`, () => erp.nextSaleBillNumber(kind ?? 'bill', new Date().toISOString().slice(0, 10)))
   const nextNo = nextNoQ.data?.number ?? null
   const [billPick, setBillPick] = useState(false)
   type PickBill = { id: string; number: string | null; customer_name: string; kind: string; invoice_date: string; grand_total: string; src: 'invoice' | 'bill' }
   const billsList = useQuery<PickBill[]>('erp-return-bills', async () => {
-    const [inv, sb] = await Promise.all([erp.invoices({}), erp.saleBills({ doc_type: 'bill' })])
+    const [inv, sb] = await Promise.all([pret ? Promise.resolve([]) : erp.invoices({}), erp.saleBills({ doc_type: pret ? 'purchase' : 'bill' })])
     return [
       ...inv.map((i) => ({ id: i.id, number: i.number, customer_name: i.customer_name, kind: i.kind, invoice_date: i.invoice_date, grand_total: i.grand_total, src: 'invoice' as const })),
       ...sb.map((x) => ({ id: x.id, number: x.number, customer_name: x.party_name, kind: 'bill', invoice_date: x.bill_date, grand_total: x.grand_total, src: 'bill' as const })),
@@ -164,7 +193,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
   const [type, setType] = useState<'credit' | 'cash'>('credit')
   const [store, setStore] = useState('')
   const [mode, setMode] = useState<'%' | '₹'>('%')
-  const [rows, setRows] = useState<Row[]>(() => Array.from({ length: ret ? 5 : MIN_ROWS }, blankRow))
+  const [rows, setRows] = useState<Row[]>(() => Array.from({ length: rp ? 5 : MIN_ROWS }, blankRow))
   const [focus, setFocus] = useState<number | null>(null)       // the row whose item box is open
   const [hot, setHot] = useState(0)
   const [lots, setLots] = useState<Record<string, OpeningLot[]>>({})
@@ -172,7 +201,9 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
   const { busy, error, run } = useRun()
   const storeList = stores.data ?? []
   const storeId = store || storeList.find((w) => w.is_default)?.id || storeList[0]?.id || ''
-  const goods = useMemo(() => (itemsQ.data ?? []).filter((i) => i.is_active && i.can_be_sold !== false), [itemsQ.data])
+  const goods = useMemo(() => (itemsQ.data ?? []).filter((i) => i.is_active && (pur || recv ? i.can_be_purchased !== false : i.can_be_sold !== false)), [itemsQ.data, pur, recv])
+  const itemOptions: PickOption[] = useMemo(() => goods.map((g) => ({ value: g.id, label: `${g.code} · ${g.name}`,
+    hint: [g.hsn_sac && `HSN ${g.hsn_sac}`, `₹${num(g.standard_cost || g.sale_price).toLocaleString('en-IN')} / ${g.uom}`].filter(Boolean).join(' · ') })), [goods])
   const partyName = !party ? '' : party.kind === 'ledger' ? party.ledger.name : party.walkin?.name ?? 'Walk-in Customer'
 
   const update = (i: number, patch: Partial<Row>) => setRows((c) => {
@@ -216,7 +247,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
       })
       if (made.length) {
         setMode('%')
-        setRows([...made, ...Array.from({ length: Math.max(1, (ret ? 5 : MIN_ROWS) - made.length) }, blankRow)])
+        setRows([...made, ...Array.from({ length: Math.max(1, (rp ? 5 : MIN_ROWS) - made.length) }, blankRow)])
         setNote(`${made.length} item${made.length === 1 ? '' : 's'} brought in from ${b.number ?? 'the bill'}`)
       }
       if (!party) {
@@ -228,7 +259,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
   }
 
   function pickItem(i: number, item: Item) {
-    update(i, { item, text: item.name, uom: item.uom, rate: String((issue ? num(item.standard_cost) || num(item.sale_price) : num(item.sale_price)) || ''), mrp: '', gst: issue ? '0' : String(num(item.gst_percent)), qty: rows[i].qty || '1', lot: '' })
+    update(i, { item, text: item.name, uom: item.uom, rate: String((issue || pur ? num(item.standard_cost) || num(item.sale_price) : num(item.sale_price)) || ''), mrp: '', gst: issue ? '0' : String(num(pur ? item.purchase_gst_percent ?? item.gst_percent : item.gst_percent)), qty: rows[i].qty || '1', lot: '' })
     setFocus(null)
     void loadLots(item)
   }
@@ -241,7 +272,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
   const used = rows.filter((r) => r.item || r.text.trim())
   const totals = used.reduce((t, r) => { const a = rowAmount(r, mode); return { gross: t.gross + a.gross, taxable: t.taxable + a.taxable, tax: t.tax + a.tax, amount: t.amount + a.amount, qty: t.qty + num(r.qty) } }, { gross: 0, taxable: 0, tax: 0, amount: 0, qty: 0 })
   const bad = used.some((r) => !(num(r.qty) > 0))
-  const blocked = issue ? (!storeId ? 'Choose the store it is issued to' : null) ?? (used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null) : !party ? 'Choose the party (F3)' : used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null
+  const blocked = issue ? (recv && !recvFrom.trim() ? 'Say who it is received from' : null) ?? (!storeId ? (recv ? 'Choose the store it is received into' : 'Choose the store it is issued to') : null) ?? (used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null) : !party ? (pur ? 'Choose the supplier (F3)' : 'Choose the party (F3)') : used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null
 
   function ask() { if (!blocked) setConfirming(true) }
 
@@ -252,8 +283,9 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
       const made = await erp.createSaleBill({
         doc_type: kind, valid_till: quote ? validTill || undefined : undefined,
         bill_date: date, bill_type: type, against_number: ret ? against || undefined : undefined,
+        ...(kind === 'purchase' ? { supplier_inv_no: supInv.trim() || undefined, supplier_inv_date: supInvDate || undefined } : {}),
         warehouse_id: slim && !issue ? undefined : storeId || undefined, notes: notes || undefined,
-        ...(issue ? { issued_to: storeList.find((w) => w.id === storeId)?.name ?? '' } : party!.kind === 'ledger' ? { ledger_id: party!.ledger.id } : party!.walkin ? { walkin_id: party!.walkin.id } : { walkin_bill: true }),
+        ...(issue ? { issued_to: recv ? recvFrom.trim() : storeList.find((w) => w.id === storeId)?.name ?? '' } : party!.kind === 'ledger' ? { ledger_id: party!.ledger.id } : party!.walkin ? { walkin_id: party!.walkin.id } : { walkin_bill: true }),
         lines: used.map((r) => ({
           item_id: r.item?.id, description: r.item?.name ?? r.text.trim(), lot_no: r.lot || undefined, quantity: r.qty, free_qty: r.free || '0', uom: r.uom || undefined,
           mrp: r.mrp || '0', rate: r.rate || '0', gst_percent: r.gst || '0',
@@ -261,12 +293,12 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
         })),
       })
       setAskNext(made)
-    }, quote ? 'The quotation could not be saved' : ret ? 'The sale return could not be saved' : 'The bill could not be saved')
+    }, quote ? 'The quotation could not be saved' : ret ? 'The sale return could not be saved' : pret ? 'The purchase return could not be saved' : pur ? 'The purchase bill could not be saved' : 'The bill could not be saved')
   }
 
   return (
-    <div style={inline ? undefined : { position: 'fixed', inset: 0, zIndex: 70, background: 'var(--bg, #f5f6fa)', display: 'flex', flexDirection: 'column', padding: '16px 28px' }}>
-    <div className="sb sb-page" style={{ flex: 1, minHeight: inline ? 'calc(100vh - 150px)' : 0, display: 'flex', flexDirection: 'column' }}>
+    <div style={inline || popup ? undefined : { position: 'fixed', inset: 0, zIndex: 70, background: 'var(--bg, #f5f6fa)', display: 'flex', flexDirection: 'column', padding: '16px 28px' }}>
+    <div className={popup ? `sb sb-themed sbe${pl ? ' pur' : ''}${issue ? ' stk' : ''}` : 'sb sb-page'} style={popup ? undefined : { flex: 1, minHeight: inline ? 'calc(100vh - 150px)' : 0, display: 'flex', flexDirection: 'column' }}>
       <div className="sb-bar">
         <span className="sb-bar-icon" aria-hidden><IconSheet size={17} /></span>
         <div className="sb-bar-text">
@@ -274,22 +306,28 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
           <span className="sb-bar-status"><i className="is-new" />New · not saved yet</span>
         </div>
         <span className="sb-bar-gap" />
-        <button type="button" className="btn btn-sm" onClick={onClose}>{inline ? `All ${quote ? 'quotations' : ret ? 'returns' : 'bills'}` : 'Close'} <kbd>Esc</kbd></button>
+        {!popup && <button type="button" className="btn btn-sm" onClick={onClose}>{inline ? `All ${quote ? 'quotations' : ret ? 'returns' : 'bills'}` : 'Close'} <kbd>Esc</kbd></button>}
       </div>
+      {popup && pl && <div className="pof-tab"><IconSheet size={15} /> {pret ? 'Return information' : recv ? 'Receive information' : issue ? 'Issue information' : 'Bill information'}</div>}
       <div className="sb-head">
-        {issue ? (
+        {recv ? (
+          <label className="sb-f" style={{ gridColumn: 'span 6' }}><span>Received from</span>
+            <input value={recvFrom} maxLength={160} onChange={(e) => setRecvFrom(e.target.value)} placeholder="Name, department or place" aria-label="Received from" /></label>
+        ) : issue ? (
           <label className="sb-f" style={{ gridColumn: 'span 6' }}><span>Issued to</span>
             <select value={storeId} onChange={(e) => setStore(e.target.value)} aria-label="Issued to">{storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
         ) : (
         <label className="sb-f" style={{ gridColumn: 'span 6', cursor: 'pointer', background: party ? undefined : '#fff8dc' }} onClick={() => setPickerOpen(true)}>
-          <span>Name <kbd>F3</kbd></span>
-          <input readOnly value={partyName} placeholder="Select party…" style={{ cursor: 'pointer' }} onFocus={() => !party && setPickerOpen(true)} aria-label="Party" />
+          <span>{pur ? 'Supplier' : 'Name'}</span>
+          <input readOnly value={partyName} placeholder={pur ? 'Select supplier…' : 'Select party…'} style={{ cursor: 'pointer' }} onFocus={() => !party && setPickerOpen(true)} aria-label="Party" />
         </label>
         )}
-        <label className="sb-f" style={{ gridColumn: 'span 2', opacity: 0.85 }}><span>{slim ? 'No.' : 'Bill no.'}</span><input readOnly value={nextNo ?? 'Auto'} title="The number this will be saved under" aria-label="Number" /></label>
+        <label className="sb-f" style={{ gridColumn: 'span 2', opacity: 0.85 }}><span>{slim && (!pur || pret) ? 'No.' : 'Bill no.'}</span><input readOnly value={nextNo ?? '…'} title="The number this will be saved under" aria-label="Number" /></label>
         <label className="sb-f" style={{ gridColumn: 'span 2' }}><span>Date</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" /></label>
         {issue ? (
           <>
+            {recv && <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Store</span>
+              <select value={storeId} onChange={(e) => setStore(e.target.value)} aria-label="Store">{storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
             <label className="sb-f" style={{ gridColumn: 'span 6' }}><span>Narration</span><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" aria-label="Narration" /></label>
             <label className="sb-f" style={{ gridColumn: 'span 4' }}><span>Value</span><input readOnly value={rupees(totals.amount)} style={{ textAlign: 'right' }} aria-label="Value" /></label>
           </>
@@ -301,6 +339,14 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setBillPick(true) } }} />
               {against && <button type="button" className="crm-icon-btn" aria-label="Clear the bill" onClick={(e) => { e.stopPropagation(); setAgainst('') }}>×</button>}</label>
             <label className="sb-f" style={{ gridColumn: 'span 5' }}><span>Narration</span><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" aria-label="Narration" /></label>
+          </>
+        ) : pur ? (
+          <>
+            <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Supplier inv.</span><input value={supInv} maxLength={40} onChange={(e) => setSupInv(e.target.value)} placeholder="As on their bill" aria-label="Supplier invoice number" /></label>
+            <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Inv. date</span><input type="date" value={supInvDate} max={todayISO()} onChange={(e) => setSupInvDate(e.target.value)} aria-label="Supplier invoice date" /></label>
+            <label className="sb-f" style={{ gridColumn: 'span 2' }}><span>Type</span>
+              <select value={type} onChange={(e) => setType(e.target.value as 'credit' | 'cash')} aria-label="Bill type"><option value="credit">Credit</option><option value="cash">Cash</option></select></label>
+            <label className="sb-f" style={{ gridColumn: 'span 4' }}><span>Narration</span><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" aria-label="Narration" /></label>
           </>
         ) : quote ? (
           <>
@@ -323,26 +369,39 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
         </div>
       )}
       <section style={{ display: 'contents' }}>
+      {popup && (
+        <div className="sb-lines-bar">
+          {pl ? <h3 className="pof-tab"><IconSheet size={15} /> Item details</h3> : <h3>Items</h3>}
+          {!issue && (
+            <span className="sb-lines-tools"><label>Discount <span className="sb-mini-seg">
+              {(['%', '₹'] as const).map((m) => <button key={m} type="button" className={mode === m ? 'is-on' : ''} onClick={() => setMode(m)}>{m}</button>)}
+            </span></label></span>
+          )}
+        </div>
+      )}
       <div className="sb-grid" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         <table style={{ width: '100%', tableLayout: 'fixed' }}>
           <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}><tr>
-            <th className="sb-c-sr" style={{ width: 44 }}>Sr</th><th>Item name <kbd>F2</kbd></th>{ret && <th style={{ width: 100 }}>HSN/SAC</th>}{!slim && <th style={{ width: 130 }}>S.Stock</th>}<th style={{ width: 80, textAlign: 'right' }}>Qty</th>{!issue && <th style={{ width: 70, textAlign: 'right' }}>Free</th>}
+            <th className="sb-c-sr" style={{ width: 44 }}>Sr</th><th>Item name <kbd>F2</kbd></th>{rp && <th style={{ width: 100 }}>HSN/SAC</th>}{!slim && <th style={{ width: 130 }}>S.Stock</th>}<th style={{ width: 80, textAlign: 'right' }}>Qty</th>{!issue && <th style={{ width: 70, textAlign: 'right' }}>Free</th>}
             <th style={{ width: 70 }}>Unit</th>{!slim && <th style={{ width: 90, textAlign: 'right' }}>M.R.P.</th>}<th style={{ width: 100, textAlign: 'right' }}>{issue ? 'Cost' : 'Rate'}</th>
             {!issue && <th style={{ width: 120 }}>Dis
               <span className="sb-mini-seg">{(['%', '₹'] as const).map((m) => <button key={m} type="button" className={mode === m ? 'is-on' : ''} onClick={() => setMode(m)}>{m}</button>)}</span></th>}
-            {!issue && <th style={{ width: 80, textAlign: 'right' }}>GST %</th>}<th style={{ width: 120, textAlign: 'right' }}>{issue ? 'Value' : 'Amount'}</th>
+            {!issue && <th style={{ width: 80, textAlign: 'right' }}>GST %</th>}<th style={{ width: 120, textAlign: 'right' }}>{issue ? 'Value' : 'Amount'}</th>{pl && <th style={{ width: 36 }} />}
           </tr></thead>
           <tbody>
-            {rows.map((r, i) => {
+            {(popup ? rows.slice(0, Math.max(2, rows.reduce((n, x, k) => (x.text.trim() || x.item ? k + 2 : n), 0))) : rows).map((r, i) => {
               const amt = rowAmount(r, mode).amount
               const rowLots = r.item ? lots[r.item.id] ?? [] : []
               const needle = r.text.trim().toLowerCase()
               const hits = focus === i && !r.item ? goods.filter((g) => !needle || [g.code, g.name, g.barcode].some((x) => x && x.toLowerCase().includes(needle))).slice(0, 8) : []
               return (
                 <tr key={i}>
-                  <td className="sb-c-sr">{i + 1}</td>
-                  <td style={{ position: 'relative' }}>
-                    <input value={r.text} style={cell} aria-label={`Item, line ${i + 1}`} placeholder={i === 0 ? 'Type the item name or code' : ''}
+                  <td className="sb-c-sr" data-label="Sr">{i + 1}</td>
+                  <td style={{ position: 'relative' }} data-label="Item name">
+                    {pl ? (
+                      <SearchSelect label={`Item, line ${i + 1}`} value={r.item?.id ?? ''} clearable placeholder="Search item name or code…" empty="No item matches"
+                        options={itemOptions} onChange={(id) => { const it = goods.find((g) => g.id === id); if (it) pickItem(i, it); else update(i, { item: null, text: '', rate: '', gst: '', uom: '', qty: '' }) }} />
+                    ) : <input value={r.text} style={cell} aria-label={`Item, line ${i + 1}`} placeholder={i === 0 ? 'Type the item name or code' : ''}
                            onFocus={() => { setFocus(i); setHot(0); setCur(i) }} onBlur={() => setTimeout(() => setFocus((f) => (f === i ? null : f)), 150)}
                            onChange={(e) => update(i, { text: e.target.value, item: null })}
                            onKeyDown={(e) => {
@@ -350,7 +409,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
                              else if (e.key === 'ArrowUp') { e.preventDefault(); setHot((h) => Math.max(h - 1, 0)) }
                              else if (e.key === 'Enter' && hits[hot]) { e.preventDefault(); pickItem(i, hits[hot]) }
                              else if (e.key === 'Escape') { e.stopPropagation(); setFocus(null) }
-                           }} />
+                           }} />}
                     {hits.length > 0 && (
                       <div style={{ position: 'absolute', left: 0, top: '100%', zIndex: 5, minWidth: 340, background: 'var(--surface, #fff)', border: '1px solid var(--border)', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,.15)' }}>
                         {hits.map((g, n) => (
@@ -362,18 +421,23 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
                       </div>
                     )}
                   </td>
-                  {ret && <td><input readOnly tabIndex={-1} value={(r.item as { hsn_sac?: string | null } | null)?.hsn_sac ?? ''} style={cell} aria-label={`HSN/SAC, line ${i + 1}`} /></td>}
-                  {!slim && (<td>{rowLots.length > 0
+                  {rp && <td data-label="HSN / SAC"><input readOnly tabIndex={-1} value={(r.item as { hsn_sac?: string | null } | null)?.hsn_sac ?? ''} style={cell} aria-label={`HSN/SAC, line ${i + 1}`} /></td>}
+                  {!slim && (<td data-label="S.Stock">{rowLots.length > 0
                     ? <select value={r.lot} style={cell} aria-label={`S.Stock, line ${i + 1}`} onChange={(e) => pickLot(i, e.target.value)}><option value="">—</option>{rowLots.map((l) => <option key={l.id} value={l.lot_no}>{l.lot_no} ({num(l.quantity)})</option>)}</select>
                     : <input value={r.lot} style={cell} disabled={!r.item} aria-label={`S.Stock, line ${i + 1}`} onChange={(e) => update(i, { lot: e.target.value })} />}</td>)}
-                  <td><input value={r.qty} inputMode="decimal" style={right} aria-label={`Quantity, line ${i + 1}`} onChange={(e) => update(i, { qty: e.target.value.replace(/[^\d.]/g, '') })} /></td>
-                  {!issue && <td><input value={r.free} inputMode="decimal" style={right} aria-label={`Free, line ${i + 1}`} onChange={(e) => update(i, { free: e.target.value.replace(/[^\d.]/g, '') })} /></td>}
-                  <td><input value={r.uom} style={cell} aria-label={`Unit, line ${i + 1}`} onChange={(e) => update(i, { uom: e.target.value })} /></td>
-                  {!slim && <td><input value={r.mrp} inputMode="decimal" style={right} aria-label={`MRP, line ${i + 1}`} onChange={(e) => update(i, { mrp: e.target.value.replace(/[^\d.]/g, '') })} /></td>}
-                  <td><input value={r.rate} inputMode="decimal" style={right} aria-label={`Rate, line ${i + 1}`} onChange={(e) => update(i, { rate: e.target.value.replace(/[^\d.]/g, '') })} /></td>
-                  {!issue && <td><input value={r.dis} inputMode="decimal" style={right} aria-label={`Discount, line ${i + 1}`} onChange={(e) => update(i, { dis: e.target.value.replace(/[^\d.]/g, '') })} /></td>}
-                  {!issue && <td><input value={r.gst} inputMode="decimal" style={right} aria-label={`GST %, line ${i + 1}`} onChange={(e) => update(i, { gst: e.target.value.replace(/[^\d.]/g, '') })} /></td>}
-                  <td className="sb-c-amt">{amt ? rupees(amt) : ''}</td>
+                  <td data-label="Qty"><input value={r.qty} inputMode="decimal" style={right} aria-label={`Quantity, line ${i + 1}`} onChange={(e) => update(i, { qty: e.target.value.replace(/[^\d.]/g, '') })} /></td>
+                  {!issue && <td data-label="Free"><input value={r.free} inputMode="decimal" style={right} aria-label={`Free, line ${i + 1}`} onChange={(e) => update(i, { free: e.target.value.replace(/[^\d.]/g, '') })} /></td>}
+                  <td data-label="Unit">{pl
+                    ? <SearchSelect label={`Unit, line ${i + 1}`} value={r.uom} onChange={(v) => update(i, { uom: v })} options={[...(r.uom && !UNITS.includes(r.uom) ? [r.uom] : []), ...UNITS].map((u) => ({ value: u, label: u }))} placeholder="Nos" empty="No match" />
+                    : <input value={r.uom} style={cell} aria-label={`Unit, line ${i + 1}`} onChange={(e) => update(i, { uom: e.target.value })} />}</td>
+                  {!slim && <td data-label="M.R.P."><input value={r.mrp} inputMode="decimal" style={right} aria-label={`MRP, line ${i + 1}`} onChange={(e) => update(i, { mrp: e.target.value.replace(/[^\d.]/g, '') })} /></td>}
+                  <td data-label={issue ? 'Cost' : 'Rate'}><input value={r.rate} inputMode="decimal" style={right} aria-label={`Rate, line ${i + 1}`} onChange={(e) => update(i, { rate: e.target.value.replace(/[^\d.]/g, '') })} /></td>
+                  {!issue && <td data-label={`Discount ${mode}`}><input value={r.dis} inputMode="decimal" style={right} aria-label={`Discount, line ${i + 1}`} onChange={(e) => update(i, { dis: e.target.value.replace(/[^\d.]/g, '') })} /></td>}
+                  {!issue && <td data-label="GST %">{pur
+                    ? <select value={r.gst} style={cell} aria-label={`GST %, line ${i + 1}`} onChange={(e) => update(i, { gst: e.target.value })}>{[...(r.gst && !GST_RATES.includes(r.gst) ? [r.gst] : []), ...GST_RATES].map((g) => <option key={g} value={g}>{g}%</option>)}</select>
+                    : <input value={r.gst} inputMode="decimal" style={right} aria-label={`GST %, line ${i + 1}`} onChange={(e) => update(i, { gst: e.target.value.replace(/[^\d.]/g, '') })} />}</td>}
+                  <td className="sb-c-amt" data-label={issue ? 'Value' : 'Amount'}>{pur ? rupees(amt) : amt ? rupees(amt) : ''}</td>
+                  {pl && <td className="sb-c-x" data-label="">{(r.item || r.text.trim()) && <button type="button" className="sb-del" title="Remove line" aria-label={`Remove line ${i + 1}`} onClick={() => setRows((c) => (c.length > 1 ? c.filter((_, j) => j !== i) : [blankRow()]))}><IconTrash size={13} /></button>}</td>}
                 </tr>
               )
             })}
@@ -381,11 +445,15 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
         </table>
       </div>
       </section>
-      {ret && (
+      {cardy && (
         <div className="sof-panels" style={{ gridTemplateAreas: "'a sum'", gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 360px)', padding: '16px 16px 12px' }}>
           <section className="pof-sec sdt sof-p-a">
-            <header className="pof-sec-head"><h3>Return details</h3></header>
-            <p className="muted-sm" style={{ margin: 0 }}>{against ? `Against bill ${against}.` : 'Not linked to a bill — pick one with Against bill when you can.'} Stock and the party's balance are not changed by a sale return yet.</p>
+            <header className="pof-sec-head"><h3>{pur && !pret ? 'Bill details' : issue ? (recv ? 'Receive details' : 'Issue details') : 'Return details'}</h3></header>
+            {issue
+              ? <p className="muted-sm" style={{ margin: 0 }}>{recv ? `Received from ${recvFrom.trim() || '—'}` : `Issued to ${storeList.find((w) => w.id === storeId)?.name ?? '—'}`}. Items are valued at their cost, with no GST. This records the {recv ? 'receipt' : 'issue'}; stock levels and ledgers are not changed by it yet.</p>
+              : pur && !pret
+              ? <p className="muted-sm" style={{ margin: 0 }}>{supInv ? `Supplier invoice ${supInv}.` : 'Add the supplier\u2019s own invoice number when you have it.'} {type === 'credit' ? 'A credit bill falls due after the supplier\u2019s credit days.' : 'A cash bill has no due date.'} Stock and the supplier's balance are not changed by a purchase bill yet.</p>
+              : <p className="muted-sm" style={{ margin: 0 }}>{against ? `Against bill ${against}.` : 'Not linked to a bill — pick one with Against bill when you can.'} Stock and the {pret ? 'supplier' : 'party'}'s balance are not changed by a {pret ? 'purchase' : 'sale'} return yet.</p>}
           </section>
           <section className="pof-sec sof-p-sum">
             <header className="pof-sec-head"><h3>Charges &amp; tax summary</h3></header>
@@ -399,23 +467,23 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
           </section>
         </div>
       )}
-      {!issue && (
-      <div className={ret ? 'pof-page-foot' : undefined} style={ret ? undefined : { display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', padding: '10px 14px', borderTop: '1px solid var(--border)', background: 'var(--surface, #fff)' }}>
+      {(!issue || popup) && (
+      <div className={cardy ? 'pof-page-foot' : undefined} style={cardy ? undefined : { display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', padding: '10px 14px', borderTop: '1px solid var(--border)', background: 'var(--surface, #fff)' }}>
           {!slim && <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Narration (optional)" aria-label="Narration" style={{ maxWidth: 280 }} />}
-          {ret || issue ? <span className="pof-page-total">{issue ? 'Issue' : 'Return'} total <b>{rupees(totals.amount)}</b></span> : <>
+          {cardy ? <span className="pof-page-total">{recv ? 'Receive' : issue ? 'Issue' : pur && !pret ? 'Bill' : 'Return'} total <b>{rupees(totals.amount)}</b></span> : <>
             <span className="muted-sm">Items <b>{used.length}</b> · Qty <b>{totals.qty}</b></span>
             <span className="muted-sm">Taxable <b>{rupees(totals.taxable)}</b></span>
             <span className="muted-sm">GST <b>{rupees(totals.tax)}</b></span>
             <span style={{ fontSize: 16 }}>Net <b>{rupees(totals.amount)}</b></span></>}
           <span className="crm-push" />
-          {error ? <span className="error">{error}</span> : blocked ? <span className={ret ? 'sof-hint' : 'lf-foot-note lf-foot-link'}>{blocked}</span> : ret && <span className="sof-ok">Ready to save</span>}
-          {ret
-            ? <button className="btn" onClick={() => { setRows(Array.from({ length: MIN_ROWS }, blankRow)); setParty(null); setAgainst(''); setNotes('') }}>Clear</button>
+          {error ? <span className="error">{error}</span> : blocked ? <span className={cardy ? 'sof-hint' : 'lf-foot-note lf-foot-link'}>{blocked}</span> : cardy && <span className="sof-ok">Ready to save</span>}
+          {cardy
+            ? <button className="btn" onClick={() => { setRows(Array.from({ length: MIN_ROWS }, blankRow)); setParty(null); setAgainst(''); setNotes(''); setSupInv(''); setRecvFrom('') }}>Clear</button>
             : <button className="btn" onClick={onClose}>Cancel</button>}
           <button className="btn btn-primary" disabled={busy || !!blocked} onClick={ask}>{busy ? 'Saving…' : `Save ${word} (Ctrl+S)`}</button>
         </div>
       )}
-      {issue && (
+      {issue && !popup && (
         <>
           <div className="sb-foot">
             <section className="sb-panel">
@@ -462,11 +530,11 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false 
           {!note.includes('could not') && <div className="muted-sm">Change the quantities to what came back; delete rows you do not need.</div>}
         </div>
       )}
-      {billPick && <BillPicker title={party ? `${partyName} — sale bills` : 'Sale bills'} bills={(billsList.data ?? []).filter((b) => b.kind !== 'credit_note' && b.number && (!party || b.customer_name === partyName))}
+      {billPick && <BillPicker title={party ? `${partyName} — ${pret ? 'purchase' : 'sale'} bills` : pret ? 'Purchase bills' : 'Sale bills'} bills={(billsList.data ?? []).filter((b) => b.kind !== 'credit_note' && b.number && (!party || b.customer_name === partyName))}
         onClose={() => setBillPick(false)} onPick={(b) => { setBillPick(false); void bringIn(b) }} />}
-      {confirming && <AskBox title={`Save this ${quote ? 'quotation' : ret ? 'sale return' : 'bill'}?`} sub={`Total ${rupees(totals.amount)}`} yes="Yes" onYes={save} onNo={() => setConfirming(false)} />}
+      {confirming && <AskBox title={`Save this ${quote ? 'quotation' : pret ? 'purchase return' : ret ? 'sale return' : pur ? 'purchase bill' : 'bill'}?`} sub={`Total ${rupees(totals.amount)}`} yes="Yes" onYes={save} onNo={() => setConfirming(false)} />}
       {askNext && <AskBox title={`${word} ${askNext.number} saved`} sub={`${rupees(askNext.grand_total)} · Enter the next one? (N opens this one)`} yes="Yes" onYes={() => onSaved(true)} onNo={() => onSaved(false)} />}
-      {pickerOpen && <PartyPicker onClose={() => setPickerOpen(false)} onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer' || p.kind === 'row') return; setParty(p); if (p.kind === 'walkin') setWalkinOpen(true) }} />}
+      {pickerOpen && <PartyPicker supplier={pur} onClose={() => setPickerOpen(false)} onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer' || p.kind === 'row') return; setParty(p); if (p.kind === 'walkin') setWalkinOpen(true) }} />}
       {walkinOpen && <WalkinDetails current={party?.kind === 'walkin' ? party.walkin : null} onClose={() => setWalkinOpen(false)} onDone={(w) => { setWalkinOpen(false); setParty({ kind: 'walkin', walkin: w }) }} />}
     </div>
     </div>
@@ -503,10 +571,10 @@ const fromCustomer = (c: CustomerAccount): PickRow => ({
 
 /** The Select Party list. With `customers` it lists those (the invoice form bills customer
  *  records); without, it lists ledgers. Either way a walk-in row sits on top. */
-export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin = true }: { onClose: () => void; onPick: (p: PickResult) => void; customers?: CustomerAccount[]; rows?: PickRow[]; noWalkin?: boolean }) {
+export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin = true, supplier = false }: { onClose: () => void; onPick: (p: PickResult) => void; customers?: CustomerAccount[]; rows?: PickRow[]; noWalkin?: boolean; /** A purchase: suppliers first, titled Select Supplier. */ supplier?: boolean }) {
   const fixed = Boolean(customers || given)
   const ledgers = useQuery<Ledger[]>('erp-sb-ledgers', () => erp.ledgers(), { enabled: !fixed })
-  const [tab, setTab] = useState<Tab>('customers')
+  const [tab, setTab] = useState<Tab>(supplier ? 'suppliers' : 'customers')
   const [q, setQ] = useState('')
   const [hot, setHot] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -541,8 +609,9 @@ export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin 
     <div style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(15,23,42,.45)', display: 'grid', placeItems: 'center' }} onKeyDown={key} onClick={onClose}>
       <div className="card" style={{ width: 'min(900px, 94vw)', height: 'min(560px, 90vh)', padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', borderBottom: '1px solid var(--border)' }}>
-          <b>Select Party</b>{!fixed && <>{tabBtn('all', 'All Ledgers')}{tabBtn('customers', 'Customers')}{tabBtn('suppliers', 'Suppliers')}</>}
+          <b>{supplier ? 'Select Supplier' : 'Select Party'}</b>{!fixed && <>{tabBtn('all', 'All Ledgers')}{tabBtn('customers', 'Customers')}{tabBtn('suppliers', 'Suppliers')}</>}
           <span className="crm-push muted-sm">{list.length} found</span>
+          <button type="button" className="crm-icon-btn" style={{ marginLeft: 'auto' }} aria-label="Close" title="Close (Esc)" onClick={onClose}><IconClose size={16} /></button>
         </div>
         <div style={{ padding: '8px 16px' }}><input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); setHot(0) }} placeholder="Search by name, city or mobile" aria-label="Search the party list" style={{ width: '100%' }} /></div>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>

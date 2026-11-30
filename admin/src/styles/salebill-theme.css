@@ -103,3 +103,146 @@
 
 .sb-themed .sb-panel-split { display: block; }
 .sb-themed .sb-panel-split > div { width: 100%; }
+
+.sb-themed .sb-foot { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 900px) { .sb-themed .sb-foot { grid-template-columns: minmax(0, 1fr); } }
+
+.sb-themed .sb-foot { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) !important; gap: 14px !important; padding: 0 !important; }
+.sb-themed .sb-totals { min-width: 0; }
+@media (max-width: 900px) { .sb-themed .sb-foot { grid-template-columns: minmax(0, 1fr) !important; } }
+
+/* Header: one row (party, bill no., date, type), compact fields */
+.sb-themed .sb-head { padding: 14px 18px; gap: 10px 12px; }
+.sb-themed .sb-f { grid-column: span 2; min-height: 48px; padding: 5px 12px 4px; gap: 1px; }
+.sb-themed .sb-f.sb-f-name { grid-column: span 5; }
+.sb-themed .sb-f.sb-f-billno { grid-column: span 3; }
+.sb-themed .sb-f.sb-f-date { grid-column: span 2; }
+.sb-themed .sb-f > span:first-child { font-size: 10.5px; line-height: 1.2; }
+.sb-themed .sb-f input, .sb-themed .sb-f select, .sb-themed .sb-party { height: 24px !important; font-size: 14px; line-height: 24px; }
+.sb-themed .sb-f-billno { flex-direction: row; align-items: center; flex-wrap: wrap; column-gap: 8px; }
+.sb-themed .sb-f-billno > span:first-child { flex-basis: 100%; }
+.sb-themed .sb-f-billno em { margin-left: auto; }
+@media (max-width: 1100px) { .sb-themed .sb-f, .sb-themed .sb-f.sb-f-name, .sb-themed .sb-f.sb-f-billno, .sb-themed .sb-f.sb-f-date { grid-column: span 6; } }
+
+/* The old sheet forced spans with !important; one row here: party 5, bill no. 3, date 2, type 2. */
+.sb-themed:not(.sbe) .sb-head > .sb-f { grid-column: span 2 !important; height: auto !important; }
+.sb-themed:not(.sbe) .sb-head > .sb-f.sb-f-name { grid-column: span 5 !important; }
+.sb-themed:not(.sbe) .sb-head > .sb-f.sb-f-billno { grid-column: span 3 !important; }
+.sb-themed:not(.sbe) .sb-head > .sb-f.sb-f-date { grid-column: span 2 !important; }
+@media (max-width: 1100px) { .sb-themed .sb-head > .sb-f, .sb-themed .sb-head > .sb-f.sb-f-name, .sb-themed .sb-head > .sb-f.sb-f-billno, .sb-themed:not(.sbe) .sb-head > .sb-f.sb-f-date { grid-column: span 6 !important; } }
+
+/* Sales order lines: the same card layout, with its own columns (description, one discount). */
+.sb.sb-themed.sof { min-height: 0; }
+.sb-themed.sof .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) { grid-template-columns: 36px repeat(12, minmax(0, 1fr)); }
+.sb-themed.sof .sb-grid td.sb-c-item { grid-column: 2 / span 4 !important; }
+.sb-themed.sof .sb-grid td.sof-c-desc { grid-column: span 4; }
+.sb-themed.sof .sb-grid td.sb-c-hsn { grid-column: span 2 !important; }
+.sb-themed.sof .sb-grid td.sb-c-qty, .sb-themed.sof .sb-grid td.sb-c-unit { grid-column: span 1 !important; }
+.sb-themed.sof .sb-grid td.sb-c-rate, .sb-themed.sof .sb-grid td.sof-c-disc, .sb-themed.sof .sb-grid td.sb-c-gst { grid-column: span 3 !important; }
+.sb-themed.sof .sb-grid td.sb-c-amt { grid-column: span 2 !important; }
+.sb-themed.sof .sb-grid td.sb-c-x { grid-column: span 1 !important; }
+.sb-themed.sof .sb-grid td.sof-c-desc input, .sb-themed.sof .sb-grid td.sof-c-disc input { width: 100% !important; height: 38px !important; padding: 0 10px !important; border: 1px solid var(--border) !important; border-radius: 8px !important; background: var(--surface-1) !important; }
+.sb-themed.sof .sb-grid td.sof-c-disc input { text-align: right; }
+.sb-themed.sof .sb-grid td.sof-c-disc::before, .sb-themed.sof .sb-grid td.sof-c-desc::before { content: attr(data-label); }
+
+/* Sale return, quotation and stock issue entry, in a popup: a wrapping row of fields, then each line as a card. */
+.sb-themed.sbe { min-height: 0; }
+.sb-themed.sbe .sb-head { display: flex; flex-wrap: wrap; gap: 10px 12px; padding: 14px 18px; }
+.sb-themed.sbe .sb-head > .sb-f { grid-column: auto !important; flex: 1 1 170px; height: auto !important; min-height: 48px; padding: 5px 12px 4px; flex-direction: column; align-items: stretch; gap: 1px; }
+.sb-themed.sbe .sb-head > .sb-f:first-child { flex: 3 1 300px; }
+.sb-themed.sbe .sb-head > .sb-f input, .sb-themed.sbe .sb-head > .sb-f select { height: 24px !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
+.sb-themed.sbe .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) { grid-template-columns: 36px minmax(220px, 2.4fr) repeat(auto-fit, minmax(110px, 1fr)); }
+.sb-themed.sbe .sb-grid td.sb-c-item, .sb-themed.sbe .sb-grid td.sb-c-sr { grid-column: auto; }
+.sb-themed.sbe .sb-grid td[data-label="Item name"] { grid-column: 2; }
+.sb-themed.sbe .sb-grid td { width: auto !important; }
+.sb-themed.sbe .sb-grid td.sb-c-amt { grid-column: auto; text-align: right; align-items: flex-end; }
+.sb-themed.sbe .sb-grid td input, .sb-themed.sbe .sb-grid td select { text-align: left; }
+.sb-themed.sbe .sb-grid td[data-label="Qty"] input, .sb-themed.sbe .sb-grid td[data-label="Free"] input, .sb-themed.sbe .sb-grid td[data-label="Rate"] input,
+.sb-themed.sbe .sb-grid td[data-label="Cost"] input, .sb-themed.sbe .sb-grid td[data-label^="Discount"] input, .sb-themed.sbe .sb-grid td[data-label="GST %"] input { text-align: right; }
+.sb-themed.sbe .sb-grid table { table-layout: auto !important; }
+.sb-themed.sbe .sof-panels { padding: 0 !important; }
+.sb-themed.sbe .pof-page-foot, .sb-themed.sbe .sb-foot { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; }
+.sb-themed.sbe .sb-grid td.sb-c-amt { grid-column: 1 / -1; flex-direction: row !important; justify-content: flex-end; align-items: center; gap: 10px; padding-top: 2px !important; padding-bottom: 0 !important; }
+.sb-themed.sbe .sb-grid td.sb-c-amt::before { margin-right: 4px; }
+
+/* purchase order lines: one more cell (Delivery), so the second row is re-split */
+.sb-themed.sof .pos-items .sb-grid td.sb-c-rate, .sb-themed.sof .pos-items .sb-grid td.sof-c-disc, .sb-themed.sof .pos-items .sb-grid td.sb-c-gst { grid-column: span 2 !important; }
+.sb-themed.sof .pos-items .sb-grid td.pos-c-date { grid-column: span 3; }
+.sb-themed.sof .pos-items .sb-grid td.pos-c-date input { width: 100% !important; height: 38px !important; padding: 0 10px !important; border: 1px solid var(--border) !important; border-radius: 8px !important; background: var(--surface-1) !important; }
+.sb-themed.sof .pos-items .sb-grid td.pos-c-date::before { content: attr(data-label); }
+
+/* purchase order header: four boxes a row */
+.sb-themed.sof .sb-head.pof-head4 > .sb-f { grid-column: span 3 !important; }
+@media (max-width: 900px) { .sb-themed.sof .sb-head.pof-head4 > .sb-f { grid-column: span 6 !important; } }
+
+/* purchase order: tab-style section headings, shaded amount box */
+.sb-themed.sof .pof-tab { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin: 0 0 -6px; padding: 8px 22px 8px 14px; border-radius: 12px 12px 12px 0; background: var(--brand); color: #fff; font-size: 14px; font-weight: 700; }
+.sb-themed.sof .pos-items .pof-sec-head { border: 0; padding-bottom: 0; }
+.sb-themed.sof .pos-items .sb-grid td.sb-c-amt { background: var(--brand-soft); border-radius: 8px; align-self: end; justify-content: center; align-items: center; min-height: 38px; padding: 0 12px !important; color: var(--brand); }
+.sb-themed.sof .pos-items .sb-grid td.sb-c-amt::before { display: none; }
+.sb-themed.sof .sb-head.pof-head4 .sb-f-billno em { background: var(--surface-2); }
+
+/* purchase order popup: scrolls, tighter, one border only */
+.crm-dialog .sb-themed.sof { overflow-y: auto; max-height: calc(100vh - 120px); gap: 8px; padding: 12px; }
+.sb-themed.sof .sb-head.pof-head4 { padding: 10px 14px; gap: 8px 10px; }
+.sb-themed.sof .pof-tab { margin-bottom: -2px; padding: 6px 18px 6px 12px; font-size: 13px; }
+.sb-themed.sof .pos-items { padding: 0; border: 0; box-shadow: none; background: transparent; }
+.sb-themed.sof .pos-items .pof-sec-head { padding: 0 2px; margin: 0; }
+.sb-themed.sof .pos-items .sb-grid { border: 0; box-shadow: none; background: transparent; padding: 8px 0 0; }
+.sb-themed.sof .pos-items .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) { background: var(--surface-1); }
+.sb-themed.sof .sb-f .ss-btn, .sb-themed.sof .sb-f .ss-btn:focus, .sb-themed.sof .sb-f .ss-btn:focus-visible { border: 0 !important; box-shadow: none !important; outline: 0 !important; background: transparent !important; }
+.sb-themed.sof .sb-f:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.sb-themed.sof .sof-panels { gap: 10px; }
+
+/* purchase order: compact pickers; text fields with suggestions get the same chevron as the pickers */
+.ss-pop { font-size: 12.5px; }
+.sb-themed.sof .ss-pop { right: auto; width: 320px; min-width: 0; max-width: 90vw; }
+.ss-pop .ss-search input { height: 30px !important; font-size: 12.5px; }
+.ss-pop .ss-list { padding: 3px; max-height: 190px; }
+.ss-pop .ss-list li { padding: 4px 8px; gap: 6px; }
+.ss-pop .ss-opt { font-size: 12.5px; line-height: 1.2; }
+.ss-pop .ss-opt small, .ss-pop .ss-list li small { font-size: 11px; }
+.sb-themed.sof .sb-f input[list] { -webkit-appearance: none; appearance: none; padding-right: 22px !important;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 2px center !important; }
+.sb-themed.sof .sb-f input[list]::-webkit-calendar-picker-indicator { opacity: 0; position: absolute; right: 0; width: 24px; }
+
+/* the Unit box in the item cards: same chevron as the other pickers instead of the browser's ▼ */
+.sb-themed.sof .sb-grid td input[list] { -webkit-appearance: none; appearance: none; padding-right: 24px !important;
+  background: var(--surface-1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 6px center !important; }
+.sb-themed.sof .sb-grid td input[list]::-webkit-calendar-picker-indicator { opacity: 0; position: absolute; right: 0; width: 26px; }
+
+/* purchase bill popup: the same look as the purchase order popup */
+.sb-themed .pof-tab { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin: 0 0 -2px; padding: 6px 18px 6px 12px; border-radius: 12px 12px 12px 0; background: var(--brand); color: #fff; font-size: 13px; font-weight: 700; }
+.crm-dialog .sb-themed.sbe.pur { overflow-y: auto; max-height: calc(100vh - 120px); gap: 8px; padding: 12px; }
+.sb-themed.sbe.pur .sb-head { padding: 10px 14px; gap: 8px 10px; }
+.sb-themed.sbe.pur .sb-head > .sb-f, .sb-themed.sbe.pur .sb-head > .sb-f:first-child { flex: 1 1 calc(25% - 10px); min-width: 180px; }
+.sb-themed.sbe.pur .sb-lines-bar { padding: 0 2px; background: transparent; border: 0; box-shadow: none; }
+.sb-themed.sbe.pur .sb-grid { border: 0; box-shadow: none; background: transparent; padding: 8px 0 0; }
+.sb-themed.sbe.pur .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) { background: var(--surface-1); }
+.sb-themed.sbe.pur .sb-grid td.sb-c-amt { background: var(--brand-soft); border-radius: 8px; justify-content: center; color: var(--brand); min-height: 38px; }
+.sb-themed.sbe.pur .sb-grid td.sb-c-amt::before { display: none; }
+
+/* popups: the item cards grow and the whole popup scrolls (no scrollbar inside the items) */
+.sb-themed.sbe .sb-grid { overflow: visible !important; flex: 0 0 auto !important; min-height: 0; }
+.crm-dialog .sb-themed.sbe { overflow-y: auto; max-height: calc(100vh - 120px); }
+.sb-themed.sbe .sb-grid thead { display: none; }
+.sb-themed.sbe.pur .sb-head > .sb-f > span:first-child { white-space: nowrap; }
+
+/* purchase bill item cards: the purchase order's two-row layout */
+.sb-themed.sbe.pur .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) { grid-template-columns: 36px repeat(12, minmax(0, 1fr)); align-items: start; }
+.sb-themed.sbe.pur .sb-grid td[data-label="Item name"] { grid-column: 2 / span 4; }
+.sb-themed.sbe.pur .sb-grid td[data-label="HSN / SAC"] { grid-column: span 2; }
+.sb-themed.sbe.pur .sb-grid td[data-label="Qty"], .sb-themed.sbe.pur .sb-grid td[data-label="Free"] { grid-column: span 2; }
+.sb-themed.sbe.pur .sb-grid td[data-label="Unit"] { grid-column: span 2; }
+.sb-themed.sbe.pur .sb-grid td[data-label="Rate"], .sb-themed.sbe.pur .sb-grid td[data-label^="Discount"], .sb-themed.sbe.pur .sb-grid td[data-label="GST %"] { grid-column: span 3; }
+.sb-themed.sbe.pur .sb-grid td.sb-c-amt { grid-column: span 2; align-self: end; }
+.sb-themed.sbe.pur .sb-grid td.sb-c-x { grid-column: span 1; align-self: end; }
+.sb-themed.sbe.pur .sb-grid td[data-label="HSN / SAC"] input { background: var(--surface-1); }
+.sb-themed.sbe.pur .sb-grid td .ss-btn { min-height: 38px; }
+
+/* stock receive / issue cards: Item, Qty, Unit, Cost, Value on one row */
+.sb-themed.sbe.stk .sb-grid td[data-label="Rate"], .sb-themed.sbe.stk .sb-grid td[data-label="Cost"] { grid-column: span 2; }
+.sb-themed.sbe.stk .sb-grid td[data-label="Item name"] { grid-column: 2 / span 3; }
+.sb-themed.sbe.stk .sb-grid td.sb-c-amt { grid-column: span 2; align-self: end; }
+
+.sb-themed.sbe.stk .sb-grid td.sb-c-x { grid-column: span 1; align-self: end; }

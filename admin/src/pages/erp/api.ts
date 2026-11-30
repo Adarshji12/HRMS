@@ -47,6 +47,7 @@ export interface SaleBill {
   party_name: string; warehouse_id: string | null; warehouse_name: string | null
   sub_total: string; discount_total: string; tax_total: string; grand_total: string; notes: string | null; created_at: string
   doc_type?: string; valid_till?: string | null; against_number?: string | null; status?: string; station?: string | null; mobile?: string | null
+  qty_total?: string; supplier_inv_no?: string | null; supplier_inv_date?: string | null; due_date?: string | null; balance?: string
   lines?: SaleBillLine[]
 }
 
@@ -512,6 +513,7 @@ export interface PurchaseOrder {
   id: string
   number: string
   revision: number
+  ledger_id?: string | null
   vendor_id: string
   vendor_name: string | null
   vendor_code: string | null

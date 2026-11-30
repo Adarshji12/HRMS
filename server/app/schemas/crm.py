@@ -370,7 +370,7 @@ class ItemCompanyIn(NamedIn):
                 digits = re.sub(r"[\s\-()]", "", mobile)
                 if digits.startswith("+91"):
                     digits = digits[3:]
-                if not re.fullmatch(r"[6-9]\d{9}", digits):
+                if not re.fullmatch(r"\d{10}", digits):
                     raise ValueError("A contact's mobile must be a valid 10-digit number.")
                 mobile = digits
             if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]{2,}", email):

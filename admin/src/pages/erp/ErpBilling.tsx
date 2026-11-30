@@ -10,7 +10,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconCard, IconCheck, IconClose, IconDownload, IconEdit, IconFolder, IconPlus, IconPrinter, IconSearch, IconSheet, IconSliders, IconTrash, IconUser } from '../../components/Icons'
+import { IconCard, IconCheck, IconClose, IconDownload, IconFilter, IconEdit, IconFolder, IconPlus, IconPrinter, IconSearch, IconSheet, IconSliders, IconTrash, IconUser } from '../../components/Icons'
 import { erp, erpError, qtyText, rupees, type CustomerAccount, type Invoice, type InvoiceReceipt, type Item, type Walkin } from './api'
 import { PartyPicker, WalkinDetails } from './ErpSaleBill'
 import AskBox from './AskBox'
@@ -446,7 +446,7 @@ function InvoiceList({ kind, onOpen, onNew }: {
         <div className="ivl-filter">
           <button type="button" className={`btn ivl-filter-btn${activeFilters ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={filtering}
             onClick={() => setFiltering((v) => !v)}>
-            <IconSliders size={15} /> Filters{activeFilters > 0 && <span className="ivl-filter-n">{activeFilters}</span>}
+            <IconFilter size={15} /> Filters{activeFilters > 0 && <span className="ivl-filter-n">{activeFilters}</span>}
           </button>
           {filtering && (
             <>
@@ -724,8 +724,8 @@ const exclusiveRate = (l: BillLine, incl: boolean) =>
  *  then GST on what is left. Free units are not charged. */
 function billMath(l: BillLine, mode: DiscMode, billPct: number, charge = false, mode2: DiscMode = 'pct', incl = false) {
   const gross = Number(l.quantity || 0) * exclusiveRate(l, incl)
-  const d = Number(l.discount || 0)
-  const d2 = Number(l.discount2 || 0)
+  const d = mode === 'pct' ? Math.min(100, Number(l.discount || 0)) : Number(l.discount || 0)
+  const d2 = mode2 === 'pct' ? Math.min(100, Number(l.discount2 || 0)) : Number(l.discount2 || 0)
   const afterFirst = Math.max(0, gross - (mode === 'pct' ? gross * d / 100 : d))
   const afterLine = Math.max(0, afterFirst - (mode2 === 'pct' ? afterFirst * d2 / 100 : d2))
   const after = charge ? afterLine : afterLine - afterLine * billPct / 100
@@ -753,6 +753,15 @@ function shareOut(total: number, values: number[]): number[] {
 
 /** Keep a typed amount to a number with at most two decimals (and under a
  *  ceiling, for percentages). Anything else typed is dropped. */
+/** Digits and one decimal point only, with at most `places` decimals; clamped to `max` when given. */
+function decimal(raw: string, places: number, max?: number): string {
+  let v = raw.replace(/[^\d.]/g, '')
+  const dot = v.indexOf('.')
+  if (dot >= 0) v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, '').slice(0, places)
+  if (max !== undefined && Number(v) > max) v = String(max)
+  return v
+}
+
 function money2(raw: string, max?: number): string {
   let v = raw.replace(/[^\d.]/g, '')
   const dot = v.indexOf('.')
@@ -762,9 +771,7 @@ function money2(raw: string, max?: number): string {
 }
 
 /** Charges a bill can carry. Each is optional and taxed on its own. */
-const CHARGE_KINDS = ['Freight charges', 'Packing charges', 'Loading & unloading', 'Insurance', 'Handling charges', 'Other charges'] as const
 interface Charge { key: string; name: string; amount: string; gst: string }
-const CHARGE_GST = ['none', '5', '12', '18', '28']
 
 /** The sale bill — a dense, keyboard-first invoice screen. A header strip
  *  (party, date, bill no., type, salesman, place of supply), the items grid,
@@ -874,12 +881,11 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   // Item list: the name searches the item master and a pick fills HSN, unit,
   // rate and GST. Manual: whatever is typed is the line, filled by hand.
   const [itemMode, setItemMode] = useState<'list' | 'manual'>('list')
-  const [billDisc, setBillDisc] = useState(seed?.billDisc ?? '')
-  const [billDiscAmt, setBillDiscAmt] = useState(seed?.billDiscAmt ?? '')
-  const [addlDisc, setAddlDisc] = useState(seed?.addlDisc ?? '')
-  const [discReason, setDiscReason] = useState(seed?.discReason ?? '')
-  const [chargeList, setChargeList] = useState<Charge[]>(seed?.charges ?? [])
-  const [addingCharge, setAddingCharge] = useState(false)
+  const [billDisc] = useState(seed?.billDisc ?? '')
+  const [billDiscAmt] = useState(seed?.billDiscAmt ?? '')
+  const [addlDisc] = useState(seed?.addlDisc ?? '')
+  const [discReason] = useState(seed?.discReason ?? '')
+  const [chargeList] = useState<Charge[]>(seed?.charges ?? [])
   const [roundOff, setRoundOff] = useState(seed?.roundOff ?? true)
   const [transport, setTransport] = useState<Transport>(seed?.transport ?? NO_TRANSPORT)
   const fields = useFieldModes('sale-bill-form', BILL_FIELDS)
@@ -933,8 +939,6 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
     return { ...m, billDisc: m.billDisc + shares[i], taxable: taxableLine, tax: taxLine, cess: cessLine, amount: r2(taxableLine + taxLine + cessLine) }
   })
   const mathByKey = new Map(filled.map((l, i) => [l.key, itemMath[i]]))
-  // A new charge is taxed at the bill's highest item rate, as the principal supply.
-  const chargeGst = String(Math.max(18 * Number(filled.length === 0), ...filled.map((l) => Number(l.gst_percent || 0))))
   const charges = chargeList.filter((c) => Number(c.amount || 0) > 0).map((c) => ({
     ...blankBillLine(), key: c.key, name: c.name, rate: String(r2(Number(c.amount))),
     gst_percent: c.gst === 'none' ? '0' : c.gst,
@@ -1109,7 +1113,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
     customer: (
       <>
         <label className="sb-f sb-f-name">
-          <span>Name <kbd>F3</kbd></span>
+          <span>Name</span>
           <button type="button" ref={customerRef} className="sb-party" aria-label="Party" onClick={() => setPickerOpen(true)}
             style={{ textAlign: 'left', width: '100%', font: 'inherit', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>
             {walkinMode ? (walkin ? `Walk-in · ${walkin.name}${walkin.mobile ? ` · ${walkin.mobile}` : ''}` : 'Walk-in Customer')
@@ -1391,13 +1395,13 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
                       })} />
                     {l.item_id && codeOf.get(l.item_id) && <span className="sb-code">{codeOf.get(l.item_id)}</span>}
                   </td>
-                  <td className="sb-c-hsn" data-label="HSN / SAC"><input placeholder="8471" value={l.hsn_sac} onChange={(e) => setLine(l.key, { hsn_sac: e.target.value })} /></td>
-                  <td className="sb-c-qty" data-label="Qty"><input placeholder="1" inputMode="decimal" value={isFilled(l) ? l.quantity : ''} onChange={(e) => setLine(l.key, { quantity: e.target.value })} /></td>
-                  <td className="sb-c-free" data-label="Free"><input placeholder="0" inputMode="decimal" value={l.free} onChange={(e) => setLine(l.key, { free: e.target.value })} /></td>
+                  <td className="sb-c-hsn" data-label="HSN / SAC"><input placeholder="8471" value={l.hsn_sac} inputMode="numeric" maxLength={8} onChange={(e) => setLine(l.key, { hsn_sac: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></td>
+                  <td className="sb-c-qty" data-label="Qty"><input placeholder="1" inputMode="decimal" value={isFilled(l) ? l.quantity : ''} onChange={(e) => setLine(l.key, { quantity: decimal(e.target.value, 3) })} /></td>
+                  <td className="sb-c-free" data-label="Free"><input placeholder="0" inputMode="decimal" value={l.free} onChange={(e) => setLine(l.key, { free: decimal(e.target.value, 3) })} /></td>
                   <td className="sb-c-unit" data-label="Unit"><input placeholder="e.g. Nos" value={isFilled(l) ? l.uom : ''} onChange={(e) => setLine(l.key, { uom: e.target.value })} /></td>
-                  <td className="sb-c-rate" data-label="Rate"><input inputMode="decimal" value={l.rate} placeholder={isFilled(l) ? '0' : ''} onChange={(e) => setLine(l.key, { rate: e.target.value })} /></td>
-                  <td className="sb-c-dis" data-label={`Discount ${discMode === "pct" ? "%" : "₹"}`}><input inputMode="decimal" value={l.discount} placeholder={isFilled(l) ? '0' : ''} onChange={(e) => setLine(l.key, { discount: e.target.value })} /></td>
-                  <td className="sb-c-dis" data-label={`Discount 2 ${discMode2 === "pct" ? "%" : "₹"}`}><input inputMode="decimal" value={l.discount2} placeholder={isFilled(l) ? '0' : ''} onChange={(e) => setLine(l.key, { discount2: e.target.value })} /></td>
+                  <td className="sb-c-rate" data-label="Rate"><input inputMode="decimal" value={l.rate} placeholder={isFilled(l) ? '0' : ''} onChange={(e) => setLine(l.key, { rate: decimal(e.target.value, 2) })} /></td>
+                  <td className="sb-c-dis" data-label={`Discount ${discMode === "pct" ? "%" : "₹"}`}><input inputMode="decimal" value={l.discount} placeholder={isFilled(l) ? '0' : ''} onChange={(e) => setLine(l.key, { discount: decimal(e.target.value, 2, discMode === 'pct' ? 100 : (Number(l.quantity || 0) * Number(l.rate || 0) || undefined)) })} /></td>
+                  <td className="sb-c-dis" data-label={`Discount 2 ${discMode2 === "pct" ? "%" : "₹"}`}><input inputMode="decimal" value={l.discount2} placeholder={isFilled(l) ? '0' : ''} onChange={(e) => setLine(l.key, { discount2: decimal(e.target.value, 2, discMode2 === 'pct' ? 100 : (Number(l.quantity || 0) * Number(l.rate || 0) || undefined)) })} /></td>
                   <td className="sb-c-gst" data-label="GST %">
                     {isFilled(l) ? (
                       <select value={l.gst_percent} onChange={(e) => setLine(l.key, { gst_percent: e.target.value })}>
@@ -1433,71 +1437,6 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
       </div>
 
       <div className="sb-foot">
-        <section className="sb-panel sb-panel-split">
-          <div>
-            <h4><IconCard size={12} /> Discount &amp; charges</h4>
-            <div className="sb-dc">
-              <div className="sb-dc-row">
-                <span className="sb-dc-label">Bill discount<small>Before GST</small></span>
-                <span className="sb-affix sb-affix-sm"><input type="number" data-spin min={0} step="any" value={billDisc} placeholder="0" aria-label="Bill discount %"
-                  onChange={(e) => setBillDisc(money2(e.target.value, 100))} /><i>%</i></span>
-                <span className="sb-affix sb-affix-sm"><input type="number" data-spin min={0} step="any" value={billDiscAmt} placeholder="0" aria-label="Bill discount ₹"
-                  onChange={(e) => setBillDiscAmt(money2(e.target.value))} /><i>₹</i></span>
-              </div>
-              <div className="sb-dc-row">
-                <span className="sb-dc-label">Additional<small>Before GST</small></span>
-                <span className="sb-affix sb-affix-sm"><input type="number" data-spin min={0} step="any" value={addlDisc} placeholder="0" aria-label="Additional discount ₹"
-                  onChange={(e) => setAddlDisc(money2(e.target.value))} /><i>₹</i></span>
-                <input className={`sb-dc-reason${reasonMissing ? ' is-bad' : ''}`} value={discReason} maxLength={200}
-                  placeholder={addlAmt > 0 ? 'Reason (required)' : 'Reason'} aria-label="Discount reason"
-                  onChange={(e) => setDiscReason(e.target.value)} />
-              </div>
-              {discTooBig && <p className="sb-dc-err">Discounts ({rupees(billAmt + addlAmt)}) exceed the items' value ({rupees(itemWorth)}).</p>}
-              {reasonMissing && <p className="sb-dc-err">Give a reason for the additional discount.</p>}
-
-              <div className="sb-dc-head">
-                <span>Charges</span>
-                <div className="sb-dc-add">
-                  <button type="button" className="sb-dc-addbtn" onClick={() => setAddingCharge((o) => !o)}
-                    disabled={chargeList.length >= CHARGE_KINDS.length + 4}><IconPlus size={12} /> Add charge</button>
-                  {addingCharge && (
-                    <ul className="sb-dc-menu" onMouseLeave={() => setAddingCharge(false)}>
-                      {CHARGE_KINDS.filter((k) => k === 'Other charges' || !chargeList.some((c) => c.name === k)).map((k) => (
-                        <li key={k}><button type="button" onClick={() => {
-                          setChargeList((cs) => [...cs, { key: Math.random().toString(36).slice(2), name: k, amount: '', gst: chargeGst }])
-                          setAddingCharge(false)
-                        }}>{k}</button></li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
-              {chargeList.length === 0 ? <p className="sb-dc-none">No charges — add freight, packing, insurance…</p> : (
-                <ul className="sb-dc-list">
-                  {chargeList.map((c) => {
-                    const amt = Number(c.amount || 0)
-                    const g = c.gst === 'none' ? 0 : Number(c.gst)
-                    return (
-                      <li key={c.key}>
-                        <span className="sb-dc-name" title={c.name}>{c.name}
-                          <small>{amt > 0 ? (g ? `+ GST ${rupees(r2(amt * g / 100))}` : 'No GST') : '—'}</small></span>
-                        <span className="sb-affix sb-affix-sm"><input type="number" data-spin min={0} step="any" value={c.amount} placeholder="0" aria-label={`${c.name} amount`}
-                          onChange={(e) => setChargeList((cs) => cs.map((x) => (x.key === c.key ? { ...x, amount: money2(e.target.value) } : x)))} /><i>₹</i></span>
-                        <select className="sb-dc-gst" value={c.gst} aria-label={`${c.name} GST`}
-                          onChange={(e) => setChargeList((cs) => cs.map((x) => (x.key === c.key ? { ...x, gst: e.target.value } : x)))}>
-                          {CHARGE_GST.map((r) => <option key={r} value={r}>{r === 'none' ? 'No GST' : `${r}%`}</option>)}
-                        </select>
-                        <button type="button" className="sb-del" title="Remove charge" aria-label={`Remove ${c.name}`}
-                          onClick={() => setChargeList((cs) => cs.filter((x) => x.key !== c.key))}><IconTrash size={12} /></button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </div>
-          </div>
-        </section>
-
         <section className="sb-panel">
           <h4><IconUser size={12} /> Party</h4>
           <dl>

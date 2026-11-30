@@ -431,6 +431,10 @@ class ErpVendor(UUIDMixin, TimestampMixin, Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: 1–5, recomputed from received GRNs: on time and accepted quantity.
     performance_score: Mapped[Decimal | None] = mapped_column(Numeric(4, 2), nullable=True)
+    #: Set when this row was made from a ledger: purchase orders are raised against ledgers.
+    ledger_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("erp_ledgers.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     banks: Mapped[list["ErpVendorBank"]] = relationship(
         back_populates="vendor", cascade="all, delete-orphan", order_by="ErpVendorBank.created_at"
@@ -1842,6 +1846,10 @@ class ErpSaleBill(UUIDMixin, TimestampMixin, Base):
     doc_type: Mapped[str] = mapped_column(String(12), default="bill", nullable=False, index=True)
     valid_till: Mapped[date | None] = mapped_column(Date, nullable=True)
     against_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    #: A purchase bill: the supplier's own invoice number and date, and when it falls due.
+    supplier_inv_no: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    supplier_inv_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(12), default="open", nullable=False)
     warehouse_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("erp_warehouses.id", ondelete="SET NULL"), nullable=True)
     sub_total: Mapped[Decimal] = mapped_column(MONEY, default=ZERO, nullable=False)

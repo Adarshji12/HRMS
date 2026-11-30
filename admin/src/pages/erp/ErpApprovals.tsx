@@ -9,7 +9,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconAlert, IconCheck, IconClock, IconClose, IconSearch, IconSliders } from '../../components/Icons'
+import { IconAlert, IconCheck, IconClock, IconClose, IconSearch, IconFilter } from '../../components/Icons'
 import { CrmPage } from '../crm/parts'
 import { erp, erpError, FLOW_LABEL, rupees, type ApprovalRow, type PendingApproval } from './api'
 import { ReasonDialog, useRun } from './parts'
@@ -137,7 +137,7 @@ export default function ErpApprovals() {
         <div className="apl-filter">
           <button type="button" className={`btn apl-filter-btn${active ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={filtering}
             onClick={() => setFiltering((v) => !v)}>
-            <IconSliders size={15} /> Filters{active > 0 && <span className="apl-filter-n">{active}</span>}
+            <IconFilter size={15} /> Filters{active > 0 && <span className="apl-filter-n">{active}</span>}
           </button>
           {filtering && (
             <>

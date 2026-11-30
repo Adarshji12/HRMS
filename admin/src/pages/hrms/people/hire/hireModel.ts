@@ -304,10 +304,10 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 function phoneOk(raw: string): boolean {
   const s = raw.replace(/[\s-]/g, '')
   if (!/^\+?\d+$/.test(s)) return false
-  if (s.startsWith('+91')) return /^[6-9]\d{9}$/.test(s.slice(3))
+  if (s.startsWith('+91')) return /^\d{10}$/.test(s.slice(3))
   if (s.startsWith('+')) return /^\+\d{8,15}$/.test(s)
-  if (s.length === 12 && s.startsWith('91')) return /^[6-9]\d{9}$/.test(s.slice(2))
-  return /^[6-9]\d{9}$/.test(s)
+  if (s.length === 12 && s.startsWith('91')) return /^\d{10}$/.test(s.slice(2))
+  return /^\d{10}$/.test(s)
 }
 const PHONE_MSG = 'Enter a valid 10-digit mobile number.'
 /** India's PIN is six digits and never starts with 0; other countries keep the loose rule. */

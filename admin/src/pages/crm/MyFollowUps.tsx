@@ -22,7 +22,7 @@ import '../../styles/hrdash.css'
 import { useQuery } from '../../lib/useQuery'
 import { relativeTime } from '../../lib/format'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconAlert, IconBuilding, IconCalendar, IconCheck, IconClock, IconClose, IconEdit, IconPlus, IconSearch, IconSheet, IconSliders, IconTrash, IconUpload, IconUser } from '../../components/Icons'
+import { IconAlert, IconBuilding, IconCalendar, IconCheck, IconClock, IconClose, IconEdit, IconPlus, IconSearch, IconSheet, IconTrash, IconUpload, IconUser, IconFilter } from '../../components/Icons'
 import { ExportButton } from '../../components/ExportButton'
 import {
   crm,
@@ -293,7 +293,7 @@ export default function MyFollowUps() {
               aria-expanded={showFilters}
               aria-haspopup="dialog"
             >
-              <IconSliders size={15} /> Filters
+              <IconFilter size={15} /> Filters
               {extraFilters > 0 && <span className="ml-filter-count">{extraFilters}</span>}
             </button>
             {showFilters && (

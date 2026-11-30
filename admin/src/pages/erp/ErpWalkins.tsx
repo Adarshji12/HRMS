@@ -180,8 +180,8 @@ function WalkinForm({ walkin, onClose, onSaved }: { walkin: Walkin | null; onClo
   const ten = (s: string) => s.replace(/[\s\-()]/g, '').replace(/^\+91/, '')
 
   const problems: Record<string, string> = {}
-  if (f.mobile && !/^[6-9]\d{9}$/.test(ten(f.mobile))) problems.mobile = 'Enter a valid 10-digit mobile number.'
-  if (!sameWa && f.whatsapp && !/^[6-9]\d{9}$/.test(ten(f.whatsapp))) problems.whatsapp = 'Enter a valid 10-digit number.'
+  if (f.mobile && !/^\d{10}$/.test(ten(f.mobile))) problems.mobile = 'Enter a valid 10-digit mobile number.'
+  if (!sameWa && f.whatsapp && !/^\d{10}$/.test(ten(f.whatsapp))) problems.whatsapp = 'Enter a valid 10-digit number.'
   if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(f.email)) problems.email = 'Enter a valid email address.'
   if (f.dob && f.dob > new Date().toISOString().slice(0, 10)) problems.dob = 'Date of birth cannot be in the future.'
   const empty: Record<string, boolean> = { mobile: !f.mobile.trim(), whatsapp: !(sameWa ? f.mobile : f.whatsapp).trim(), email: !f.email.trim(), dob: !f.dob, anniversary: !f.anniversary, remark: !f.remark.trim() }

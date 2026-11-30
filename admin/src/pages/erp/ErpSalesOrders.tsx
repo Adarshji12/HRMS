@@ -12,7 +12,7 @@ import { useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { downloadCsv, downloadXlsx } from '../../lib/sheet'
 import {
-  IconCard, IconCheck, IconChevronDown, IconClose, IconDownload, IconEdit, IconMail, IconMore, IconPlus, IconPrinter, IconSearch, IconSheet, IconSliders, IconTrash,
+  IconCard, IconCheck, IconChevronDown, IconClose, IconDownload, IconFilter, IconEdit, IconMail, IconMore, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash,
 } from '../../components/Icons'
 import { crm, todayISO } from '../crm/api'
 import { CrmPage, OwnerSelect } from '../crm/parts'
@@ -217,22 +217,21 @@ export default function ErpSalesOrders() {
     const t = setTimeout(() => setSaved(null), 6000)
     return () => clearTimeout(t)
   }, [saved])
-  const shown = editing ? 'edit' : view ?? (loaded && seller ? 'new' : 'list')
+  const shown = editing ? 'edit' : view ?? 'list'
 
   if (!loaded) return <CrmPage><Loading /></CrmPage>
-  if ((shown === 'new' || shown === 'edit') && seller) {
-    return (
-      <CrmPage>
-        <SalesOrderPage key={editing?.id ?? `new-${fresh}`} so={editing}
-          onClose={() => { if (editing) { setEditing(null); setView('list') } else setFresh((n) => n + 1) }}
-          onShowAll={() => { setEditing(null); setView('list') }}
-          onSaved={(order, submitted) => {
-            setEditing(null); setView('list'); list.reload(); setOpenId(order.id)
-            setSaved(submitted ? `${order.number} was submitted for approval.` : `${order.number} was saved as a draft. Open it any time from the Draft tab to edit or submit it.`)
-          }} />
-      </CrmPage>
-    )
-  }
+  const orderForm = (shown === 'new' || shown === 'edit') && seller ? (
+    <Dialog wide title={editing ? `Edit ${editing.number}` : 'New sales order'}
+      onClose={() => { if (editing) setEditing(null); setView('list') }}>
+      <SalesOrderPage key={editing?.id ?? `new-${fresh}`} so={editing}
+        onClose={() => { if (editing) setEditing(null); setView('list') }}
+        onShowAll={() => { setEditing(null); setView('list') }}
+        onSaved={(order, submitted) => {
+          setEditing(null); setView('list'); list.reload(); setOpenId(order.id)
+          setSaved(submitted ? `${order.number} was submitted for approval.` : `${order.number} was saved as a draft. Open it any time from the Draft tab to edit or submit it.`)
+        }} />
+    </Dialog>
+  ) : null
 
   const book = list.data?.summary ?? {}
   const count = (...names: string[]) => names.reduce((t, n) => t + (book[n]?.count ?? 0), 0)
@@ -353,7 +352,7 @@ export default function ErpSalesOrders() {
         <div className="ivl-filter">
           <button type="button" className={`btn ivl-filter-btn${activeFilters ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={filtering}
             onClick={() => setFiltering((v) => !v)}>
-            <IconSliders size={15} /> Filters{activeFilters > 0 && <span className="ivl-filter-n">{activeFilters}</span>}
+            <IconFilter size={15} /> Filters{activeFilters > 0 && <span className="ivl-filter-n">{activeFilters}</span>}
           </button>
           {filtering && (
             <>
@@ -393,8 +392,8 @@ export default function ErpSalesOrders() {
         </div>
         <div className="ivl-export">
           <button type="button" className="btn" disabled={!total || exportBusy} aria-haspopup="menu" aria-expanded={exporting}
-            title={total ? `Export all ${total} matching` : 'Nothing to export'} onClick={() => setExporting((v) => !v)}>
-            <IconDownload size={15} /> {exportBusy ? 'Exporting…' : 'Export'}
+            aria-label="Export" title={total ? `Export all ${total} matching` : 'Nothing to export'} onClick={() => setExporting((v) => !v)}>
+            {exportBusy ? <span className="ivl-spin" aria-hidden /> : <IconDownload size={15} />}
           </button>
           {exporting && (
             <div className="ivl-export-menu" role="menu" onMouseLeave={() => setExporting(false)}>
@@ -409,11 +408,12 @@ export default function ErpSalesOrders() {
             <button className="btn" onClick={() => setConverting(true)} title="Book an order from an accepted CRM quotation">
               <IconSheet size={15} /> From quotation
             </button>
-            <button className="btn btn-primary" onClick={() => { setFresh((n) => n + 1); setView('new') }}><IconPlus size={15} /> New order</button>
+            <button className="btn btn-primary" onClick={() => { setFresh((n) => n + 1); setView('new') }}><IconPlus size={15} /> Create</button>
           </div>
         )}
         </div>
       </div>
+      {orderForm}
       {saved && <div className="notice notice-ok" role="status" style={{ marginBottom: 12 }}>{saved}</div>}
       {list.error && <ErrorNote>{erpError(list.cause, 'Could not load sales orders')}</ErrorNote>}
       {downloadError && <div style={{ marginBottom: 10 }}><ErrorNote>{downloadError}</ErrorNote></div>}
@@ -606,6 +606,7 @@ async function openData(data: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
+const unitOptions = (cur: string): PickOption[] => [...(cur && !PO_UNITS.includes(cur) ? [cur] : []), ...PO_UNITS].map((u) => ({ value: u, label: u }))
 const SO_MIN_ROWS = 4
 const SO_GST = ['0', '5', '12', '18', '28']
 
@@ -679,23 +680,22 @@ function SoItems({ lines, onChange, items }: {
               const gst = String(Number(l.gst_percent))
               return (
                 <tr key={l.key} className={l.key === activeKey ? 'is-active' : undefined} onFocusCapture={() => setActiveKey(l.key)}>
-                  <td className="sb-c-sr">{n + 1}</td>
-                  <td className="sb-c-item">
+                  <td className="sb-c-sr" data-label="Sr">{n + 1}</td>
+                  <td className="sb-c-item" data-label="Item name">
                     <SearchSelect label={`Item, line ${n + 1}`} value={l.item_id} onChange={(v) => pick(l.key, v)} options={options} clearable
                       placeholder="Search item name or code…" empty="No item matches" />
                   </td>
-                  <td className="sof-c-desc"><input value={l.description} onChange={(e) => set(l.key, { description: e.target.value })}
+                  <td className="sof-c-desc" data-label="Description"><input value={l.description} onChange={(e) => set(l.key, { description: e.target.value })}
                     placeholder={l.item_id ? 'Description' : 'Or type a line by hand'} aria-label={`Description, line ${n + 1}`} /></td>
-                  <td className="sb-c-hsn"><input value={l.hsn_sac} placeholder="8471" onChange={(e) => set(l.key, { hsn_sac: e.target.value })} aria-label={`HSN/SAC, line ${n + 1}`} /></td>
-                  <td className="sb-c-qty"><input placeholder="1" inputMode="decimal" className={qtyBad ? 'is-bad' : undefined} value={on || l.quantity !== '1' ? l.quantity : ''}
+                  <td className="sb-c-hsn" data-label="HSN / SAC"><input value={l.hsn_sac} placeholder="8471" onChange={(e) => set(l.key, { hsn_sac: e.target.value })} aria-label={`HSN/SAC, line ${n + 1}`} /></td>
+                  <td className="sb-c-qty" data-label="Qty"><input placeholder="1" inputMode="decimal" className={qtyBad ? 'is-bad' : undefined} value={on || l.quantity !== '1' ? l.quantity : ''}
                     onChange={(e) => set(l.key, { quantity: e.target.value })} aria-label={`Quantity, line ${n + 1}`} /></td>
-                  <td className="sb-c-unit"><input placeholder="Nos" list="sof-units" value={on || l.uom !== 'Nos' ? l.uom : ''}
-                    onChange={(e) => set(l.key, { uom: e.target.value })} aria-label={`Unit, line ${n + 1}`} /></td>
-                  <td className="sb-c-rate"><input inputMode="decimal" value={l.rate} placeholder={on ? '0.00' : ''}
+                  <td className="sb-c-unit" data-label="Unit"><SearchSelect label={`Unit, line ${n + 1}`} value={l.uom} onChange={(v) => set(l.key, { uom: v || 'Nos' })} options={unitOptions(l.uom)} placeholder="Nos" empty="No match" /></td>
+                  <td className="sb-c-rate" data-label="Rate"><input inputMode="decimal" value={l.rate} placeholder={on ? '0.00' : ''}
                     onChange={(e) => set(l.key, { rate: e.target.value })} aria-label={`Rate, line ${n + 1}`} /></td>
-                  <td className="sof-c-disc"><input inputMode="decimal" className={discBad ? 'is-bad' : undefined} value={l.discount_percent} placeholder={on ? '0' : ''}
+                  <td className="sof-c-disc" data-label="Disc %"><input inputMode="decimal" className={discBad ? 'is-bad' : undefined} value={l.discount_percent} placeholder={on ? '0' : ''}
                     onChange={(e) => set(l.key, { discount_percent: e.target.value })} aria-label={`Discount percent, line ${n + 1}`} /></td>
-                  <td className="sb-c-gst">
+                  <td className="sb-c-gst" data-label="GST %">
                     {on && (
                       <select value={gst} onChange={(e) => set(l.key, { gst_percent: e.target.value })} aria-label={`GST, line ${n + 1}`}>
                         {!SO_GST.includes(gst) && <option value={gst}>{gst}%</option>}
@@ -703,7 +703,7 @@ function SoItems({ lines, onChange, items }: {
                       </select>
                     )}
                   </td>
-                  <td className="sb-c-amt" title={p.amount > 0 ? `Taxable ${rupees(p.taxable)}${p.disc > 0 ? ` after ${rupees(p.disc)} discount` : ''} + GST ${rupees(p.gst)}` : undefined}>
+                  <td className="sb-c-amt" data-label="Amount" title={p.amount > 0 ? `Taxable ${rupees(p.taxable)}${p.disc > 0 ? ` after ${rupees(p.disc)} discount` : ''} + GST ${rupees(p.gst)}` : undefined}>
                     {p.amount > 0 ? rupees(p.amount) : ''}
                   </td>
                   <td className="sb-c-x">
@@ -1154,7 +1154,7 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
     fields.orderOf(section).map((key) => <Fragment key={key}>{panelNodes[key]}</Fragment>)
 
   return (
-    <div className="sb sb-page sof" onKeyDown={(e) => { if (e.key === 'F3') { e.preventDefault(); setPickerOpen(true) } }}>
+    <div className="sb sb-themed sof" onKeyDown={(e) => { if (e.key === 'F3') { e.preventDefault(); setPickerOpen(true) } }}>
       <div className="sb-bar">
         <span className="sb-bar-icon" aria-hidden><IconSheet size={17} /></span>
         <div className="sb-bar-text">

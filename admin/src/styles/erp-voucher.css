@@ -78,3 +78,49 @@
 .vc-bal { white-space: nowrap; color: var(--text-secondary); font-size: 13px; }
 .vc-lines th, .vc-lines td { padding-inline: 10px; }
 .vc-add { justify-self: start; }
+
+/* ---- create popup: the same look as the purchase order / purchase bill popups ---- */
+.crm-dialog .vc-themed { background: var(--surface-2); padding: 12px; gap: 8px; overflow-y: auto; max-height: calc(100vh - 150px); }
+.vc-themed .vc-sec { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; justify-self: start; width: fit-content; margin: 0 0 -2px; padding: 6px 18px 6px 12px; border-radius: 12px 12px 12px 0; background: var(--brand); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.vc-themed .vc-cols { gap: 12px; }
+.vc-themed .vc-box { padding: 10px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-1); }
+.vc-themed .vc-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin: 0 0 8px; }
+.vc-themed .vc-grid2.vc-box { margin-bottom: 8px; }
+.vc-themed .vc-field { gap: 1px; padding: 5px 12px 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); min-height: 48px; justify-content: center; }
+.vc-themed .vc-box .vc-field { border: 0; padding: 0; min-height: 0; }
+.vc-themed .vc-grid2.vc-box .vc-field { border: 1px solid var(--border); padding: 5px 12px 4px; min-height: 48px; }
+.vc-themed .vc-field > span { font-size: 10.5px; }
+.vc-themed .vc-field input { height: 24px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.vc-themed .vc-field textarea { border: 0; padding: 0; background: transparent; box-shadow: none; }
+.vc-themed .vc-field:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.vc-themed .vc-field > b { min-height: 24px; }
+.vc-themed .vc-totals { background: var(--surface-1); border-radius: 14px; }
+.vc-themed .vc-ledger-note { margin: 8px 2px 0; }
+/* posting lines as cards */
+.vc-posts { display: grid; gap: 8px; }
+.vc-themed .vc-lines, .vc-themed .vc-lines tbody { display: block; width: 100%; border: 0; background: transparent; }
+.vc-themed .vc-lines thead { display: none; }
+.vc-themed .vc-lines tbody { display: grid; gap: 8px; }
+.vc-themed .vc-lines tbody tr { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-1); }
+.vc-themed .vc-lines tbody tr.is-on { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); background: var(--surface-1); }
+.vc-themed .vc-lines td { display: flex; flex-direction: column; gap: 3px; padding: 0 !important; border: 0 !important; min-width: 0; }
+.vc-themed .vc-lines td[data-label]::before { content: attr(data-label); font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
+.vc-themed .vc-lines td[data-label="Dr / Cr"] { grid-column: span 2; }
+.vc-themed .vc-lines td.vc-pick { grid-column: span 6; }
+.vc-themed .vc-lines td.vc-bal { grid-column: span 4; text-align: left; justify-content: center; padding-top: 18px !important; }
+.vc-themed .vc-lines td[data-label="Debit"], .vc-themed .vc-lines td[data-label="Credit"] { grid-column: span 3; }
+.vc-themed .vc-lines td[data-label="Short narration"] { grid-column: span 5; }
+.vc-themed .vc-lines td.vc-x { grid-column: span 1; align-self: end; }
+.vc-themed .vc-lines select { width: 100%; height: 38px; }
+.vc-themed .vc-lines input { width: 100%; height: 38px; }
+.vc-themed .vc-lines td.num input { min-width: 0; }
+.vc-themed .vc-lines td:nth-child(6) input { min-width: 0; }
+.vc-themed .vc-add { justify-self: start; }
+
+/* one column: general info, narration, then totals */
+.vc-themed .vc-cols { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.vc-themed .vc-grid2 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) { .vc-themed .vc-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.vc-themed .vc-wide textarea { min-height: 44px; resize: vertical; }
+.vc-themed .vc-totals { max-width: 100%; }
+.vc-themed .vc-ledger-note { margin: 6px 4px 0; }

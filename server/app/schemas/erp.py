@@ -143,7 +143,7 @@ class VendorIn(_In):
             digits = digits[2:]
         elif digits.startswith("0") and len(digits) == 11:
             digits = digits[1:]
-        if not re.fullmatch(r"[6-9]\d{9}", digits):
+        if not re.fullmatch(r"\d{10}", digits):
             raise ValueError("Enter a valid 10-digit mobile number.")
         return digits
 
@@ -330,7 +330,9 @@ class PoLineIn(_In):
 
 
 class PurchaseOrderIn(_In):
-    vendor_id: uuid.UUID
+    #: Either: the ledger the order is raised against, or (older orders) a vendor record.
+    ledger_id: uuid.UUID | None = None
+    vendor_id: uuid.UUID | None = None
     requisition_id: uuid.UUID | None = None
     sales_order_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
@@ -351,6 +353,12 @@ class PurchaseOrderIn(_In):
     terms: str | None = None
     notes: str | None = None
     lines: list[PoLineIn] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _needs_party(self):
+        if not self.ledger_id and not self.vendor_id:
+            raise ValueError("Choose the party the order is for.")
+        return self
 
 
 class AcknowledgeIn(_In):
@@ -741,7 +749,7 @@ def _mobile(v: str | None, label: str) -> str | None:
     digits = re.sub(r"[\s\-()]", "", v)
     if digits.startswith("+91"):
         digits = digits[3:]
-    if not re.fullmatch(r"[6-9]\d{9}", digits):
+    if not re.fullmatch(r"\d{10}", digits):
         raise ValueError(f"{label} must be a valid 10-digit mobile number.")
     return digits
 
@@ -1002,12 +1010,15 @@ class SaleBillLineIn(_In):
 
 class SaleBillIn(_In):
     bill_date: date | None = None
-    doc_type: Literal["bill", "quotation", "return", "issue"] = "bill"
+    doc_type: Literal["bill", "quotation", "return", "issue", "purchase", "purchase_return", "receive"] = "bill"
     #: A stock issue goes to a name, department or place rather than a ledger.
     issued_to: str | None = Field(default=None, max_length=160)
     valid_till: date | None = None
     #: A sale return: the number of the bill the goods came back against.
     against_number: str | None = Field(default=None, max_length=40)
+    #: A purchase bill: the supplier's own invoice number and date.
+    supplier_inv_no: str | None = Field(default=None, max_length=40)
+    supplier_inv_date: date | None = None
     bill_type: Literal["credit", "cash"] = "credit"
     ledger_id: uuid.UUID | None = None
     walkin_id: uuid.UUID | None = None

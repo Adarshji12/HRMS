@@ -1158,7 +1158,7 @@ function VendorForm({ vendor, onClose, onSaved }: { vendor: Vendor | null; onClo
   /* Shown under the field once it has something typed; an empty optional field is fine. */
   const phoneDigits = value('phone').replace(/[\s\-()]/g, '').replace(/^(\+91|0)/, '')
   const problems: Record<string, string> = {}
-  if (value('phone').trim() && !/^[6-9]\d{9}$/.test(phoneDigits)) problems.phone = 'Enter a valid 10-digit mobile number.'
+  if (value('phone').trim() && !/^\d{10}$/.test(phoneDigits)) problems.phone = 'Enter a valid 10-digit mobile number.'
   if (value('email').trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(value('email').trim())) problems.email = 'Enter a valid email address, like name@company.com.'
   if (value('pincode').trim() && !/^\d{6}$/.test(value('pincode').trim())) problems.pincode = 'PIN code must be 6 digits.'
   const invalid = Object.keys(problems).length > 0

@@ -10,8 +10,8 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconCard, IconCheck, IconClose, IconDownload, IconEdit, IconMail, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash } from '../../components/Icons'
-import { CONDITIONS, erp, erpError, qtyText, rupees, type Item, type PurchaseOrder } from './api'
+import { IconCard, IconCheck, IconClose, IconDownload, IconFilter, IconEdit, IconMail, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash } from '../../components/Icons'
+import { CONDITIONS, erp, erpError, qtyText, rupees, type Item, type Ledger, type PurchaseOrder } from './api'
 import {
   DateText, DecideBar, Dialog, ErpPage, ErpState, Field,
   Note, ReasonDialog, SearchSelect, useAccess, useItems, useRun,
@@ -25,8 +25,10 @@ import { RowMenu } from './ErpBilling'
 import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import { cells, heads, type Col } from './listColumns'
 import PurchaseOrderPrint, { downloadPurchaseOrderPdf, purchaseOrderPdfBase64 } from './PurchaseOrderPrint'
+import '../../styles/invoice.css'
 import '../../styles/salebill.css'
 import '../../styles/so-form.css'
+import '../../styles/salebill-theme.css'
 
 
 type PoView = '' | 'pending' | 'open' | 'overdue' | 'attention'
@@ -107,6 +109,7 @@ export default function ErpPurchaseOrders() {
   const [openId, setOpenId] = useState<string | null>(params.get('open'))
   const [editing, setEditing] = useState<PurchaseOrder | 'new' | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [filtering, setFiltering] = useState(false)
   const submitting = useRun(() => list.reload())
   const [printing, setPrinting] = useState<PurchaseOrder | null>(null)
   const [sending, setSending] = useState<PurchaseOrder | null>(null)
@@ -118,20 +121,18 @@ export default function ErpPurchaseOrders() {
   const buyer = can('can_manage_procurement')
   const [view, setView] = useState<'new' | 'list' | null>(params.get('open') ? 'list' : null)
   const [fresh, setFresh] = useState(0)
-  const shown = view ?? (loaded && buyer ? 'new' : 'list')
+  const shown = editing ? 'edit' : view ?? 'list'
 
   if (!loaded) return <CrmPage><Loading /></CrmPage>
-  if ((shown === 'new' || editing) && buyer) {
-    const draft = editing && editing !== 'new' ? editing : null
-    return (
-      <CrmPage>
-        <PoForm key={draft?.id ?? `new-${fresh}`} po={draft}
-          onClose={() => { if (editing) { setEditing(null); setView('list') } else setFresh((n) => n + 1) }}
-          onShowAll={() => { setEditing(null); setView('list') }}
-          onSaved={(saved) => { setEditing(null); setView('list'); list.reload(); setOpenId(saved.id) }} />
-      </CrmPage>
-    )
-  }
+  const orderForm = (shown === 'new' || shown === 'edit') && buyer ? (
+    <Dialog wide title={editing && editing !== 'new' ? `Edit ${editing.number}` : 'New purchase order'}
+      onClose={() => { setEditing(null); setView('list') }}>
+      <PoForm key={editing && editing !== 'new' ? editing.id : `new-${fresh}`} po={editing && editing !== 'new' ? editing : null}
+        onClose={() => { setEditing(null); setView('list') }}
+        onShowAll={() => { setEditing(null); setView('list') }}
+        onSaved={(saved) => { setEditing(null); setView('list'); list.reload(); setOpenId(saved.id) }} />
+    </Dialog>
+  ) : null
 
   const all = list.data ?? []
   const live = all.filter((po) => po.status !== 'cancelled')
@@ -151,6 +152,7 @@ export default function ErpPurchaseOrders() {
   const open = all.filter((po) => OPEN_STATES.includes(po.status))
   const overdue = all.filter((po) => po.is_overdue)
   const attention = all.filter((po) => po.status === 'draft' || po.status === 'rejected')
+  const activeFilters = [status, vendorId, from, to].filter(Boolean).length
   const filtered = Boolean(q || status || vendorId || from || to || card)
   const clear = () => { setQ(''); setStatus(''); setVendorId(''); setFrom(''); setTo(''); setCard('') }
   const cards: [PoView, string, string, string][] = [
@@ -189,16 +191,38 @@ export default function ErpPurchaseOrders() {
       <div className="crm-bar itl-bar pol-bar">
         <div className="crm-search"><IconSearch size={15} />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search PO, vendor, item, warehouse" /></div>
-        <select value={status} onChange={(e) => { setStatus(e.target.value); setCard('') }} aria-label="Status">
-          <option value="">All statuses</option>
-          {PO_STATUS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-        </select>
-        <select value={vendorId} onChange={(e) => setVendorId(e.target.value)} aria-label="Vendor" className="pol-vendor">
-          <option value="">All vendors</option>
-          {vendors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
-        <label className="pol-date"><span>From</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="pol-date"><span>To</span><input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+        <div className="ivl-filter">
+          <button type="button" className={`btn ivl-filter-btn${activeFilters ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={filtering}
+            onClick={() => setFiltering((v) => !v)}>
+            <IconFilter size={15} /> Filters{activeFilters > 0 && <span className="ivl-filter-n">{activeFilters}</span>}
+          </button>
+          {filtering && (
+            <>
+              <div className="ivl-filter-scrim" onClick={() => setFiltering(false)} />
+              <div className="ivl-filter-pop" role="dialog" aria-label="Filters">
+                <div className="ivl-filter-grid">
+                  <label><span>Status</span>
+                    <select value={status} onChange={(e) => { setStatus(e.target.value); setCard('') }} aria-label="Status">
+                      <option value="">All statuses</option>
+                      {PO_STATUS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                    </select></label>
+                  <label><span>Vendor</span>
+                    <select value={vendorId} onChange={(e) => setVendorId(e.target.value)} aria-label="Vendor">
+                      <option value="">All vendors</option>
+                      {vendors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                    </select></label>
+                  <label><span>From</span><input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
+                  <label><span>To</span><input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+                </div>
+                <div className="ivl-filter-foot">
+                  <span>{rows.length} of {all.length} match</span>
+                  <button type="button" className="btn btn-sm" disabled={!activeFilters} onClick={() => { setStatus(''); setVendorId(''); setFrom(''); setTo('') }}>Clear all</button>
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => setFiltering(false)}>Done</button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
         {filtered && <button type="button" className="btn btn-sm" onClick={clear}>Clear</button>}
         {list.data && <span className="itl-count">{rows.length} of {all.length}</span>}
         <div className="crm-push" style={{ display: 'flex', alignItems: 'center' }}>
@@ -214,8 +238,9 @@ export default function ErpPurchaseOrders() {
             </div>
           )}
         </div>
-        {buyer && <button type="button" className="btn btn-primary" onClick={() => { setFresh((n) => n + 1); setView('new') }}><IconPlus size={15} /> New PO</button>}
+        {buyer && <button type="button" className="btn btn-primary" onClick={() => { setFresh((n) => n + 1); setView('new') }}><IconPlus size={15} /> Create</button>}
       </div>
+      {orderForm}
       {list.error && <ErrorNote>{erpError(list.cause, 'Could not load purchase orders')}</ErrorNote>}
       {notice && <div className="notice notice-ok" role="status" style={{ marginBottom: 10 }}>{notice}</div>}
       {pdfError && <div style={{ marginBottom: 10 }}><ErrorNote>{pdfError}</ErrorNote></div>}
@@ -408,6 +433,7 @@ export function PoItems({ lines, onChange, items, company, sell, minDate, grid }
   )
 }
 
+const unitOptions = (cur: string): PickOption[] => [...(cur && !PO_UNITS.includes(cur) ? [cur] : []), ...PO_UNITS].map((u) => ({ value: u, label: u }))
 const PO_MIN_ROWS = 4
 const PO_GST = ['0', '5', '12', '18', '28']
 
@@ -450,7 +476,7 @@ function PoSheet({ lines, onChange, options, items, sell, company, minDate }: {
   return (
     <section className="pof-sec sof-items pos-items">
       <header className="pof-sec-head">
-        <h3>Item details</h3>
+        <h3 className="pof-tab"><IconSheet size={15} /> Item details</h3>
         <span>{company ? `${company} items · ` : ''}{count} {count === 1 ? 'line' : 'lines'}</span>
       </header>
       <div className="sb-grid">
@@ -473,36 +499,35 @@ function PoSheet({ lines, onChange, options, items, sell, company, minDate }: {
               const gst = String(Number(l.gst_percent))
               return (
                 <tr key={l.key} className={l.key === activeKey ? 'is-active' : undefined} onFocusCapture={() => setActiveKey(l.key)}>
-                  <td className="sb-c-sr">{n + 1}</td>
-                  <td className="sb-c-item">
+                  <td className="sb-c-sr" data-label="Sr">{n + 1}</td>
+                  <td className="sb-c-item" data-label="Item name">
                     <SearchSelect label={`Item, line ${n + 1}`} value={l.item_id} onChange={(v) => pick(l.key, v)} options={options} clearable
                       placeholder="Search item name or code…" empty={company ? `No ${company} items in the Item Master` : 'No item matches'} />
                   </td>
-                  <td className="sof-c-desc"><input value={l.description} onChange={(e) => set(l.key, { description: e.target.value })}
+                  <td className="sof-c-desc" data-label="Description"><input value={l.description} onChange={(e) => set(l.key, { description: e.target.value })}
                     placeholder={l.item_id ? 'Description' : 'Or type a line by hand'} aria-label={`Description, line ${n + 1}`} /></td>
-                  <td className="sb-c-hsn"><input value={l.hsn_sac} placeholder="8471" onChange={(e) => set(l.key, { hsn_sac: e.target.value })} aria-label={`HSN/SAC, line ${n + 1}`} /></td>
-                  <td className="sb-c-qty"><input placeholder="1" inputMode="decimal" className={qtyBad ? 'is-bad' : undefined} value={on || l.quantity !== '1' ? l.quantity : ''}
+                  <td className="sb-c-hsn" data-label="HSN / SAC"><input value={l.hsn_sac} placeholder="8471" onChange={(e) => set(l.key, { hsn_sac: e.target.value })} aria-label={`HSN/SAC, line ${n + 1}`} /></td>
+                  <td className="sb-c-qty" data-label="Qty"><input placeholder="1" inputMode="decimal" className={qtyBad ? 'is-bad' : undefined} value={on || l.quantity !== '1' ? l.quantity : ''}
                     onChange={(e) => set(l.key, { quantity: e.target.value })} aria-label={`Quantity, line ${n + 1}`} /></td>
-                  <td className="sb-c-unit"><input placeholder="Nos" list="poi-units" value={on || l.uom !== 'Nos' ? l.uom : ''}
-                    onChange={(e) => set(l.key, { uom: e.target.value })} aria-label={`Unit, line ${n + 1}`} /></td>
-                  <td className="sb-c-rate"><input inputMode="decimal" value={l.rate} placeholder={on ? '0.00' : ''}
+                  <td className="sb-c-unit" data-label="Unit"><SearchSelect label={`Unit, line ${n + 1}`} value={l.uom} onChange={(v) => set(l.key, { uom: v || 'Nos' })} options={unitOptions(l.uom)} placeholder="Nos" empty="No match" /></td>
+                  <td className="sb-c-rate" data-label="Rate"><input inputMode="decimal" value={l.rate} placeholder="Enter rate"
                     onChange={(e) => set(l.key, { rate: e.target.value })} aria-label={`Rate, line ${n + 1}`} /></td>
-                  <td className="sof-c-disc"><input inputMode="decimal" className={discBad ? 'is-bad' : undefined} value={l.discount_percent} placeholder={on ? '0' : ''}
+                  <td className="sof-c-disc" data-label="Disc %"><input inputMode="decimal" className={discBad ? 'is-bad' : undefined} value={l.discount_percent} placeholder="Enter discount %"
                     onChange={(e) => set(l.key, { discount_percent: e.target.value })} aria-label={`Discount percent, line ${n + 1}`} /></td>
-                  <td className="sb-c-gst">
-                    {on && (
+                  <td className="sb-c-gst" data-label="GST %">
+                    {(
                       <select value={gst} onChange={(e) => set(l.key, { gst_percent: e.target.value })} aria-label={`GST, line ${n + 1}`}>
                         {!PO_GST.includes(gst) && <option value={gst}>{gst}%</option>}
                         {PO_GST.map((g) => <option key={g} value={g}>{g}%</option>)}
                       </select>
                     )}
                   </td>
-                  <td className="pos-c-date">
-                    {on && <input type="date" value={l.expected_date ?? ''} min={minDate} className={dateBad ? 'is-bad' : undefined}
+                  <td className="pos-c-date" data-label="Delivery">
+                    {<input type="date" value={l.expected_date ?? ''} min={minDate} className={dateBad ? 'is-bad' : undefined}
                       title="When this line is wanted, if not the order's expected date" onChange={(e) => set(l.key, { expected_date: e.target.value })} aria-label={`Delivery date, line ${n + 1}`} />}
                   </td>
-                  <td className="sb-c-amt" title={p.amount > 0 ? `Taxable ${rupees(p.taxable)}${p.disc > 0 ? ` after ${rupees(p.disc)} discount` : ''} + GST ${rupees(p.gst)}` : undefined}>
-                    {p.amount > 0 ? rupees(p.amount) : ''}
+                  <td className="sb-c-amt" data-label="Amount" title={p.amount > 0 ? `Taxable ${rupees(p.taxable)}${p.disc > 0 ? ` after ${rupees(p.disc)} discount` : ''} + GST ${rupees(p.gst)}` : undefined}>
+                    {rupees(p.amount)}
                   </td>
                   <td className="sb-c-x">
                     {on && <button type="button" className="sb-del" title="Remove line" aria-label={`Remove line ${n + 1}`} onClick={() => remove(l.key)}><IconTrash size={13} /></button>}
@@ -629,6 +654,9 @@ function taxRows(lines: PoLine[], priced: ReturnType<typeof priceLine>[], inter:
 
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase())
 const DELIVERY_TERMS = ['Door delivery', 'FOR destination', 'Ex-works', 'Freight extra', 'Courier', 'Pickup by us']
+/** The usual terms as picker options; a value saved earlier that is not one of them stays selectable. */
+const termOptions = (list: string[], current: string): PickOption[] =>
+  [...(current && !list.includes(current) ? [current] : []), ...list].map((t) => ({ value: t, label: t }))
 const PAY_TERMS = ['Advance', '15 days', '30 days', '45 days', '60 days', 'Against delivery']
 
 const PO_SECTIONS: FieldSection[] = [
@@ -642,7 +670,7 @@ const PO_SECTIONS: FieldSection[] = [
 // moved or hidden but not made "mandatory". The date starts mandatory because the
 // form already marks it required. The lines and the totals are not configurable.
 const PO_FIELDS: FieldDef[] = [
-  { key: 'vendor_id', label: 'Vendor', section: 'header', fixed: true },
+  { key: 'vendor_id', label: 'Party (ledger)', section: 'header', fixed: true },
   { key: 'po_number', label: 'PO no. (assigned)', section: 'header', fixed: true },
   { key: 'order_date', label: 'Date', section: 'header', initial: 'mandatory' },
   { key: 'company', label: 'Company', section: 'header' },
@@ -673,13 +701,13 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
   const { user } = useAuth()
   const defaults = useQuery('crm-quotation-defaults', () => crm.quotationDefaults())
   const items = useItems()
-  // Every vendor, so a draft or suspended one shows why it cannot be picked.
-  const vendors = useQuery('erp-vendors-all', () => erp.vendors({}))
+  // Orders are raised against ledgers, the same list the sale bill picks its party from.
+  const ledgers = useQuery<Ledger[]>('erp-po-ledgers', () => erp.ledgers())
   const warehouses = useQuery('erp-wh-active', () => erp.warehouses(true))
   const companies = useQuery<Array<{ id: string; name: string; is_active: boolean }>>(
     'crm-master-item-companies', () => crm.masters('item-companies'))
   const [head, setHead] = useState({
-    vendor_id: po?.vendor_id ?? '', warehouse_id: po?.warehouse_id ?? '', expected_date: po?.expected_date ?? '',
+    ledger_id: po?.ledger_id ?? '', vendor_id: po?.ledger_id ? '' : po?.vendor_id ?? '', warehouse_id: po?.warehouse_id ?? '', expected_date: po?.expected_date ?? '',
     order_date: po?.order_date ?? todayISO(), company: po?.company ?? '',
     payment_terms: po?.payment_terms ?? '', delivery_terms: po?.delivery_terms ?? '', freight: po?.freight ?? '0',
     other_charges: po?.other_charges && Number(po.other_charges) ? String(Number(po.other_charges)) : '',
@@ -712,16 +740,18 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
   const { busy, error, run } = useRun()
   const set = (k: keyof typeof head, v: string) => setHead((h) => ({ ...h, [k]: v }))
 
-  const vendor = (vendors.data ?? []).find((v) => v.id === head.vendor_id)
+  const ledger = (ledgers.data ?? []).find((l) => l.id === head.ledger_id)
+  const vendor = ledger ? {
+    gstin: ledger.gstin, state: ledger.state, contact_name: ledger.contact_person, phone: ledger.mobile,
+    payment_terms_days: ledger.credit_days || 30, advance_allowed: false, is_msme: false,
+  } : undefined
   const wh = (warehouses.data ?? []).find((w) => w.id === head.warehouse_id)
-  const vendorOptions: PickOption[] = (vendors.data ?? [])
-    .slice().sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') || a.legal_name.localeCompare(b.legal_name))
-    .map((v) => ({
-      value: v.id, label: v.legal_name, hint: [v.code, v.gstin, v.state && titleCase(v.state)].filter(Boolean).join(' · '),
-      tag: v.status === 'active' ? undefined : v.status === 'pending' ? 'Awaiting approval' : titleCase(v.status),
-      disabled: v.status !== 'active' && v.id !== po?.vendor_id,
+  const isCreditor = (l: Ledger) => /creditor|supplier/i.test(l.account_group)
+  const vendorOptions: PickOption[] = (ledgers.data ?? []).filter((l) => l.is_active || l.id === head.ledger_id)
+    .slice().sort((a, b) => Number(isCreditor(b)) - Number(isCreditor(a)) || a.name.localeCompare(b.name))
+    .map((l) => ({
+      value: l.id, label: l.name, hint: [l.code, l.account_group, l.gstin, l.state && titleCase(l.state)].filter(Boolean).join(' · '),
     }))
-  const activeVendors = (vendors.data ?? []).filter((v) => v.status === 'active').length
   const whOptions: PickOption[] = (warehouses.data ?? []).map((w) => ({
     value: w.id, label: w.name, hint: [w.code, w.state && titleCase(w.state)].filter(Boolean).join(' · '), tag: titleCase(w.kind),
   }))
@@ -751,12 +781,10 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
   const fieldNodes: Record<string, ReactNode> = {
     vendor_id: (
       <div className="sb-f c5 sof-cust">
-        <span>Vendor <b className="pof-req">*</b></span>
-        <SearchSelect label="Vendor" value={head.vendor_id} onChange={(v) => set('vendor_id', v)} options={vendorOptions}
-          placeholder={vendors.data && activeVendors === 0 ? 'No active vendor yet' : 'Search vendor by name, code or GSTIN'}
-          empty="No vendor matches"
-          footer={vendors.data && activeVendors < vendors.data.length
-            ? <>Only <b>active</b> vendors can be ordered from. Approve others in Master › ERP Master › Vendors.</> : undefined} />
+        <span>Party <b className="pof-req">*</b></span>
+        <SearchSelect label="Party" value={head.ledger_id} onChange={(v) => setHead((h) => ({ ...h, ledger_id: v, vendor_id: '' }))} options={vendorOptions}
+          placeholder={head.vendor_id && !head.ledger_id ? (po?.vendor_name ?? 'Choose a ledger') : 'Search ledger by name, code or GSTIN'}
+          empty="No ledger matches — add it in Master › Ledger" />
       </div>
     ),
     po_number: (
@@ -793,17 +821,18 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
       </label>
     ),
     payment_terms: fm('payment_terms') !== 'hide' && (
-      <label className="sb-f c3">
+      <div className="sb-f c3">
         <span>Payment{star('payment_terms')}</span>
-        <input list="pof-pay" value={head.payment_terms} aria-label="Payment terms" onChange={(e) => set('payment_terms', e.target.value)}
-          placeholder={vendor ? `${vendor.payment_terms_days} days (vendor default)` : 'From the vendor if blank'} />
-      </label>
+        <SearchSelect label="Payment terms" value={head.payment_terms} onChange={(v) => set('payment_terms', v)} clearable options={termOptions(PAY_TERMS, head.payment_terms)}
+          placeholder={vendor ? `${vendor.payment_terms_days} days (vendor default)` : 'From the vendor if blank'} empty="No match" />
+      </div>
     ),
     delivery_terms: fm('delivery_terms') !== 'hide' && (
-      <label className="sb-f c3">
+      <div className="sb-f c3">
         <span>Delivery{star('delivery_terms')}</span>
-        <input list="pof-del" value={head.delivery_terms} aria-label="Delivery terms" onChange={(e) => set('delivery_terms', e.target.value)} placeholder="e.g. Door delivery" />
-      </label>
+        <SearchSelect label="Delivery terms" value={head.delivery_terms} onChange={(v) => set('delivery_terms', v)} clearable options={termOptions(DELIVERY_TERMS, head.delivery_terms)}
+          placeholder="e.g. Door delivery" empty="No match" />
+      </div>
     ),
     vendor_quote_ref: fm('vendor_quote_ref') !== 'hide' && (
       <label className="sb-f c4">
@@ -856,7 +885,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
   }
   const fieldsOf = (section: string) =>
     fields.orderOf(section).map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)
-  const problem = !head.vendor_id ? 'Choose a vendor to begin'
+  const problem = !head.ledger_id && !head.vendor_id ? 'Choose a party to begin'
     : !filled.length ? 'Add at least one item'
       : linesBad ? 'Each item needs a quantity above 0, a rate and a discount of 100 % or less'
         : datesBad || lineDatesBad ? 'A delivery date cannot be before the PO date'
@@ -869,7 +898,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
   function save(submit = false) {
     void run(async () => {
       let saved = await erp.savePurchaseOrder({
-      ...head, vendor_quote_date: head.vendor_quote_date || null, company: head.company || null, other_charges: head.other_charges || '0', warehouse_id: head.warehouse_id || null, expected_date: head.expected_date || null,
+      ...head, ledger_id: head.ledger_id || null, vendor_id: head.ledger_id ? null : head.vendor_id || null, vendor_quote_date: head.vendor_quote_date || null, company: head.company || null, other_charges: head.other_charges || '0', warehouse_id: head.warehouse_id || null, expected_date: head.expected_date || null,
       order_date: head.order_date || null, payment_terms: head.payment_terms || null, delivery_terms: head.delivery_terms || null,
       requisition_id: po?.requisition_id ?? null, sales_order_id: po?.sales_order_id ?? null,
       lines: filled.map((l) => ({
@@ -912,7 +941,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
 
   const total = lines.reduce((t, l) => t + priceLine(l).amount, 0) + Number(head.freight || 0) + Number(head.other_charges || 0)
   return (
-    <div className="sb sb-page sof">
+    <div className="sb sb-themed sof">
       <div className="sb-bar">
         <span className="sb-bar-icon" aria-hidden><IconSheet size={17} /></span>
         <div className="sb-bar-text">
@@ -930,7 +959,8 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
         <button type="button" className="btn btn-sm" onClick={onShowAll}><IconSheet size={14} /> All purchase orders</button>
       </div>
 
-      <div className="sb-head sof-head">
+      <div className="pof-tab"><IconSheet size={15} /> Order information</div>
+      <div className="sb-head sof-head pof-head4">
         {fieldsOf('header')}
         <datalist id="pof-pay">{PAY_TERMS.map((t) => <option key={t} value={t} />)}</datalist>
         <datalist id="pof-del">{DELIVERY_TERMS.map((t) => <option key={t} value={t} />)}</datalist>
@@ -1006,7 +1036,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
 
         <div className="sof-p-sum">
           <PoSummary lines={lines} freight={Number(head.freight || 0)} other={Number(head.other_charges || 0)}
-            companyState={next.data?.company_state ?? null} vendorState={vendor?.state ?? null} vendorChosen={Boolean(vendor)} />
+            companyState={next.data?.company_state ?? null} vendorState={vendor?.state ?? null} vendorChosen={Boolean(vendor)} party="party" />
         </div>
       </div>
 

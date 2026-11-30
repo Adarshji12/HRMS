@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Loading, ErrorNote } from '../../components/ui'
-import { IconChevronDown, IconDownload, IconFilter, IconFolder, IconPlus, IconSearch } from '../../components/Icons'
+import { IconDownload, IconFilter, IconPlus, IconSearch } from '../../components/Icons'
 import { downloadCsv } from '../../lib/sheet'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import { Dialog } from '../crm/parts'
@@ -22,7 +22,7 @@ const dash = <span className="sl-dim">—</span>
 type Col = ColumnDef & { td: (b: SaleBill, index: number) => React.ReactNode; className?: string; thClass?: string }
 
 export default function ErpDocList({ kind, word, rows, loading, error, canNew, onNew, onOpen }: {
-  kind: 'quotation' | 'return' | 'issue'
+  kind: 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive'
   word: string
   rows: SaleBill[]
   loading: boolean
@@ -31,8 +31,12 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
   onNew: () => void
   onOpen: (b: SaleBill) => void
 }) {
-  const ret = kind === 'return'
-  const issue = kind === 'issue'
+  const pret = kind === 'purchase_return'
+  const ret = kind === 'return' || pret
+  const recv = kind === 'receive'
+  const issue = kind === 'issue' || recv
+  const pur = kind === 'purchase'
+  const noun = ret ? 'returns' : recv ? 'receipts' : issue ? 'issues' : pur ? 'bills' : 'quotations'
   const [q, setQ] = useState('')
   const [from, setFrom] = useState(firstOfMonth)
   const [to, setTo] = useState(todayISO)
@@ -42,31 +46,37 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
 
   const COLUMNS: Col[] = useMemo(() => [
     { key: 'no', label: '#', thClass: 'sl-c', className: 'sl-c sl-dim', td: (_b, i) => <>{i}</> },
-    { key: 'number', label: 'No.', locked: true, td: (b) => <span className="sl-link">{b.number}</span> },
+    { key: 'number', label: pur ? 'Bill No.' : 'No.', locked: true, td: (b) => <span className="sl-link">{b.number}</span> },
     { key: 'date', label: 'Date', td: (b) => <DateText iso={b.bill_date} /> },
-    { key: 'party', label: issue ? 'Issued to' : 'Party', className: 'sl-party', td: (b) => <>{b.party_name}</> },
+    ...(pur ? [{ key: 'supinv', label: 'Supplier Inv.', td: (b: SaleBill) => <>{b.supplier_inv_no ?? dash}</> }] : []),
+    { key: 'party', label: recv ? 'Received from' : issue ? 'Issued to' : pur || pret ? 'Supplier' : 'Party', className: 'sl-party', td: (b) => <>{b.party_name}</> },
     ...(issue ? [
       { key: 'store', label: 'Store', td: (b: SaleBill) => <>{b.warehouse_name ?? dash}</> },
       { key: 'narration', label: 'Narration', td: (b: SaleBill) => <>{b.notes ?? dash}</> },
+      { key: 'qty', label: 'Qty', thClass: 'sl-r', className: 'sl-r', td: (b: SaleBill) => <>{b.qty_total ? Number(b.qty_total) : dash}</> },
     ] : [
       { key: 'station', label: 'Station', td: (b: SaleBill) => <>{b.station ?? dash}</> },
       { key: 'mobile', label: 'Mobile', className: 'sl-mono', td: (b: SaleBill) => <>{b.mobile ?? dash}</> },
     ]),
     ...(issue ? [] : [
-    ret
+    ...(pur ? [] : [ret
       ? { key: 'against', label: 'Against Bill', td: (b: SaleBill) => <>{b.against_number ?? dash}</> }
-      : { key: 'valid', label: 'Valid till', td: (b: SaleBill) => <>{b.valid_till ? <DateText iso={b.valid_till} /> : dash}</> },
+      : { key: 'valid', label: 'Valid till', td: (b: SaleBill) => <>{b.valid_till ? <DateText iso={b.valid_till} /> : dash}</> }]),
     { key: 'taxable', label: 'Taxable', thClass: 'sl-r', className: 'sl-r', td: (b: SaleBill) => <>{rupees(b.sub_total)}</> },
     { key: 'gst', label: 'GST', thClass: 'sl-r', className: 'sl-r', td: (b: SaleBill) => <>{rupees(b.tax_total)}</> },
     ]),
     { key: 'net', label: issue ? 'Value' : 'Net Amount', thClass: 'sl-r', className: 'sl-r sl-strong', td: (b) => <>{rupees(b.grand_total)}</> },
-    { key: 'status', label: 'Status', td: (b) => <span className="sl-pill sl-pill-warn">{b.status === 'open' ? 'Open' : b.status}</span> },
-  ] as Col[], [ret, issue])
+    ...(pur ? [
+      { key: 'balance', label: 'Balance', thClass: 'sl-r', className: 'sl-r', td: (b: SaleBill) => <>{rupees(b.balance ?? b.grand_total)}</> },
+      { key: 'due', label: 'Due Date', td: (b: SaleBill) => <>{b.due_date ? <DateText iso={b.due_date} /> : dash}</> },
+    ] : []),
+    { key: 'status', label: 'Status', td: (b) => <span className={`sl-pill ${pur ? 'sl-pill-good' : 'sl-pill-warn'}`}>{pur ? 'Saved' : b.status === 'open' ? 'Open' : b.status}</span> },
+  ] as Col[], [ret, issue, pur])
   const columns = useColumns(`erp-${kind}-list`, COLUMNS)
 
   const needle = q.trim().toLowerCase()
   const shown = rows.filter((b) => (!from || b.bill_date >= from) && (!to || b.bill_date <= to)
-    && (!needle || [b.number, b.party_name, b.against_number, b.notes].some((x) => x && x.toLowerCase().includes(needle))))
+    && (!needle || [b.number, b.party_name, b.against_number, b.supplier_inv_no, b.notes].some((x) => x && x.toLowerCase().includes(needle))))
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
   const safePage = Math.min(page, pages - 1)
   const pageRows = shown.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE)
@@ -92,32 +102,26 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
 
   function exportRows() {
     downloadCsv(`${kind}-${from || 'start'}-to-${to || 'today'}.csv`,
-      ['No.', 'Date', 'Party', 'Station', 'Mobile', ret ? 'Against bill' : 'Valid till', 'Taxable', 'GST', 'Net amount', 'Status'],
-      shown.map((b) => [b.number, b.bill_date, b.party_name, b.station ?? '', b.mobile ?? '', (ret ? b.against_number : b.valid_till) ?? '', b.sub_total, b.tax_total, b.grand_total, b.status ?? '']))
+      [pur ? 'Bill no.' : 'No.', 'Date', ...(pur ? ['Supplier inv.'] : []), pur ? 'Supplier' : 'Party', 'Station', 'Mobile', pur ? 'Due date' : ret ? 'Against bill' : 'Valid till', 'Taxable', 'GST', 'Net amount', 'Status'],
+      shown.map((b) => [b.number, b.bill_date, ...(pur ? [b.supplier_inv_no ?? ''] : []), b.party_name, b.station ?? '', b.mobile ?? '', (pur ? b.due_date : ret ? b.against_number : b.valid_till) ?? '', b.sub_total, b.tax_total, b.grand_total, b.status ?? '']))
   }
 
   return (
     <div className="sl">
-      <div className="sl-tabs" role="tablist">
-        <button role="tab" aria-selected className="sl-tab is-on"><IconFolder size={15} /> {word}</button>
-        <button type="button" className="sl-newwin" onClick={() => window.open(window.location.href, '_blank')}>
-          <IconPlus size={14} /> New Window <IconChevronDown size={12} />
-        </button>
-      </div>
-
       <div className="sl-bar">
         <h1 className="sl-title">{word}</h1>
         <label className="sl-search">
           <IconSearch size={15} />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="No. or party" aria-label={`Search ${word}`} />
         </label>
+        <span className="sl-total">Total no. of {noun}: {shown.length}</span>
         <div className="sl-tools">
           <button type="button" className={`sl-btn${filtersOpen ? ' is-on' : ''}`} onClick={() => setFiltersOpen(true)}>
             <IconFilter size={14} /> Filters{dateChanged && <span className="sl-count">1</span>}
           </button>
           <button aria-label="Export" title="Export" type="button" className="sl-btn" onClick={exportRows} disabled={shown.length === 0}><IconDownload size={14} /></button>
           <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
-          {canNew && <button type="button" className="sl-btn sl-btn-primary" onClick={onNew}><IconPlus size={14} /> New <kbd>F2</kbd></button>}
+          {canNew && <button type="button" className="sl-btn sl-btn-primary" onClick={onNew}><IconPlus size={14} /> Create <kbd>F2</kbd></button>}
         </div>
       </div>
 
@@ -129,7 +133,7 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
             {loading ? (
               <tr><td colSpan={columns.visible.length} className="sl-empty"><Loading /></td></tr>
             ) : pageRows.length === 0 ? (
-              <tr><td colSpan={columns.visible.length} className="sl-empty">No {ret ? 'sale returns' : issue ? 'stock issues' : 'quotations'} in this period.{canNew && <> Press <kbd>F2</kbd> for a new {ret ? 'sale return' : issue ? 'stock issue' : 'quotation'}.</>}</td></tr>
+              <tr><td colSpan={columns.visible.length} className="sl-empty">No {pret ? 'purchase returns' : ret ? 'sale returns' : recv ? 'stock receipts' : issue ? 'stock issues' : pur ? 'purchase bills' : 'quotations'} in this period.{canNew && <> Press <kbd>F2</kbd> for a new {pret ? 'purchase return' : ret ? 'sale return' : recv ? 'stock receive' : issue ? 'stock issue' : pur ? 'purchase bill' : 'quotation'}.</>}</td></tr>
             ) : pageRows.map((b, index) => (
               <tr key={b.id} className={index === cursor ? 'is-cur' : undefined} onClick={() => setCursor(index)} onDoubleClick={() => onOpen(b)} aria-selected={index === cursor}>
                 {columns.visible.map((c) => { const col = c as Col; return <td key={col.key} className={col.className}>{col.td(b, safePage * PAGE_SIZE + index + 1)}</td> })}
@@ -142,7 +146,7 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
       <div className="sl-details">
         <section>
           <h2>{word} details</h2>
-          <dl><dt>No. of {ret ? 'returns' : issue ? 'stock issues' : 'quotations'}</dt><dd>{shown.length}</dd><dt>Party</dt><dd>{current?.party_name ?? '—'}</dd><dt>Date</dt><dd>{current ? <DateText iso={current.bill_date} /> : '—'}</dd></dl>
+          <dl><dt>No. of {pur ? 'bills' : ret ? 'returns' : recv ? 'receipts' : issue ? 'stock issues' : 'quotations'}</dt><dd>{shown.length}</dd><dt>{pur || pret ? 'Supplier' : 'Party'}</dt><dd>{current?.party_name ?? '—'}</dd><dt>Date</dt><dd>{current ? <DateText iso={current.bill_date} /> : '—'}</dd></dl>
         </section>
         <section>
           <h2>Amounts</h2>
@@ -150,7 +154,9 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
         </section>
         <section>
           <h2>Other details</h2>
-          <dl><dt>{ret ? 'Against bill' : 'Valid till'}</dt><dd>{current ? ((ret ? current.against_number : current.valid_till) ?? '—') : '—'}</dd><dt>Station</dt><dd>{current?.station ?? '—'}</dd><dt>Mobile</dt><dd>{current?.mobile ?? '—'}</dd></dl>
+          <dl>{pur
+            ? <><dt>Supplier inv.</dt><dd>{current?.supplier_inv_no ?? '—'}</dd><dt>Due date</dt><dd>{current?.due_date ?? '—'}</dd></>
+            : <><dt>{ret ? 'Against bill' : 'Valid till'}</dt><dd>{current ? ((ret ? current.against_number : current.valid_till) ?? '—') : '—'}</dd></>}<dt>Station</dt><dd>{current?.station ?? '—'}</dd><dt>Mobile</dt><dd>{current?.mobile ?? '—'}</dd></dl>
         </section>
       </div>
 

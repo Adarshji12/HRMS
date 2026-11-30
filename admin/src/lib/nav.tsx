@@ -394,7 +394,7 @@ export const ERP_TRANSACTIONS: ErpMenu = {
         { to: '/erp/purchase-orders', label: 'Purchase Order', icon: IconSheet, end: true },
         { to: '/erp/purchase', label: 'Purchase', icon: IconCard, end: true },
         { to: '/erp/purchase-returns', label: 'Purchase Return', icon: IconReturn, end: true },
-        { to: '/erp/inventory', label: 'Stock Receive', icon: IconFolder, end: true },
+        { to: '/erp/stock-receive', label: 'Stock Receive', icon: IconFolder, end: true },
       ],
     },
   ],

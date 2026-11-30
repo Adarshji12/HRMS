@@ -632,6 +632,7 @@ def _po_out(db: Session, po: ErpPurchaseOrder) -> dict:
         **row_dict(po),
         "vendor_name": vendor.legal_name if vendor else None,
         "vendor_code": vendor.code if vendor else None,
+        "ledger_id": str(vendor.ledger_id) if vendor and vendor.ledger_id else None,
         "vendor_gstin": vendor.gstin if vendor else None,
         "vendor_state": vendor.state if vendor else None,
         "vendor_address": vendor.address if vendor else None,
@@ -698,17 +699,19 @@ def get_purchase_order(db: Session, viewer: User, po_id: uuid.UUID) -> dict:
 
 
 def _apply_po(db: Session, viewer: User, po: ErpPurchaseOrder, payload: S.PurchaseOrderIn) -> None:
-    vendor = masters.purchasable_vendor(db, viewer.org_id, payload.vendor_id)
+    vendor = (masters.vendor_for_ledger(db, viewer.org_id, payload.ledger_id) if payload.ledger_id
+              else masters.purchasable_vendor(db, viewer.org_id, payload.vendor_id))
     if payload.warehouse_id:
         stock.active_warehouse(db, viewer.org_id, payload.warehouse_id)
     settings = get_settings(db, viewer.org_id)
     if payload.expected_date and payload.expected_date < (payload.order_date or date.today()):
         raise ErpError("bad_dates", "Expected delivery cannot be before the PO date.")
     po.company = (payload.company or "").strip() or None
-    for field in ("vendor_id", "requisition_id", "sales_order_id", "project_id", "warehouse_id",
+    for field in ("requisition_id", "sales_order_id", "project_id", "warehouse_id",
                   "expected_date", "payment_terms", "delivery_terms", "ld_percent_per_week",
                   "ld_cap_percent", "notes"):
         setattr(po, field, getattr(payload, field))
+    po.vendor_id = vendor.id
     po.order_date = payload.order_date or date.today()
     if payload.vendor_quote_date and payload.vendor_quote_date > date.today():
         raise ErpError("future_quote", "The vendor's quotation cannot be dated in the future.")

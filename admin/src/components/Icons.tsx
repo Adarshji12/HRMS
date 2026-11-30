@@ -253,8 +253,16 @@ export const IconDownload = (p: P) => (
   </Svg>
 )
 
+/** Three sliders: the Filters icon everywhere. */
 export const IconFilter = (p: P) => (
-  <Svg {...p}><path d="M3.5 5.5h17l-6.5 7.5v6l-4 2v-8L3.5 5.5Z" /></Svg>
+  <Svg {...p}>
+    <path d="M3.5 6.5h5.5M14 6.5h6.5" />
+    <circle cx="11.5" cy="6.5" r="2.3" />
+    <path d="M3.5 12h10M18.5 12h2" />
+    <circle cx="16" cy="12" r="2.3" />
+    <path d="M3.5 17.5H7M12 17.5h8.5" />
+    <circle cx="9.5" cy="17.5" r="2.3" />
+  </Svg>
 )
 
 export const IconMore = (p: P) => (
@@ -395,9 +403,12 @@ export const IconUser = (p: P) => (
 
 export const IconSliders = (p: P) => (
   <Svg {...p}>
-    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-    <circle cx="15" cy="7" r="2" />
-    <circle cx="9" cy="17" r="2" />
+    <path d="M3.5 6.5h5.5M14 6.5h6.5" />
+    <circle cx="11.5" cy="6.5" r="2.3" />
+    <path d="M3.5 12h10M18.5 12h2" />
+    <circle cx="16" cy="12" r="2.3" />
+    <path d="M3.5 17.5H7M12 17.5h8.5" />
+    <circle cx="9.5" cy="17.5" r="2.3" />
   </Svg>
 )
 

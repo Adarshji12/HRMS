@@ -440,9 +440,9 @@ export function LedgerForm({ ledger, known, initialGroup, onClose, onSaved }: { 
   const digits = (s: string) => s.replace(/[\s\-()]/g, '').replace(/^\+91/, '')
 
   const problems: Record<string, string> = {}
-  if (f.mobile && !/^[6-9]\d{9}$/.test(digits(f.mobile))) problems.mobile = 'Enter a valid 10-digit mobile number.'
-  if (!sameWa && f.whatsapp && !/^[6-9]\d{9}$/.test(digits(f.whatsapp))) problems.whatsapp = 'Enter a valid 10-digit number.'
-  if (f.mobile1 && !/^[6-9]\d{9}$/.test(digits(f.mobile1))) problems.mobile1 = 'Enter a valid 10-digit number.'
+  if (f.mobile && !/^\d{10}$/.test(digits(f.mobile))) problems.mobile = 'Enter a valid 10-digit mobile number.'
+  if (!sameWa && f.whatsapp && !/^\d{10}$/.test(digits(f.whatsapp))) problems.whatsapp = 'Enter a valid 10-digit number.'
+  if (f.mobile1 && !/^\d{10}$/.test(digits(f.mobile1))) problems.mobile1 = 'Enter a valid 10-digit number.'
   if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.pincode = 'PIN code must be 6 digits.'
   if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(f.email)) problems.email = 'Enter a valid email address.'
   if (f.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(f.gstin)) problems.gstin = 'Not a valid GSTIN.'

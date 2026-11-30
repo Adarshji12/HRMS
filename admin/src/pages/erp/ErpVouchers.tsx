@@ -12,7 +12,7 @@ import { useQuery } from '../../lib/useQuery'
 import { todayISO } from '../../lib/format'
 import { downloadCsv } from '../../lib/sheet'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconDownload, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
+import { IconDownload, IconPlus, IconSearch, IconSheet, IconTrash } from '../../components/Icons'
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
 import { CrmPage } from '../crm/parts'
 import { DateText, Dialog, ReasonDialog, SearchSelect, useAccess, useRun } from './parts'
@@ -266,23 +266,23 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
       }
     >
       {ledgers.loading ? <Loading /> : ledgers.error ? <ErrorNote>{ledgers.error}</ErrorNote> : (
-        <div className="vc-form">
+        <div className="vc-form vc-themed">
           <div className="vc-cols">
             <section>
-              <h3 className="vc-sec">General info</h3>
-              <div className="vc-grid2">
+              <h3 className="vc-sec"><IconSheet size={15} /> General info</h3>
+              <div className="vc-grid2 vc-box">
                 <div className="vc-field"><span>Type</span><b className="vc-type">{t.noun}</b></div>
                 <div className="vc-field"><span>Voucher no.</span><b>{number.data?.number ?? '…'}</b></div>
                 <label className="vc-field"><span>Date <i>*</i></span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
                 <div className="vc-field"><span>Day</span><b>{day}</b></div>
               </div>
-              <label className="vc-field vc-wide">
+              <label className="vc-field vc-wide vc-box">
                 <span>Narration</span>
-                <textarea rows={3} value={narration} onChange={(e) => setNarration(e.target.value)} maxLength={1000} placeholder={`What this ${type} is for`} />
+                <textarea rows={2} value={narration} onChange={(e) => setNarration(e.target.value)} maxLength={1000} placeholder={`What this ${type} is for`} />
               </label>
             </section>
             <section>
-              <h3 className="vc-sec">Totals</h3>
+              <h3 className="vc-sec"><IconSheet size={15} /> Totals</h3>
               <div className="vc-totals">
                 <div><span>Debit</span><b>{money(totals.dr)}</b></div>
                 <div><span>Credit</span><b>{money(totals.cr)}</b></div>
@@ -298,8 +298,8 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
             </section>
           </div>
 
-          <h3 className="vc-sec">Postings</h3>
-          <div className="table-wrap">
+          <h3 className="vc-sec"><IconSheet size={15} /> Postings</h3>
+          <div className="vc-posts">
             <table className="table vc-lines">
               <thead>
                 <tr><th>Dr / Cr</th><th>Particulars <i>*</i></th><th className="num">Balance</th><th className="num">Debit</th><th className="num">Credit</th><th>Short narration</th><th /></tr>
@@ -307,25 +307,25 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
               <tbody>
                 {lines.map((l, i) => (
                   <tr key={i} className={focus === i ? 'is-on' : ''} onFocus={() => setFocus(i)}>
-                    <td>
+                    <td data-label="Dr / Cr">
                       <select value={l.entry} onChange={(e) => set(i, { entry: e.target.value as 'dr' | 'cr' })} aria-label="Debit or credit">
                         <option value="dr">Dr</option><option value="cr">Cr</option>
                       </select>
                     </td>
-                    <td className="vc-pick">
+                    <td className="vc-pick" data-label="Particulars">
                       <SearchSelect value={l.ledger} onChange={(v) => void choose(i, v)} options={options} placeholder="Select ledger…" empty="No ledger found" />
                     </td>
-                    <td className="num vc-bal">{l.ledger ? balances[l.ledger] ?? '…' : ''}</td>
-                    <td className="num">
+                    <td className="num vc-bal" data-label="Balance">{l.ledger ? balances[l.ledger] ?? '…' : ''}</td>
+                    <td className="num" data-label="Debit">
                       <input inputMode="decimal" disabled={l.entry !== 'dr'} value={l.entry === 'dr' ? l.amount : ''} placeholder={l.entry === 'dr' ? '0.00' : ''}
                              onChange={(e) => amountChanged(i, e.target.value.replace(/[^0-9.]/g, ''))} aria-label="Debit amount" />
                     </td>
-                    <td className="num">
+                    <td className="num" data-label="Credit">
                       <input inputMode="decimal" disabled={l.entry !== 'cr'} value={l.entry === 'cr' ? l.amount : ''} placeholder={l.entry === 'cr' ? '0.00' : ''}
                              onChange={(e) => amountChanged(i, e.target.value.replace(/[^0-9.]/g, ''))} aria-label="Credit amount" />
                     </td>
-                    <td><input value={l.narration} maxLength={200} onChange={(e) => set(i, { narration: e.target.value })} aria-label="Short narration" /></td>
-                    <td>
+                    <td data-label="Short narration"><input value={l.narration} maxLength={200} onChange={(e) => set(i, { narration: e.target.value })} aria-label="Short narration" /></td>
+                    <td className="vc-x">
                       {lines.length > 2 && (
                         <button className="vc-icon-btn" title="Delete line" onClick={() => setLines((rows) => rows.filter((_, j) => j !== i))}><IconTrash size={14} /></button>
                       )}

@@ -175,7 +175,7 @@ export function SalesmanForm({ salesman, onClose, onSaved }: { salesman: Salesma
 
   const digits = f.mobile.replace(/[\s\-()]/g, '').replace(/^\+91/, '')
   const problems: Record<string, string> = {}
-  if (f.mobile && !/^[6-9]\d{9}$/.test(digits)) problems.mobile = 'Enter a valid 10-digit mobile number.'
+  if (f.mobile && !/^\d{10}$/.test(digits)) problems.mobile = 'Enter a valid 10-digit mobile number.'
   if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(f.email)) problems.email = 'Enter a valid email address.'
   if (f.commission_pct && Number(f.commission_pct) > 100) problems.commission = 'Commission cannot be more than 100%.'
   const empty: Record<string, boolean> = { mobile: !f.mobile.trim(), email: !f.email.trim(), area: !f.area_beat.trim(), target: !f.monthly_target.trim() }

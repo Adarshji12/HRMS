@@ -980,7 +980,7 @@ function CustomerForm({
     if (!/^\+?\d+$/.test(d)) return true
     if (d.startsWith('+91')) d = d.slice(3)
     else if (d.length === 12 && d.startsWith('91')) d = d.slice(2)
-    return !/^[6-9]\d{9}$/.test(d)
+    return !/^\d{10}$/.test(d)
   }
   const mobileBad = phoneBad(mobile)
   const whatsappBad = !sameNumber && phoneBad(whatsapp)
@@ -1545,7 +1545,10 @@ function csvCells(line: string): string[] {
   return out.map((c) => c.trim())
 }
 
-const IMPORT_COLUMNS = ['name', 'mobile', 'company', 'email', 'whatsapp', 'customer_type', 'gstin', 'pincode', 'address'] as const
+const IMPORT_COLUMNS = ['name', 'mobile', 'company', 'email', 'whatsapp', 'gstin', 'pincode', 'address', 'notes'] as const
+
+/** "Active", "On hold", "on-hold" all mean the same status; a blank cell leaves the customer Active. */
+const statusValue = (raw: string | undefined) => (raw ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 
 /** Customers from a CSV, one create per row. There is no bulk endpoint for
  *  customers, so each row goes through the same create the form uses — with
@@ -1580,10 +1583,19 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
     setBusy(true)
     const failed: Array<{ row: number; reason: string }> = []
     let ok = 0
+    // Industry is matched by name, as the lead import does, so a sheet carries "Manufacturing" and not an id.
+    const industries = new Map((await crm.masters('industries').catch(() => [])).map((m) => [String(m.name).trim().toLowerCase(), m.id]))
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]
       const body: Record<string, string | null> = {}
       for (const key of IMPORT_COLUMNS) body[key] = r[key]?.trim() || null
+      if (statusValue(r.status)) body.status = statusValue(r.status)
+      const industryName = (r.industry ?? r.industry_type ?? '').trim()
+      if (industryName) {
+        const id = industries.get(industryName.toLowerCase())
+        if (!id) { failed.push({ row: i + 2, reason: `No industry called \u201c${industryName}\u201d. Add it under Master > Lead Master > Industry first.` }); continue }
+        body.industry_id = id
+      }
       try {
         await crm.createCustomer(body)
         ok++
@@ -1599,7 +1611,7 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
   return (
     <Dialog
       title="Import customers"
-      subtitle="A CSV with a header row. name and mobile are required; company, email, whatsapp, customer_type, gstin, pincode and address are read when present."
+      subtitle="A CSV with a header row. name and mobile are required; company, email, whatsapp, industry, gstin, pincode, address, notes and status (active, on hold, expired or churned; blank means active) are read when present."
       onClose={onClose}
       footer={
         result ? (
@@ -1620,9 +1632,9 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
           <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f) }} />
         
           <SampleFile filename="customers-sample.csv"
-            headers={['Name', 'Mobile', 'Company', 'Email', 'WhatsApp', 'Customer type', 'GSTIN', 'Pincode', 'Address']}
-            rows={[['Rahul Sharma', '9876543210', 'Acme Industries', 'rahul@acme.com', '9876543210', '', '08AAAAA0000A1Z5', '311001', 'Vidyadhar nagar, Chittorgarh'],
-                   ['Asha Verma', '9123456780', '', '', '', '', '', '', '']]} />
+            headers={['Name', 'Mobile', 'Company', 'Email', 'WhatsApp', 'Industry', 'GSTIN', 'Pincode', 'Address', 'Notes', 'Status']}
+            rows={[['Rahul Sharma', '9876543210', 'Acme Industries', 'rahul@acme.com', '9876543210', 'Manufacturing', '08AAAAA0000A1Z5', '311001', 'Vidyadhar nagar, Chittorgarh', 'Key account, pays in 30 days', 'Active'],
+                   ['Asha Verma', '9123456780', 'Verma Traders', 'asha@vermatraders.in', '9123456780', 'Retail', '27BBBBB1111B1Z6', '302039', 'MI Road, Jaipur', 'Prefers WhatsApp for orders', 'Active']]} />
         </Field>
         {fileName && !result && rows.length > 0 && (
           <p className="crm-form-wide crm-sub">{rows.length} row{rows.length === 1 ? '' : 's'} read from {fileName}.</p>

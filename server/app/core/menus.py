@@ -232,7 +232,7 @@ GROUPS: tuple[Group, ...] = (
           ("can_approve_purchases", "can_manage_procurement")),
        _m("/erp/purchase", "Purchase", "erp"),
        _m("/erp/purchase-returns", "Purchase Return", "erp"),
-       _m("/erp/inventory", "Stock Receive", "erp", ("/erp/stock-docs",), ("can_manage_inventory", "can_approve_stock")),
+       _m("/erp/stock-receive", "Stock Receive", "erp", ("/erp/stock-docs", "/erp/inventory"), ("can_manage_inventory", "can_approve_stock")),
        _m("/erp/receipt-voucher", "Receipt voucher", "erp"),
        _m("/erp/payment-voucher", "Payment voucher", "erp"),
        _m("/erp/settings", "ERP Setting", "erp", ("/erp/settings", "/erp/bill-series"))),

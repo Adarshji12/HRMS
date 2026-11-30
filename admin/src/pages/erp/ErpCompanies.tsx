@@ -184,7 +184,7 @@ function CompanyForm({ company, onClose, onSaved }: { company: Company | null; o
 
   const ten = (s: string) => s.replace(/[\s\-()]/g, '').replace(/^\+91/, '')
   const contactBad = contacts.map((c) => ({
-    mobile: !!c.mobile && !/^[6-9]\d{9}$/.test(ten(c.mobile)),
+    mobile: !!c.mobile && !/^\d{10}$/.test(ten(c.mobile)),
     email: !!c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(c.email),
   }))
   const marginBad = f.margin !== '' && Number(f.margin) > 100

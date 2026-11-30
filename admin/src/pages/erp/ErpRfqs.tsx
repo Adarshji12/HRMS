@@ -9,9 +9,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { downloadCsv, downloadXlsx } from '../../lib/sheet'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import {
-  IconClose, IconDownload, IconEdit, IconMore, IconPlus, IconPrinter, IconSearch, IconSheet, IconSliders, IconTrash,
-} from '../../components/Icons'
+import { IconClose, IconDownload, IconEdit, IconMore, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash, IconFilter } from '../../components/Icons'
 import { CrmPage } from '../crm/parts'
 import { todayISO } from '../crm/api'
 import { erp, erpError, qtyText, rupees, type Comparison, type Rfq, type Vendor } from './api'
@@ -273,7 +271,7 @@ export default function ErpRfqs() {
           <div className="ivl-filter">
             <button type="button" className={`btn ivl-filter-btn${activeFilters ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={filtering}
               onClick={() => setFiltering((v) => !v)}>
-              <IconSliders size={15} /> Filters{activeFilters > 0 && <span className="ivl-filter-n">{activeFilters}</span>}
+              <IconFilter size={15} /> Filters{activeFilters > 0 && <span className="ivl-filter-n">{activeFilters}</span>}
             </button>
             {filtering && (
               <>

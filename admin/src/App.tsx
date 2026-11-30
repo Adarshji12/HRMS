@@ -40,12 +40,11 @@ import ErpRequisitions from './pages/erp/ErpRequisitions'
 import ErpRfqs from './pages/erp/ErpRfqs'
 import ErpPurchaseOrders from './pages/erp/ErpPurchaseOrders'
 import ErpInventory from './pages/erp/ErpInventory'
-import { ErpQuotation, ErpSaleReturn, ErpStockIssue } from './pages/erp/ErpSaleBill'
+import { ErpPurchase, ErpPurchaseReturn, ErpQuotation, ErpSaleReturn, ErpStockIssue, ErpStockReceive } from './pages/erp/ErpSaleBill'
 import ErpSalesOrders from './pages/erp/ErpSalesOrders'
 import ErpBilling from './pages/erp/ErpBilling'
 import ErpSale from './pages/erp/ErpSale'
 import ErpMasters from './pages/erp/ErpMasters'
-import ErpPlaceholder from './pages/erp/ErpPlaceholder'
 import { VoucherBook, VoucherEntry } from './pages/erp/ErpVouchers'
 import ErpSettingsPage from './pages/erp/ErpSettingsPage'
 import NotificationsTab from './pages/hrms/NotificationsTab'
@@ -717,11 +716,12 @@ function Shell() {
           <Route path="/erp/quotation" element={<ErpQuotation />} />
           <Route path="/erp/sale-return" element={<ErpSaleReturn />} />
           <Route path="/erp/stock-issue" element={<ErpStockIssue />} />
+          <Route path="/erp/stock-receive" element={<ErpStockReceive />} />
           <Route path="/erp/sales-orders" element={<ErpSalesOrders />} />
           <Route path="/erp/invoices" element={<ErpSale />} />
           <Route path="/erp/billing" element={<ErpBilling key={location.search} />} />
-          <Route path="/erp/purchase" element={<ErpPlaceholder title="Purchase" />} />
-          <Route path="/erp/purchase-returns" element={<ErpPlaceholder title="Purchase Return" />} />
+          <Route path="/erp/purchase" element={<ErpPurchase />} />
+          <Route path="/erp/purchase-returns" element={<ErpPurchaseReturn />} />
           <Route path="/erp/receipt-voucher" element={<VoucherBook type="receipt" />} />
           <Route path="/erp/receipt-voucher/new" element={<VoucherEntry type="receipt" />} />
           <Route path="/erp/payment-voucher" element={<VoucherBook type="payment" />} />
