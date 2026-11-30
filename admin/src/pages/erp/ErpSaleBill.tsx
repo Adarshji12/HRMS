@@ -4,10 +4,11 @@
  * A bill is saved with its lines and totals; it does not yet move stock or post to the ledger.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconClose, IconSheet, IconTrash } from '../../components/Icons'
+import { FieldSettings, useFieldModes, type FieldDef } from '../../components/ViewSettings'
 import { daysFromTodayISO, todayISO } from '../crm/api'
 import AskBox from './AskBox'
 import ErpDocList from './ErpDocList'
@@ -140,6 +141,22 @@ type Party = { kind: 'ledger'; ledger: Ledger } | { kind: 'walkin'; walkin: Walk
 interface Row { item: Item | null; text: string; lot: string; qty: string; free: string; uom: string; mrp: string; rate: string; dis: string; gst: string }
 const blankRow = (): Row => ({ item: null, text: '', lot: '', qty: '', free: '', uom: '', mrp: '', rate: '', dis: '', gst: '' })
 const MIN_ROWS = 8
+
+/** The header fields of each document, for Form Fields: what can be hidden, made mandatory or moved. */
+function headerFields(kind: string): FieldDef[] {
+  const h = (key: string, label: string, extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, section: 'header', ...extra })
+  const date = h('date', 'Date', { initial: 'mandatory' })
+  const number = h('number', 'Number (assigned)', { fixed: true })
+  const narration = h('narration', 'Narration')
+  switch (kind) {
+    case 'receive': return [h('party', 'Received from', { fixed: true }), number, date, h('store', 'Store'), narration, h('value', 'Value (shown only)', { optionalOnly: true })]
+    case 'issue': return [h('party', 'Issued to', { fixed: true }), number, date, narration, h('value', 'Value (shown only)', { optionalOnly: true })]
+    case 'return': case 'purchase_return': return [h('party', kind === 'return' ? 'Party' : 'Supplier', { fixed: true }), number, date, h('against', 'Against bill'), narration]
+    case 'purchase': return [h('party', 'Supplier', { fixed: true }), number, date, h('supinv', 'Supplier invoice no.'), h('supdate', 'Invoice date'), h('type', 'Type (Credit / Cash)'), narration]
+    case 'quotation': return [h('party', 'Party', { fixed: true }), number, date, h('validtill', 'Valid till'), narration]
+    default: return [h('party', 'Party', { fixed: true }), number, date, h('type', 'Type (Credit / Cash)'), h('store', 'Store')]
+  }
+}
 const UNITS = ['Nos', 'Pcs', 'Box', 'Set', 'Roll', 'Mtr', 'Kg', 'Ltr', 'Pair', 'Lot', 'Hrs', 'Job']
 const GST_RATES = ['0', '5', '12', '18', '28']
 
@@ -165,6 +182,8 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const [supInv, setSupInv] = useState('')
   const [recvFrom, setRecvFrom] = useState('')
   const pl = pur || issue
+  const defs = useMemo(() => headerFields(kind), [kind])
+  const fields = useFieldModes(`erp-doc-${kind}`, defs)
   const cardy = rp || (issue && popup)
   const [supInvDate, setSupInvDate] = useState(todayISO())
   const [against, setAgainst] = useState('')
@@ -272,7 +291,11 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const used = rows.filter((r) => r.item || r.text.trim())
   const totals = used.reduce((t, r) => { const a = rowAmount(r, mode); return { gross: t.gross + a.gross, taxable: t.taxable + a.taxable, tax: t.tax + a.tax, amount: t.amount + a.amount, qty: t.qty + num(r.qty) } }, { gross: 0, taxable: 0, tax: 0, amount: 0, qty: 0 })
   const bad = used.some((r) => !(num(r.qty) > 0))
-  const blocked = issue ? (recv && !recvFrom.trim() ? 'Say who it is received from' : null) ?? (!storeId ? (recv ? 'Choose the store it is received into' : 'Choose the store it is issued to') : null) ?? (used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null) : !party ? (pur ? 'Choose the supplier (F3)' : 'Choose the party (F3)') : used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null
+  const emptyField: Record<string, boolean> = { narration: !notes.trim(), against: !against.trim(), supinv: !supInv.trim(), supdate: !supInvDate, validtill: !validTill, store: !storeId, date: !date }
+  const missing = Object.keys(emptyField).some((k) => fields.mode(k) === 'mandatory' && emptyField[k] && defs.some((d) => d.key === k))
+  const blockedBase = issue ? (recv && !recvFrom.trim() ? 'Say who it is received from' : null) ?? (!storeId ? (recv ? 'Choose the store it is received into' : 'Choose the store it is issued to') : null) ?? (used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null) : !party ? (pur ? 'Choose the supplier (F3)' : 'Choose the party (F3)') : used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null
+
+  const blocked = blockedBase ?? (missing ? 'Fill in the fields marked *' : null)
 
   function ask() { if (!blocked) setConfirming(true) }
 
@@ -296,6 +319,40 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
     }, quote ? 'The quotation could not be saved' : ret ? 'The sale return could not be saved' : pret ? 'The purchase return could not be saved' : pur ? 'The purchase bill could not be saved' : 'The bill could not be saved')
   }
 
+  const star = (k: string) => (fields.mode(k) === 'mandatory' && !defs.find((d) => d.key === k)?.fixed ? <b style={{ color: 'var(--danger-text, #c0392b)' }}> *</b> : null)
+  const headNodes: Record<string, ReactNode> = {
+    party: recv ? (
+      <label className="sb-f" style={{ gridColumn: 'span 6' }}><span>Received from <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
+        <input value={recvFrom} maxLength={160} onChange={(e) => setRecvFrom(e.target.value)} placeholder="Name, department or place" aria-label="Received from" /></label>
+    ) : issue ? (
+      <label className="sb-f" style={{ gridColumn: 'span 6' }}><span>Issued to</span>
+        <select value={storeId} onChange={(e) => setStore(e.target.value)} aria-label="Issued to">{storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+    ) : (
+      <label className="sb-f" style={{ gridColumn: 'span 6', cursor: 'pointer' }} onClick={() => setPickerOpen(true)}>
+        <span>{pur ? 'Supplier' : 'Name'} <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
+        <input readOnly value={partyName} placeholder={pur ? 'Select supplier…' : 'Select party…'} style={{ cursor: 'pointer' }} onFocus={() => !party && setPickerOpen(true)} aria-label="Party" />
+      </label>
+    ),
+    number: <label className="sb-f" style={{ gridColumn: 'span 2', opacity: 0.85 }}><span>{slim && (!pur || pret) ? 'No.' : 'Bill no.'}</span><input readOnly value={nextNo ?? '…'} title="The number this will be saved under" aria-label="Number" /></label>,
+    date: <label className="sb-f" style={{ gridColumn: 'span 2' }}><span>Date{star('date')}</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" /></label>,
+    store: <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Store{star('store')}</span>
+      <select value={storeId} onChange={(e) => { setStore(e.target.value); setLots({}) }} aria-label="Store">{storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>,
+    narration: <label className="sb-f" style={{ gridColumn: 'span 5' }}><span>Narration{star('narration')}</span><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" aria-label="Narration" /></label>,
+    value: <label className="sb-f" style={{ gridColumn: 'span 4' }}><span>Value</span><input readOnly value={rupees(totals.amount)} style={{ textAlign: 'right' }} aria-label="Value" /></label>,
+    against: (
+      <label className="sb-f" style={{ gridColumn: 'span 5', cursor: 'pointer' }} onClick={() => setBillPick(true)}>
+        <span style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', marginRight: 14 }}>Against bill{star('against')}</span>
+        <input readOnly value={against} placeholder="Pick the bill" style={{ cursor: 'pointer' }} aria-label="Against bill"
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setBillPick(true) } }} />
+        {against && <button type="button" className="crm-icon-btn" aria-label="Clear the bill" onClick={(e) => { e.stopPropagation(); setAgainst('') }}>×</button>}</label>
+    ),
+    supinv: <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Supplier inv.{star('supinv')}</span><input value={supInv} maxLength={40} onChange={(e) => setSupInv(e.target.value)} placeholder="As on their bill" aria-label="Supplier invoice number" /></label>,
+    supdate: <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Inv. date{star('supdate')}</span><input type="date" value={supInvDate} max={todayISO()} onChange={(e) => setSupInvDate(e.target.value)} aria-label="Supplier invoice date" /></label>,
+    type: <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Type</span>
+      <select value={type} onChange={(e) => setType(e.target.value as 'credit' | 'cash')} aria-label="Bill type"><option value="credit">Credit</option><option value="cash">Cash</option></select></label>,
+    validtill: <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Valid till{star('validtill')}</span><input type="date" value={validTill} min={date} onChange={(e) => setValidTill(e.target.value)} aria-label="Valid till" /></label>,
+  }
+
   return (
     <div style={inline || popup ? undefined : { position: 'fixed', inset: 0, zIndex: 70, background: 'var(--bg, #f5f6fa)', display: 'flex', flexDirection: 'column', padding: '16px 28px' }}>
     <div className={popup ? `sb sb-themed sbe${pl ? ' pur' : ''}${issue ? ' stk' : ''}` : 'sb sb-page'} style={popup ? undefined : { flex: 1, minHeight: inline ? 'calc(100vh - 150px)' : 0, display: 'flex', flexDirection: 'column' }}>
@@ -306,61 +363,12 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
           <span className="sb-bar-status"><i className="is-new" />New · not saved yet</span>
         </div>
         <span className="sb-bar-gap" />
+        <FieldSettings defs={defs} sections={[{ id: 'header', label: 'Details' }]} modes={fields.modes} order={fields.order} onSave={fields.save} onReset={fields.reset} />
         {!popup && <button type="button" className="btn btn-sm" onClick={onClose}>{inline ? `All ${quote ? 'quotations' : ret ? 'returns' : 'bills'}` : 'Close'} <kbd>Esc</kbd></button>}
       </div>
       {popup && pl && <div className="pof-tab"><IconSheet size={15} /> {pret ? 'Return information' : recv ? 'Receive information' : issue ? 'Issue information' : 'Bill information'}</div>}
       <div className="sb-head">
-        {recv ? (
-          <label className="sb-f" style={{ gridColumn: 'span 6' }}><span>Received from</span>
-            <input value={recvFrom} maxLength={160} onChange={(e) => setRecvFrom(e.target.value)} placeholder="Name, department or place" aria-label="Received from" /></label>
-        ) : issue ? (
-          <label className="sb-f" style={{ gridColumn: 'span 6' }}><span>Issued to</span>
-            <select value={storeId} onChange={(e) => setStore(e.target.value)} aria-label="Issued to">{storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
-        ) : (
-        <label className="sb-f" style={{ gridColumn: 'span 6', cursor: 'pointer', background: party ? undefined : '#fff8dc' }} onClick={() => setPickerOpen(true)}>
-          <span>{pur ? 'Supplier' : 'Name'}</span>
-          <input readOnly value={partyName} placeholder={pur ? 'Select supplier…' : 'Select party…'} style={{ cursor: 'pointer' }} onFocus={() => !party && setPickerOpen(true)} aria-label="Party" />
-        </label>
-        )}
-        <label className="sb-f" style={{ gridColumn: 'span 2', opacity: 0.85 }}><span>{slim && (!pur || pret) ? 'No.' : 'Bill no.'}</span><input readOnly value={nextNo ?? '…'} title="The number this will be saved under" aria-label="Number" /></label>
-        <label className="sb-f" style={{ gridColumn: 'span 2' }}><span>Date</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" /></label>
-        {issue ? (
-          <>
-            {recv && <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Store</span>
-              <select value={storeId} onChange={(e) => setStore(e.target.value)} aria-label="Store">{storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
-            <label className="sb-f" style={{ gridColumn: 'span 6' }}><span>Narration</span><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" aria-label="Narration" /></label>
-            <label className="sb-f" style={{ gridColumn: 'span 4' }}><span>Value</span><input readOnly value={rupees(totals.amount)} style={{ textAlign: 'right' }} aria-label="Value" /></label>
-          </>
-        ) : ret ? (
-          <>
-            <label className="sb-f" style={{ gridColumn: 'span 5', cursor: 'pointer' }} onClick={() => setBillPick(true)}>
-              <span style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', marginRight: 14 }}>Against bill</span>
-              <input readOnly value={against} placeholder="Pick the bill" style={{ cursor: 'pointer' }} aria-label="Against bill"
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setBillPick(true) } }} />
-              {against && <button type="button" className="crm-icon-btn" aria-label="Clear the bill" onClick={(e) => { e.stopPropagation(); setAgainst('') }}>×</button>}</label>
-            <label className="sb-f" style={{ gridColumn: 'span 5' }}><span>Narration</span><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" aria-label="Narration" /></label>
-          </>
-        ) : pur ? (
-          <>
-            <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Supplier inv.</span><input value={supInv} maxLength={40} onChange={(e) => setSupInv(e.target.value)} placeholder="As on their bill" aria-label="Supplier invoice number" /></label>
-            <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Inv. date</span><input type="date" value={supInvDate} max={todayISO()} onChange={(e) => setSupInvDate(e.target.value)} aria-label="Supplier invoice date" /></label>
-            <label className="sb-f" style={{ gridColumn: 'span 2' }}><span>Type</span>
-              <select value={type} onChange={(e) => setType(e.target.value as 'credit' | 'cash')} aria-label="Bill type"><option value="credit">Credit</option><option value="cash">Cash</option></select></label>
-            <label className="sb-f" style={{ gridColumn: 'span 4' }}><span>Narration</span><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" aria-label="Narration" /></label>
-          </>
-        ) : quote ? (
-          <>
-            <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Valid till</span><input type="date" value={validTill} min={date} onChange={(e) => setValidTill(e.target.value)} aria-label="Valid till" /></label>
-            <label className="sb-f" style={{ gridColumn: 'span 7' }}><span>Narration</span><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" aria-label="Narration" /></label>
-          </>
-        ) : (
-          <>
-            <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Type</span>
-              <select value={type} onChange={(e) => setType(e.target.value as 'credit' | 'cash')} aria-label="Bill type"><option value="credit">Credit</option><option value="cash">Cash</option></select></label>
-            <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Store</span>
-              <select value={storeId} onChange={(e) => { setStore(e.target.value); setLots({}) }} aria-label="Store">{storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
-          </>
-        )}
+        {fields.orderOf('header').map((k) => <Fragment key={k}>{fields.mode(k) === 'hide' ? null : headNodes[k]}</Fragment>)}
       </div>
       {party?.kind === 'walkin' && (
         <div className="muted-sm" style={{ padding: '6px 14px' }}>
@@ -572,20 +580,21 @@ const fromCustomer = (c: CustomerAccount): PickRow => ({
 /** The Select Party list. With `customers` it lists those (the invoice form bills customer
  *  records); without, it lists ledgers. Either way a walk-in row sits on top. */
 export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin = true, supplier = false }: { onClose: () => void; onPick: (p: PickResult) => void; customers?: CustomerAccount[]; rows?: PickRow[]; noWalkin?: boolean; /** A purchase: suppliers first, titled Select Supplier. */ supplier?: boolean }) {
-  const fixed = Boolean(customers || given)
+  const fixed = Boolean(given)
   const ledgers = useQuery<Ledger[]>('erp-sb-ledgers', () => erp.ledgers(), { enabled: !fixed })
   const [tab, setTab] = useState<Tab>(supplier ? 'suppliers' : 'customers')
+  const [msg, setMsg] = useState('')
   const [q, setQ] = useState('')
   const [hot, setHot] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => inputRef.current?.focus(), [])
   const needle = q.trim().toLowerCase()
-  const loaded = customers ?? given ?? ledgers.data
+  const loaded = given ?? (customers && tab === 'customers' ? customers : ledgers.data)
   const list: Array<PickRow | typeof WALKIN_ROW> = useMemo(() => {
     const match = (r: PickRow) => !needle || [r.name, r.city, r.phone, r.gstin].some((x) => x && x.toLowerCase().includes(needle))
     const rows = given
       ? given.filter(match)
-      : customers
+      : customers && tab === 'customers'
       ? customers.filter((c) => c.customer_code !== 'WALK-IN').map(fromCustomer).filter(match)
       : (ledgers.data ?? []).filter((l) => l.is_active && (tab === 'all' || (tab === 'customers' ? /debtor/i.test(l.account_group) : /creditor/i.test(l.account_group)))).map(fromLedger).filter(match)
     const walkin = !noWalkin && (fixed || tab !== 'suppliers') && (!needle || 'walk-in customer'.includes(needle))
@@ -593,7 +602,21 @@ export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin 
   }, [customers, given, ledgers.data, tab, needle])
   const at = Math.min(hot, Math.max(list.length - 1, 0))
   const current = list[at]
-  const pick = (row: PickRow | typeof WALKIN_ROW | undefined) => { if (row) onPick(row === WALKIN_ROW ? { kind: 'walkin', walkin: null } : row.source) }
+  /* A sale is raised against a customer account. A ledger picked here is matched to one by name or GSTIN. */
+  const pick = (row: PickRow | typeof WALKIN_ROW | undefined) => {
+    if (!row) return
+    if (row === WALKIN_ROW) { onPick({ kind: 'walkin', walkin: null }); return }
+    if (customers && row.source.kind === 'ledger') {
+      const l = row.source.ledger
+      const same = (a?: string | null, b?: string | null) => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase())
+      const c = customers.find((x) => same(x.customer_name, l.name) || same(x.contact_name, l.name) || same(x.account?.gstin ?? x.crm_gstin, l.gstin))
+      if (c) { onPick({ kind: 'customer', customer: c }); return }
+      setMsg(`${l.name} has no customer account yet, so a sale can't be raised against it. Add them as a customer first.`)
+      return
+    }
+    setMsg('')
+    onPick(row.source)
+  }
   const next = (t: Tab): Tab => (t === 'customers' ? 'suppliers' : 'customers')
 
   function key(e: React.KeyboardEvent) {
@@ -604,7 +627,7 @@ export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin 
     else if (e.key === 'F4' && !fixed) { e.preventDefault(); setTab(next(tab)); setHot(0) }
   }
   const led = current && current !== WALKIN_ROW ? current : null
-  const tabBtn = (t: Tab, label: string) => <button type="button" className={`btn btn-sm${tab === t ? ' btn-primary' : ''}`} onClick={() => { setTab(t); setHot(0); inputRef.current?.focus() }}>{label}</button>
+  const tabBtn = (t: Tab, label: string) => <button type="button" className={`btn btn-sm${tab === t ? ' btn-primary' : ''}`} onClick={() => { setTab(t); setHot(0); setMsg(''); inputRef.current?.focus() }}>{label}</button>
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(15,23,42,.45)', display: 'grid', placeItems: 'center' }} onKeyDown={key} onClick={onClose}>
       <div className="card" style={{ width: 'min(900px, 94vw)', height: 'min(560px, 90vh)', padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
@@ -614,6 +637,7 @@ export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin 
           <button type="button" className="crm-icon-btn" style={{ marginLeft: 'auto' }} aria-label="Close" title="Close (Esc)" onClick={onClose}><IconClose size={16} /></button>
         </div>
         <div style={{ padding: '8px 16px' }}><input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); setHot(0) }} placeholder="Search by name, city or mobile" aria-label="Search the party list" style={{ width: '100%' }} /></div>
+        {msg && <div className="note-warn" role="status" style={{ margin: '0 16px 8px', padding: '8px 12px', borderRadius: 8, background: 'var(--warn-soft, #fbf0d6)', fontSize: 13 }}>{msg}</div>}
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {!loaded ? <Loading /> : (
             <table className="itl"><thead style={{ position: 'sticky', top: 0 }}><tr><th>Party name</th><th>City</th><th>GSTIN</th><th style={{ textAlign: 'right' }}>Outstanding</th></tr></thead>

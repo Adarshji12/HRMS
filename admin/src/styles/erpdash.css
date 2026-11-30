@@ -72,3 +72,8 @@
   .ed-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ed-meter { width: 110px; }
 }
+
+/* the overview tables share one set of column widths */
+.ed .itl { table-layout: fixed; width: 100%; }
+.ed .itl th:first-child, .ed .itl td:first-child { width: 34%; }
+.ed .itl th:last-child, .ed .itl td:last-child { width: 12%; }

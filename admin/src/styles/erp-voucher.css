@@ -124,3 +124,7 @@
 .vc-themed .vc-wide textarea { min-height: 44px; resize: vertical; }
 .vc-themed .vc-totals { max-width: 100%; }
 .vc-themed .vc-ledger-note { margin: 6px 4px 0; }
+
+/* no Day box: three fields in the row; the action column sits at the right edge */
+.vc-themed .vc-grid2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.vc-table th.vc-act, .vc-table td.vc-act { width: 80px; text-align: right; padding-right: 18px; white-space: nowrap; }

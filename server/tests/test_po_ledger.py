@@ -61,3 +61,14 @@ def test_a_stock_receive_records_who_it_came_from(client, acme):
     assert rows[0]["qty_total"] == "5.000" or float(rows[0]["qty_total"]) == 5
     body.pop("issued_to")
     assert client.post(f"{API}/sale-bills", json=body, headers=acme.headers()).status_code == 422
+
+
+def test_the_overview_counts_each_screen(client, acme):
+    ledger = _ledger(client, acme, name="Overview Traders")
+    item = _item(client, acme)
+    body = {"doc_type": "purchase", "ledger_id": ledger["id"], "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "1", "rate": "100"}]}
+    ok(client.post(f"{API}/sale-bills", json=body, headers=acme.headers()), 201)
+    data = ok(client.get(f"{API}/overview", headers=acme.headers()))
+    rows = {r["label"]: r for g in data["groups"] for r in g["rows"]}
+    assert rows["Purchase"]["count_month"] == 1 and rows["Purchase"]["value_month"] == "100.00"
+    assert {"Sale", "Sale Order", "Purchase Order", "Stock Receive", "Receipt", "Payment"} <= set(rows)

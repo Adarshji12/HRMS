@@ -27,14 +27,71 @@ from app.models.erp import (
     ErpReceipt,
     ErpRequisition,
     ErpSalesOrder,
+    ErpSaleBill,
     ErpStockBalance,
     ErpStockDoc,
     ErpVendor,
+    ErpVoucher,
     PoStatus,
     SalesOrderStatus,
 )
 from app.services.erp import billing
 from app.services.erp.common import ZERO, capabilities, may, money, user_names
+
+
+def overview(db: Session, viewer: User) -> dict:
+    """What the ERP menu holds, one row per screen: how many this month, their value, and how many in all.
+
+    Every row counts the same table its screen lists, so a figure here matches the list it links to.
+    """
+    org = viewer.org_id
+    first = date.today().replace(day=1)
+
+    def tally(model, date_col, total_col, *where) -> dict:
+        base = (model.org_id == org, *where)
+        month = db.execute(select(func.count(), func.coalesce(func.sum(total_col), 0)).where(*base, date_col >= first)).one()
+        everything = db.scalar(select(func.count()).where(*base)) or 0
+        return {"count_month": int(month[0]), "value_month": str(month[1]), "count_all": int(everything)}
+
+    def bill(doc_type: str) -> dict:
+        return tally(ErpSaleBill, ErpSaleBill.bill_date, ErpSaleBill.grand_total, ErpSaleBill.doc_type == doc_type)
+
+    def voucher(kind: str) -> dict:
+        return tally(ErpVoucher, ErpVoucher.voucher_date, ErpVoucher.amount, ErpVoucher.voucher_type == kind, ErpVoucher.status == "posted")
+
+    sale = tally(ErpInvoice, ErpInvoice.invoice_date, ErpInvoice.grand_total,
+                 ErpInvoice.status == "posted", ErpInvoice.kind != "credit_note")
+    orders = tally(ErpSalesOrder, ErpSalesOrder.order_date, ErpSalesOrder.grand_total, ErpSalesOrder.status.notin_(["cancelled", "rejected"]))
+    orders["open"] = db.scalar(select(func.count()).where(
+        ErpSalesOrder.org_id == org, ErpSalesOrder.status.in_(["approved", "partially_dispatched", "on_hold"]))) or 0
+    pos = tally(ErpPurchaseOrder, ErpPurchaseOrder.order_date, ErpPurchaseOrder.grand_total, ErpPurchaseOrder.status.notin_(["cancelled", "rejected"]))
+    pos["open"] = db.scalar(select(func.count()).where(
+        ErpPurchaseOrder.org_id == org, ErpPurchaseOrder.status.in_([s.value for s in PoStatus if s.is_receivable]))) or 0
+    purchase, receipt, payment = bill("purchase"), voucher("receipt"), voucher("payment")
+    return {
+        "month": first.isoformat(),
+        "kpis": {"sales": sale["value_month"], "purchases": purchase["value_month"],
+                 "receipts": receipt["value_month"], "payments": payment["value_month"]},
+        "groups": [
+            {"title": "Selling", "rows": [
+                {"label": "Sale", "to": "/erp/invoices", **sale},
+                {"label": "Sale Order", "to": "/erp/sales-orders", **orders},
+                {"label": "Sale Return", "to": "/erp/sale-return", **bill("return")},
+                {"label": "Quotation", "to": "/erp/quotation", **bill("quotation")},
+                {"label": "Stock Issue", "to": "/erp/stock-issue", **bill("issue")},
+            ]},
+            {"title": "Buying", "rows": [
+                {"label": "Purchase Order", "to": "/erp/purchase-orders", **pos},
+                {"label": "Purchase", "to": "/erp/purchase", **purchase},
+                {"label": "Purchase Return", "to": "/erp/purchase-returns", **bill("purchase_return")},
+                {"label": "Stock Receive", "to": "/erp/stock-receive", **bill("receive")},
+            ]},
+            {"title": "Account", "rows": [
+                {"label": "Receipt", "to": "/erp/receipt-voucher", **receipt},
+                {"label": "Payment", "to": "/erp/payment-voucher", **payment},
+            ]},
+        ],
+    }
 
 
 def dashboard(db: Session, viewer: User) -> dict:

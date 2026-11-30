@@ -22,6 +22,7 @@ import { amountInWords } from './InvoicePrint'
 import { downloadCsv, downloadXlsx } from '../../lib/sheet'
 import { CrmPage } from '../crm/parts'
 import { RowMenu } from './ErpBilling'
+import { PartyPicker } from './ErpSaleBill'
 import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import { cells, heads, type Col } from './listColumns'
 import PurchaseOrderPrint, { downloadPurchaseOrderPdf, purchaseOrderPdfBase64 } from './PurchaseOrderPrint'
@@ -724,6 +725,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
     expected_date: l.expected_date ?? '',
   })) : [blankPoLine()])
   const [pending, setPending] = useState<{ name: string; data: string }[]>([])
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [kept, setKept] = useState(po?.attachments ?? [])
   const [fileError, setFileError] = useState<string | null>(null)
   /* Set once the server has the order. A later step failing (an attachment, the
@@ -746,12 +748,6 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
     payment_terms_days: ledger.credit_days || 30, advance_allowed: false, is_msme: false,
   } : undefined
   const wh = (warehouses.data ?? []).find((w) => w.id === head.warehouse_id)
-  const isCreditor = (l: Ledger) => /creditor|supplier/i.test(l.account_group)
-  const vendorOptions: PickOption[] = (ledgers.data ?? []).filter((l) => l.is_active || l.id === head.ledger_id)
-    .slice().sort((a, b) => Number(isCreditor(b)) - Number(isCreditor(a)) || a.name.localeCompare(b.name))
-    .map((l) => ({
-      value: l.id, label: l.name, hint: [l.code, l.account_group, l.gstin, l.state && titleCase(l.state)].filter(Boolean).join(' · '),
-    }))
   const whOptions: PickOption[] = (warehouses.data ?? []).map((w) => ({
     value: w.id, label: w.name, hint: [w.code, w.state && titleCase(w.state)].filter(Boolean).join(' · '), tag: titleCase(w.kind),
   }))
@@ -782,9 +778,9 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
     vendor_id: (
       <div className="sb-f c5 sof-cust">
         <span>Party <b className="pof-req">*</b></span>
-        <SearchSelect label="Party" value={head.ledger_id} onChange={(v) => setHead((h) => ({ ...h, ledger_id: v, vendor_id: '' }))} options={vendorOptions}
-          placeholder={head.vendor_id && !head.ledger_id ? (po?.vendor_name ?? 'Choose a ledger') : 'Search ledger by name, code or GSTIN'}
-          empty="No ledger matches — add it in Master › Ledger" />
+        <input readOnly aria-label="Party" value={ledger?.name ?? (head.vendor_id ? po?.vendor_name ?? '' : '')} placeholder="Select supplier…" style={{ cursor: 'pointer' }}
+          onClick={() => setPickerOpen(true)} onFocus={() => !head.ledger_id && !head.vendor_id && setPickerOpen(true)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'F3') { e.preventDefault(); setPickerOpen(true) } }} />
       </div>
     ),
     po_number: (
@@ -1051,6 +1047,8 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
           <IconCheck size={14} /> Submit for approval
         </button>
       </footer>
+      {pickerOpen && <PartyPicker supplier onClose={() => setPickerOpen(false)}
+        onPick={(p) => { setPickerOpen(false); if (p.kind === 'ledger') setHead((h) => ({ ...h, ledger_id: p.ledger.id, vendor_id: '' })) }} />}
     </div>
   )
 }

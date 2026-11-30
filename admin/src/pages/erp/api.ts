@@ -42,6 +42,12 @@ export interface SaleBillLine {
   uom: string | null; mrp: string; rate: string; discount_percent: string; discount_amount: string; gst_percent: string
   taxable: string; tax: string; amount: string
 }
+export interface Overview {
+  month: string
+  kpis: { sales: string; purchases: string; receipts: string; payments: string }
+  groups: Array<{ title: string; rows: Array<{ label: string; to: string; count_month: number; value_month: string; count_all: number; open?: number }> }>
+}
+
 export interface SaleBill {
   id: string; number: string; bill_date: string; bill_type: 'credit' | 'cash'; ledger_id: string | null; walkin_id: string | null
   party_name: string; warehouse_id: string | null; warehouse_name: string | null
@@ -1045,6 +1051,7 @@ type Body = Record<string, unknown>
 export const erp = {
   access: () => api.get<Access>(`${B}/access`),
   dashboard: () => api.get<Dashboard>(`${B}/dashboard`),
+  overview: () => api.get<Overview>(`${B}/overview`),
   approvalRegister: () => api.get<ApprovalRow[]>(`${B}/approvals/register`),
   approvals: () => api.get<PendingApproval[]>(`${B}/approvals`),
   settings: () => api.get<ErpSettingsRow>(`${B}/settings`),

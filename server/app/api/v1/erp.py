@@ -36,6 +36,11 @@ def access(viewer: CurrentUser) -> dict:
     return capabilities(viewer)
 
 
+@router.get("/overview")
+def overview(viewer: CurrentUser, db: DbSession) -> dict:
+    return reports.overview(db, viewer)
+
+
 @router.get("/dashboard")
 def dashboard(viewer: CurrentUser, db: DbSession) -> dict:
     return reports.dashboard(db, viewer)

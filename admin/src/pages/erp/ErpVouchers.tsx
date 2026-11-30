@@ -100,7 +100,7 @@ export function VoucherBook({ type, startNew }: { type: VoucherType; startNew?: 
                     <thead>
                       <tr>
                         <th>Date</th><th>Number</th><th>Party name</th><th>Remark</th>
-                        <th className="num">Debit</th><th className="num">Credit</th><th className="num">Action</th>
+                        <th className="num">Debit</th><th className="num">Credit</th><th className="vc-act">Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -113,7 +113,7 @@ export function VoucherBook({ type, startNew }: { type: VoucherType; startNew?: 
                           <td className="vc-remark">{r.narration ?? '—'}</td>
                           <td className="num">{Number(r.debit) ? money(Number(r.debit)) : ''}</td>
                           <td className="num">{Number(r.credit) ? money(Number(r.credit)) : ''}</td>
-                          <td className="num">
+                          <td className="vc-act">
                             {r.status === 'posted' && manage && (
                               <button type="button" className="vc-icon-btn" title="Cancel voucher" aria-label={`Cancel ${r.number}`}
                                       onClick={(e) => { e.stopPropagation(); setCancelling(r) }}><IconTrash size={14} /></button>
@@ -238,7 +238,6 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
   const filled = lines.filter((l) => l.ledger && Number(l.amount) > 0)
   const balanced = totals.dr > 0 && Math.abs(totals.dr - totals.cr) < 0.005
   const complete = balanced && filled.length === lines.length
-  const day = new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long' })
   const focused = lines[focus]?.ledger ? byId.get(lines[focus].ledger) : undefined
 
   async function submit() {
@@ -274,7 +273,6 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
                 <div className="vc-field"><span>Type</span><b className="vc-type">{t.noun}</b></div>
                 <div className="vc-field"><span>Voucher no.</span><b>{number.data?.number ?? '…'}</b></div>
                 <label className="vc-field"><span>Date <i>*</i></span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-                <div className="vc-field"><span>Day</span><b>{day}</b></div>
               </div>
               <label className="vc-field vc-wide vc-box">
                 <span>Narration</span>
