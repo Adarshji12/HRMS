@@ -39,7 +39,7 @@ from typing import Any, Iterable, Sequence
 
 from fastapi import HTTPException, Request
 from fastapi import status as http_status
-from sqlalchemy import Select, delete, func, or_, select
+from sqlalchemy import Select, and_, delete, func, or_, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -1152,7 +1152,7 @@ def create_lead(
         industry_id=payload.industry_id,
         product_id=payload.product_id,
         # No owner picked on the form: the assignment rule in CRM Setting names one (the person, or the next in the rotation).
-        owner_id=payload.owner_id or _pick_owner(db, viewer.org_id, get_settings(db, viewer.org_id)),
+        owner_id=_new_lead_owner(db, viewer, payload.owner_id),
         created_by=viewer.id,
         state_id=payload.state_id,
         city_id=payload.city_id,
@@ -1406,6 +1406,41 @@ def email_lead(
     )
 
 
+def _import_due(text: str, tz_name: str | None) -> datetime:
+    """A follow-up date from a spreadsheet cell: 2026-12-05, 05-12-2026 or 05/12/2026, optionally followed by HH:MM.
+    With no time it is 10:00 in the organisation's time zone."""
+    from zoneinfo import ZoneInfo
+
+    raw = text.strip()
+    m = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?$", raw) or None
+    if m:
+        y, mo, d = int(m[1]), int(m[2]), int(m[3])
+    else:
+        m = re.match(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[ T](\d{1,2}):(\d{2}))?$", raw)
+        if not m:
+            raise ValueError(f"the follow-up date \u201c{raw}\u201d is not a date (use 2026-12-05 or 05-12-2026)")
+        d, mo, y = int(m[1]), int(m[2]), int(m[3])
+    try:
+        zone = ZoneInfo(tz_name or "UTC")
+    except Exception:  # noqa: BLE001
+        zone = timezone.utc
+    try:
+        return datetime(y, mo, d, int(m[4]) if m[4] else 10, int(m[5]) if m[5] else 0, tzinfo=zone)
+    except ValueError:
+        raise ValueError(f"the follow-up date \u201c{raw}\u201d is not a real date") from None
+
+
+def _new_lead_owner(db: Session, viewer: User, picked: uuid.UUID | None) -> uuid.UUID | None:
+    """Who owns a lead the viewer is adding.
+
+    An administrator, or somebody with the assign right, may name anybody. Everyone else owns the lead they add:
+    on the employee side the owner is the person logged in, whatever the form sent.
+    """
+    if not can_administer_crm(viewer) and access_scope(db, viewer, "lead") != "all_assign":
+        return viewer.id
+    return picked or _pick_owner(db, viewer.org_id, get_settings(db, viewer.org_id))
+
+
 def import_leads(
     db: Session, viewer: User, payload: S.LeadImportIn, *, request: Request | None = None
 ) -> S.LeadImportResult:
@@ -1451,6 +1486,8 @@ def import_leads(
 
     created = skipped = 0
     errors: list[str] = []
+    org_row = db.get(Organization, org_id)
+    tz_name = org_row.timezone if org_row is not None else None
     for index, row in enumerate(payload.rows, start=1):
         mobile = row.mobile.strip()
         try:
@@ -1497,6 +1534,7 @@ def import_leads(
                     amount = Decimal(re.sub(r"[,\s\u20b9]", "", row.value))
                 except Exception:  # noqa: BLE001
                     raise ValueError(f"the value \u201c{row.value}\u201d is not a number") from None
+            due_at = _import_due(row.follow_up_date, tz_name) if row.follow_up_date and row.follow_up_date.strip() else None
             _refuse_duplicate_lead_name(db, org_id, row.name)
             lead = CrmLead(
                 org_id=org_id, code=_lead_code(db, org_id), name=row.name.strip(),
@@ -1513,6 +1551,12 @@ def import_leads(
             db.add(lead)
             db.flush()
             _log(db, lead, viewer, "note", "Imported from a file")
+            if due_at is not None:
+                purpose = (row.follow_up_type or "").strip()[:300] or None
+                db.add(CrmFollowUp(org_id=org_id, lead_id=lead.id, owner_id=owner_id, due_at=due_at, purpose=purpose))
+                db.flush()
+                _log(db, lead, viewer, "followup", f"Follow-up booked for {due_at:%d %b %Y %H:%M}" + (f" \u2014 {purpose}" if purpose else ""))
+                _resync_next_follow_up(db, lead.id)
             savepoint.commit()
             if block:
                 existing_mobiles.add(_mobile_key(mobile))
@@ -1629,7 +1673,9 @@ def list_follow_ups(
     due_from: datetime | None = None,
     due_to: datetime | None = None,
 ) -> list[S.FollowUpOut]:
-    scope = visible_owner_ids(db, viewer)
+    # A follow-up on a lead follows that person's Lead Access; one on a customer follows their Customer Access.
+    lead_scope = visible_owner_ids(db, viewer, "lead")
+    customer_scope = visible_owner_ids(db, viewer, "customer")
     stmt = (
         select(CrmFollowUp)
         .where(CrmFollowUp.org_id == viewer.org_id)
@@ -1639,7 +1685,14 @@ def list_follow_ups(
             selectinload(CrmFollowUp.owner),
         )
     )
-    stmt = _scoped(stmt, CrmFollowUp.owner_id, scope)
+
+    def _mine(scope: set[uuid.UUID] | None):
+        return true() if scope is None else or_(CrmFollowUp.owner_id.in_(scope), CrmFollowUp.owner_id.is_(None))
+
+    stmt = stmt.where(or_(
+        and_(CrmFollowUp.lead_id.is_not(None), _mine(lead_scope)),
+        and_(CrmFollowUp.lead_id.is_(None), _mine(customer_scope)),
+    ))
     # "all" is the console's "All statuses"; None keeps older callers working.
     if status and status != "all":
         stmt = stmt.where(CrmFollowUp.status == status)

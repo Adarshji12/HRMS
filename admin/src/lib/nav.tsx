@@ -494,7 +494,7 @@ export function dashboardOpen(access: Pick<NavAccess, 'canViewTeam' | 'menuRight
 export function canSee(item: NavItem, access: NavAccess): boolean {
   if (item.dashboard) return dashboardOpen(access) && !(item.page && access.hiddenPages.includes(item.page))
   return (
-    (!item.adminOnly || access.isAdmin) &&
+    (!item.adminOnly || access.isAdmin || access.menuRights?.[item.to]?.access === true) &&
     (!item.employeeOnly || !access.isAdmin) &&
     (!item.teamOnly || access.canViewTeam) &&
     (!item.approverOnly || access.canApprove) &&

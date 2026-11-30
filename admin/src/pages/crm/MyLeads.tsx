@@ -17,6 +17,7 @@
 import SampleFile from '../../components/SampleFile'
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { canAdminister, useAuth } from '../../lib/auth'
 import '../../styles/crm.css'
 import '../../styles/leads.css'
 import { download } from '../../lib/api'
@@ -863,13 +864,16 @@ export function LeadForm({
   const [sourceId, setSourceId] = useState(lead?.source_id ?? '')
   const [industryId, setIndustryId] = useState(lead?.industry_id ?? '')
   const [productId, setProductId] = useState(lead?.product_id ?? '')
-  const [ownerId, setOwnerId] = useState(lead?.owner_id ?? '')
+  const { user: me } = useAuth()
+  // On the employee side a new lead is owned by the person logged in, and the owner cannot be changed on the form.
+  const ownOnly = !lead && !canAdminister(me)
+  const [ownerId, setOwnerId] = useState(lead?.owner_id ?? (ownOnly ? me?.id ?? '' : ''))
   const defaults = useQuery<{ owner_id: string | null; rule: string }>('crm-lead-defaults', () => crm.leadDefaults())
   // A new lead starts with the owner CRM Setting names, until the person picks somebody else.
   const ownerTouched = useRef(false)
   useEffect(() => {
-    if (!lead && !ownerTouched.current && defaults.data?.owner_id) setOwnerId((cur) => cur || defaults.data!.owner_id!)
-  }, [lead, defaults.data])
+    if (!lead && !ownOnly && !ownerTouched.current && defaults.data?.owner_id) setOwnerId((cur) => cur || defaults.data!.owner_id!)
+  }, [lead, ownOnly, defaults.data])
   const [statusId, setStatusId] = useState(lead?.status_id ?? '')
   // Inline, the stage can be moved from the panel beside the form. Follow it, or
   // saving the form would put the lead back on the stage it opened with.
@@ -1188,7 +1192,7 @@ export function LeadForm({
           ),
     owner: fm('owner') !== 'hide' && (
           <LfField label="Lead owner" required={rq('owner')}>
-            <OwnerSelect value={ownerId} onChange={(v) => { ownerTouched.current = true; setOwnerId(v) }} />
+            <OwnerSelect value={ownerId} disabled={ownOnly} onChange={(v) => { ownerTouched.current = true; setOwnerId(v) }} />
           </LfField>
           ),
     industry: fm('industry') !== 'hide' && (
@@ -1391,6 +1395,8 @@ function ImportDialog({
       pincode: row.pincode || undefined,
       address: row.address || undefined,
       notes: row.notes || undefined,
+      follow_up_date: row['follow-up date'] || row['follow up date'] || row['followup date'] || undefined,
+      follow_up_type: row['follow-up type'] || row['follow up type'] || row['followup type'] || undefined,
     }))
     .filter((row) => row.name && row.mobile)
 
@@ -1442,15 +1448,16 @@ function ImportDialog({
           />
         
           <SampleFile filename="leads-sample.csv"
-            headers={['Name', 'Mobile', 'WhatsApp', 'Company', 'Email', 'Source', 'Status', 'Industry', 'Item', 'Value', 'Lead Owner', 'City', 'State', 'Pincode', 'Address', 'Notes']}
-            rows={[['Rahul Sharma', '9876543210', '9876543210', 'Acme Industries', 'rahul@acme.com', 'Website', '', 'Manufacturing', '', '150000', 'Rohit Verma', 'Pune', 'Maharashtra', '411019', 'Plot 14, MIDC', 'Asked for a demo'],
-                   ['Asha Verma', '9123456780', '', '', '', 'Referral', '', '', '', '', '', 'Jaipur', 'Rajasthan', '302039', '', '']]} />
+            headers={['Name', 'Mobile', 'WhatsApp', 'Company', 'Email', 'Source', 'Status', 'Industry', 'Item', 'Value', 'Lead Owner', 'City', 'State', 'Pincode', 'Address', 'Notes', 'Follow-up Date', 'Follow-up Type']}
+            rows={[['Rahul Sharma', '9876543210', '9876543210', 'Acme Industries', 'rahul@acme.com', 'Website', '', 'Manufacturing', '', '150000', 'Rohit Verma', 'Pune', 'Maharashtra', '411019', 'Plot 14, MIDC', 'Asked for a demo', daysFromTodayISO(3), 'Call'],
+                   ['Asha Verma', '9123456780', '', '', '', 'Referral', '', '', '', '', '', 'Jaipur', 'Rajasthan', '302039', '', '', `${daysFromTodayISO(5)} 15:30`, 'Visit']]} />
         </Field>
         <Field label="Assign every imported lead to">
           <OwnerSelect value={ownerId} onChange={setOwnerId} placeholder="As the file says, else the assignment rule" />
         </Field>
         <p className="muted crm-form-wide">
           Mobile numbers must be 10 digits. Duplicates follow CRM Setting &rarr; General: a row whose mobile is already a lead is skipped.
+          Follow-up Date (2026-12-05 or 05-12-2026, with an optional time such as 15:30) books a follow-up for the lead; Follow-up Type (Call, Visit, Demo…) becomes its purpose.
         </p>
 
         {error && (

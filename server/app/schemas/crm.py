@@ -809,6 +809,9 @@ class LeadImportRow(CrmBase):
     pincode: str | None = None
     address: str | None = None
     notes: str | None = None
+    #: Book a follow-up with the lead: a date (and optionally a time), and what it is for (Call, Visit, Demo…).
+    follow_up_date: str | None = None
+    follow_up_type: str | None = None
 
 
 class LeadImportIn(CrmBase):

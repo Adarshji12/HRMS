@@ -25,7 +25,7 @@ import { Loading } from '../components/ui'
 import { crm, type LeadDashboard } from './crm/api'
 import { erp, type Dashboard as ErpData } from './erp/api'
 import {
-  IconAlert, IconBuilding, IconCard, IconChart, IconCheck, IconChevronRight, IconClock,
+  IconAlert, IconBuilding, IconChart, IconCheck, IconChevronRight, IconClock,
   IconDashboard, IconFolder, IconGauge, IconMonitor, IconPlus, IconStar, IconUsers,
 } from '../components/Icons'
 
@@ -125,12 +125,11 @@ export default function CompanyOverview() {
 
   /* ---- the headline strip: one figure per area ---- */
   const headline: Array<{ label: string; value: ReactNode; hint: string; tone: Tone; to: string; icon: ReactNode }> = [
-    { label: 'Employees', value: fmt(headcount), hint: joiners ? `${joiners} joined this month` : 'Active headcount', tone: 'brand', to: '/dashboards/hr', icon: <IconUsers size={16} /> },
-    { label: 'Present today', value: rows ? fmt(present.length) : '—', hint: rows ? `${headcount ? Math.round((present.length / headcount) * 100) : 0}% · ${late} late` : 'No attendance data', tone: 'good', to: '/dashboards/hr', icon: <IconCheck size={16} /> },
+    { label: 'Employees', value: fmt(headcount), hint: joiners ? `${joiners} joined this month` : 'Active headcount', tone: 'brand', to: '/employees', icon: <IconUsers size={16} /> },
+    { label: 'Present today', value: rows ? fmt(present.length) : '—', hint: rows ? `${headcount ? Math.round((present.length / headcount) * 100) : 0}% · ${late} late` : 'No attendance data', tone: 'good', to: '/attendance/team', icon: <IconCheck size={16} /> },
     { label: 'Online now', value: m ? fmt(m.online_count) : '—', hint: m ? `${m.working_count} working · ${m.employee_count} tracked` : 'Desk monitor', tone: 'brand', to: '/dashboards/monitor', icon: <IconMonitor size={16} /> },
     { label: 'Pending approvals', value: fmt(approvals.data?.total), hint: 'Waiting on a decision', tone: owed(approvals.data?.total, 'bad'), to: '/approvals', icon: <IconClock size={16} /> },
-    ...(showCrm ? [{ label: 'New leads · 30d', value: c ? fmt(c.new_leads) : '—', hint: c ? `${c.conversion_rate}% conversion` : 'CRM', tone: 'good' as Tone, to: '/dashboards/crm', icon: <IconStar size={16} /> }] : []),
-    ...(showErp ? [{ label: 'Receivables', value: e ? inr(e.billing.outstanding) : '—', hint: e ? `${inr(e.billing.overdue)} overdue` : 'ERP billing', tone: owed(e?.billing.overdue, 'warn'), to: '/dashboards/erp', icon: <IconCard size={16} /> }] : []),
+    ...(showCrm ? [{ label: 'New leads · 30d', value: c ? fmt(c.new_leads) : '—', hint: c ? `${c.conversion_rate}% conversion` : 'CRM', tone: 'good' as Tone, to: '/crm/leads', icon: <IconStar size={16} /> }] : []),
   ]
 
   return (
@@ -148,7 +147,7 @@ export default function CompanyOverview() {
         <div className="co-kpis">
           <Kpi label="Headcount" value={fmt(headcount)} hint={`${depts.length} departments`} tone="brand" to="/employees" icon={<IconUsers size={16} />} />
           <Kpi label="New joiners" value={fmt(joiners)} hint="This month" tone="good" to="/employees?joined=month" icon={<IconPlus size={16} />} />
-          <Kpi label="On leave today" value={rows ? fmt(onLeave) : '—'} hint={rows ? `${absent} absent` : 'No attendance data'} tone={owed(onLeave, 'warn')} to="/dashboards/hr" icon={<IconClock size={16} />} />
+          <Kpi label="On leave today" value={rows ? fmt(onLeave) : '—'} hint={rows ? `${absent} absent` : 'No attendance data'} tone={owed(onLeave, 'warn')} to="/leave/team" icon={<IconClock size={16} />} />
           <Kpi label="Leave requests" value={fmt(approvals.data?.leave)} hint={`${fmt(approvals.data?.regularization)} attendance corrections`} tone={owed(approvals.data?.leave, 'warn')} to="/approvals" icon={<IconAlert size={16} />} />
         </div>
         <div className="hrd-row hrd-row-2">
@@ -213,7 +212,7 @@ export default function CompanyOverview() {
           <div className="co-kpis">
             <Kpi label="Total leads" value={c ? fmt(c.total_leads) : '—'} hint={c ? `${fmt(c.total_leads_all_time)} all time` : '—'} tone="brand" to="/crm/leads" icon={<IconUsers size={16} />} />
             <Kpi label="New leads" value={c ? fmt(c.new_leads) : '—'} hint={c ? `${fmt(c.todays_leads)} today` : '—'} tone="good" to="/crm/leads" icon={<IconPlus size={16} />} />
-            <Kpi label="Conversion" value={c ? `${c.conversion_rate}%` : '—'} hint={c ? `${fmt(c.converted_leads)} converted · ${fmt(c.lost_leads)} lost` : '—'} tone="brand" to="/dashboards/crm" icon={<IconChart size={16} />} />
+            <Kpi label="Conversion" value={c ? `${c.conversion_rate}%` : '—'} hint={c ? `${fmt(c.converted_leads)} converted · ${fmt(c.lost_leads)} lost` : '—'} tone="brand" to="/crm" icon={<IconChart size={16} />} />
             <Kpi label="Follow-ups due" value={c ? fmt(c.follow_ups_due_today) : '—'} hint={c ? `${fmt(c.overdue_follow_ups)} overdue` : '—'} tone={owed(c?.overdue_follow_ups, 'bad')} to="/crm/follow-ups" icon={<IconAlert size={16} />} />
           </div>
           <div className="hrd-row co-row-wide">
@@ -249,8 +248,7 @@ export default function CompanyOverview() {
           {!e ? <div className="hrd-panel"><div className="hrd-panel-body"><NA what="You may not have an ERP role yet." /></div></div> : (
             <>
               <div className="co-kpis co-kpis-6">
-                <Kpi label="Receivables" value={inr(e.billing.outstanding)} hint={`${inr(e.billing.overdue)} overdue`} tone={owed(e.billing.overdue, 'warn')} to="/erp/billing" icon={<IconCard size={16} />} />
-                <Kpi label="Billed this month" value={inr(e.billing.billed_this_month)} hint={`${fmt(e.billing.drafts)} drafts`} tone="good" to="/erp/billing" icon={<IconChart size={16} />} />
+                <Kpi label="Billed this month" value={inr(e.billing.billed_this_month)} hint={`${fmt(e.billing.drafts)} drafts`} tone="good" to="/erp/invoices" icon={<IconChart size={16} />} />
                 <Kpi label="Sales backlog" value={inr(e.sales.backlog_value)} hint={`${fmt(e.sales.orders_open)} open orders`} tone="brand" to="/erp/sales-orders" icon={<IconDashboard size={16} />} />
                 <Kpi label="Stock value" value={inr(e.inventory.stock_value)} hint={`${fmt(e.inventory.transfers_in_transit)} transfers in transit`} tone="good" to="/erp/inventory" icon={<IconBuilding size={16} />} />
                 <Kpi label="Open POs" value={fmt(e.procurement.pos_open)} hint={`${inr(e.procurement.open_po_value)} · ${fmt(e.procurement.pos_overdue)} late`} tone={owed(e.procurement.pos_overdue, 'warn')} to="/erp/purchase-orders" icon={<IconFolder size={16} />} />

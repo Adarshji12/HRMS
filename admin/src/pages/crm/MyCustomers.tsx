@@ -1584,7 +1584,11 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
     const failed: Array<{ row: number; reason: string }> = []
     let ok = 0
     // Industry is matched by name, as the lead import does, so a sheet carries "Manufacturing" and not an id.
-    const industries = new Map((await crm.masters('industries').catch(() => [])).map((m) => [String(m.name).trim().toLowerCase(), m.id]))
+    const byName = (list: Array<{ name: unknown; id: string }>) => new Map(list.map((m) => [String(m.name).trim().toLowerCase(), m.id]))
+    const industries = byName(await crm.masters('industries').catch(() => []))
+    const sources = byName(await crm.masters('sources').catch(() => []))
+    const states = byName(await crm.masters('states').catch(() => []))
+    const cityRows = (await crm.masters<{ id: string; name: string; state_id?: string | null }>('cities').catch(() => []))
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]
       const body: Record<string, string | null> = {}
@@ -1595,6 +1599,25 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
         const id = industries.get(industryName.toLowerCase())
         if (!id) { failed.push({ row: i + 2, reason: `No industry called \u201c${industryName}\u201d. Add it under Master > Lead Master > Industry first.` }); continue }
         body.industry_id = id
+      }
+      const sourceName = (r.lead_source ?? r.source ?? '').trim()
+      if (sourceName) {
+        const id = sources.get(sourceName.toLowerCase())
+        if (!id) { failed.push({ row: i + 2, reason: `No lead source called “${sourceName}”. Add it under Master > Lead Master > Source first.` }); continue }
+        body.source_id = id
+      }
+      const stateName = (r.state ?? '').trim()
+      if (stateName) {
+        const id = states.get(stateName.toLowerCase())
+        if (!id) { failed.push({ row: i + 2, reason: `No state called “${stateName}” in the States master.` }); continue }
+        body.state_id = id
+      }
+      const cityName = (r.city ?? '').trim()
+      if (cityName) {
+        const hits = cityRows.filter((c) => String(c.name).trim().toLowerCase() === cityName.toLowerCase())
+        const city = hits.find((c) => !body.state_id || !c.state_id || c.state_id === body.state_id) ?? hits[0]
+        if (!city) { failed.push({ row: i + 2, reason: `No city called “${cityName}” in the Cities master.` }); continue }
+        body.city_id = city.id
       }
       try {
         await crm.createCustomer(body)
@@ -1611,7 +1634,7 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
   return (
     <Dialog
       title="Import customers"
-      subtitle="A CSV with a header row. name and mobile are required; company, email, whatsapp, industry, gstin, pincode, address, notes and status (active, on hold, expired or churned; blank means active) are read when present."
+      subtitle="A CSV with a header row. name and mobile are required; company, email, whatsapp, industry, lead source, city, state, gstin, pincode, address, notes and status (active, on hold, expired or churned; blank means active) are read when present."
       onClose={onClose}
       footer={
         result ? (
@@ -1632,9 +1655,9 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
           <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f) }} />
         
           <SampleFile filename="customers-sample.csv"
-            headers={['Name', 'Mobile', 'Company', 'Email', 'WhatsApp', 'Industry', 'GSTIN', 'Pincode', 'Address', 'Notes', 'Status']}
-            rows={[['Rahul Sharma', '9876543210', 'Acme Industries', 'rahul@acme.com', '9876543210', 'Manufacturing', '08AAAAA0000A1Z5', '311001', 'Vidyadhar nagar, Chittorgarh', 'Key account, pays in 30 days', 'Active'],
-                   ['Asha Verma', '9123456780', 'Verma Traders', 'asha@vermatraders.in', '9123456780', 'Retail', '27BBBBB1111B1Z6', '302039', 'MI Road, Jaipur', 'Prefers WhatsApp for orders', 'Active']]} />
+            headers={['Name', 'Mobile', 'Company', 'Email', 'WhatsApp', 'Industry', 'Lead Source', 'City', 'State', 'GSTIN', 'Pincode', 'Address', 'Notes', 'Status']}
+            rows={[['Rahul Sharma', '9876543210', 'Acme Industries', 'rahul@acme.com', '9876543210', 'Manufacturing', 'Website', 'Chittorgarh', 'Rajasthan', '08AAAAA0000A1Z5', '311001', 'Vidyadhar nagar, Chittorgarh', 'Key account, pays in 30 days', 'Active'],
+                   ['Asha Verma', '9123456780', 'Verma Traders', 'asha@vermatraders.in', '9123456780', 'Retail', 'Referral', 'Jaipur', 'Rajasthan', '27BBBBB1111B1Z6', '302039', 'MI Road, Jaipur', 'Prefers WhatsApp for orders', 'Active']]} />
         </Field>
         {fileName && !result && rows.length > 0 && (
           <p className="crm-form-wide crm-sub">{rows.length} row{rows.length === 1 ? '' : 's'} read from {fileName}.</p>

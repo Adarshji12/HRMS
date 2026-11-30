@@ -305,6 +305,19 @@ export async function download(path: string, filename: string): Promise<void> {
  * cheaper than a tab that renders blank because the source was revoked
  * underneath it.
  */
+/** The printable page as text, to show inside the app (the same layout Print opens). */
+export async function fetchPrintableHtml(path: string): Promise<string> {
+  const token = getToken()
+  const headers = withTenant(new Headers())
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(`${API_BASE}/api/v1${path}`, { headers })
+  if (!response.ok) {
+    const { message, reason, detail } = await readError(response)
+    throw new ApiError(response.status, message, reason, detail)
+  }
+  return response.text()
+}
+
 export async function openPrintable(path: string): Promise<void> {
   const token = getToken()
   const headers = withTenant(new Headers())

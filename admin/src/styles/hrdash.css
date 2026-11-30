@@ -42,7 +42,7 @@
 /* ----------------------------------------------------------------- kpis --- */
 
 .hrd-kpis {
-  display: grid; grid-template-columns: repeat(6, minmax(150px, 1fr)); gap: 12px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px;
   overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px;
 }
 .hrd-kpi {

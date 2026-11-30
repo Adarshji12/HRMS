@@ -5,7 +5,7 @@
    component below, where the state machine they describe is actually rendered. */
 
 import { useCallback, useState } from 'react'
-import { api, download, downloadPost, openPrintable } from '../../../lib/api'
+import { api, download, downloadPost, fetchPrintableHtml, openPrintable } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { money } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
@@ -1309,6 +1309,17 @@ export function MyPayslips() {
     api.get<Payslip[]>('/payruns/payslips/mine'),
   )
   const [open, setOpen] = useState<string | null>(null)
+  const [html, setHtml] = useState<string | null>(null)
+  const [viewError, setViewError] = useState<string | null>(null)
+
+  /** View shows the payslip exactly as Print lays it out, in a window over the page. */
+  async function view(id: string) {
+    setViewError(null)
+    setOpen(id)
+    setHtml(null)
+    try { setHtml(await fetchPrintableHtml(`/payruns/payslips/${id}/print`)) }
+    catch (caught) { setViewError((caught as Error).message) }
+  }
 
   return (
     <div className="page">
@@ -1343,10 +1354,7 @@ export function MyPayslips() {
                     <td className="num">{money(slip.total_deductions)}</td>
                     <td className="num"><strong>{money(slip.net)}</strong></td>
                     <td className="row-actions">
-                      <button className="btn small" onClick={() =>
-                        setOpen(open === slip.id ? null : slip.id)}>
-                        {open === slip.id ? 'Hide' : 'View'}
-                      </button>
+                      <button className="btn small" onClick={() => void view(slip.id)}>View</button>
                       <button className="btn small"
                               onClick={() =>
                                 openPrintable(`/payruns/payslips/${slip.id}/print`)
@@ -1360,7 +1368,14 @@ export function MyPayslips() {
             </table>
           </div>
           {open && (
-            <PayslipCard slip={slipsQ.data.find((slip) => slip.id === open)!} />
+            <Dialog wide title={`Payslip ${slipsQ.data.find((slip) => slip.id === open)?.period_label ?? ''}`} onClose={() => { setOpen(null); setHtml(null) }}
+              footer={<>
+                <button className="btn" onClick={() => { setOpen(null); setHtml(null) }}>Close</button>
+                <button className="btn btn-primary" onClick={() => openPrintable(`/payruns/payslips/${open}/print`).catch(() => undefined)}>Print</button>
+              </>}>
+              {viewError ? <ErrorNote>{viewError}</ErrorNote> : html === null ? <Loading />
+                : <iframe title="Payslip" srcDoc={html} style={{ width: '100%', height: '70vh', border: 0, background: '#fff' }} />}
+            </Dialog>
           )}
         </>
       )}

@@ -1184,3 +1184,55 @@ def test_import_reads_whatsapp_industry_value_and_owner_columns(client, acme):
     rows_back = client.get("/api/v1/crm/leads", params={"page_size": 100}, headers=acme.headers()).json()["rows"]
     lead = next(x for x in rows_back if x["name"] == "Imported One")
     assert lead["owner_id"] == me["id"] and lead["whatsapp"].endswith("9811100299") and lead["value"] in ("150000.00", "150000")
+
+
+def test_lead_import_books_a_follow_up_from_the_date_and_type_columns(client, acme):
+    rows = [
+        {"name": "Imp One", "mobile": "9876500001", "follow_up_date": "2030-12-05", "follow_up_type": "Call"},
+        {"name": "Imp Two", "mobile": "9876500002", "follow_up_date": "06-12-2030 15:30", "follow_up_type": "Visit"},
+        {"name": "Imp Three", "mobile": "9876500003", "follow_up_date": "not a date"},
+        {"name": "Imp Four", "mobile": "9876500004"},
+    ]
+    r = client.post("/api/v1/crm/leads/import", json={"rows": rows}, headers=acme.headers())
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["created"] == 3 and len(out["errors"]) == 1 and "not a date" in out["errors"][0]
+    fu = client.get("/api/v1/crm/follow-ups", params={"status": "pending"}, headers=acme.headers())
+    assert fu.status_code == 200
+    purposes = sorted((x["purpose"] or "") for x in fu.json() if x.get("subject_name", "").startswith("Imp"))
+    assert purposes == ["Call", "Visit"]
+
+
+def test_customer_access_decides_whose_customers_a_person_sees(client, acme):
+    made = client.post("/api/v1/crm/customers", json={"name": "Boss Customer", "mobile": "9811100123", "manager_id": str(acme.owner.id)}, headers=acme.headers())
+    assert made.status_code == 201, made.text
+    staff = acme.headers(acme.employee_token)
+
+    def names():
+        return {r["name"] for r in client.get("/api/v1/crm/customers", headers=staff).json()}
+
+    assert "Boss Customer" not in names()
+    assert _set_access(client, acme, customer_scope="all").status_code == 200
+    assert "Boss Customer" in names()
+    assert client.get(f"/api/v1/crm/customers/{made.json()['id']}", headers=staff).status_code == 200
+    assert _set_access(client, acme, customer_scope="own").status_code == 200
+    assert "Boss Customer" not in names()
+    assert client.get(f"/api/v1/crm/customers/{made.json()['id']}", headers=staff).status_code == 404
+
+
+def test_a_customers_follow_up_follows_customer_access_not_lead_access(client, acme):
+    made = client.post("/api/v1/crm/customers", json={"name": "FU Customer", "mobile": "9811100456", "manager_id": str(acme.owner.id)}, headers=acme.headers())
+    assert made.status_code == 201, made.text
+    booked = client.post("/api/v1/crm/follow-ups", json={"customer_id": made.json()["id"], "due_at": _iso(datetime.now(timezone.utc) + timedelta(days=1)),
+                                                        "purpose": "Renewal call", "owner_id": str(acme.owner.id)}, headers=acme.headers())
+    assert booked.status_code in (200, 201), booked.text
+    staff = acme.headers(acme.employee_token)
+
+    def purposes():
+        return {r["purpose"] for r in client.get("/api/v1/crm/follow-ups", headers=staff).json()}
+
+    assert "Renewal call" not in purposes()
+    _set_access(client, acme, lead_scope="all")
+    assert "Renewal call" not in purposes()          # Lead Access alone does not open customers' follow-ups
+    _set_access(client, acme, customer_scope="all")
+    assert "Renewal call" in purposes()

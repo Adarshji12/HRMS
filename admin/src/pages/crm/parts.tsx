@@ -496,14 +496,16 @@ export function OwnerSelect({
   value,
   onChange,
   placeholder = 'Unassigned',
+  disabled,
 }: {
   value: string
   onChange: (value: string) => void
   placeholder?: string
+  disabled?: boolean
 }) {
   const team = useTeam()
   return (
-    <select value={value} onChange={(event) => onChange(event.target.value)} aria-label="Owner">
+    <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} aria-label="Owner">
       <option value="">{placeholder}</option>
       {(team.data ?? []).map((person) => (
         <option key={person.id} value={person.id}>
