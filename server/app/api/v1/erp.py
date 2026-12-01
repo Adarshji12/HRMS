@@ -241,12 +241,10 @@ def create_sale_bill(payload: S.SaleBillIn, viewer: CurrentUser, db: DbSession, 
 @router.get("/sale-bills/next-number")
 def sale_bill_next_number(viewer: CurrentUser, db: DbSession, doc_type: str = "quotation", on: date | None = None) -> dict:
     """The generated number the next quotation, sale return or stock issue will carry, for the form's No. box."""
-    if doc_type in ("purchase", "bill", "purchase_return", "receive"):
-        from app.services.erp.common import peek_number as _peek
-        return {"number": _peek(db, viewer.org_id, {"purchase": "BILL", "purchase_return": "DN", "receive": "SR"}.get(doc_type, "SB"), on or date.today())}
-    key = {"quotation": "quotation", "return": "credit_note", "issue": "stock_issue"}.get(doc_type)
+    key = sale_bills.SERIES_KEY.get(doc_type)
     if key is None:
-        return {"number": None}
+        from app.services.erp.common import peek_number as _peek
+        return {"number": _peek(db, viewer.org_id, "SB", on or date.today()) if doc_type == "bill" else None}
     number = bill_series.peek_number(db, viewer.org_id, key, on or date.today())
     db.commit()
     return {"number": number}
@@ -412,6 +410,12 @@ def verify_bank(vendor_id: uuid.UUID, bank_id: uuid.UUID, payload: S.DecisionIn,
 @router.get("/customers")
 def list_customers(viewer: CurrentUser, db: DbSession, q: str | None = None) -> list[dict]:
     return masters.list_customer_accounts(db, viewer, q=q)
+
+
+@router.post("/customers/from-ledger")
+def customer_from_ledger(payload: S.LedgerRefIn, viewer: CurrentUser, db: DbSession) -> dict:
+    """The customer account for a ledger picked on a sale, made if the ledger has none yet."""
+    return masters.customer_for_ledger(db, viewer, payload.ledger_id)
 
 
 @router.get("/customers/{customer_id}")

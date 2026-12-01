@@ -16,7 +16,7 @@ import '../../styles/so-form.css'
 import { Dialog as CrmDialog } from '../crm/parts'
 import { CrmPage } from '../crm/parts'
 import { ErpPage, Field, DateText, SearchSelect, useAccess, useRun, type PickOption } from './parts'
-import { erp, rupees, type CustomerAccount, type Item, type Ledger, type OpeningLot, type SaleBill, type Walkin, type Warehouse } from './api'
+import { erp, erpError, rupees, type CustomerAccount, type Item, type Ledger, type OpeningLot, type SaleBill, type Walkin, type Warehouse } from './api'
 
 const num = (s: string) => Number(s || 0)
 
@@ -569,14 +569,6 @@ const fromLedger = (l: Ledger): PickRow => ({
   phone: l.mobile ?? '', tags: [l.account_group, l.gstin ? 'Registered' : 'Unregistered', l.state].filter(Boolean) as string[],
   source: { kind: 'ledger', ledger: l },
 })
-const fromCustomer = (c: CustomerAccount): PickRow => ({
-  id: c.customer_id, name: c.contact_name || c.customer_name, city: '', gstin: c.account?.gstin ?? c.crm_gstin ?? '',
-  balance: rupees(c.outstanding),
-  address: [c.account?.billing_address ?? '', c.account?.billing_state ?? ''],
-  phone: c.mobile, tags: [c.customer_code, c.account?.gstin || c.crm_gstin ? 'Registered' : 'Unregistered'],
-  source: { kind: 'customer', customer: c },
-})
-
 /** The Select Party list. With `customers` it lists those (the invoice form bills customer
  *  records); without, it lists ledgers. Either way a walk-in row sits on top. */
 export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin = true, supplier = false }: { onClose: () => void; onPick: (p: PickResult) => void; customers?: CustomerAccount[]; rows?: PickRow[]; noWalkin?: boolean; /** A purchase: suppliers first, titled Select Supplier. */ supplier?: boolean }) {
@@ -589,32 +581,27 @@ export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin 
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => inputRef.current?.focus(), [])
   const needle = q.trim().toLowerCase()
-  const loaded = given ?? (customers && tab === 'customers' ? customers : ledgers.data)
+  const loaded = given ?? ledgers.data
   const list: Array<PickRow | typeof WALKIN_ROW> = useMemo(() => {
     const match = (r: PickRow) => !needle || [r.name, r.city, r.phone, r.gstin].some((x) => x && x.toLowerCase().includes(needle))
     const rows = given
       ? given.filter(match)
-      : customers && tab === 'customers'
-      ? customers.filter((c) => c.customer_code !== 'WALK-IN').map(fromCustomer).filter(match)
       : (ledgers.data ?? []).filter((l) => l.is_active && (tab === 'all' || (tab === 'customers' ? /debtor/i.test(l.account_group) : /creditor/i.test(l.account_group)))).map(fromLedger).filter(match)
     const walkin = !noWalkin && (fixed || tab !== 'suppliers') && (!needle || 'walk-in customer'.includes(needle))
     return walkin ? [WALKIN_ROW, ...rows] : rows
-  }, [customers, given, ledgers.data, tab, needle])
+  }, [given, ledgers.data, tab, needle])
   const at = Math.min(hot, Math.max(list.length - 1, 0))
   const current = list[at]
-  /* A sale is raised against a customer account. A ledger picked here is matched to one by name or GSTIN. */
-  const pick = (row: PickRow | typeof WALKIN_ROW | undefined) => {
+  /* A sale is raised against a customer account. A ledger picked here gets its account made (or refreshed) first. */
+  const pick = async (row: PickRow | typeof WALKIN_ROW | undefined) => {
     if (!row) return
     if (row === WALKIN_ROW) { onPick({ kind: 'walkin', walkin: null }); return }
+    setMsg('')
     if (customers && row.source.kind === 'ledger') {
-      const l = row.source.ledger
-      const same = (a?: string | null, b?: string | null) => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase())
-      const c = customers.find((x) => same(x.customer_name, l.name) || same(x.contact_name, l.name) || same(x.account?.gstin ?? x.crm_gstin, l.gstin))
-      if (c) { onPick({ kind: 'customer', customer: c }); return }
-      setMsg(`${l.name} has no customer account yet, so a sale can't be raised against it. Add them as a customer first.`)
+      try { onPick({ kind: 'customer', customer: await erp.customerFromLedger(row.source.ledger.id) }) }
+      catch (err) { setMsg(erpError(err, `${row.source.ledger.name} could not be used for a sale.`)) }
       return
     }
-    setMsg('')
     onPick(row.source)
   }
   const next = (t: Tab): Tab => (t === 'customers' ? 'suppliers' : 'customers')

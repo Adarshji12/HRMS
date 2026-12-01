@@ -487,6 +487,10 @@ class ErpCustomerAccount(UUIDMixin, TimestampMixin, Base):
     customer_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("crm_customers.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    #: Set when this account was made from a ledger: sales are raised against ledgers.
+    ledger_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("erp_ledgers.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     legal_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     gstin: Mapped[str | None] = mapped_column(String(20), nullable=True)
     pan: Mapped[str | None] = mapped_column(String(12), nullable=True)

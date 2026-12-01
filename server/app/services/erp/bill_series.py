@@ -15,16 +15,14 @@ from app.schemas import erp as S
 from app.services.erp.common import ErpError, get_owned, record_audit, require, row_dict
 
 #: (key, label, group, default prefix) in the order the page lists them.
+#: One row for each numbered screen in the ERP menu that takes its number from a series. Sale, Sale Order and
+#: Purchase Order keep their own financial-year numbering and are not listed.
 TRANSACTIONS = [
-    ("sales_invoice", "Sales invoice", "sales", "INV-"), ("sale_order", "Sale order", "sales", "SLO-"),
-    ("sales_order", "Sales order", "sales", "SO-"),
-    ("quotation", "Quotation", "sales", "QT-"), ("delivery_challan", "Delivery challan", "sales", "DC-"),
-    ("credit_note", "Credit note", "sales", "CN-"), ("receipt", "Receipt", "sales", "RC-"),
-    ("purchase_bill", "Purchase bill", "purchase", "BILL-"), ("purchase_order", "Purchase order", "purchase", "PO-"),
-    ("debit_note", "Debit note", "purchase", "DN-"), ("expense", "Expense", "purchase", "EXP-"),
-    ("stock_adjustment", "Stock adjustment", "others", "SA-"), ("stock_transfer", "Stock transfer", "others", "ST-"),
-    ("counter_shift", "Counter shift", "others", "CS-"), ("journal_entry", "Journal entry", "others", "JV-"),
-    ("stock_issue", "Stock issue", "others", "SI-"),
+    ("quotation", "Quotation", "sales", "QT-"), ("credit_note", "Sale return", "sales", "CN-"),
+    ("stock_issue", "Stock issue", "sales", "SI-"),
+    ("purchase_bill", "Purchase", "purchase", "BILL-"), ("debit_note", "Purchase return", "purchase", "DN-"),
+    ("stock_receive", "Stock receive", "purchase", "SR-"),
+    ("receipt", "Receipt voucher", "others", "RCP-"), ("payment", "Payment voucher", "others", "PAY-"),
 ]
 KEYS = {t[0] for t in TRANSACTIONS}
 

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.models import User
 from app.models.erp import ErpLedger, ErpVoucher, ErpVoucherLine
 from app.schemas import erp as S
+from app.services.erp import bill_series
 from app.services.erp.common import (
     ZERO, ErpError, get_owned, next_number, peek_number, record_audit, require, require_reason, user_names,
 )
@@ -105,7 +106,7 @@ def get_voucher(db: Session, viewer: User, voucher_id: uuid.UUID) -> dict:
 
 
 def next_voucher_number(db: Session, viewer: User, voucher_type: str, on: date) -> dict:
-    return {"number": peek_number(db, viewer.org_id, PREFIX[_kind(voucher_type)], on)}
+    return {"number": bill_series.peek_number(db, viewer.org_id, _kind(voucher_type), on)}
 
 
 def create_voucher(
@@ -127,7 +128,7 @@ def create_voucher(
         raise ErpError("unbalanced", f"Debits ({debit}) and credits ({credit}) must be equal.")
     voucher = ErpVoucher(
         org_id=viewer.org_id, voucher_type=voucher_type, voucher_date=payload.voucher_date,
-        number=next_number(db, viewer.org_id, PREFIX[voucher_type], payload.voucher_date),
+        number=bill_series.issue_number(db, viewer.org_id, voucher_type, payload.voucher_date),
         narration=payload.narration, amount=debit, created_by=viewer.id,
     )
     for order, ln in enumerate(payload.lines):

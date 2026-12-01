@@ -38,6 +38,7 @@ from app.services.erp.common import (
     get_owned,
     get_settings,
     next_number,
+    may,
     record_audit,
     require,
     require_reason,
@@ -659,6 +660,45 @@ def ensure_account(db: Session, org_id: uuid.UUID, customer_id: uuid.UUID) -> Er
         db.add(account)
         db.flush()
     return account
+
+
+def customer_for_ledger(db: Session, viewer: User, ledger_id: uuid.UUID) -> dict:
+    """The customer account behind a ledger, made on first use and refreshed from the ledger after that.
+
+    Orders and invoices hang off a customer account; people pick a *ledger*, as everywhere else. The ledger stays
+    the source of truth for the name, GSTIN, address, state and credit days.
+    """
+    if not (may(viewer, "can_manage_billing") or may(viewer, "can_manage_sales_orders")):
+        require(viewer, "can_manage_billing")
+    ledger = get_owned(db, ErpLedger, viewer.org_id, ledger_id, "ledger")
+    if not ledger.is_active:
+        raise ErpError("ledger_inactive", f"{ledger.name} is inactive.", 409)
+    account = db.scalar(select(ErpCustomerAccount).where(
+        ErpCustomerAccount.org_id == viewer.org_id, ErpCustomerAccount.ledger_id == ledger.id))
+    address = ", ".join(x for x in (ledger.address1, ledger.address2, ledger.address3, ledger.city, ledger.pincode) if x) or None
+    if account is None:
+        code = ledger.code[:40]
+        if db.scalar(select(CrmCustomer.id).where(CrmCustomer.org_id == viewer.org_id, CrmCustomer.code == code)):
+            code = f"L-{ledger.code}"[:40]
+        customer = CrmCustomer(org_id=viewer.org_id, code=code, name=ledger.contact_person or ledger.name, company=ledger.name,
+                               mobile=ledger.mobile or ledger.mobile1 or "", email=ledger.email or ledger.mail_to,
+                               gstin=ledger.gstin, address=address, manager_id=viewer.id)
+        db.add(customer)
+        db.flush()
+        account = ErpCustomerAccount(org_id=viewer.org_id, customer_id=customer.id, ledger_id=ledger.id)
+        db.add(account)
+    else:
+        customer = db.get(CrmCustomer, account.customer_id)
+        customer.company, customer.gstin = ledger.name, ledger.gstin
+        customer.mobile = ledger.mobile or ledger.mobile1 or customer.mobile
+    account.legal_name, account.gstin, account.pan = ledger.name, ledger.gstin, ledger.pan
+    account.billing_address, account.billing_state = address, ledger.state
+    account.shipping_address = account.shipping_address or address
+    account.credit_days = ledger.credit_days or account.credit_days or 30
+    if ledger.credit_limit is not None:
+        account.credit_limit = ledger.credit_limit
+    db.commit()
+    return _account_out(db, customer, account)
 
 
 def list_customer_accounts(db: Session, viewer: User, *, q: str | None = None) -> list[dict]:

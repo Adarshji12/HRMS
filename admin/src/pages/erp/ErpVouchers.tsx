@@ -324,9 +324,9 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
                     </td>
                     <td data-label="Short narration"><input value={l.narration} maxLength={200} onChange={(e) => set(i, { narration: e.target.value })} aria-label="Short narration" /></td>
                     <td className="vc-x">
-                      {lines.length > 2 && (
-                        <button className="vc-icon-btn" title="Delete line" onClick={() => setLines((rows) => rows.filter((_, j) => j !== i))}><IconTrash size={14} /></button>
-                      )}
+                      <button type="button" className="vc-icon-btn" disabled={lines.length <= 2} aria-label={`Delete line ${i + 1}`}
+                        title={lines.length <= 2 ? 'A voucher needs at least two lines' : 'Delete line'}
+                        onClick={() => setLines((rows) => rows.filter((_, j) => j !== i))}><IconTrash size={14} /></button>
                     </td>
                   </tr>
                 ))}

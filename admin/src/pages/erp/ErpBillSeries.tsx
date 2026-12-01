@@ -15,7 +15,7 @@ import type { User } from '../../lib/types'
 import { erp, type BillSeries, type BillSeriesData, type Ledger } from './api'
 
 const GROUP_TONE: Record<string, { label: string; dot: string }> = {
-  sales: { label: 'Sales', dot: '#12a07f' }, purchase: { label: 'Purchase', dot: '#e07a1f' }, others: { label: 'Others', dot: '#7c4dff' },
+  sales: { label: 'Sales', dot: '#12a07f' }, purchase: { label: 'Purchase', dot: '#e07a1f' }, others: { label: 'Account', dot: '#7c4dff' },
 }
 const RESTART: Array<[BillSeries['restart'], (fy: string, cy: string) => string]> = [
   ['april', (fy) => `Every April (adds ${fy}/)`], ['never', () => 'Never'],
@@ -45,7 +45,7 @@ export default function BillSeriesPage() {
   const { can } = useAccess()
   const manage = can('can_manage_erp_masters')
   const data = useQuery<BillSeriesData>('erp-bill-series', () => erp.billSeries())
-  const [txn, setTxn] = useState('sales_invoice')
+  const [txn, setTxn] = useState('quotation')
   const [editing, setEditing] = useState<BillSeries | 'new' | null>(null)
   const removing = useRun(() => data.reload())
   const people = useQuery<User[]>('erp-series-people', () => api.get<User[]>('/admin/employees'))

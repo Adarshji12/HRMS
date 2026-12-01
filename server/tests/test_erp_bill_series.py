@@ -5,7 +5,7 @@ from __future__ import annotations
 from tests.test_erp import API, acme, globex, ok, refused  # noqa: F401
 
 
-def _series(txn="sales_invoice", **extra) -> dict:
+def _series(txn="quotation", **extra) -> dict:
     return {"transaction": txn, "name": "Retail", "prefix": "R/", "digits": 4, "restart": "april", "next_number": 1, **extra}
 
 
@@ -15,9 +15,9 @@ def _all(client, tenant) -> dict:
 
 def test_every_transaction_starts_with_one_default_series(client, acme):
     data = _all(client, acme)
-    assert len(data["transactions"]) == 16
-    inv = [s for s in data["series"] if s["transaction"] == "sales_invoice"]
-    assert len(inv) == 1 and inv[0]["name"] == "Default" and inv[0]["prefix"] == "INV-" and inv[0]["is_default"] is True
+    assert len(data["transactions"]) == 8
+    inv = [s for s in data["series"] if s["transaction"] == "quotation"]
+    assert len(inv) == 1 and inv[0]["name"] == "Default" and inv[0]["prefix"] == "QT-" and inv[0]["is_default"] is True
 
 
 def test_a_new_default_replaces_the_old_one_and_party_groups_move(client, acme):
@@ -25,7 +25,7 @@ def test_a_new_default_replaces_the_old_one_and_party_groups_move(client, acme):
     a = ok(client.post(f"{API}/bill-series", json=_series(default_groups=["Sundry Debtors"]), headers=acme.headers()), 201)
     assert a["is_default"] is False
     b = ok(client.post(f"{API}/bill-series", json=_series(name="Wholesale", is_default=True, default_groups=["Sundry Debtors"]), headers=acme.headers()), 201)
-    rows = {s["name"]: s for s in _all(client, acme)["series"] if s["transaction"] == "sales_invoice"}
+    rows = {s["name"]: s for s in _all(client, acme)["series"] if s["transaction"] == "quotation"}
     assert rows["Wholesale"]["is_default"] is True and rows["Default"]["is_default"] is False
     assert rows["Retail"]["default_groups"] == [] and rows["Wholesale"]["default_groups"] == ["Sundry Debtors"]
     assert b["id"] == rows["Wholesale"]["id"]

@@ -33,7 +33,7 @@ def test_a_purchase_bill_is_a_bill_against_a_supplier_ledger(client, acme):
     body = {"doc_type": "purchase", "ledger_id": ledger["id"], "bill_date": "2026-11-17", "supplier_inv_no": "SI-77",
             "supplier_inv_date": "2026-11-10", "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "2", "rate": "100", "gst_percent": "18"}]}
     bill = ok(client.post(f"{API}/sale-bills", json=body, headers=acme.headers()), 201)
-    assert bill["number"].startswith("BILL/") and bill["supplier_inv_no"] == "SI-77"
+    assert bill["number"].startswith("BILL-") and bill["supplier_inv_no"] == "SI-77"
     assert bill["due_date"] == "2026-12-10" and bill["grand_total"] == "236.00" and bill["balance"] == "236.00"
     rows = ok(client.get(f"{API}/sale-bills", params={"doc_type": "purchase"}, headers=acme.headers()))
     assert [r["id"] for r in rows] == [bill["id"]]
@@ -48,7 +48,7 @@ def test_a_purchase_return_is_a_debit_note_against_a_supplier(client, acme):
     body = {"doc_type": "purchase_return", "ledger_id": ledger["id"], "against_number": "BILL/26-27/0001",
             "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "1", "rate": "100", "gst_percent": "18"}]}
     ret = ok(client.post(f"{API}/sale-bills", json=body, headers=acme.headers()), 201)
-    assert ret["number"].startswith("DN/") and ret["against_number"] == "BILL/26-27/0001" and ret["grand_total"] == "118.00"
+    assert ret["number"].startswith("DN-") and ret["against_number"] == "BILL/26-27/0001" and ret["grand_total"] == "118.00"
     assert ok(client.get(f"{API}/sale-bills", params={"doc_type": "purchase"}, headers=acme.headers())) == []
 
 
@@ -56,7 +56,7 @@ def test_a_stock_receive_records_who_it_came_from(client, acme):
     item = _item(client, acme)
     body = {"doc_type": "receive", "issued_to": "Head office", "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "5", "rate": "100"}]}
     rec = ok(client.post(f"{API}/sale-bills", json=body, headers=acme.headers()), 201)
-    assert rec["number"].startswith("SR/") and rec["party_name"] == "Head office"
+    assert rec["number"].startswith("SR-") and rec["party_name"] == "Head office"
     rows = ok(client.get(f"{API}/sale-bills", params={"doc_type": "receive"}, headers=acme.headers()))
     assert rows[0]["qty_total"] == "5.000" or float(rows[0]["qty_total"]) == 5
     body.pop("issued_to")
@@ -72,3 +72,13 @@ def test_the_overview_counts_each_screen(client, acme):
     rows = {r["label"]: r for g in data["groups"] for r in g["rows"]}
     assert rows["Purchase"]["count_month"] == 1 and rows["Purchase"]["value_month"] == "100.00"
     assert {"Sale", "Sale Order", "Purchase Order", "Stock Receive", "Receipt", "Payment"} <= set(rows)
+
+
+def test_a_sale_can_be_raised_against_a_ledger_through_its_customer_account(client, acme):
+    ledger = _ledger(client, acme, name="Ledger Customer", account_group="Sundry Debtors", credit_days=15)
+    made = ok(client.post(f"{API}/customers/from-ledger", json={"ledger_id": ledger["id"]}, headers=acme.headers()))
+    assert made["customer_name"] == "Ledger Customer" and made["account"]["credit_days"] == 15
+    again = ok(client.post(f"{API}/customers/from-ledger", json={"ledger_id": ledger["id"]}, headers=acme.headers()))
+    assert again["customer_id"] == made["customer_id"]
+    listed = ok(client.get(f"{API}/customers", headers=acme.headers()))
+    assert made["customer_id"] in {c["customer_id"] for c in listed}

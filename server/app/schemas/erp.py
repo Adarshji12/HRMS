@@ -329,6 +329,10 @@ class PoLineIn(_In):
     gst_percent: Decimal | None = Field(default=None, ge=0, le=28)
 
 
+class LedgerRefIn(_In):
+    ledger_id: uuid.UUID
+
+
 class PurchaseOrderIn(_In):
     #: Either: the ledger the order is raised against, or (older orders) a vendor record.
     ledger_id: uuid.UUID | None = None

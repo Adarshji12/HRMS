@@ -22,7 +22,7 @@ import AskBox from './AskBox'
 import { blankPoLine, PO_UNITS, PoSummary, priceLine, type PoLine } from './ErpPurchaseOrders'
 import DispatchChallan from './DispatchChallan'
 import SalesOrderPrint, { DELIVERY_MODES, downloadSalesOrderPdf, FREIGHT_TERMS, salesOrderPdfBase64 } from './SalesOrderPrint'
-import { erp, erpError, qtyText, rupees, type Item, type SalesOrder, type SalesOrderDetail, type SalesOrderQuery } from './api'
+import { erp, erpError, qtyText, rupees, type CustomerAccount, type Item, type SalesOrder, type SalesOrderDetail, type SalesOrderQuery } from './api'
 import { asUTC, dateTime } from '../../lib/format'
 import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import '../../styles/so-view.css'
@@ -775,12 +775,14 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
   const star = (key: string) => rq(key) ? <b className="pof-req"> *</b> : null
   const fileInput = useRef<HTMLInputElement>(null)
 
-  const all = customers.data ?? []
+  // A customer account made from a ledger a moment ago is not in the loaded list yet.
+  const [fresh, setFresh] = useState<CustomerAccount[]>([])
+  const all = [...(customers.data ?? []), ...fresh.filter((f) => !(customers.data ?? []).some((c) => c.customer_id === f.customer_id))]
   const customer = all.find((c) => c.customer_id === head.customer_id) ?? null
   const account = customer?.account ?? null
   const sites = account?.sites ?? []
-  const pickCustomer = (id: string) => {
-    const c = all.find((x) => x.customer_id === id)
+  const pickCustomer = (id: string, given?: CustomerAccount) => {
+    const c = given ?? all.find((x) => x.customer_id === id)
     const acc = c?.account
     setHead((h) => ({
       ...h, customer_id: id, site_id: '',
@@ -1329,7 +1331,7 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
         <button className="btn btn-primary" disabled={!ready} onClick={() => setConfirming('submit')}><IconCheck size={14} /> Submit for approval</button>
       </footer>
       {pickerOpen && <PartyPicker noWalkin customers={all} onClose={() => setPickerOpen(false)}
-        onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer') pickCustomer(p.customer.customer_id) }} />}
+        onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer') { setFresh((f) => [...f, p.customer]); pickCustomer(p.customer.customer_id, p.customer) } }} />}
       {detailsOpen && (
         <Dialog title="Bill Details" subtitle={customer?.customer_name} onClose={() => setDetailsOpen(false)}
                 footer={<button className="btn btn-primary" onClick={() => setDetailsOpen(false)}>Done</button>}>

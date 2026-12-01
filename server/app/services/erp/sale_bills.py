@@ -61,6 +61,11 @@ def _out(db: Session, bill: ErpSaleBill, *, lines: bool) -> dict:
     return out
 
 
+#: Which bill series numbers each kind of document.
+SERIES_KEY = {"quotation": "quotation", "return": "credit_note", "issue": "stock_issue", "purchase": "purchase_bill",
+              "purchase_return": "debit_note", "receive": "stock_receive"}
+
+
 def list_bills(db: Session, viewer: User, *, q: str | None = None, date_from: date | None = None, date_to: date | None = None, doc_type: str = "bill") -> list[dict]:
     require(viewer, "can_manage_billing")
     stmt = select(ErpSaleBill).where(ErpSaleBill.org_id == viewer.org_id, ErpSaleBill.doc_type == doc_type)
@@ -103,10 +108,10 @@ def create_bill(db: Session, viewer: User, payload: S.SaleBillIn, request: Reque
     if payload.warehouse_id:
         get_owned(db, ErpWarehouse, viewer.org_id, payload.warehouse_id, "store")
     on = payload.bill_date or date.today()
-    series_key = {"quotation": "quotation", "return": "credit_note", "issue": "stock_issue"}.get(payload.doc_type)
+    series_key = SERIES_KEY.get(payload.doc_type)
     purchase = payload.doc_type == "purchase"
     number = (bill_series.issue_number(db, viewer.org_id, series_key, on) if series_key
-              else next_number(db, viewer.org_id, {"purchase": "BILL", "purchase_return": "DN", "receive": "SR"}.get(payload.doc_type, "SB"), on))
+              else next_number(db, viewer.org_id, "SB", on))
     inv_date = payload.supplier_inv_date or on if purchase else None
     due = (inv_date + timedelta(days=ledger.credit_days or 0)) if purchase and ledger and payload.bill_type == "credit" and inv_date else None
     bill = ErpSaleBill(

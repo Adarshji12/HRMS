@@ -901,7 +901,9 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   const { busy, error, run } = useRun()
   const nextNo = useQuery(`erp-inv-next-${kind}-${invoiceDate}`, () => erp.nextInvoiceNumber(kind, invoiceDate))
 
-  const customer = (customers.data ?? []).find((c) => c.customer_id === customerId) ?? null
+  // A customer account made from a ledger a moment ago is not in the loaded list yet.
+  const [fresh, setFresh] = useState<CustomerAccount[]>([])
+  const customer = [...(customers.data ?? []), ...fresh].find((c) => c.customer_id === customerId) ?? null
   const account = customer?.account ?? null
   const sites = (account?.sites ?? []).filter((s) => s.is_active)
   const creditDays = account?.credit_days ?? settings.data?.default_credit_days ?? 30
@@ -1124,7 +1126,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
           setPickerOpen(false); setPlace(null); setBilling(null); setShipTo('same')
           setTimeout(() => document.querySelector<HTMLInputElement>('.sb-head .sb-f-date input')?.focus(), 60)
           if (p.kind === 'walkin') { setCustomerId(''); setWalkinMode(true); setAskWalkin(true) }
-          else if (p.kind === 'customer') { setWalkinMode(false); setWalkin(null); setCustomerId(p.customer.customer_id) }
+          else if (p.kind === 'customer') { setFresh((f) => [...f, p.customer]); setWalkinMode(false); setWalkin(null); setCustomerId(p.customer.customer_id) }
         }} />}
         {askWalkin && <WalkinDetails current={walkin} onClose={() => { setAskWalkin(false); if (!walkin) setWalkinMode(false) }}
           onDone={(w) => { setWalkin(w); setAskWalkin(false) }} />}

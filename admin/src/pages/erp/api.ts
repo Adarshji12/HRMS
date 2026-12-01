@@ -1130,6 +1130,7 @@ export const erp = {
 
   customers: (q?: string) => api.get<CustomerAccount[]>(`${B}/customers${qs({ q })}`),
   customer: (id: string) => api.get<CustomerAccount>(`${B}/customers/${id}`),
+  customerFromLedger: (ledger_id: string) => api.post<CustomerAccount>(`${B}/customers/from-ledger`, { ledger_id }),
   saveCustomer: (id: string, body: Body) => api.put<CustomerAccount>(`${B}/customers/${id}`, body),
   customerHold: (id: string, hold: boolean, reason: string) =>
     api.post<CustomerAccount>(`${B}/customers/${id}/hold`, { hold, reason }),

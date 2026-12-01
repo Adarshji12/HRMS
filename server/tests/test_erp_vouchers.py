@@ -27,7 +27,7 @@ def test_a_receipt_posts_to_both_ledgers_and_moves_their_balances(client, acme):
     party = _ledger(client, acme, "Gupta Medical", "Sundry Debtors", opening_balance="1000", opening_type="dr")
     cash = _ledger(client, acme, "Cash in Hand", "Cash-in-Hand")
     row = ok(_receipt(client, acme, party, cash), 201)
-    assert row["number"].startswith("RCP/") and row["number"].endswith("/0001")
+    assert row["number"].startswith("RCP-") and row["number"].endswith("/0001")
     assert row["party"] == "Gupta Medical" and row["credit"] == "420.00" and row["debit"] == "0.00"
     assert [p["ledger"] for p in row["postings"]] == ["Cash in Hand", "Gupta Medical"]
     owed = ok(client.get(f"{API}/vouchers/ledger-balance/{party['id']}", headers=acme.headers()))
@@ -81,6 +81,6 @@ def test_a_payment_debits_the_party_and_vouchers_are_private_to_their_company(cl
         {"ledger_id": party["id"], "entry": "dr", "amount": "300"},
         {"ledger_id": cash["id"], "entry": "cr", "amount": "300"}]}
     row = ok(client.post(f"{API}/vouchers/payment", json=body, headers=acme.headers()), 201)
-    assert row["number"].startswith("PAY/") and row["debit"] == "300.00" and row["credit"] == "0.00"
+    assert row["number"].startswith("PAY-") and row["debit"] == "300.00" and row["credit"] == "0.00"
     assert ok(client.get(f"{API}/vouchers/payment", headers=globex.headers())) == []
     refused(client.get(f"{API}/vouchers/item/{row['id']}", headers=globex.headers()), 404)
