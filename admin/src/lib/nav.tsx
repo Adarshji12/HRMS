@@ -495,7 +495,8 @@ export function dashboardOpen(access: Pick<NavAccess, 'canViewTeam' | 'menuRight
 
 /** Whether this person may open a single entry. */
 export function canSee(item: NavItem, access: NavAccess): boolean {
-  if (item.dashboard) return dashboardOpen(access) && !(item.page && access.hiddenPages.includes(item.page))
+  /* Each dashboard tab is a menu of its own in Roles & Permission (HR, CRM, ERP, Desk Monitor), on top of the Dashboard row. */
+  if (item.dashboard) return dashboardOpen(access) && menuOpen(item.to, access.menuRights) && !(item.page && access.hiddenPages.includes(item.page))
   return (
     (!item.adminOnly || access.isAdmin || access.menuRights?.[item.to]?.access === true) &&
     (!item.employeeOnly || !access.isAdmin) &&

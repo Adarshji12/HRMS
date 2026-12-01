@@ -508,9 +508,17 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
     hsn_sac: fm('hsn_sac') !== 'hide' && (
       <Field icon={<IconGrid size={13} />} label={goods ? 'HSN code' : 'SAC code'} required={rq('hsn_sac')}>
         <div className="itx-withadd">
-          <input value={value('hsn_sac')} onChange={(e) => set('hsn_sac', e.target.value)} className="itx-mono" list="itx-hsn-codes"
-            placeholder={goods ? 'e.g. 8525' : 'e.g. 998313'} maxLength={16} inputMode="numeric" />
-          <datalist id="itx-hsn-codes">{(hsnList.data ?? []).map((h) => <option key={h.id} value={h.name}>{`${Number(h.data.gst ?? 0)}% GST`}</option>)}</datalist>
+          <select value={value('hsn_sac')} onChange={(e) => {
+            const code = e.target.value
+            set('hsn_sac', code)
+            // The code carries its GST, so the item takes its tax from it.
+            const hit = (hsnList.data ?? []).find((h) => h.name === code)
+            if (hit) { const rate = String(Number(hit.data.gst ?? 0)); setForm((f) => ({ ...f, hsn_sac: code, gst_percent: rate, purchase_gst_percent: rate })) }
+          }}>
+            <option value="">{(hsnList.data ?? []).length ? (goods ? 'Select HSN code' : 'Select SAC code') : 'None yet — add one with +'}</option>
+            {value('hsn_sac') && !(hsnList.data ?? []).some((h) => h.name === value('hsn_sac')) && <option value={value('hsn_sac')}>{value('hsn_sac')}</option>}
+            {(hsnList.data ?? []).map((h) => <option key={h.id} value={h.name}>{h.name} · {Number(h.data.gst ?? 0)}% GST{h.description ? ` · ${h.description}` : ''}</option>)}
+          </select>
           <button type="button" className="btn vw-refresh" title="Add an HSN / SAC code" aria-label="Add an HSN / SAC code" onClick={() => setAddingLookup('hsn')}><IconPlus size={14} /></button>
         </div>
       </Field>

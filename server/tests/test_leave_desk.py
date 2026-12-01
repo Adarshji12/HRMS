@@ -41,7 +41,9 @@ def test_desk_lists_requests_balances_and_previews(client, tenants):
     assert any(t["code"] == "CL" for t in m["types"]) and m["rows"]
     cal = client.get(f"/api/v1/leave/calendar?year={day.year}&month={day.month}", headers=acme.headers()).json()
     assert any(i["user_id"] == str(acme.employee.id) for i in cal["items"])
-    assert client.get("/api/v1/leave/requests", headers=acme.headers(acme.employee_token)).status_code == 403
+    # An employee gets the same desk, scoped to themselves: it is their own leave page.
+    own = client.get("/api/v1/leave/requests", headers=acme.headers(acme.employee_token))
+    assert own.status_code == 200 and {i["user_id"] for i in own.json()["items"]} <= {str(acme.employee.id)}
 
 
 def test_carry_forward_is_capped_and_repeatable(client, tenants):

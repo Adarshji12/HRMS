@@ -32,7 +32,8 @@ const days = (milli: number) => {
 const dmy = (iso: string) => iso.split('-').reverse().join('/')
 const range = (a: string, b: string) => (a === b ? dmy(a) : `${dmy(a)} – ${dmy(b)}`)
 
-export default function LeaveDesk() {
+/** `mine`: an employee's own leave page: the same desk, scoped to themselves, with Withdraw in place of Approve and Reject. */
+export default function LeaveDesk({ mine = false }: { mine?: boolean }) {
   const [params, setParams] = useSearchParams()
   const tab: Tab = (['requests', 'balances', 'calendar'] as const).find((t) => t === params.get('tab')) ?? 'requests'
   const [applying, setApplying] = useState(false)
@@ -43,7 +44,7 @@ export default function LeaveDesk() {
       <div className="ld-head">
         <div>
           <h1 className="page-title">Leave</h1>
-          <p className="page-sub">Applications, balances and who is off when</p>
+          <p className="page-sub">{mine ? 'Your applications, balances and leave calendar' : 'Applications, balances and who is off when'}</p>
         </div>
         <div className="ld-head-right">
           <nav className="ld-tabs" role="tablist">
@@ -56,7 +57,7 @@ export default function LeaveDesk() {
           {tab === 'requests' && <button type="button" className="btn btn-primary" onClick={() => setApplying(true)}><IconPlus size={15} /> Apply for Leave</button>}
         </div>
       </div>
-      {tab === 'requests' ? <RequestsTab refresh={refresh} notice={notice} /> : tab === 'balances' ? <BalancesTab /> : <CalendarTab />}
+      {tab === 'requests' ? <RequestsTab refresh={refresh} notice={notice} mine={mine} /> : tab === 'balances' ? <BalancesTab mine={mine} /> : <CalendarTab mine={mine} />}
       {applying && <ApplyDialog onClose={() => setApplying(false)} onDone={(m) => { setApplying(false); setNotice(m); setRefresh((n) => n + 1) }} />}
     </div>
   )
@@ -71,8 +72,8 @@ const TILES: Array<{ key: Status; label: string; icon: JSX.Element; tone: string
   { key: 'cancelled', label: 'Cancelled', icon: <IconClose size={20} />, tone: 'muted' },
 ]
 
-function RequestsTab({ refresh, notice: outer }: { refresh: number; notice: string | null }) {
-  const [view, setView] = useState<Status | 'all'>('pending')
+function RequestsTab({ refresh, notice: outer, mine }: { refresh: number; notice: string | null; mine: boolean }) {
+  const [view, setView] = useState<Status | 'all'>(mine ? 'all' : 'pending')
   const [inner, setNotice] = useState<string | null>(null)
   const notice = inner ?? outer
   const q = useQuery<Requests>('leave-desk-requests', () => api.get<Requests>('/leave/requests'))
@@ -105,13 +106,13 @@ function RequestsTab({ refresh, notice: outer }: { refresh: number; notice: stri
         </div>
         {notice && <div className="notice notice-ok" style={{ margin: 16 }}>{notice}</div>}
         {rows.length === 0 ? (
-          <div className="ld-empty"><span className="ld-empty-icon"><IconReturn size={22} /></span><b>Nothing here</b><p>Leave applications land here for a decision.</p></div>
+          <div className="ld-empty"><span className="ld-empty-icon"><IconReturn size={22} /></span><b>Nothing here</b><p>{mine ? 'Apply for leave and it shows here.' : 'Leave applications land here for a decision.'}</p></div>
         ) : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Employee</th><th>Leave</th><th>Dates</th><th>Days</th><th>Reason</th><th>Contact</th><th>Status</th><th /></tr></thead>
+              <thead><tr>{!mine && <th>Employee</th>}<th>Leave</th><th>Dates</th><th>Days</th><th>Reason</th><th>Contact</th><th>Status</th><th /></tr></thead>
               <tbody>
-                {rows.map((r) => <Row key={r.id} r={r} onDone={(m) => { setNotice(m); void q.reload() }} />)}
+                {rows.map((r) => <Row key={r.id} r={r} mine={mine} onDone={(m) => { setNotice(m); void q.reload() }} />)}
               </tbody>
             </table>
           </div>
@@ -122,7 +123,7 @@ function RequestsTab({ refresh, notice: outer }: { refresh: number; notice: stri
   )
 }
 
-function Row({ r, onDone }: { r: Item; onDone: (message: string) => void }) {
+function Row({ r, onDone, mine }: { r: Item; onDone: (message: string) => void; mine: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   async function decide(approve: boolean) {
@@ -139,9 +140,20 @@ function Row({ r, onDone }: { r: Item; onDone: (message: string) => void }) {
       setError(errorText(err))
     } finally { setBusy(false) }
   }
+  async function withdraw() {
+    if (!window.confirm('Withdraw this leave application?')) return
+    setBusy(true); setError(null)
+    try {
+      await api.post(`/leave/applications/${r.id}/cancel`, { reason: null })
+      onDone('Withdrawn. Any days it was holding are available again.')
+    } catch (err) {
+      setError(errorText(err))
+    } finally { setBusy(false) }
+  }
+  const canWithdraw = mine && (r.status === 'pending' || (r.status === 'approved' && r.end_date >= todayISO()))
   return (
     <tr>
-      <td><span className="ld-who"><span className="ld-av">{r.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span><b>{r.name}</b></span></td>
+      {!mine && <td><span className="ld-who"><span className="ld-av">{r.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span><b>{r.name}</b></span></td>}
       <td><span className="ld-dot" style={{ background: r.color ?? '#0ea5e9' }} />{r.leave_type}</td>
       <td>{range(r.start_date, r.end_date)}{r.is_half_day && <div className="muted-sm">{r.half_day_session === 'second_half' ? 'Second half' : 'First half'}</div>}</td>
       <td>{days(r.duration_milli_days)}</td>
@@ -149,6 +161,7 @@ function Row({ r, onDone }: { r: Item; onDone: (message: string) => void }) {
       <td className="muted-sm" style={{ whiteSpace: 'nowrap' }}>{r.contact_phone ? `+91 ${r.contact_phone}` : '—'}</td>
       <td><span className={`ld-status ld-s-${r.status}`}>{r.status === 'pending' ? 'Awaiting' : r.status[0].toUpperCase() + r.status.slice(1)}</span>{error && <div className="muted-sm" style={{ color: 'var(--unprod)' }}>{error}</div>}</td>
       <td className="ld-act">
+        {canWithdraw && <button className="btn btn-sm" disabled={busy} onClick={() => void withdraw()}>Withdraw</button>}
         {r.waiting_on_me && (
           <>
             <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void decide(true)}>Approve</button>{' '}
@@ -171,7 +184,7 @@ interface Matrix {
 }
 const num = (milli: number) => String(Math.round(milli / 100) / 10)
 
-function BalancesTab() {
+function BalancesTab({ mine }: { mine: boolean }) {
   const { user } = useAuth()
   const [year, setYear] = useState<number | null>(null)
   const [dept, setDept] = useState('')
@@ -188,9 +201,9 @@ function BalancesTab() {
       <div className="ld-bar">
         <div><b>Leave Balance</b><div className="muted-sm">Leave year {label}</div></div>
         <div className="ld-bar-right">
-          <select value={dept} onChange={(e) => setDept(e.target.value)}><option value="">All departments</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>
+          {!mine && <select value={dept} onChange={(e) => setDept(e.target.value)}><option value="">All departments</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>}
           <select value={m.year} onChange={(e) => setYear(Number(e.target.value))}>{m.years.map((y) => <option key={y.year} value={y.year}>{y.label}</option>)}</select>
-          {canAdminister(user) && <button type="button" className="btn" onClick={() => setCarry(true)}>↻ Carry forward</button>}
+          {!mine && canAdminister(user) && <button type="button" className="btn" onClick={() => setCarry(true)}>↻ Carry forward</button>}
         </div>
       </div>
       {rows.length === 0 ? <Empty>No employees to show.</Empty> : (
@@ -251,7 +264,7 @@ function CarryDialog({ years, current, onClose, onDone }: { years: Matrix['years
 interface CalItem { id: string; user_id: string; name: string; department: string | null; leave_type: string; color: string; start_date: string; end_date: string; status: string; is_half_day: boolean }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
-function CalendarTab() {
+function CalendarTab({ mine }: { mine: boolean }) {
   const now = new Date()
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth() + 1)
@@ -266,7 +279,7 @@ function CalendarTab() {
   return (
     <section className="card ld-card">
       <div className="ld-bar">
-        <select value={dept} onChange={(e) => setDept(e.target.value)}><option value="">All departments</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>
+        {mine ? <span /> : <select value={dept} onChange={(e) => setDept(e.target.value)}><option value="">All departments</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>}
         <div className="ld-bar-right">
           <select value={month} onChange={(e) => setMonth(Number(e.target.value))}>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select>
           <select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[year - 2, year - 1, year, year + 1, year + 2].map((y) => <option key={y}>{y}</option>)}</select>

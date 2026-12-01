@@ -154,6 +154,15 @@ function whyBlocked(menu: MenuDef, baseRole: string, scope: string): string | nu
   return 'The account owner only'
 }
 
+/** Whether a role built on this level can use the menu at all: the lists a role would reach if nothing were limited. */
+function levelAllows(menu: MenuDef, baseRole: string, scope: string): boolean {
+  if (!menu.level) return true
+  const canTeam = baseRole === 'manager' || baseRole === 'admin' || scope !== 'self'
+  if (menu.level === 'team') return canTeam
+  if (menu.level === 'admin') return baseRole === 'admin'
+  return false
+}
+
 function allMenus(groups: MenuGroup[]): MenuDef[] {
   return groups.flatMap((g) => g.menus)
 }
@@ -475,6 +484,18 @@ function MenuMatrix({
     setDraft({ ...draft, rights, permissions: perms })
   }
 
+  /** Back to what the role's level normally gets: every menu it can use switched on, the ones above its level off. */
+  function setDefault() {
+    const rights: MenuRights = {}
+    const perms: Record<string, boolean> = { ...draft.permissions }
+    for (const m of menus) {
+      const on = levelAllows(m, draft.base_role, draft.data_scope)
+      rights[m.key] = fullRow(m, on, true)
+      for (const k of m.rights) perms[k] = on
+    }
+    setDraft({ ...draft, rights, permissions: perms })
+  }
+
   const needle = q.trim().toLowerCase()
   const matches = (m: MenuDef) =>
     !needle || m.label.toLowerCase().includes(needle) || m.key.includes(needle) ||
@@ -498,6 +519,8 @@ function MenuMatrix({
           </label>
           <button className="btn rp-outline" disabled={locked} onClick={() => setEverything(true)}>Allow all</button>
           <button className="btn rp-outline" disabled={locked} onClick={() => setEverything(false)}>Clear</button>
+          <button className="btn rp-outline" disabled={locked} onClick={setDefault}
+                  title="Switch on every menu this role's level can use, and leave the rest off">Default</button>
         </div>
       </div>
 

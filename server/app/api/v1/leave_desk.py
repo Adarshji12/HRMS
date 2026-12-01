@@ -1,7 +1,7 @@
 """The HR leave desk: every request, every balance, and who is off when, in one place.
 
 Scope is always ``visible_user_ids``: an administrator sees the whole company, a manager their
-reporting line. Nothing here defines its own idea of "the team".
+reporting line, and an employee only themselves, so the same desk is the employee's own leave page. Nothing here defines its own idea of "the team".
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.api.deps import AdminUser, DbSession, TeamViewer, audit, visible_user_ids
+from app.api.deps import AdminUser, CurrentUser, DbSession, audit, visible_user_ids
 from app.models import LeaveApplication, LeaveBalance, LeaveType, User
 from app.models.leave import LeaveStatus
 from app.services import chains, leave as svc
@@ -37,14 +37,14 @@ def _year_label(year: int, start_month: int) -> str:
 
 
 @router.get("/people")
-def people(viewer: TeamViewer, db: DbSession) -> list[dict]:
+def people(viewer: CurrentUser, db: DbSession) -> list[dict]:
     """Who the viewer may file leave for: themselves and the people they see."""
     return [{"id": str(u.id), "name": u.full_name, "code": u.employee_code} for u in _scope(db, viewer)]
 
 
 @router.get("/requests")
 def requests(
-    viewer: TeamViewer, db: DbSession, status_filter: str = Query(default="all", alias="status"),
+    viewer: CurrentUser, db: DbSession, status_filter: str = Query(default="all", alias="status"),
 ) -> dict:
     users = {u.id: u for u in _scope(db, viewer)}
     rows = list(db.scalars(
@@ -80,7 +80,7 @@ def requests(
 
 @router.get("/preview")
 def preview(
-    viewer: TeamViewer, db: DbSession, user_id: uuid.UUID, leave_type_id: uuid.UUID,
+    viewer: CurrentUser, db: DbSession, user_id: uuid.UUID, leave_type_id: uuid.UUID,
     start: date, end: date, half: bool = False,
 ) -> dict:
     """What a range would cost this person, and what they have to spend it from."""
@@ -103,7 +103,7 @@ def preview(
 
 
 @router.get("/balances/matrix")
-def matrix(viewer: TeamViewer, db: DbSession, year: int | None = None) -> dict:
+def matrix(viewer: CurrentUser, db: DbSession, year: int | None = None) -> dict:
     resolved = svc.resolve_settings(db, viewer.org_id)
     today = svc.org_today(db, viewer.org_id)
     current = svc.policy_year_for(today, resolved.leave_year_start_month)
@@ -180,7 +180,7 @@ def carry_forward(payload: CarryIn, admin: AdminUser, db: DbSession, request: Re
 
 
 @router.get("/calendar")
-def leave_calendar(viewer: TeamViewer, db: DbSession, year: int = Query(ge=2000, le=2100), month: int = Query(ge=1, le=12)) -> dict:
+def leave_calendar(viewer: CurrentUser, db: DbSession, year: int = Query(ge=2000, le=2100), month: int = Query(ge=1, le=12)) -> dict:
     first = date(year, month, 1)
     last = date(year, month, calendar.monthrange(year, month)[1])
     users = {u.id: u for u in _scope(db, viewer)}

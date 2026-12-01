@@ -160,6 +160,8 @@ function Shell() {
   const location = useLocation()
   const isAdmin = canAdminister(user)
   const owner = isOwner(user)
+  /** An administrator page is also open to a role that ticks its menu (Roles & Permission). */
+  const granted = (path: string) => isAdmin || user?.menu_rights?.[path]?.access === true
   // Master: administrators, and anybody whose role ticks Master page (Roles & Permission decides the rest).
   const mastersOpen = isAdmin || user?.menu_rights?.['/masters']?.access === true
   const hiddenPages = user?.hidden_pages ?? []
@@ -181,6 +183,12 @@ function Shell() {
     location.pathname === item.to || location.pathname.startsWith(`${item.to}/`),
   )
   const erpItems = ERP_NAV_ITEMS.filter((item) => canSee(item, access))
+  /* The transaction pages a role may open, with empty groups dropped: a module whose every menu is off is not drawn at all. */
+  const erpMenus = ERP_MENUS
+    .map((menu) => ({ ...menu, groups: menu.groups.map((g) => ({ ...g, items: g.items.filter((i) => canSee(i, access)) })).filter((g) => g.items.length > 0) }))
+    .filter((menu) => menu.groups.length > 0)
+  const erpAny = erpItems.length > 0 || erpMenus.length > 0
+  const hrmsAny = hrmsItems.some((item) => item.to !== '/hrms')
   const onPath = (to: string) => {
     const path = to.split('?')[0]
     return location.pathname === path || location.pathname.startsWith(`${path}/`)
@@ -286,6 +294,70 @@ function Shell() {
   }, [drawerOpen])
 
   const toggleLabel = collapsed ? 'Expand navigation' : 'Collapse navigation'
+  const txMenus = (
+    <>
+                  {erpMenus.map((menu) => (
+                    <Fragment key={menu.key}>
+                      <button
+                        type="button"
+                        className="nav-link nav-sub erp-nav-link erp-tx-toggle"
+                        aria-expanded={openMenus[menu.key]}
+                        aria-current={menu.groups.some((g) => g.key === txGroupHere?.key) ? 'page' : undefined}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setOpenMenus((open) => ({ ...open, [menu.key]: !open[menu.key] }))
+                        }}
+                      >
+                        <menu.icon />
+                        <span className="nav-label">{menu.label}</span>
+                        <IconChevronDown size={13} className="nav-disclosure-arrow" />
+                      </button>
+                      {openMenus[menu.key] && (
+                        <div className="erp-tx-menu">
+                          {menu.groups.map((group) => (
+                            <Fragment key={group.key}>
+                              <button
+                                type="button"
+                                className="nav-link nav-sub erp-nav-link erp-tx-group"
+                                aria-expanded={txGroup === group.key}
+                                aria-current={txGroupHere?.key === group.key ? 'page' : undefined}
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  setTxGroup((open) => (open === group.key ? null : group.key))
+                                }}
+                              >
+                                <group.icon />
+                                <span className="nav-label">{group.label}</span>
+                                <IconChevronDown size={13} className="nav-disclosure-arrow" />
+                              </button>
+                              {txGroup === group.key && (
+                                <div className="erp-tx-pages">
+                                  {group.items.map((page) => (
+                                    <Link
+                                      key={page.to}
+                                      to={page.to}
+                                      className={`nav-link nav-sub erp-nav-link${rowOn(page.to) && !(page.to === '/erp/inventory' && location.search) ? ' active' : ''}`}
+                                      aria-current={rowOn(page.to) && !(page.to === '/erp/inventory' && location.search) ? 'page' : undefined}
+                                      onClick={(event) => {
+                                        event.stopPropagation()
+                                        setSelectedModule(null)
+                                        sessionStorage.removeItem(HRMS_HOME_NAV_KEY)
+                                      }}
+                                    >
+                                      <page.icon />
+                                      <span className="nav-label">{page.label}</span>
+                                    </Link>
+                                  ))}
+                                </div>
+                              )}
+                            </Fragment>
+                          ))}
+                        </div>
+                      )}
+                    </Fragment>
+                  ))}
+    </>
+  )
   const mainModuleLink = (
     key: string,
     label: string,
@@ -450,6 +522,8 @@ function Shell() {
               </div>
             )
           })()}
+          {hrmsAny && (
+          <>
           <button
             type="button"
             className="nav-link hrms-nav-toggle"
@@ -494,6 +568,10 @@ function Shell() {
               ))}
             </div>
           )}
+          </>
+          )}
+          {erpAny && (
+          <>
           <button
             type="button"
             className="nav-link erp-nav-toggle"
@@ -531,69 +609,13 @@ function Shell() {
                     <item.icon />
                     <span className="nav-label">{item.label}</span>
                   </NavLink>
-                  {index === 0 && ERP_MENUS.map((menu) => (
-                    <Fragment key={menu.key}>
-                      <button
-                        type="button"
-                        className="nav-link nav-sub erp-nav-link erp-tx-toggle"
-                        aria-expanded={openMenus[menu.key]}
-                        aria-current={menu.groups.some((g) => g.key === txGroupHere?.key) ? 'page' : undefined}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          setOpenMenus((open) => ({ ...open, [menu.key]: !open[menu.key] }))
-                        }}
-                      >
-                        <menu.icon />
-                        <span className="nav-label">{menu.label}</span>
-                        <IconChevronDown size={13} className="nav-disclosure-arrow" />
-                      </button>
-                      {openMenus[menu.key] && (
-                        <div className="erp-tx-menu">
-                          {menu.groups.map((group) => (
-                            <Fragment key={group.key}>
-                              <button
-                                type="button"
-                                className="nav-link nav-sub erp-nav-link erp-tx-group"
-                                aria-expanded={txGroup === group.key}
-                                aria-current={txGroupHere?.key === group.key ? 'page' : undefined}
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  setTxGroup((open) => (open === group.key ? null : group.key))
-                                }}
-                              >
-                                <group.icon />
-                                <span className="nav-label">{group.label}</span>
-                                <IconChevronDown size={13} className="nav-disclosure-arrow" />
-                              </button>
-                              {txGroup === group.key && (
-                                <div className="erp-tx-pages">
-                                  {group.items.map((page) => (
-                                    <Link
-                                      key={page.to}
-                                      to={page.to}
-                                      className={`nav-link nav-sub erp-nav-link${rowOn(page.to) && !(page.to === '/erp/inventory' && location.search) ? ' active' : ''}`}
-                                      aria-current={rowOn(page.to) && !(page.to === '/erp/inventory' && location.search) ? 'page' : undefined}
-                                      onClick={(event) => {
-                                        event.stopPropagation()
-                                        setSelectedModule(null)
-                                        sessionStorage.removeItem(HRMS_HOME_NAV_KEY)
-                                      }}
-                                    >
-                                      <page.icon />
-                                      <span className="nav-label">{page.label}</span>
-                                    </Link>
-                                  ))}
-                                </div>
-                              )}
-                            </Fragment>
-                          ))}
-                        </div>
-                      )}
-                    </Fragment>
-                  ))}
+                  {index === 0 && txMenus}
                 </Fragment>
               ))}
+              {erpItems.length === 0 && txMenus}
             </div>
+          )}
+          </>
           )}
           {mainModuleLink('assets', 'Asset Management')}
           {mainModuleLink('time', 'Desk Monitors')}
@@ -766,7 +788,7 @@ function Shell() {
             <Route path="/reports" element={page('reports', <Reports />)} />
             <Route
               path="/settings/tracking"
-              element={isAdmin ? <Settings /> : <Navigate to={'/screenshots'} replace />}
+              element={granted("/settings/tracking") ? <Settings /> : <Navigate to={'/screenshots'} replace />}
             />
           </Route>
 
@@ -790,13 +812,13 @@ function Shell() {
                 router ranks a static segment above a parameter anyway. */}
             <Route
               path="/employees/new"
-              element={isAdmin ? <AddEmployee /> : <Navigate to="/employees" replace />}
+              element={granted("/employees/new") ? <AddEmployee /> : <Navigate to="/employees" replace />}
             />
             {/* Edit is the same ten-step form as Add, on its own page, filled
                 with what is on file. */}
             <Route
               path="/employees/:userId/edit"
-              element={isAdmin ? <EditEmployee /> : <Navigate to="/employees" replace />}
+              element={granted("/employees/:userId/edit") ? <EditEmployee /> : <Navigate to="/employees" replace />}
             />
             {/* Not gated: an employee may open their own day, and the endpoint
                 behind it already rejects anyone else's. */}
@@ -805,7 +827,7 @@ function Shell() {
                 the Employee tabs stay put. */}
             <Route
               path="/roles"
-              element={isAdmin ? <Roles /> : <Navigate to="/employees" replace />}
+              element={granted("/roles") ? <Roles /> : <Navigate to="/employees" replace />}
             />
             <Route path="/hierarchy" element={page('hierarchy', <Hierarchy />)} />
             {/* Its own path rather than /employees/costsheets: the Employee tab
@@ -839,7 +861,7 @@ function Shell() {
               path="/attendance/team"
               element={access.canViewTeam ? <TeamAttendance /> : <Navigate to="/attendance" replace />}
             />
-            <Route path="/leave" element={<MyLeave />} />
+            <Route path="/leave" element={access.canViewTeam ? <MyLeave /> : <LeaveDesk mine />} />
             <Route
               path="/leave/team"
               element={access.canViewTeam ? <TeamLeave /> : <Navigate to="/leave" replace />}
@@ -861,16 +883,16 @@ function Shell() {
             />
             <Route
               path="/expenses/payments"
-              element={isAdmin ? <ExpensePayments /> : <Navigate to="/expenses" replace />}
+              element={granted("/expenses/payments") ? <ExpensePayments /> : <Navigate to="/expenses" replace />}
             />
             <Route path="/loans" element={<MyLoans />} />
             <Route
               path="/loans/manage"
-              element={isAdmin ? <LoanAdmin /> : <Navigate to="/loans" replace />}
+              element={granted("/loans/manage") ? <LoanAdmin /> : <Navigate to="/loans" replace />}
             />
             <Route
               path="/loans/deductions"
-              element={isAdmin ? <LoanDeductions /> : <Navigate to="/loans" replace />}
+              element={granted("/loans/deductions") ? <LoanDeductions /> : <Navigate to="/loans" replace />}
             />
           </Route>
 
@@ -885,43 +907,43 @@ function Shell() {
             <Route path="/form16" element={<MyForm16 />} />
             <Route
               path="/payroll/overview"
-              element={isAdmin ? <PayrollOverview /> : <Navigate to="/payslips" replace />}
+              element={granted("/payroll/overview") ? <PayrollOverview /> : <Navigate to="/payslips" replace />}
             />
             <Route
               path="/payroll/runs"
-              element={isAdmin ? <PayRuns /> : <Navigate to="/payslips" replace />}
+              element={granted("/payroll/runs") ? <PayRuns /> : <Navigate to="/payslips" replace />}
             />
             <Route
               path="/payroll/slips"
-              element={isAdmin ? <SalarySlips /> : <Navigate to="/payslips" replace />}
+              element={granted("/payroll/slips") ? <SalarySlips /> : <Navigate to="/payslips" replace />}
             />
             <Route
               path="/payroll"
-              element={isAdmin ? <SalaryStructures /> : <Navigate to="/salary" replace />}
+              element={granted("/payroll") ? <SalaryStructures /> : <Navigate to="/salary" replace />}
             />
             <Route
               path="/payroll/targets"
-              element={isAdmin ? <SalesTargets /> : <Navigate to="/salary" replace />}
+              element={granted("/payroll/targets") ? <SalesTargets /> : <Navigate to="/salary" replace />}
             />
             <Route
               path="/payroll/design"
-              element={isAdmin ? <PayslipDesign /> : <Navigate to="/salary" replace />}
+              element={granted("/payroll/design") ? <PayslipDesign /> : <Navigate to="/salary" replace />}
             />
             <Route
               path="/payroll/letters"
-              element={isAdmin ? <Letters /> : <Navigate to="/salary" replace />}
+              element={granted("/payroll/letters") ? <Letters /> : <Navigate to="/salary" replace />}
             />
             <Route
               path="/payroll/letter-templates"
-              element={isAdmin ? <LetterTemplates /> : <Navigate to="/salary" replace />}
+              element={granted("/payroll/letter-templates") ? <LetterTemplates /> : <Navigate to="/salary" replace />}
             />
             <Route
               path="/payroll/forms"
-              element={isAdmin ? <FormsRegisters /> : <Navigate to="/salary" replace />}
+              element={granted("/payroll/forms") ? <FormsRegisters /> : <Navigate to="/salary" replace />}
             />
             <Route
               path="/payroll/setup"
-              element={isAdmin ? <SalarySetup /> : <Navigate to="/salary" replace />}
+              element={granted("/payroll/setup") ? <SalarySetup /> : <Navigate to="/salary" replace />}
             />
             <Route
               path="/payroll/components"
@@ -929,11 +951,11 @@ function Shell() {
             />
             <Route
               path="/payroll/tax"
-              element={isAdmin ? <TaxVerification /> : <Navigate to="/tax" replace />}
+              element={granted("/payroll/tax") ? <TaxVerification /> : <Navigate to="/tax" replace />}
             />
             <Route
               path="/payroll/year-end"
-              element={isAdmin ? <YearEnd /> : <Navigate to="/form16" replace />}
+              element={granted("/payroll/year-end") ? <YearEnd /> : <Navigate to="/form16" replace />}
             />
           </Route>
 
@@ -941,10 +963,10 @@ function Shell() {
               403 — the admin register is a different page, not a locked door. */}
           <Route element={<ModulePanel group={mod('assets')} />}>
             <Route path="/my-assets" element={<MyAssets />} />
-            <Route path="/assets" element={isAdmin ? <Assets /> : <Navigate to="/my-assets" replace />} />
-            <Route path="/assets/dashboard" element={isAdmin ? <AssetDashboard /> : <Navigate to="/my-assets" replace />} />
-            <Route path="/assets/renewals" element={isAdmin ? <AssetRenewals /> : <Navigate to="/my-assets" replace />} />
-            <Route path="/assets/report" element={isAdmin ? <AssetReport /> : <Navigate to="/my-assets" replace />} />
+            <Route path="/assets" element={granted("/assets") ? <Assets /> : <Navigate to="/my-assets" replace />} />
+            <Route path="/assets/dashboard" element={granted("/assets/dashboard") ? <AssetDashboard /> : <Navigate to="/my-assets" replace />} />
+            <Route path="/assets/renewals" element={granted("/assets/renewals") ? <AssetRenewals /> : <Navigate to="/my-assets" replace />} />
+            <Route path="/assets/report" element={granted("/assets/report") ? <AssetReport /> : <Navigate to="/my-assets" replace />} />
           </Route>
 
           <Route element={<ModulePanel group={mod('helpdesk')} />}>
@@ -963,11 +985,11 @@ function Shell() {
             <Route path="/my-onboarding" element={<MyOnboarding />} />
             <Route
               path="/onboarding"
-              element={isAdmin ? <Onboarding /> : <Navigate to="/my-onboarding" replace />}
+              element={granted("/onboarding") ? <Onboarding /> : <Navigate to="/my-onboarding" replace />}
             />
             <Route
               path="/offboarding"
-              element={isAdmin ? <Offboarding /> : <Navigate to="/" replace />}
+              element={granted("/offboarding") ? <Offboarding /> : <Navigate to="/" replace />}
             />
           </Route>
 
@@ -977,7 +999,7 @@ function Shell() {
             <Route path="/noticeboard" element={<Engagement />} />
             <Route
               path="/communication"
-              element={isAdmin ? <EngagementAdmin /> : <Navigate to="/noticeboard" replace />}
+              element={granted("/communication") ? <EngagementAdmin /> : <Navigate to="/noticeboard" replace />}
             />
           </Route>
 
@@ -1068,7 +1090,7 @@ function Shell() {
             <Route path="/crm/reminders" element={<DailyReminders />} />
             <Route
               path="/crm/settings"
-              element={isAdmin ? <CrmSettings /> : <Navigate to="/crm" replace />}
+              element={granted("/crm/settings") ? <CrmSettings /> : <Navigate to="/crm" replace />}
             />
           </Route>
 
@@ -1085,7 +1107,7 @@ function Shell() {
             <Route path="/settings/company" element={<CompanyProfile />} />
             <Route
               path="/settings/roles"
-              element={isAdmin ? <Roles /> : <Navigate to={settingsHome} replace />}
+              element={granted("/settings/roles") ? <Roles /> : <Navigate to={settingsHome} replace />}
             />
             <Route
               path="/settings/organisation"
@@ -1098,19 +1120,19 @@ function Shell() {
             />
             <Route
               path="/billing"
-              element={isAdmin ? <Billing /> : <Navigate to={settingsHome} replace />}
+              element={granted("/billing") ? <Billing /> : <Navigate to={settingsHome} replace />}
             />
             <Route
               path="/settings/attendance"
-              element={isAdmin ? <AttendanceSettings /> : <Navigate to={settingsHome} replace />}
+              element={granted("/settings/attendance") ? <AttendanceSettings /> : <Navigate to={settingsHome} replace />}
             />
             <Route
               path="/settings/leave"
-              element={isAdmin ? <LeaveSettings /> : <Navigate to={settingsHome} replace />}
+              element={granted("/settings/leave") ? <LeaveSettings /> : <Navigate to={settingsHome} replace />}
             />
             <Route
               path="/settings/expenses"
-              element={isAdmin ? <ExpenseSettings /> : <Navigate to={settingsHome} replace />}
+              element={granted("/settings/expenses") ? <ExpenseSettings /> : <Navigate to={settingsHome} replace />}
             />
             <Route path="/settings/payroll" element={<Navigate to="/hrms/settings?tab=payroll" replace />} />
           </Route>
@@ -1122,7 +1144,7 @@ function Shell() {
           <Route element={<ModulePanel group={mod('workflow')} />}>
             <Route
               path="/settings/approvals"
-              element={isAdmin ? <WorkflowSetup /> : <Navigate to={settingsHome} replace />}
+              element={granted("/settings/approvals") ? <WorkflowSetup /> : <Navigate to={settingsHome} replace />}
             />
           </Route>
 

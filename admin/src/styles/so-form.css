@@ -170,3 +170,6 @@
 .sof-items .sb-grid td.sb-c-sr { text-align: center; color: var(--text-muted); font-size: 12px; }
 .sof-items .sb-grid thead th { text-align: left; }
 .sof-items .sb-grid thead th[style*="right"] { text-align: right; }
+/* The unit box is the last column: its list opens under it, right-aligned and as narrow as a unit needs, instead of running off the page. */
+.sb-themed.sof .sb-c-unit .ss-pop, .sof .sb-c-unit .ss-pop { left: auto; right: 0; width: 170px; min-width: 0; max-width: 90vw; }
+.sof .sb-c-unit .ss-pop .ss-list { max-height: 220px; }
