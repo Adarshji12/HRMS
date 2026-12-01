@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { canAdminister, canApproveSomething, canViewTeam, isOwner, useAuth } from '../lib/auth'
 import { sectionsIn, type NavGroup } from '../lib/nav'
 import '../styles/panel.css'
@@ -31,7 +31,10 @@ export default function ModulePanel({ group }: { group: NavGroup }) {
     menuRights: user?.menu_rights ?? null,
   }
 
-  const sections = sectionsIn(group, access)
+  const { pathname } = useLocation()
+  /* Attendance and Leave share a module but are separate pages: the bar of one does not list the other. */
+  const apart = group.key === 'workforce' ? (pathname.startsWith('/attendance') ? 'Leave' : pathname.startsWith('/leave') ? 'Attendance' : null) : null
+  const sections = sectionsIn(group, access).filter((s) => !apart || s.heading !== apart)
   const total = sections.reduce((n, s) => n + s.items.length, 0)
 
   /* One page is not a navbar. A bar holding the single page you are already

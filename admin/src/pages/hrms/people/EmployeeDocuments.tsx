@@ -49,16 +49,24 @@ function expiry(doc: EmployeeDocument): { text: string; tone: string } | null {
   return { text: `Expires ${doc.expires_on}`, tone: 'muted' }
 }
 
+/** Files the system put in somebody's folder itself (a Form 16, an issued letter, a payslip, a promoted onboarding
+ *  document), as against the ones the person or HR uploaded. Their source is stamped in the note. */
+const SYSTEM_FILED = /^(form16|issued_letter|payslip|onboarding_document):/
+
 export default function EmployeeDocuments({
   userId,
   canManage,
+  ownOnly,
 }: {
   userId: string
   canManage: boolean
+  /** Show only what the employee uploaded, leaving out the files the system filed for them. */
+  ownOnly?: boolean
 }) {
   const docsQ = useQuery<EmployeeDocument[]>(`docs-${userId}`, () =>
     api.get<EmployeeDocument[]>(`/people/${userId}/documents`),
   )
+  const docs = docsQ.data && ownOnly ? docsQ.data.filter((d) => !SYSTEM_FILED.test(d.note ?? '')) : docsQ.data
   const [error, setError] = useState<string | null>(null)
 
   const act = useCallback(
@@ -95,7 +103,7 @@ export default function EmployeeDocuments({
           <h2 className="hr-section-title">Documents</h2>
           <p className="hr-section-blurb">Upload KYC identity proofs, offer letters, and compliance records (PDF, JPG, PNG up to 10 MB).</p>
         </div>
-        <span className="hr-section-count">{docsQ.data?.length ?? 0} files</span>
+        <span className="hr-section-count">{docs?.length ?? 0} files</span>
       </header>
       {error && <div className="hr-section-pad"><ErrorNote>{error}</ErrorNote></div>}
 
@@ -105,7 +113,7 @@ export default function EmployeeDocuments({
         <Loading />
       ) : docsQ.error ? (
         <ErrorNote>{docsQ.error}</ErrorNote>
-      ) : !docsQ.data?.length ? (
+      ) : !docs?.length ? (
         <Empty>Nothing on file yet.</Empty>
       ) : (
         <div className="table-wrap">
@@ -117,7 +125,7 @@ export default function EmployeeDocuments({
               </tr>
             </thead>
             <tbody>
-              {docsQ.data.map((doc) => {
+              {docs.map((doc) => {
                 const exp = expiry(doc)
                 return (
                   <tr key={doc.id}>

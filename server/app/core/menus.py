@@ -146,12 +146,6 @@ GROUPS: tuple[Group, ...] = (
        _m("/masters/erp/accounts", "List of accounts", "masters", ("/erp/account-groups",), parent="/masters"),
        _m("/masters/erp/ledger-openings", "Ledger openings", "masters", ("/erp/ledger-openings",), parent="/masters"),
        _m("/masters/erp/stock-openings", "Stock openings", "masters", ("/erp/stock-openings",), parent="/masters"),
-       # Sales and Service
-       _m("/sales-master/opportunity-stages", "Opportunity stage", "masters", ("/crm/masters/opportunity-stages",), parent="/masters"),
-       _m("/sales-master/lost-reasons", "Lost reason", "masters", ("/crm/masters/lost-reasons",), parent="/masters"),
-       _m("/sales-master/competitors", "Competitor", "masters", ("/crm/masters/competitors",), parent="/masters"),
-       _m("/sales-master/territories", "Territory", "masters", ("/crm/masters/territories",), parent="/masters"),
-       _m("/sales-master/contact-designations", "Contact designation", "masters", ("/crm/masters/contact-designations",), parent="/masters"),
        _m("/masters/dispositions", "Call disposition", "masters", ("/crm/masters/dispositions",), parent="/masters"),
        _m("/masters/visit-types", "Visit type", "masters", ("/crm/masters/visit-types",), parent="/masters"),
        # Organisation

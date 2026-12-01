@@ -146,6 +146,7 @@ export interface Lead {
   product_name: string | null
   owner_id: string | null
   owner_name: string | null
+  created_by_name?: string | null
   state_id: string | null
   state_name: string | null
   city_id: string | null
@@ -243,6 +244,7 @@ export interface Customer {
   address: string | null
   manager_id: string | null
   manager_name: string | null
+  created_by_name?: string | null
   status: 'active' | 'on_hold' | 'expired' | 'churned'
   notes: string | null
   converted_from_lead_id: string | null
@@ -289,6 +291,7 @@ export interface Visit {
   notes: string | null
   assigned_to: string | null
   employee_name: string | null
+  created_by_name?: string | null
   scheduled_at: string
   started_at: string | null
   completed_at: string | null

@@ -623,7 +623,7 @@ function AddFollowUpDialog({ onClose, onDone, existing }: { onClose: () => void;
         ),
     owner: fm('owner') !== 'hide' && (
           <Field label="Owner" required={rq('owner')}>
-          <OwnerSelect value={ownerId} onChange={setOwnerId} placeholder="Select owner" />
+          <OwnerSelect ownOnly value={ownerId} onChange={setOwnerId} placeholder="Select owner" />
         </Field>
         ),
     purpose: fm('purpose') !== 'hide' && (
@@ -740,7 +740,8 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
         const cells = splitCsvLine(line)
         const row: Record<string, string> = {}
         header.forEach((column, index) => {
-          row[column] = (cells[index] ?? '').trim()
+          // The sample writes mobiles and dates as ="…" so Excel keeps them as typed; read that back as plain text.
+          row[column] = (cells[index] ?? '').trim().replace(/^="?(.*?)"?$/, '$1')
         })
         return row
       }),
@@ -751,7 +752,10 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
   const parsed = rows.map((row) => {
     const contact = row.contact || row['lead id'] || row['customer code'] || row.mobile || ''
     const due = parseDue(row['due date'] || row.date || row.due || '', row.time || '')
-    return { contact, due, purpose: row.purpose || '', notes: row.notes || '' }
+    // "Call" + "Send the quotation" -> "Call: Send the quotation"; either one alone stands as the purpose.
+    const kind = row['follow-up type'] || row['follow up type'] || row.type || ''
+    const purpose = [kind, row.purpose || ''].filter(Boolean).join(': ').slice(0, 300)
+    return { contact, due, purpose, notes: row.notes || '', owner: row.owner || row['assigned to'] || '' }
   })
   const usable = parsed.filter((row) => row.contact && row.due)
 
@@ -765,6 +769,7 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
           due_at: row.due,
           purpose: row.purpose || null,
           notes: row.notes || null,
+          owner: row.owner || null,
         })),
         owner_id: ownerId || null,
       })
@@ -782,7 +787,7 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
   return (
     <Dialog
       title="Import follow-ups"
-      subtitle="A CSV with a header row: Contact (Lead ID, customer code or mobile), Due date, and optionally Time, Purpose, Notes."
+      subtitle="A CSV with a header row: Contact (Lead ID, customer code or mobile), Due date, and optionally Time, Follow-up type, Purpose, Owner, Notes."
       onClose={result ? onDone : onClose}
       footer={
         result ? (
@@ -812,11 +817,14 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
             }}
           />
         
-          <SampleFile filename="follow-ups-sample.csv" headers={['Contact', 'Due date', 'Time', 'Purpose', 'Notes']}
-            rows={[['L-0001', '2026-11-03', '10:30', 'Send the quotation', 'Asked for annual pricing'], ['9876543210', '03-11-2026', '15:00', 'Demo call', '']]} />
+          <SampleFile filename="follow-ups-sample.csv"
+            headers={['Contact', 'Contact name', 'Due date', 'Time', 'Follow-up type', 'Purpose', 'Owner', 'Notes']}
+            rows={[['="L-0001"', 'Asha Traders', '="2026-11-03"', '10:30', 'Call', 'Send the quotation', '', 'Asked for annual pricing'],
+              ['="9876543210"', 'Ravi Kumar', '="03-11-2026"', '15:00', 'Demo', 'Product walkthrough', '', '']]} />
+          <p className="muted-sm" style={{ margin: '6px 0 0' }}>Contact name is only there for you to read. Follow-up type (Call, Visit, Demo…) goes in front of the purpose. Owner is an employee's name or e-mail; leave it blank to use the owner below.</p>
         </Field>
         <Field label="Owner" hint="Left empty, each goes to its record's owner." wide>
-          <OwnerSelect value={ownerId} onChange={setOwnerId} placeholder="Record's owner" />
+          <OwnerSelect ownOnly value={ownerId} onChange={setOwnerId} placeholder="Record's owner" />
         </Field>
 
         {error && (

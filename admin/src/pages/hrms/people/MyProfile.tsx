@@ -185,7 +185,7 @@ function ProfileBody({
         {show('personal') && <PersonalSection profile={profile} onSaved={onSaved} />}
         {show('statutory') && <StatutorySection profile={profile} onSaved={onSaved} />}
         {show('employment') && <EmploymentSection profile={profile} onSaved={onSaved} />}
-        {show('documents') && <EmployeeDocuments userId={profile.user_id} canManage={profile.can_edit_employment} />}
+        {show('documents') && <EmployeeDocuments userId={profile.user_id} canManage={profile.can_edit_employment} ownOnly />}
       </div>
 
       {profile.updated_by_name && (
@@ -308,6 +308,7 @@ function SectionShell({
   headAction,
   editable,
   state,
+  blocked,
   children,
 }: {
   heading: string
@@ -317,6 +318,8 @@ function SectionShell({
   count?: [number, number]
   headAction?: React.ReactNode
   editable: boolean
+  /** Something on the form is not valid yet: Save waits. */
+  blocked?: boolean
   state: ReturnType<typeof useSection<never>> | ReturnType<typeof useSection<any>>
   children: React.ReactNode
 }) {
@@ -335,7 +338,7 @@ function SectionShell({
       <div className="hr-field-grid">{children}</div>
       {editable && (
         <div className="hr-section-actions">
-          <button className="btn primary" onClick={state.save} disabled={!state.dirty || state.busy}>
+          <button className="btn primary" onClick={state.save} disabled={!state.dirty || state.busy || blocked}>
             {state.busy ? 'Saving…' : 'Save'}
           </button>
           {state.saved && !state.dirty && <span className="ok-note">Saved</span>}
@@ -410,8 +413,12 @@ function PersonalSection({
   const geo = useGeography()
 
   const ro = !editable
+  /* A phone number is ten digits. Empty is fine; half a number is not. */
+  const phoneBad = (v: string) => v !== '' && v.length !== 10
+  const phoneHint = (v: string) => (phoneBad(v) ? `Enter all 10 digits (${v.length} so far).` : undefined)
+  const digits = (v: string) => v.replace(/\D/g, '').slice(0, 10)
   return (
-    <SectionShell heading="Personal details" icon={<IconUser size={20} />} tone="teal"
+    <SectionShell heading="Personal details" blocked={phoneBad(state.draft.alternate_phone) || phoneBad(state.draft.emergency_phone)} icon={<IconUser size={20} />} tone="teal"
                   blurb="Basic identity, personal contact channels, residential address, and emergency contact."
                   count={countFilled(state.draft, same ? ADDRESS_PARTS.map((x) => `permanent_${x}`) : [])}
                   editable={editable} state={state}>
@@ -451,9 +458,9 @@ function PersonalSection({
         <input placeholder="name@gmail.com" type="email" value={state.draft.personal_email} disabled={ro}
                onChange={(e) => state.set('personal_email', e.target.value)} />
       </Field>
-      <Field label="Alternate phone">
-        <input placeholder="9876543210" value={state.draft.alternate_phone} disabled={ro}
-               onChange={(e) => state.set('alternate_phone', e.target.value)} />
+      <Field label="Alternate phone" hint={phoneHint(state.draft.alternate_phone)}>
+        <input placeholder="9876543210" value={state.draft.alternate_phone} disabled={ro} inputMode="numeric" maxLength={10}
+               onChange={(e) => state.set('alternate_phone', digits(e.target.value))} />
       </Field>
 
       <Group title="Residential address" />
@@ -479,9 +486,9 @@ function PersonalSection({
         <input placeholder="e.g. Spouse" value={state.draft.emergency_relationship} disabled={ro}
                onChange={(e) => state.set('emergency_relationship', e.target.value)} />
       </Field>
-      <Field label="Emergency phone">
-        <input placeholder="9876543210" value={state.draft.emergency_phone} disabled={ro}
-               onChange={(e) => state.set('emergency_phone', e.target.value)} />
+      <Field label="Emergency phone" hint={phoneHint(state.draft.emergency_phone)}>
+        <input placeholder="9876543210" value={state.draft.emergency_phone} disabled={ro} inputMode="numeric" maxLength={10}
+               onChange={(e) => state.set('emergency_phone', digits(e.target.value))} />
       </Field>
     </SectionShell>
   )

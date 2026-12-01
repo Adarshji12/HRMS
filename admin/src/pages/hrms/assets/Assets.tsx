@@ -93,7 +93,7 @@ const ASSET_FIELDS: FieldDef[] = [
   { key: 'serial_number', label: 'Serial / licence key / reg. no.', section: 'basic' },
   { key: 'location', label: 'Location', section: 'basic' },
   { key: 'status', label: 'Status', section: 'basic', initial: 'mandatory' },
-  { key: 'vendor', label: 'Vendor / supplier', section: 'purchase' },
+  { key: 'vendor', label: 'Supplier', section: 'purchase' },
   { key: 'invoice_number', label: 'Invoice number', section: 'purchase' },
   { key: 'purchase_date', label: 'Purchase date', section: 'purchase' },
   { key: 'purchase_cost', label: 'Purchase cost (₹)', section: 'purchase' },
@@ -920,7 +920,7 @@ function AssetForm({
     ),
     vendor: fm('vendor') !== 'hide' && (
       <label className="setting">
-        Vendor / supplier{star('vendor')}
+        Supplier{star('vendor')}
         <input placeholder="e.g. Croma Retail Pvt Ltd" value={form.vendor} onChange={(e) => set({ vendor: e.target.value })} maxLength={160} />
       </label>
     ),

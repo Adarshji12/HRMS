@@ -45,6 +45,8 @@ export interface NavItem {
   employeeOnly?: boolean
   /** Where an administrator lands instead of `to` — the same row, a different front door. */
   adminTo?: string
+  /** Where somebody who sees only themselves lands instead of `to` — the self-service page of the same row. */
+  selfTo?: string
   /**
    * Needs a role that can see other people. An employee resolves to a scope of
    * themselves everywhere, so these pages render a list of one, or an org chart
@@ -342,7 +344,7 @@ export const HRMS_NAV_ITEMS: NavItem[] = [
   { to: '/hrms/dashboard', label: 'HR Dashboard', icon: IconDashboard, end: true },
   { to: '/attendance', label: 'Attendance', icon: IconClock, end: true },
   { to: '/tracking', label: 'Employee Tracking', icon: IconPin, end: true, teamOnly: true },
-  { to: '/hrms/leave', label: 'Leave', icon: IconReturn, end: true, teamOnly: true },
+  { to: '/hrms/leave', selfTo: '/leave', label: 'Leave', icon: IconReturn, end: true },
   { to: '/hrms/working-hours', label: 'Working Hours', icon: IconGauge, teamOnly: true },
   { to: '/payslips', adminTo: '/payroll/overview', label: 'Payroll', icon: IconSheet, end: true },
   { to: '/expenses', label: 'Expense', icon: IconCard, end: true },
@@ -455,7 +457,8 @@ export function routeOpen(pathname: string, rights: MenuRights | null | undefine
 
 /** The entry as this person should see it: an administrator's row may open somewhere else. */
 export function forRole(item: NavItem, access: NavAccess): NavItem {
-  return item.adminTo && access.isAdmin ? { ...item, to: item.adminTo } : item
+  if (item.adminTo && access.isAdmin) return { ...item, to: item.adminTo }
+  return item.selfTo && !access.canViewTeam ? { ...item, to: item.selfTo } : item
 }
 
 /** Whether this person may open a single entry. */

@@ -157,6 +157,7 @@ const VISIT_COLUMNS: VisitColumn[] = [
     </div>
   ) },
   { key: 'assigned', label: 'Assigned to', td: (v) => v.employee_name ?? <span className="crm-muted">Unassigned</span> },
+  { key: 'added_by', label: 'Added by', td: (v) => v.created_by_name ?? <span className="crm-muted">—</span> },
   { key: 'scheduled', label: 'Scheduled', className: 'crm-nowrap', td: (v) => <When iso={v.scheduled_at} /> },
   { key: 'status', label: 'Status', td: (v) => (
     <>
@@ -739,7 +740,7 @@ function VisitForm({
         ),
     assignee: fm('assignee') !== 'hide' && (
           <Field label="Assigned Employee" required={rq('assignee')}>
-          <OwnerSelect value={assignee} onChange={setAssignee} placeholder="Select employee" />
+          <OwnerSelect ownOnly value={assignee} onChange={setAssignee} placeholder="Select employee" />
         </Field>
         ),
     when: (

@@ -752,6 +752,7 @@ def _lead_out(lead: CrmLead) -> S.LeadOut:
         industry_id=lead.industry_id, industry_name=lead.industry.name if lead.industry else None,
         product_id=lead.product_id, product_name=lead.product.name if lead.product else None,
         owner_id=lead.owner_id, owner_name=lead.owner.full_name if lead.owner else None,
+        created_by_name=lead.creator.full_name if lead.creator else None,
         state_id=lead.state_id, state_name=lead.state.name if lead.state else None,
         city_id=lead.city_id, city_name=lead.city.name if lead.city else None,
         pincode=lead.pincode, address=lead.address, notes=lead.notes, value=lead.value,
@@ -804,6 +805,7 @@ def _customer_out(row: CrmCustomer) -> S.CustomerOut:
         city_id=row.city_id, city_name=row.city.name if row.city else None,
         pincode=row.pincode, address=row.address,
         manager_id=row.manager_id, manager_name=row.manager.full_name if row.manager else None,
+        created_by_name=row.creator.full_name if row.creator else None,
         status=row.status, notes=row.notes,
         converted_from_lead_id=row.converted_from_lead_id, created_at=row.created_at,
         primary_plan=_plan_out(plans[0]) if plans else None,
@@ -839,6 +841,7 @@ def _visit_out(row: CrmVisit) -> S.VisitOut:
         priority=row.priority, purpose=row.purpose, notes=row.notes,
         assigned_to=row.assigned_to,
         employee_name=row.employee.full_name if row.employee else None,
+        created_by_name=row.creator.full_name if row.creator else None,
         scheduled_at=row.scheduled_at, started_at=row.started_at,
         completed_at=row.completed_at, status=row.status, outcome=row.outcome,
         duration_minutes=row.duration_minutes,
@@ -1835,7 +1838,20 @@ def import_follow_ups(db: Session, viewer: User, payload: S.FollowUpImportIn) ->
     row is reported and skipped; it does not undo the rows before it."""
     created = 0
     errors: list[str] = []
+    scope = visible_owner_ids(db, viewer)
+    people = list(db.scalars(select(User).where(User.org_id == viewer.org_id)))
     for number, row in enumerate(payload.rows, start=2):  # row 1 is the header
+        owner_id = payload.owner_id
+        wanted = (row.owner or "").strip().lower()
+        if wanted:
+            hit = next((u for u in people if wanted in ((u.full_name or "").lower(), (u.email or "").lower())), None)
+            if hit is None:
+                errors.append(f"Row {number}: no employee named \"{row.owner}\".")
+                continue
+            if scope is not None and hit.id != viewer.id and hit.id not in scope:
+                errors.append(f"Row {number}: you cannot assign a follow-up to {hit.full_name}.")
+                continue
+            owner_id = hit.id
         subject = _follow_up_subject(db, viewer.org_id, row.contact)
         if subject is None:
             errors.append(f"Row {number}: no lead or customer matches \"{row.contact}\".")
@@ -1846,7 +1862,7 @@ def import_follow_ups(db: Session, viewer: User, payload: S.FollowUpImportIn) ->
                 due_at=row.due_at,
                 lead_id=subject_id if kind == "lead" else None,
                 customer_id=subject_id if kind == "customer" else None,
-                owner_id=payload.owner_id,
+                owner_id=owner_id,
                 purpose=row.purpose,
                 notes=row.notes,
             ))
@@ -2079,7 +2095,7 @@ def create_customer(
         customer_type=payload.customer_type, industry_id=payload.industry_id,
         source_id=payload.source_id, gstin=payload.gstin, country_id=payload.country_id,
         state_id=payload.state_id, city_id=payload.city_id, pincode=payload.pincode,
-        address=payload.address, manager_id=payload.manager_id or viewer.id,
+        address=payload.address, manager_id=payload.manager_id or viewer.id, created_by=viewer.id,
         status=payload.status or CustomerStatus.ACTIVE.value, notes=payload.notes,
     )
     db.add(row)
@@ -2296,7 +2312,7 @@ def convert_lead(
         source_id=lead.source_id, gstin=payload.gstin,
         state_id=lead.state_id, city_id=lead.city_id, pincode=lead.pincode,
         address=lead.address, manager_id=payload.manager_id or lead.owner_id or viewer.id,
-        status=CustomerStatus.ACTIVE.value, converted_from_lead_id=lead.id,
+        status=CustomerStatus.ACTIVE.value, converted_from_lead_id=lead.id, created_by=viewer.id,
     )
     db.add(customer)
     db.flush()

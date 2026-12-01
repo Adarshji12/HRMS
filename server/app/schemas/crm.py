@@ -626,6 +626,8 @@ class LeadOut(ORMModel):
 
     owner_id: uuid.UUID | None = None
     owner_name: str | None = None
+    #: Who entered it; blank for leads that came in from a form or an import.
+    created_by_name: str | None = None
 
     state_id: uuid.UUID | None = None
     state_name: str | None = None
@@ -907,6 +909,8 @@ class FollowUpImportRow(CrmBase):
     due_at: datetime
     purpose: str | None = Field(default=None, max_length=300)
     notes: str | None = None
+    #: A name or e-mail from the sheet; blank means the owner picked on the form.
+    owner: str | None = Field(default=None, max_length=200)
 
 
 class FollowUpImportIn(CrmBase):
@@ -991,6 +995,7 @@ class CustomerOut(ORMModel):
     address: str | None = None
     manager_id: uuid.UUID | None = None
     manager_name: str | None = None
+    created_by_name: str | None = None
     status: str
     notes: str | None = None
     converted_from_lead_id: uuid.UUID | None = None
@@ -1128,6 +1133,7 @@ class VisitOut(ORMModel):
     notes: str | None = None
     assigned_to: uuid.UUID | None = None
     employee_name: str | None = None
+    created_by_name: str | None = None
     scheduled_at: datetime
     started_at: datetime | None = None
     completed_at: datetime | None = None

@@ -15,6 +15,7 @@ import {
 import { Link } from 'react-router-dom'
 import { IconCheck, IconChevronDown, IconClose, IconSearch } from '../../components/Icons'
 import { api } from '../../lib/api'
+import { canAdminister, useAuth } from '../../lib/auth'
 import { useQuery } from '../../lib/useQuery'
 import { dateTime } from '../../lib/format'
 import { crm, whatsappLink, type Customer, type Lead, type Master } from './api'
@@ -501,17 +502,30 @@ export function OwnerSelect({
   onChange,
   placeholder = 'Unassigned',
   disabled,
+  only,
+  ownOnly,
 }: {
   value: string
   onChange: (value: string) => void
   placeholder?: string
   disabled?: boolean
+  /** Lists just this person: a form where the owner is fixed to whoever is logged in. */
+  only?: { id: string; full_name: string }
+  /** On the employee side the owner is always the person logged in; an administrator still picks anyone. */
+  ownOnly?: boolean
 }) {
   const team = useTeam()
+  const { user } = useAuth()
+  const self = ownOnly && user && !canAdminister(user) ? { id: user.id, full_name: user.full_name } : undefined
+  const fixed = only ?? self
+  const people = fixed ? [fixed] : team.data ?? []
+  useEffect(() => {
+    if (self && value !== self.id) onChange(self.id)
+  }, [self?.id, value]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} aria-label="Owner">
-      <option value="">{placeholder}</option>
-      {(team.data ?? []).map((person) => (
+    <select value={fixed ? fixed.id : value} disabled={disabled || Boolean(self)} onChange={(event) => onChange(event.target.value)} aria-label="Owner">
+      {!fixed && <option value="">{placeholder}</option>}
+      {people.map((person) => (
         <option key={person.id} value={person.id}>
           {person.full_name}
         </option>

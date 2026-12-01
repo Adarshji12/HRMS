@@ -845,6 +845,24 @@ def test_follow_ups_all_statuses_export_and_import(client, acme):
     assert len(lines) == 3
 
 
+def test_follow_up_import_owner_column(client, acme):
+    lead = _new_lead(client, acme)
+    me = client.get("/api/v1/auth/me", headers=acme.headers()).json()
+    due = _iso(datetime.now(timezone.utc) + timedelta(days=1))
+    out = client.post(
+        "/api/v1/crm/follow-ups/import",
+        json={"rows": [
+            {"contact": lead["code"], "due_at": due, "purpose": "Call: x", "owner": me["email"]},
+            {"contact": lead["code"], "due_at": due, "owner": "Nobody Here"},
+        ]},
+        headers=acme.headers(),
+    ).json()
+    assert out["created"] == 1
+    assert len(out["errors"]) == 1 and "Row 3" in out["errors"][0]
+    rows = client.get("/api/v1/crm/follow-ups", headers=acme.headers()).json()
+    assert rows[0]["owner_id"] == me["id"]
+
+
 def test_a_visit_can_be_for_a_lead(client, acme):
     lead = _new_lead(client, acme)
     customer = _customer(client, acme)

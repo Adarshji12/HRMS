@@ -106,6 +106,7 @@ const LEAD_COLUMNS: LeadColumn[] = [
   { key: 'status', label: 'Status', td: (l) => <StagePill name={l.status_name} colour={l.status_colour} /> },
   { key: 'owner', label: 'Assigned', td: (l) => <Assignee name={l.owner_name} /> },
   { key: 'followup', label: 'Follow-up', className: 'crm-nowrap', td: (l) => <DuePill iso={l.next_follow_up_at} /> },
+  { key: 'added_by', label: 'Added by', td: (l) => l.created_by_name ?? dash },
   { key: 'company', label: 'Company', initial: false, td: (l) => l.company ?? dash },
   { key: 'email', label: 'Email', initial: false, td: (l) => l.email ?? dash },
   { key: 'source', label: 'Source', initial: false, td: (l) => l.source_name ?? dash },
@@ -1192,7 +1193,7 @@ export function LeadForm({
           ),
     owner: fm('owner') !== 'hide' && (
           <LfField label="Lead owner" required={rq('owner')}>
-            <OwnerSelect value={ownerId} disabled={ownOnly} onChange={(v) => { ownerTouched.current = true; setOwnerId(v) }} />
+            <OwnerSelect value={ownerId} disabled={ownOnly} only={ownOnly && me ? { id: me.id, full_name: me.full_name } : undefined} onChange={(v) => { ownerTouched.current = true; setOwnerId(v) }} />
           </LfField>
           ),
     industry: fm('industry') !== 'hide' && (
@@ -1453,7 +1454,7 @@ function ImportDialog({
                    ['Asha Verma', '9123456780', '', '', '', 'Referral', '', '', '', '', '', 'Jaipur', 'Rajasthan', '302039', '', '', `${daysFromTodayISO(5)} 15:30`, 'Visit']]} />
         </Field>
         <Field label="Assign every imported lead to">
-          <OwnerSelect value={ownerId} onChange={setOwnerId} placeholder="As the file says, else the assignment rule" />
+          <OwnerSelect ownOnly value={ownerId} onChange={setOwnerId} placeholder="As the file says, else the assignment rule" />
         </Field>
         <p className="muted crm-form-wide">
           Mobile numbers must be 10 digits. Duplicates follow CRM Setting &rarr; General: a row whose mobile is already a lead is skipped.
@@ -1615,7 +1616,7 @@ export function FollowUpDialog({
           />
         </Field>
         <Field label="Owner" hint="Defaults to whoever owns the record.">
-          <OwnerSelect value={ownerId} onChange={setOwnerId} placeholder="Whoever owns it" />
+          <OwnerSelect ownOnly value={ownerId} onChange={setOwnerId} placeholder="Whoever owns it" />
         </Field>
         <Field label="Purpose" wide>
           <input

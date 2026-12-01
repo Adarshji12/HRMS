@@ -857,6 +857,7 @@ class CrmLead(UUIDMixin, TimestampMixin, Base):
     industry: Mapped["CrmIndustry | None"] = relationship()
     product: Mapped["ErpItem | None"] = relationship()
     owner: Mapped["User | None"] = relationship(foreign_keys="CrmLead.owner_id")
+    creator: Mapped["User | None"] = relationship(foreign_keys="CrmLead.created_by")
     state: Mapped["CrmState | None"] = relationship()
     city: Mapped["CrmCity | None"] = relationship()
     activities: Mapped[list["CrmActivity"]] = relationship(
@@ -994,6 +995,10 @@ class CrmCustomer(UUIDMixin, TimestampMixin, Base):
     manager_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    #: Whoever entered it, so an administrator can tell their own entries from an employee's.
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     status: Mapped[str] = mapped_column(
         String(16), default=CustomerStatus.ACTIVE.value, nullable=False
     )
@@ -1011,7 +1016,8 @@ class CrmCustomer(UUIDMixin, TimestampMixin, Base):
     state: Mapped["CrmState | None"] = relationship()
     city: Mapped["CrmCity | None"] = relationship()
     country: Mapped["CrmCountry | None"] = relationship()
-    manager: Mapped["User | None"] = relationship()
+    manager: Mapped["User | None"] = relationship(foreign_keys="CrmCustomer.manager_id")
+    creator: Mapped["User | None"] = relationship(foreign_keys="CrmCustomer.created_by")
     plans: Mapped[list["CrmCustomerPlan"]] = relationship(
         back_populates="customer", cascade="all, delete-orphan"
     )
@@ -1179,6 +1185,7 @@ class CrmVisit(UUIDMixin, TimestampMixin, Base):
     customer: Mapped["CrmCustomer | None"] = relationship()
     lead: Mapped["CrmLead | None"] = relationship()
     employee: Mapped["User | None"] = relationship(foreign_keys="CrmVisit.assigned_to")
+    creator: Mapped["User | None"] = relationship(foreign_keys="CrmVisit.created_by")
     visit_type: Mapped["CrmVisitType | None"] = relationship()
 
     @property

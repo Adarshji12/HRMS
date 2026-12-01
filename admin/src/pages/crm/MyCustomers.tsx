@@ -126,6 +126,7 @@ const CUSTOMER_COLUMNS: CustomerColumn[] = [
     </>
   ) },
   { key: 'manager', label: 'Manager', td: (r) => r.manager_name ?? none },
+  { key: 'added_by', label: 'Added by', td: (r) => r.created_by_name ?? none },
   { key: 'status', label: 'Status', td: (r) => <StateText value={r.status} /> },
   { key: 'company', label: 'Company', initial: false, td: (r) => r.company ?? none },
   { key: 'email', label: 'Email', initial: false, td: (r) => r.email ?? none },
@@ -885,7 +886,7 @@ function BookFollowUp({ customerId, onClose, onSaved }: { customerId: string; on
         <label className="ldp-field"><span>Remarks</span>
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What's the plan for this follow-up?" /></label>
         <label className="ldp-field"><span>Assign to</span>
-          <OwnerSelect value={ownerId} onChange={setOwnerId} placeholder="Whoever manages the customer" /></label>
+          <OwnerSelect ownOnly value={ownerId} onChange={setOwnerId} placeholder="Whoever manages the customer" /></label>
       </div>
     </Dialog>
   )
@@ -1125,7 +1126,7 @@ function CustomerForm({
         ),
     manager: fm('manager') !== 'hide' && (
           <LfField label="Account manager" required={rq('manager')} hint="Left empty, the account is yours.">
-            <OwnerSelect value={managerId} onChange={setManagerId} placeholder="You" />
+            <OwnerSelect ownOnly value={managerId} onChange={setManagerId} placeholder="You" />
           </LfField>
         ),
     gstin: fm('gstin') !== 'hide' && (
