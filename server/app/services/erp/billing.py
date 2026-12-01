@@ -360,6 +360,7 @@ def save_manual(db: Session, viewer: User, payload: S.InvoiceIn, invoice_id: uui
         inv = get_owned(db, ErpInvoice, viewer.org_id, invoice_id, "invoice")
         if inv.status != InvoiceStatus.DRAFT.value or inv.kind not in ("service", "proforma"):
             raise ErpError("not_editable", "Only a draft service or proforma invoice is edited.", 409)
+        _unclaim(db, inv)
         db.delete(inv)
         db.flush()
     inv = _new_invoice(db, viewer, kind=payload.kind, customer_id=customer_id,
@@ -398,7 +399,13 @@ def save_manual(db: Session, viewer: User, payload: S.InvoiceIn, invoice_id: uui
     lines = []
     for line in payload.lines:
         item = get_owned(db, ErpItem, viewer.org_id, line.item_id, "item") if line.item_id else None
-        lines.append({"item_id": item.id if item else None, "description": line.description,
+        if line.order_line_id:
+            ol = db.get(ErpSalesOrderLine, line.order_line_id)
+            owner = db.get(ErpSalesOrder, ol.order_id) if ol is not None and ol.org_id == viewer.org_id else None
+            # The customer's own order, or one made before they had a ledger under the same name.
+            if owner is None or not (owner.customer_id == customer_id or owner.customer_name.strip().lower() == inv.customer_name.strip().lower()):
+                raise ErpError("bad_order_line", "That order line is not this customer's.", 422)
+        lines.append({"order_line_id": line.order_line_id if payload.kind != "proforma" else None, "item_id": item.id if item else None, "description": line.description,
                       "hsn_sac": line.hsn_sac or (item.hsn_sac if item else None),
                       "uom": line.uom or (item.uom if item else None), "quantity": line.quantity,
                       "rate": line.rate, "discount_percent": line.discount_percent,
@@ -413,6 +420,12 @@ def save_manual(db: Session, viewer: User, payload: S.InvoiceIn, invoice_id: uui
     if inv.additional_discount > 0 and not inv.discount_reason:
         raise ErpError("reason_required", "Give a reason for the additional discount.")
     _price(db, inv, lines)
+    # Billing an order's line here claims it, so it stops being pending; deleting the draft gives it back.
+    if payload.kind != "proforma":
+        for ln in inv.lines:
+            if ln.order_line_id:
+                ol = db.get(ErpSalesOrderLine, ln.order_line_id)
+                ol.invoiced_qty = qty(ol.invoiced_qty + ln.quantity)
     if payload.round_off:
         rounded = inv.grand_total.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         inv.round_off = money(rounded - inv.grand_total)

@@ -570,8 +570,8 @@ def rfq_to_po(rfq_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Re
 
 @router.get("/purchase-orders")
 def list_pos(viewer: CurrentUser, db: DbSession, status: str | None = None, vendor_id: uuid.UUID | None = None,
-             q: str | None = None) -> list[dict]:
-    return purchase.list_purchase_orders(db, viewer, status=status, vendor_id=vendor_id, q=q)
+             q: str | None = None, ledger_id: uuid.UUID | None = None) -> list[dict]:
+    return purchase.list_purchase_orders(db, viewer, status=status, vendor_id=vendor_id, q=q, ledger_id=ledger_id)
 
 
 @router.get("/purchase-orders/next-number")

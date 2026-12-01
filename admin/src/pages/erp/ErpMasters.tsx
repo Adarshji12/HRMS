@@ -366,6 +366,12 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
   const [adding, setAdding] = useState<null | 'category' | 'company'>(null)
   /* Master -> Inventory Masters -> Units and HSN / SAC; the item keeps the code as text. */
   const [addingLookup, setAddingLookup] = useState<null | 'unit' | 'hsn'>(null)
+  /* A new item can start with stock: the store it goes into and how many. Stock afterwards moves through documents. */
+  const stores = useQuery('erp-item-stores', () => erp.warehouses(true))
+  const [storeId, setStoreId] = useState('')
+  const [openQty, setOpenQty] = useState('')
+  const storeList = stores.data ?? []
+  const store = storeId || (storeList.find((w) => w.is_default) ?? storeList[0])?.id || ''
   const unitList = useQuery('erp-item-units', () => erp.lookups('unit', { active: true }))
   const hsnList = useQuery('erp-item-hsn', () => erp.lookups('hsn', { active: true }))
   const unitNames = (unitList.data ?? []).length ? (unitList.data ?? []).map((u) => u.name) : UNITS
@@ -573,7 +579,14 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
         <span className="crm-push" />
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" disabled={busy || !ready || missing}
-          onClick={() => void run(async () => { await erp.saveItem(goods ? form : { ...form, barcode: null }, item?.id); onSaved() })}>
+          onClick={() => void run(async () => {
+            const saved = await erp.saveItem(goods ? form : { ...form, barcode: null }, item?.id) as { id?: string }
+            const qty = Number(openQty)
+            if (!item && goods && qty > 0 && store && saved?.id) {
+              await erp.saveOpeningLots(saved.id, store, [{ quantity: String(qty), pur_rate: String(Number(form.standard_cost || 0)), mrp: String(Number(form.sale_price || 0)) }])
+            }
+            onSaved()
+          })}>
           <IconCheck size={14} /> {busy ? 'Saving…' : item ? 'Save changes' : 'Save item'}
         </button>
       </>
@@ -636,6 +649,26 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
               {fieldsOf('pricing')}
             </div>
           </section>
+
+          {goods && !item && (
+            <section className="itx-section">
+              <h3 className="itx-title"><IconBriefcase size={14} /> Opening stock</h3>
+              <div className="itx-grid itx-grid-3">
+                <Field icon={<IconBuilding size={13} />} label="Store">
+                  <select value={store} onChange={(e) => setStoreId(e.target.value)}>
+                    {storeList.length === 0 && <option value="">{stores.loading ? 'Loading…' : 'No store yet — add one under Master › Stores'}</option>}
+                    {storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                  </select>
+                </Field>
+                <Field icon={<IconGrid size={13} />} label="Opening quantity" hint="Leave empty to add stock later with a Purchase or Stock Receive.">
+                  <span className="itf-affix is-suffix">
+                    <input placeholder="0" type="number" data-spin min={0} step="any" value={openQty} onChange={(e) => setOpenQty(e.target.value)} />
+                    <i>{value('uom') || 'Nos'}</i>
+                  </span>
+                </Field>
+              </div>
+            </section>
+          )}
 
           {goods && (
             <section className="itx-section">
@@ -758,6 +791,9 @@ const WAREHOUSE_COLUMNS: WarehouseColumn[] = [
   { key: 'address', label: 'Address', td: (w) => w.address || <span className="crm-muted">—</span> },
   { key: 'default', label: 'Default', td: (w) => (w.is_default ? <b>Default</b> : <span className="crm-muted">—</span>) },
   { key: 'racks', label: 'Racks', td: (w) => String(w.racks ?? 0) },
+  { key: 'stock_items', label: 'Items in stock', td: (w) => String(w.stock_items ?? 0) },
+  { key: 'stock_qty', label: 'Stock qty', td: (w) => Number(w.stock_qty ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 3 }) },
+  { key: 'stock_value', label: 'Stock value', initial: false, td: (w) => rupees(w.stock_value ?? 0) },
   { key: 'description', label: 'Description', initial: false, td: (w) => w.description || <span className="crm-muted">—</span> },
   { key: 'kind', label: 'Kind', initial: false, td: (w) => KIND_LABEL[w.kind] ?? w.kind },
   { key: 'state', label: 'State', initial: false, td: (w) => w.state || <span className="crm-muted">—</span> },
@@ -783,6 +819,7 @@ function Warehouses() {
   const { can } = useAccess()
   const list = useQuery('erp-warehouses', () => erp.warehouses())
   const [editing, setEditing] = useState<Warehouse | 'new' | null>(null)
+  const [viewing, setViewing] = useState<Warehouse | null>(null)
   const [q, setQ] = useState('')
   const [show, setShow] = useState<'active' | 'inactive' | 'all'>('active')
   const [defaultF, setDefaultF] = useState('')
@@ -844,9 +881,10 @@ function Warehouses() {
             <tbody>{rows.map((w) => (
               <tr key={w.id} className={w.is_active ? '' : 'is-off'}>
                 {cells<Warehouse>(columns.visible, w)}
-                {manage && (
+ {manage && (
                   <td className="itl-c-act">
                     <div className="crm-row-actions itl-actions">
+                      <button className="crm-icon-btn" onClick={() => setViewing(w)} title="Stock in this store" aria-label={`Stock in ${w.name}`}><IconBriefcase size={15} /></button>
                       <RowShare name="store" title={w.name} columns={WAREHOUSE_IO} row={w} />
                         <button className="crm-icon-btn" onClick={() => setEditing(w)} title="Edit" aria-label={`Edit ${w.name}`}><IconEdit size={15} /></button>
                       <button className="crm-icon-btn crm-icon-danger" onClick={() => remove(w)} disabled={removing.busy} title="Delete" aria-label={`Delete ${w.name}`}><IconTrash size={15} /></button>
@@ -858,8 +896,29 @@ function Warehouses() {
           </table></div>
         )}
       </section>
+      {viewing && <StoreStock wh={viewing} onClose={() => setViewing(null)} />}
       {editing && <WarehouseForm wh={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />}
     </>
+  )
+}
+
+/** The items a store holds, with what each is worth: the view of "where is my stock". */
+function StoreStock({ wh, onClose }: { wh: Warehouse; onClose: () => void }) {
+  const rows = useQuery(`erp-store-stock-${wh.id}`, () => erp.stock({ warehouse_id: wh.id }))
+  return (
+    <Dialog title={`Stock in ${wh.name}`} onClose={onClose} footer={<button className="btn" onClick={onClose}>Close</button>}>
+      {!rows.data ? <Loading /> : rows.data.length === 0 ? (
+        <p className="muted-sm">Nothing in this store yet. Add an opening quantity on an item, or raise a Purchase or Stock Receive into it.</p>
+      ) : (
+        <div className="table-wrap"><table className="itl">
+          <thead><tr><th>Item</th><th>Qty</th><th>Available</th><th>Value</th></tr></thead>
+          <tbody>{rows.data.map((r) => (
+            <tr key={r.id}><td><b>{r.item_name}</b> <span className="crm-code">{r.item_code}</span></td>
+              <td>{Number(r.quantity)} {r.uom}</td><td>{Number(r.available_qty)}</td><td>{rupees(r.value)}</td></tr>
+          ))}</tbody>
+        </table></div>
+      )}
+    </Dialog>
   )
 }
 

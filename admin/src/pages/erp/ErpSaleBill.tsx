@@ -17,7 +17,7 @@ import '../../styles/so-form.css'
 import { Dialog as CrmDialog } from '../crm/parts'
 import { CrmPage } from '../crm/parts'
 import { ErpPage, Field, DateText, SearchSelect, useAccess, useRun, type PickOption } from './parts'
-import { erp, erpError, rupees, type CustomerAccount, type Item, type Ledger, type OpeningLot, type SaleBill, type Walkin, type Warehouse } from './api'
+import { erp, erpError, rupees, type CustomerAccount, type Item, type Ledger, type OpeningLot, type PurchaseOrder, type SaleBill, type Walkin, type Warehouse } from './api'
 
 const num = (s: string) => Number(s || 0)
 
@@ -144,7 +144,7 @@ function BillView({ bill, word, onClose }: { bill: SaleBill; word: string; onClo
 /* ================================================================ the entry screen */
 
 type Party = { kind: 'ledger'; ledger: Ledger } | { kind: 'walkin'; walkin: Walkin | null }
-interface Row { item: Item | null; text: string; lot: string; qty: string; free: string; uom: string; mrp: string; rate: string; dis: string; gst: string }
+interface Row { /** The pending order line this one was brought in from. */ poLine?: string; item: Item | null; text: string; lot: string; qty: string; free: string; uom: string; mrp: string; rate: string; dis: string; gst: string }
 const blankRow = (): Row => ({ item: null, text: '', lot: '', qty: '', free: '', uom: '', mrp: '', rate: '', dis: '', gst: '' })
 const MIN_ROWS = 8
 
@@ -213,6 +213,10 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const itemsQ = useQuery<Item[]>('erp-sb-items', () => erp.items({ active_only: true }))
   const [party, setParty] = useState<Party | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
+  /** A purchase: the supplier's orders still waiting for stock, offered once the supplier is chosen. */
+  const [pending, setPending] = useState<PurchaseOrder[] | null>(null)
+  /** The orders this purchase bill was loaded from. */
+  const [againstOrders, setAgainstOrders] = useState<string[]>([])
   const [walkinOpen, setWalkinOpen] = useState(false)
   const [date, setDate] = useState(todayISO())
   const [type, setType] = useState<'credit' | 'cash'>('credit')
@@ -283,6 +287,27 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
     } catch { setNote('The bill’s items could not be loaded') }
   }
 
+  /** Orders of this supplier that are approved and not yet fully received. */
+  async function offerPending(ledgerId: string) {
+    try {
+      const open = (await erp.purchaseOrders({ status: 'pending', ledger_id: ledgerId })).filter((o) => o.lines.some((l) => num(l.pending_qty) > 0))
+      if (open.length) setPending(open)
+    } catch { /* the bill can be made without them */ }
+  }
+
+  /** The loaded lines come in ready to change to what actually came; the orders they are against show above the items. */
+  function bringOrders(picked: PendingLine[]) {
+    const made: Row[] = picked.map(({ line: l }): Row => {
+      const item = (itemsQ.data ?? []).find((x) => x.id === l.item_id) ?? null
+      return { poLine: l.id, item, text: l.description, lot: '', qty: String(num(l.pending_qty)), free: '', uom: l.uom ?? item?.uom ?? '', mrp: '', rate: String(num(l.rate ?? '0') || ''), dis: num(l.discount_percent ?? '0') ? String(num(l.discount_percent ?? '0')) : '', gst: String(num(l.gst_percent ?? '0')) }
+    })
+    if (!made.length) return
+    setRows((cur) => [...cur.filter((r) => r.item || r.text.trim()), ...made, blankRow()])
+    const numbers = [...new Set(picked.map((x) => x.order.number))]
+    setAgainstOrders((cur) => [...new Set([...cur, ...numbers])])
+    setNote(`${made.length} item${made.length === 1 ? '' : 's'} brought in from ${numbers.join(', ')}`)
+  }
+
   function pickItem(i: number, item: Item) {
     update(i, { item, text: item.name, uom: item.uom, rate: String((issue || pur ? num(item.standard_cost) || num(item.sale_price) : num(item.sale_price)) || ''), mrp: '', gst: issue ? '0' : String(num(pur ? item.purchase_gst_percent ?? item.gst_percent : item.gst_percent)), qty: rows[i].qty || '1', lot: '' })
     setFocus(null)
@@ -317,7 +342,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         ...(issue ? { issued_to: recv ? recvFrom.trim() : storeList.find((w) => w.id === storeId)?.name ?? '' } : party!.kind === 'ledger' ? { ledger_id: party!.ledger.id } : party!.walkin ? { walkin_id: party!.walkin.id } : { walkin_bill: true }),
         lines: used.map((r) => ({
           item_id: r.item?.id, description: r.item?.name ?? r.text.trim(), lot_no: r.lot || undefined, quantity: r.qty, free_qty: r.free || '0', uom: r.uom || undefined,
-          mrp: r.mrp || '0', rate: r.rate || '0', gst_percent: r.gst || '0',
+          mrp: r.mrp || '0', rate: r.rate || '0', gst_percent: r.gst || '0', po_line_id: r.poLine,
           ...(mode === '%' ? { discount_percent: r.dis || '0' } : { discount_amount: r.dis || '0' }),
         })),
       })
@@ -381,6 +406,14 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         <div className="muted-sm" style={{ padding: '6px 14px' }}>
           {party.walkin ? `${party.walkin.name}${party.walkin.mobile ? ` · ${party.walkin.mobile}` : ''}` : 'No customer details taken.'}{' '}
           <button type="button" className="link-btn" onClick={() => setWalkinOpen(true)}>{party.walkin ? 'Change' : 'Add details'}</button>
+        </div>
+      )}
+      {pur && againstOrders.length > 0 && (
+        <div style={{ padding: '4px 14px' }}>
+          <span className="sb-chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--brand)', background: 'var(--brand-soft)', fontSize: 13 }}>
+            Against <b>{againstOrders.join(', ')}</b>
+            <button type="button" className="crm-icon-btn" aria-label="Not against these orders" title="Not against these orders" onClick={() => { setAgainstOrders([]); setRows((cur) => cur.map((r) => ({ ...r, poLine: undefined }))) }}>×</button>
+          </span>
         </div>
       )}
       <section style={{ display: 'contents' }}>
@@ -493,7 +526,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
           <span className="crm-push" />
           {error ? <span className="error">{error}</span> : blocked ? <span className={cardy ? 'sof-hint' : 'lf-foot-note lf-foot-link'}>{blocked}</span> : cardy && <span className="sof-ok">Ready to save</span>}
           {cardy
-            ? <button className="btn" onClick={() => { setRows(Array.from({ length: MIN_ROWS }, blankRow)); setParty(null); setAgainst(''); setNotes(''); setSupInv(''); setRecvFrom('') }}>Clear</button>
+            ? <button className="btn" onClick={() => { setRows(Array.from({ length: MIN_ROWS }, blankRow)); setParty(null); setAgainst(''); setAgainstOrders([]); setNotes(''); setSupInv(''); setRecvFrom('') }}>Clear</button>
             : <button className="btn" onClick={onClose}>Cancel</button>}
           <button className="btn btn-primary" disabled={busy || !!blocked} onClick={ask}>{busy ? 'Saving…' : `Save ${word} (Ctrl+S)`}</button>
         </div>
@@ -549,7 +582,8 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         onClose={() => setBillPick(false)} onPick={(b) => { setBillPick(false); void bringIn(b) }} />}
       {confirming && <AskBox title={`Save this ${quote ? 'quotation' : pret ? 'purchase return' : ret ? 'sale return' : pur ? 'purchase bill' : 'bill'}?`} sub={`Total ${rupees(totals.amount)}`} yes="Yes" onYes={save} onNo={() => setConfirming(false)} />}
       {askNext && <AskBox title={`${word} ${askNext.number} saved`} sub={`${rupees(askNext.grand_total)} · Enter the next one? (N opens this one)`} yes="Yes" onYes={() => onSaved(true)} onNo={() => onSaved(false)} />}
-      {pickerOpen && <PartyPicker supplier={pur} onClose={() => setPickerOpen(false)} onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer' || p.kind === 'row') return; setParty(p); if (p.kind === 'walkin') setWalkinOpen(true) }} />}
+      {pickerOpen && <PartyPicker supplier={pur} onClose={() => setPickerOpen(false)} onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer' || p.kind === 'row') return; setParty(p); if (p.kind === 'walkin') setWalkinOpen(true); if (pur && p.kind === 'ledger') void offerPending(p.ledger.id) }} />}
+      {pending && <PendingOrders party={party?.kind === 'ledger' ? party.ledger.name : ''} orders={pending} onClose={() => setPending(null)} onBring={(os) => { setPending(null); bringOrders(os) }} />}
       {walkinOpen && <WalkinDetails current={party?.kind === 'walkin' ? party.walkin : null} onClose={() => setWalkinOpen(false)} onDone={(w) => { setWalkinOpen(false); setParty({ kind: 'walkin', walkin: w }) }} />}
     </div>
     </div>
@@ -719,6 +753,125 @@ export function WalkinDetails({ current, onClose, onDone }: { current: Walkin | 
 /* ================================================================ bill picker */
 
 /** The bills a return can be made against: search, arrows to move, Enter to choose. */
+/** "Pending Orders": the supplier's open orders. Tick some and press Selected to see their items, then load the items you want into the purchase bill. */
+/** What the popup needs of an order, so a purchase order and a sales order can both be listed in it. */
+export interface PendingDoc {
+  id: string; number: string; order_date: string; grand_total: string; company?: string | null
+  lines: Array<{ id: string; item_id?: string | null; description: string; quantity: string; pending_qty: string; rate?: string; discount_percent?: string; gst_percent?: string; uom?: string | null; hsn_sac?: string | null }>
+}
+export type PendingLine<D extends PendingDoc = PendingDoc> = { order: D; line: D['lines'][number] }
+export function PendingOrders<D extends PendingDoc>({ party, orders, onClose, onBring }: { party: string; orders: D[]; onClose: () => void; onBring: (picked: PendingLine<D>[]) => void }) {
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [stage, setStage] = useState<'orders' | 'items'>('orders')
+  const [view, setView] = useState<'pending' | 'company'>('pending')
+  const [chosen, setChosen] = useState<D[]>([])
+  const [lineTicks, setLineTicks] = useState<Set<string>>(new Set())
+  const [hot, setHot] = useState(0)
+  const pend = (o: D) => o.lines.reduce((t, l) => t + Math.max(num(l.pending_qty), 0), 0)
+  const ordersList = view === 'company' ? [...orders].sort((a, b) => (a.company ?? '').localeCompare(b.company ?? '')) : orders
+  const itemLines: PendingLine<D>[] = chosen.flatMap((o) => o.lines.filter((l) => num(l.pending_qty) > 0).map((l) => ({ order: o, line: l })))
+  const rowsN = stage === 'orders' ? ordersList.length : itemLines.length
+  const at = Math.min(hot, Math.max(rowsN - 1, 0))
+  const flip = (set: Set<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n }
+  /** Selected: the items of the ticked orders (the highlighted order when none is ticked). */
+  function selected() {
+    const picked = orders.filter((o) => ticked.has(o.id))
+    const use = picked.length ? picked : ordersList[at] ? [ordersList[at]] : []
+    if (!use.length) return
+    setChosen(use); setLineTicks(new Set()); setHot(0); setStage('items')
+  }
+  function load() {
+    const some = itemLines.filter((x) => lineTicks.has(x.line.id))
+    onBring(some.length ? some : itemLines[at] ? [itemLines[at]] : [])
+  }
+  const back = () => { setStage('orders'); setHot(0) }
+  function key(e: React.KeyboardEvent) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setHot(Math.min(at + 1, rowsN - 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHot(Math.max(at - 1, 0)) }
+    else if (e.key === ' ') {
+      e.preventDefault()
+      if (stage === 'orders') { if (ordersList[at]) setTicked((t) => flip(t, ordersList[at].id)) } else if (itemLines[at]) setLineTicks((t) => flip(t, itemLines[at].line.id))
+    }
+    else if (e.key === 'Enter') { e.preventDefault(); if (stage === 'orders') selected(); else load() }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (stage === 'items') back(); else onClose() }
+  }
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => box.current?.focus(), [])
+  const btn = (label: string, run: () => void, on = false) => (
+    <button type="button" className="btn" style={{ minWidth: 120, ...(on ? { background: 'var(--brand-soft)', borderColor: 'var(--brand-accent)' } : {}) }} onClick={run}>{label}</button>
+  )
+  const th = { padding: '8px 10px', fontWeight: 600 } as const
+  const rowStyle = (n: number) => ({ cursor: 'pointer', background: n === at ? 'var(--brand-soft)' : undefined, borderLeft: n === at ? '3px solid var(--brand-accent)' : '3px solid transparent', borderBottom: '1px solid var(--border)' })
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 85, background: 'rgba(15,23,42,.45)', display: 'grid', placeItems: 'center' }} onClick={onClose}>
+      <div ref={box} tabIndex={-1} onKeyDown={key} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Pending orders — ${party}`}
+        style={{ width: 'min(820px, 94vw)', background: 'var(--surface-1)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden', outline: 'none', boxShadow: '0 24px 70px rgba(15,23,42,.28)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 14px', background: 'var(--brand)', color: 'var(--brand-on)', fontWeight: 600 }}>
+          {stage === 'orders'
+            ? <><span>Pending Orders — {party}</span><span style={{ fontWeight: 400 }}>{orders.length} order{orders.length === 1 ? '' : 's'}</span></>
+            : <><span>Selected — {chosen.length} order{chosen.length === 1 ? '' : 's'}</span><span style={{ fontWeight: 400 }}>{itemLines.length} item{itemLines.length === 1 ? '' : 's'}</span></>}
+        </div>
+        <div style={{ minHeight: 190, maxHeight: '48vh', overflowY: 'auto' }}>
+          {stage === 'orders' ? (
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead><tr style={{ color: 'var(--text-muted)', textAlign: 'left', background: 'var(--surface-2)', fontSize: 11, letterSpacing: '.04em' }}>
+                <th style={{ ...th, width: 34 }} /><th style={th}>ORDER NO.</th><th style={th}>DATE</th><th style={{ ...th, textAlign: 'right' }}>QTY</th><th style={{ ...th, textAlign: 'right' }}>AMOUNT</th><th style={{ ...th, paddingLeft: 16 }}>COMPANY</th>
+              </tr></thead>
+              <tbody>
+                {ordersList.map((o, n) => (
+                  <tr key={o.id} onClick={() => { setHot(n); setTicked((t) => flip(t, o.id)) }} onDoubleClick={() => { setTicked(new Set([o.id])); setChosen([o]); setLineTicks(new Set()); setHot(0); setStage('items') }} style={rowStyle(n)}>
+                    <td style={{ padding: '7px 10px' }}><input type="checkbox" checked={ticked.has(o.id)} onChange={() => setTicked((t) => flip(t, o.id))} onClick={(e) => e.stopPropagation()} aria-label={`Tick ${o.number}`} /></td>
+                    <td style={{ padding: '7px 10px' }}>{o.number}</td><td><DateText iso={o.order_date} /></td>
+                    <td style={{ textAlign: 'right', padding: '0 10px' }}>{pend(o)}</td><td style={{ textAlign: 'right', padding: '0 10px' }}>{Number(o.grand_total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                    <td style={{ paddingLeft: 16 }}>{o.company ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead><tr style={{ color: 'var(--text-muted)', textAlign: 'left', background: 'var(--surface-2)', fontSize: 11, letterSpacing: '.04em' }}>
+                <th style={{ ...th, width: 34 }} /><th style={th}>ORDER NO.</th><th style={th}>ITEM</th><th style={th}>COMPANY</th><th style={{ ...th, textAlign: 'right' }}>ORDERED</th><th style={{ ...th, textAlign: 'right' }}>PENDING</th><th style={{ ...th, textAlign: 'right' }}>RATE</th>
+              </tr></thead>
+              <tbody>
+                {itemLines.map((x, n) => (
+                  <tr key={x.line.id} onClick={() => { setHot(n); setLineTicks((t) => flip(t, x.line.id)) }} onDoubleClick={() => onBring([x])} style={rowStyle(n)}>
+                    <td style={{ padding: '7px 10px' }}><input type="checkbox" checked={lineTicks.has(x.line.id)} onChange={() => setLineTicks((t) => flip(t, x.line.id))} onClick={(e) => e.stopPropagation()} aria-label={`Tick ${x.line.description}`} /></td>
+                    <td style={{ padding: '7px 10px' }}>{x.order.number}</td><td>{x.line.description}</td><td>{x.order.company ?? ''}</td>
+                    <td style={{ textAlign: 'right', padding: '0 10px' }}>{num(x.line.quantity)}</td><td style={{ textAlign: 'right', padding: '0 10px' }}>{num(x.line.pending_qty)}</td>
+                    <td style={{ textAlign: 'right', padding: '0 10px' }}>{Number(x.line.rate ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', padding: '12px 14px', borderTop: '1px solid var(--border)', flexWrap: 'wrap' }}>
+          {stage === 'orders' ? (
+            <>
+              {btn('Pending', () => setView('pending'), view === 'pending')}
+              {btn('Selected', selected)}
+              {btn('All', () => setTicked(new Set(orders.map((o) => o.id))))}
+              {btn('Company Wise', () => setView('company'), view === 'company')}
+            </>
+          ) : (
+            <>
+              {btn('Back', back)}
+              {btn('Tick all', () => setLineTicks(new Set(itemLines.map((x) => x.line.id))))}
+              <button type="button" className="btn btn-primary" onClick={load} disabled={!itemLines.length}>{lineTicks.size > 1 ? `Load ${lineTicks.size} ticked` : lineTicks.size === 1 ? 'Load ticked' : 'Load highlighted'}</button>
+            </>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 16, padding: '8px 14px', fontSize: 12, color: 'var(--text-muted)', borderTop: '1px solid var(--border)', alignItems: 'center' }}>
+          <span><kbd>↑</kbd><kbd>↓</kbd> Move</span><span><kbd>Space</kbd> Tick</span>
+          <span><kbd>Enter</kbd> {stage === 'orders' ? 'Selected' : 'Load'}</span><span><kbd>Esc</kbd> {stage === 'orders' ? 'Skip' : 'Back'}</span>
+          <span style={{ flex: 1 }} />{stage === 'orders' && <button type="button" className="link-btn" style={{ color: 'var(--brand)' }} onClick={onClose}>Skip, make a bill without an order</button>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function BillPicker({ title, bills, onClose, onPick }: {
   title: string
   bills: Array<{ id: string; number: string | null; customer_name: string; invoice_date: string; grand_total: string; src: 'invoice' | 'bill' }>

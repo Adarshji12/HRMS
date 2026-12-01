@@ -1884,6 +1884,8 @@ class ErpSaleBillLine(UUIDMixin, Base):
     taxable: Mapped[Decimal] = mapped_column(MONEY, default=ZERO, nullable=False)
     tax: Mapped[Decimal] = mapped_column(MONEY, default=ZERO, nullable=False)
     amount: Mapped[Decimal] = mapped_column(MONEY, default=ZERO, nullable=False)
+    #: A purchase bill line brought in from a pending order: the order line it receives against.
+    po_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
 
 
 class ErpVoucher(UUIDMixin, TimestampMixin, Base):

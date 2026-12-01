@@ -1,8 +1,8 @@
 """Ledgers: a party's own account in the books.
 
-Only the master exists so far: nothing posts to a ledger, so its balance is its
-opening balance. A ledger is deactivated, not deleted, once anything points at
-it; nothing does yet, so delete is allowed.
+A ledger's balance is its opening balance plus what the books have done to it since: sales to a customer ledger
+(posted invoices and sale bills, less credit notes and sale returns), purchases from a supplier ledger (purchase
+bills less purchase returns) and the receipt and payment vouchers that touch it. Debit is positive, credit negative.
 """
 
 from __future__ import annotations
@@ -17,16 +17,55 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import User
-from app.models.erp import ErpAccountGroup, ErpLedger
+from app.models.erp import (
+    ErpAccountGroup, ErpCustomerAccount, ErpInvoice, ErpLedger, ErpSaleBill, ErpVoucher, ErpVoucherLine, InvoiceKind, InvoiceStatus,
+)
 from app.schemas import erp as S
 from app.services.erp.common import ErpError, get_owned, next_number, record_audit, require, row_dict
 
 
-def _out(row: ErpLedger) -> dict:
+def _movements(db: Session, org_id: uuid.UUID) -> dict[uuid.UUID, Decimal]:
+    """What the documents have done to each ledger: debit positive, credit negative."""
+    moved: dict[uuid.UUID, Decimal] = {}
+
+    def add(ledger_id: uuid.UUID | None, amount: Decimal | None) -> None:
+        if ledger_id is not None and amount:
+            moved[ledger_id] = moved.get(ledger_id, Decimal(0)) + amount
+
+    # Sales on a customer ledger: its account (made from the ledger) is what an invoice is raised against.
+    for ledger_id, kind, total in db.execute(
+        select(ErpCustomerAccount.ledger_id, ErpInvoice.kind, func.sum(ErpInvoice.grand_total))
+        .join(ErpInvoice, ErpInvoice.customer_id == ErpCustomerAccount.customer_id)
+        .where(ErpInvoice.org_id == org_id, ErpCustomerAccount.org_id == org_id, ErpCustomerAccount.ledger_id.is_not(None),
+               ErpInvoice.status == InvoiceStatus.POSTED.value, ErpInvoice.kind != InvoiceKind.PROFORMA.value)
+        .group_by(ErpCustomerAccount.ledger_id, ErpInvoice.kind)
+    ).all():
+        add(ledger_id, -total if kind == InvoiceKind.CREDIT_NOTE.value else total)
+    # Documents raised straight against a ledger: sale side is a debit, purchase side a credit.
+    sign = {"bill": 1, "return": -1, "purchase": -1, "purchase_return": 1}
+    for ledger_id, doc_type, total in db.execute(
+        select(ErpSaleBill.ledger_id, ErpSaleBill.doc_type, func.sum(ErpSaleBill.grand_total))
+        .where(ErpSaleBill.org_id == org_id, ErpSaleBill.ledger_id.is_not(None), ErpSaleBill.status != "cancelled",
+               ErpSaleBill.doc_type.in_(list(sign)))
+        .group_by(ErpSaleBill.ledger_id, ErpSaleBill.doc_type)
+    ).all():
+        add(ledger_id, total * sign[doc_type])
+    # Receipts and payments.
+    for ledger_id, debit, credit in db.execute(
+        select(ErpVoucherLine.ledger_id, func.sum(ErpVoucherLine.debit), func.sum(ErpVoucherLine.credit))
+        .join(ErpVoucher, ErpVoucher.id == ErpVoucherLine.voucher_id)
+        .where(ErpVoucherLine.org_id == org_id, ErpVoucher.status == "posted").group_by(ErpVoucherLine.ledger_id)
+    ).all():
+        add(ledger_id, (debit or Decimal(0)) - (credit or Decimal(0)))
+    return moved
+
+
+def _out(row: ErpLedger, moved: Decimal = Decimal(0)) -> dict:
     out = row_dict(row)
-    balance = row.opening_balance or 0
-    out["balance"] = str(balance)
-    out["balance_type"] = row.opening_type
+    opening = (row.opening_balance or Decimal(0)) * (1 if row.opening_type == "dr" else -1)
+    net = opening + moved
+    out["balance"] = str(abs(net))
+    out["balance_type"] = "dr" if net >= 0 else "cr"
     return out
 
 
@@ -42,11 +81,13 @@ def list_ledgers(db: Session, viewer: User, *, q: str | None = None, active: boo
             func.lower(func.coalesce(ErpLedger.mobile, "")).like(like),
             func.lower(func.coalesce(ErpLedger.gstin, "")).like(like),
         ))
-    return [_out(r) for r in db.scalars(stmt.order_by(func.lower(ErpLedger.name)))]
+    moved = _movements(db, viewer.org_id)
+    return [_out(r, moved.get(r.id, Decimal(0))) for r in db.scalars(stmt.order_by(func.lower(ErpLedger.name)))]
 
 
 def get_ledger(db: Session, viewer: User, ledger_id: uuid.UUID) -> dict:
-    return _out(get_owned(db, ErpLedger, viewer.org_id, ledger_id, "ledger"))
+    row = get_owned(db, ErpLedger, viewer.org_id, ledger_id, "ledger")
+    return _out(row, _movements(db, viewer.org_id).get(row.id, Decimal(0)))
 
 
 def save_ledger(

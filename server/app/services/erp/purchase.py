@@ -666,7 +666,7 @@ def _po_out(db: Session, po: ErpPurchaseOrder) -> dict:
 
 def list_purchase_orders(
     db: Session, viewer: User, *, status: str | None = None, vendor_id: uuid.UUID | None = None,
-    q: str | None = None,
+    q: str | None = None, ledger_id: uuid.UUID | None = None,
 ) -> list[dict]:
     if not (may(viewer, "can_manage_procurement") or may(viewer, "can_approve_purchases")
             or may(viewer, "can_manage_inventory")):
@@ -674,10 +674,16 @@ def list_purchase_orders(
     stmt = select(ErpPurchaseOrder).where(ErpPurchaseOrder.org_id == viewer.org_id)
     if status == "open":
         stmt = stmt.where(ErpPurchaseOrder.status.in_([s.value for s in PoStatus if s.is_receivable]))
+    elif status == "pending":
+        # Not finished: still to be approved, or approved and waiting for goods.
+        stmt = stmt.where(ErpPurchaseOrder.status.in_([
+            PoStatus.DRAFT.value, PoStatus.SUBMITTED.value, PoStatus.APPROVED.value, PoStatus.ACKNOWLEDGED.value, PoStatus.PARTIALLY_RECEIVED.value]))
     elif status:
         stmt = stmt.where(ErpPurchaseOrder.status == status)
     if vendor_id:
         stmt = stmt.where(ErpPurchaseOrder.vendor_id == vendor_id)
+    if ledger_id:
+        stmt = stmt.where(ErpPurchaseOrder.vendor_id.in_(select(ErpVendor.id).where(ErpVendor.org_id == viewer.org_id, ErpVendor.ledger_id == ledger_id)))
     if q:
         stmt = stmt.join(ErpVendor, ErpVendor.id == ErpPurchaseOrder.vendor_id).where(or_(
             ErpPurchaseOrder.number.ilike(f"%{q}%"), ErpVendor.legal_name.ilike(f"%{q}%")))

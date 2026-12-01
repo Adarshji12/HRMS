@@ -81,6 +81,10 @@ export interface Warehouse {
   is_default?: boolean
   /** How many racks are made inside it. */
   racks?: number
+  /** What it holds now: items with stock, total units and value at average cost. */
+  stock_items?: number
+  stock_qty?: string
+  stock_value?: string
 }
 
 export interface Station {
@@ -1159,7 +1163,7 @@ export const erp = {
   cancelRfq: (id: string, reason: string) => api.post<Rfq>(`${B}/rfqs/${id}/cancel`, { reason }),
   rfqToPo: (id: string) => api.post<PurchaseOrder>(`${B}/rfqs/${id}/purchase-order`),
 
-  purchaseOrders: (p: { status?: string; q?: string } = {}) => api.get<PurchaseOrder[]>(`${B}/purchase-orders${qs(p)}`),
+  purchaseOrders: (p: { status?: string; q?: string; ledger_id?: string } = {}) => api.get<PurchaseOrder[]>(`${B}/purchase-orders${qs(p)}`),
   purchaseOrder: (id: string) => api.get<PurchaseOrder>(`${B}/purchase-orders/${id}`),
   sendPurchaseOrder: (id: string, body: { to: string; subject: string; message: string; pdf: string }) =>
     api.post<PurchaseOrder>(`${B}/purchase-orders/${id}/send`, body),

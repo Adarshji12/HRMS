@@ -11,8 +11,8 @@ import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconCard, IconCheck, IconClose, IconDownload, IconFilter, IconEdit, IconFolder, IconPlus, IconPrinter, IconSearch, IconSheet, IconSliders, IconTrash, IconUser } from '../../components/Icons'
-import { erp, erpError, qtyText, rupees, type CustomerAccount, type Invoice, type InvoiceReceipt, type Item, type Walkin } from './api'
-import { PartyPicker, WalkinDetails } from './ErpSaleBill'
+import { erp, erpError, qtyText, rupees, type CustomerAccount, type Invoice, type InvoiceReceipt, type Item, type SalesOrder, type Walkin } from './api'
+import { PartyPicker, PendingOrders, WalkinDetails, type PendingLine } from './ErpSaleBill'
 import AskBox from './AskBox'
 import { todayISO } from '../crm/api'
 import { downloadCsv, downloadXlsx } from '../../lib/sheet'
@@ -699,6 +699,8 @@ interface BillLine {
   gst_percent: string
   /** GST compensation cess %, where the line attracts it. */
   cess: string
+  /** The sales order line this one was brought in from. */
+  orderLine?: string
 }
 
 const blankBillLine = (): BillLine => ({
@@ -874,6 +876,9 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   const [notes, setNotes] = useState(seed?.notes ?? '')
   const [terms, setTerms] = useState<string | null>(seed ? seed.terms : null)
   const [lines, setLines] = useState<BillLine[]>(seed?.lines ?? [blankBillLine()])
+  /** The customer's sales orders still waiting to be billed, offered once the customer is chosen. */
+  const [pendingOrders, setPendingOrders] = useState<SalesOrder[] | null>(null)
+  const [againstOrders, setAgainstOrders] = useState<string[]>([])
   const [discMode, setDiscMode] = useState<DiscMode>(seed?.discMode ?? 'amt')
   const [discMode2, setDiscMode2] = useState<DiscMode>(seed?.discMode2 ?? 'pct')
   const [ratesIncl] = useState(false)
@@ -981,6 +986,33 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   function setLine(key: string, patch: Partial<BillLine>) {
     setLines((ls) => withBlank(ls.map((l) => (l.key === key ? { ...l, ...patch } : l))))
   }
+  /** Orders of this customer not yet sent or billed. A line already billed or sent is left out of what is pending. */
+  async function offerPending(customerId: string, name = '') {
+    try {
+      // An order made before this customer had a ledger carries the same name on another customer record, so match both.
+      const [own, named] = await Promise.all([
+        erp.salesOrders({ status: 'pending', customer_id: customerId }),
+        name ? erp.salesOrders({ status: 'pending', q: name }) : Promise.resolve([] as SalesOrder[]),
+      ])
+      const byId = new Map([...own, ...named.filter((o) => o.customer_name.trim().toLowerCase() === name.trim().toLowerCase())].map((o) => [o.id, o]))
+      const open = [...byId.values()]
+        .map((o) => ({ ...o, lines: o.lines.map((l) => ({ ...l, pending_qty: String((l as { bill_pending_qty?: string }).bill_pending_qty ?? 0) })) }))
+        .filter((o) => o.lines.some((l) => Number(l.pending_qty) > 0))
+      if (open.length) setPendingOrders(open as unknown as SalesOrder[])
+    } catch { /* the bill can be made without them */ }
+  }
+
+  /** The loaded lines come in ready to change; the orders they bill show above the items. */
+  function bringOrders(picked: PendingLine<SalesOrder & { company?: string | null }>[]) {
+    if (!picked.length) return
+    const made = picked.map(({ line: l }): BillLine => ({
+      ...blankBillLine(), orderLine: l.id, item_id: l.item_id ?? '', name: l.description, hsn_sac: l.hsn_sac ?? '', uom: l.uom ?? 'Nos',
+      quantity: String(Number(l.pending_qty)), rate: String(Number(l.rate ?? 0)), discount: discMode === 'pct' && Number(l.discount_percent ?? 0) ? String(Number(l.discount_percent)) : '',
+      gst_percent: String(Number(l.gst_percent ?? 0)),
+    }))
+    setLines((ls) => withBlank([...ls.filter(isFilled), ...made]))
+    setAgainstOrders((cur) => [...new Set([...cur, ...picked.map((x) => x.order.number)])])
+  }
   const removeLine = (key: string) => setLines((ls) => withBlank(ls.filter((l) => l.key !== key)))
 
   function payload() {
@@ -994,6 +1026,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
       discount2_amount: !charge && discMode2 === 'amt' ? l.discount2 || '0' : '0',
       gst_percent: l.gst_percent || '0', is_charge: charge,
       cess_percent: !charge && cessOn ? l.cess || '0' : '0',
+      order_line_id: !charge && l.orderLine ? l.orderLine : undefined,
     })
     return {
       kind, customer_id: walkinMode ? null : customerId, walkin_id: walkinMode ? walkin?.id ?? null : null, walkin_bill: walkinMode,
@@ -1150,8 +1183,9 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
           setPickerOpen(false); setPlace(null); setBilling(null); setShipTo('same')
           setTimeout(() => document.querySelector<HTMLInputElement>('.sb-head .sb-f-date input')?.focus(), 60)
           if (p.kind === 'walkin') { setCustomerId(''); setWalkinMode(true); setAskWalkin(true) }
-          else if (p.kind === 'customer') { setFresh((f) => [...f, p.customer]); setWalkinMode(false); setWalkin(null); setCustomerId(p.customer.customer_id) }
+          else if (p.kind === 'customer') { setFresh((f) => [...f, p.customer]); setWalkinMode(false); setWalkin(null); setCustomerId(p.customer.customer_id); void offerPending(p.customer.customer_id, p.customer.customer_name) }
         }} />}
+        {pendingOrders && <PendingOrders party={customer?.customer_name ?? ''} orders={pendingOrders} onClose={() => setPendingOrders(null)} onBring={(picked) => { setPendingOrders(null); bringOrders(picked) }} />}
         {askWalkin && <WalkinDetails current={walkin} onClose={() => { setAskWalkin(false); if (!walkin) setWalkinMode(false) }}
           onDone={(w) => { setWalkin(w); setAskWalkin(false) }} />}
       </>
@@ -1336,6 +1370,15 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
         </div>
       )}
 
+      {againstOrders.length > 0 && (
+        <div style={{ padding: '4px 0 8px' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--brand)', background: 'var(--brand-soft)', fontSize: 13 }}>
+            Against <b>{againstOrders.join(', ')}</b>
+            <button type="button" className="crm-icon-btn" aria-label="Not against these orders" title="Not against these orders"
+              onClick={() => { setAgainstOrders([]); setLines((ls) => ls.map((l) => ({ ...l, orderLine: undefined }))) }}>×</button>
+          </span>
+        </div>
+      )}
       {stockMsg && <div style={{ margin: '0 0 10px' }}><ErrorNote>{stockMsg}</ErrorNote></div>}
       <div className="sb-lines-bar">
         <h3>Items</h3>

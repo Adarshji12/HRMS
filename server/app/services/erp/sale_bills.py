@@ -15,7 +15,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import User
-from app.models.erp import ErpItem, ErpLedger, ErpSaleBill, ErpSaleBillLine, ErpWalkinCustomer, ErpWarehouse, MovementKind
+from app.models.erp import (
+    ErpItem, ErpLedger, ErpPurchaseOrder, ErpPurchaseOrderLine, ErpSaleBill, ErpSaleBillLine, ErpWalkinCustomer, ErpWarehouse, MovementKind, PoStatus,
+)
 from app.schemas import erp as S
 from app.services.erp import bill_series, doc_stock
 from app.services.erp.common import ZERO, ErpError, get_owned, money, next_number, price_line, qty, record_audit, require
@@ -65,6 +67,28 @@ def _out(db: Session, bill: ErpSaleBill, *, lines: bool) -> dict:
 #: Which bill series numbers each kind of document.
 SERIES_KEY = {"quotation": "quotation", "return": "credit_note", "issue": "stock_issue", "purchase": "purchase_bill",
               "purchase_return": "debit_note", "receive": "stock_receive"}
+
+
+def _receive_against_orders(db: Session, viewer: User, payload: S.SaleBillIn) -> None:
+    """A purchase bill brought in from pending orders receives those order lines, so they stop being pending."""
+    from app.services.erp.purchase import _refresh_po_status
+
+    touched: dict[uuid.UUID, ErpPurchaseOrder] = {}
+    for ln in payload.lines:
+        if not ln.po_line_id:
+            continue
+        po_line = db.get(ErpPurchaseOrderLine, ln.po_line_id)
+        po = db.get(ErpPurchaseOrder, po_line.order_id) if po_line else None
+        if po_line is None or po is None or po.org_id != viewer.org_id:
+            raise ErpError("bad_order_line", "That order line was not found.", 422)
+        po_line.received_qty = min(po_line.quantity, po_line.received_qty + qty(ln.quantity) + qty(ln.free_qty))
+        touched[po.id] = po
+    db.flush()
+    for po in touched.values():
+        db.refresh(po)
+        # An order still being approved only has its quantities updated; its status is the approval's to move.
+        if PoStatus(po.status).is_receivable:
+            _refresh_po_status(po)
 
 
 #: Stock direction and movement kind for each document: purchase and receive bring stock in; a purchase return, a
@@ -155,6 +179,7 @@ def create_bill(db: Session, viewer: User, payload: S.SaleBillIn, request: Reque
             uom=line.uom or (item.uom if item else None), mrp=money(line.mrp), rate=money(line.rate),
             discount_percent=line.discount_percent, discount_amount=money(line.discount_amount), gst_percent=line.gst_percent,
             taxable=priced["taxable_value"], tax=priced["tax_amount"], amount=priced["amount"],
+            po_line_id=line.po_line_id if purchase else None,
         ))
         sub += priced["taxable_value"]
         disc += gross - priced["taxable_value"]
@@ -162,6 +187,8 @@ def create_bill(db: Session, viewer: User, payload: S.SaleBillIn, request: Reque
         grand += priced["amount"]
     bill.sub_total, bill.discount_total, bill.tax_total, bill.grand_total = money(sub), money(disc), money(tax), money(grand)
     db.flush()
+    if purchase:
+        _receive_against_orders(db, viewer, payload)
     _move_stock(db, viewer, bill, payload)
     record_audit(db, viewer, "sale_bill.create", bill, request=request, detail={"number": number, "total": str(bill.grand_total)})
     db.commit()

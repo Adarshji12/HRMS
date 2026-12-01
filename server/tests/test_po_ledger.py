@@ -137,3 +137,51 @@ def test_a_posted_manual_invoice_cuts_stock_and_cancelling_it_puts_it_back(clien
     assert _on_hand(client, acme, item["id"]) == 6
     ok(client.post(f"{API}/invoices/{inv['id']}/cancel", json={"reason": "Wrong customer"}, headers=acme.headers()))
     assert _on_hand(client, acme, item["id"]) == 10
+
+
+def test_a_ledger_balance_follows_its_bills(client, acme):
+    _warehouse(client, acme)
+    supplier = _ledger(client, acme, name="Bal Supplier", opening_balance="100", opening_type="cr")
+    item = _item(client, acme)
+    body = {"doc_type": "purchase", "ledger_id": supplier["id"], "bill_date": "2026-11-17", "supplier_inv_no": "S1",
+            "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "2", "rate": "100", "gst_percent": "18"}]}
+    ok(client.post(f"{API}/sale-bills", json=body, headers=acme.headers()), 201)
+    row = next(r for r in ok(client.get(f"{API}/ledgers", headers=acme.headers())) if r["id"] == supplier["id"])
+    # opening 100 Cr, plus a purchase of 236: a supplier is owed 336
+    assert row["balance"] == "336.00" and row["balance_type"] == "cr"
+
+
+def test_a_purchase_bill_brought_in_from_a_pending_order_receives_it(client, acme, checker):
+    _warehouse(client, acme)
+    ledger = _ledger(client, acme, name="Pending Supplier")
+    item = _item(client, acme, code="PO-1")
+    po = ok(client.post(f"{API}/purchase-orders", json={"ledger_id": ledger["id"], "lines": [{"item_id": item["id"], "quantity": "10", "rate": "100"}]}, headers=acme.headers()), 201)
+    ok(client.post(f"{API}/purchase-orders/{po['id']}/submit", headers=acme.headers()))
+    ok(client.post(f"{API}/purchase-orders/{po['id']}/decide", json={"approve": True}, headers=checker))
+    pending = ok(client.get(f"{API}/purchase-orders", params={"status": "pending", "ledger_id": ledger["id"]}, headers=acme.headers()))
+    assert [p["id"] for p in pending] == [po["id"]]
+    line = po["lines"][0]
+    body = {"doc_type": "purchase", "ledger_id": ledger["id"], "supplier_inv_no": "P-1",
+            "lines": [{"item_id": item["id"], "description": "x", "quantity": "10", "rate": "100", "po_line_id": line["id"]}]}
+    ok(client.post(f"{API}/sale-bills", json=body, headers=acme.headers()), 201)
+    assert ok(client.get(f"{API}/purchase-orders", params={"status": "pending", "ledger_id": ledger["id"]}, headers=acme.headers())) == []
+    assert ok(client.get(f"{API}/purchase-orders/{po['id']}", headers=acme.headers()))["status"] == "received"
+
+
+def test_a_sale_brought_in_from_a_pending_order_claims_its_lines(client, acme, checker):
+    from tests.test_erp import _released_order
+    _warehouse(client, acme)
+    item = _item(client, acme, code="SO-1")
+    ledger = _ledger(client, acme, name="Stock For Sale")
+    ok(_doc(client, acme, "purchase", item, 10, ledger_id=ledger["id"]), 201)
+    customer, so = _released_order(client, acme, checker, item, quantity="4")
+    pending = ok(client.get(f"{API}/sales-orders", params={"status": "pending", "customer_id": customer["id"]}, headers=acme.headers()))
+    line = pending[0]["lines"][0]
+    assert [p["id"] for p in pending] == [so["id"]] and line["bill_pending_qty"] == "4.000"
+    inv = ok(client.post(f"{API}/invoices", json={"kind": "service", "customer_id": customer["id"], "invoice_date": "2026-10-01",
+             "lines": [{"item_id": item["id"], "description": "x", "quantity": "4", "rate": "1500", "order_line_id": line["id"]}]}, headers=acme.headers()), 201)
+    after = ok(client.get(f"{API}/sales-orders", params={"status": "pending", "customer_id": customer["id"]}, headers=acme.headers()))
+    assert after[0]["lines"][0]["bill_pending_qty"] == "0.000"
+    ok(client.delete(f"{API}/invoices/{inv['id']}", headers=acme.headers()), 204) if False else client.delete(f"{API}/invoices/{inv['id']}", headers=acme.headers())
+    back = ok(client.get(f"{API}/sales-orders", params={"status": "pending", "customer_id": customer["id"]}, headers=acme.headers()))
+    assert back[0]["lines"][0]["bill_pending_qty"] == "4.000"

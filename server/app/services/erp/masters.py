@@ -77,7 +77,14 @@ def list_warehouses(db: Session, viewer: User, *, active_only: bool = False) -> 
     racks = {n.lower(): c for n, c in db.execute(
         select(ErpLookup.parent_name, func.count()).where(ErpLookup.org_id == viewer.org_id, ErpLookup.kind == "rack")
         .group_by(ErpLookup.parent_name)).all() if n}
-    return [{**row_dict(r), "custodian_name": names.get(r.custodian_id), "racks": racks.get(r.name.lower(), 0)} for r in rows]
+    # What each store holds right now: distinct items with stock, units, and their value at average cost.
+    held = {wid: (n, q, v) for wid, n, q, v in db.execute(
+        select(ErpStockBalance.warehouse_id, func.count(func.distinct(ErpStockBalance.item_id)), func.sum(ErpStockBalance.quantity),
+               func.sum(ErpStockBalance.quantity * ErpStockBalance.avg_cost))
+        .where(ErpStockBalance.org_id == viewer.org_id, ErpStockBalance.quantity != 0).group_by(ErpStockBalance.warehouse_id)).all()}
+    return [{**row_dict(r), "custodian_name": names.get(r.custodian_id), "racks": racks.get(r.name.lower(), 0),
+             "stock_items": held.get(r.id, (0, 0, 0))[0], "stock_qty": str(held.get(r.id, (0, 0, 0))[1] or 0),
+             "stock_value": str(held.get(r.id, (0, 0, 0))[2] or 0)} for r in rows]
 
 
 def save_warehouse(

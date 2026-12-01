@@ -188,6 +188,8 @@ def _order_out(db: Session, so: ErpSalesOrder) -> dict:
              "is_serialized": items[line.item_id].is_serialized if line.item_id in items else False,
              "is_stocked": items[line.item_id].is_stocked if line.item_id in items else False,
              "pending_qty": str(line.quantity - line.dispatched_qty),
+             # Still to be billed straight from the Sale screen: not sent and not already billed.
+             "bill_pending_qty": str(max(ZERO, line.quantity - max(line.dispatched_qty, line.invoiced_qty)).quantize(Decimal("0.001"))),
              "available_qty": str(stock.available(db, so.org_id, line.item_id))
              if line.item_id in items and items[line.item_id].is_stocked else None}
             for line in so.lines
@@ -327,6 +329,11 @@ def list_orders(
         stmt = stmt.where(ErpSalesOrder.status.in_([
             SalesOrderStatus.APPROVED.value, SalesOrderStatus.PARTIALLY_DISPATCHED.value,
             SalesOrderStatus.ON_HOLD.value]))
+    elif status == "pending":
+        # Not finished: still to be approved, or approved and waiting to be sent or billed.
+        stmt = stmt.where(ErpSalesOrder.status.in_([
+            SalesOrderStatus.DRAFT.value, SalesOrderStatus.SUBMITTED.value, SalesOrderStatus.APPROVED.value,
+            SalesOrderStatus.PARTIALLY_DISPATCHED.value, SalesOrderStatus.ON_HOLD.value]))
     elif status:
         stmt = stmt.where(ErpSalesOrder.status == status)
     if customer_id:

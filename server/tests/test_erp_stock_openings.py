@@ -36,3 +36,10 @@ def test_serialised_items_and_other_companies_are_refused(client, acme, globex):
     item = _item(client, acme, code="CH-2")
     refused(client.put(f"{API}/stock-openings/{item['id']}", json={"warehouse_id": wh["id"], "lots": []}, headers=globex.headers()), 404)
     assert ok(client.get(f"{API}/stock-openings", params={"warehouse_id": wh["id"]}, headers=acme.headers()))[0]["code"] == "CH-2"
+
+
+def test_the_store_list_shows_what_each_store_holds(client, acme):
+    wh, item = _warehouse(client, acme), _item(client, acme, code="CH-2")
+    ok(client.put(f"{API}/stock-openings/{item['id']}", json={"warehouse_id": wh["id"], "lots": [{"quantity": "7", "pur_rate": "10"}]}, headers=acme.headers()))
+    row = next(w for w in ok(client.get(f"{API}/warehouses", headers=acme.headers())) if w["id"] == wh["id"])
+    assert row["stock_items"] == 1 and float(row["stock_qty"]) == 7 and float(row["stock_value"]) == 70

@@ -599,6 +599,8 @@ class InvoiceLineIn(_In):
     #: Freight, packing, other charges: billed with GST, but the bill discount
     #: does not come off them.
     is_charge: bool = False
+    #: A line brought in from a pending sales order: the order line it bills.
+    order_line_id: uuid.UUID | None = None
 
 
 class InvoiceIn(_In):
@@ -1010,6 +1012,8 @@ class SaleBillLineIn(_In):
     discount_percent: Decimal = Field(default=Decimal("0"), ge=0, le=100)
     discount_amount: Decimal = Field(default=Decimal("0"), ge=0)
     gst_percent: Decimal = Field(default=Decimal("0"), ge=0, le=40)
+    #: A purchase bill line brought in from a pending purchase order line.
+    po_line_id: uuid.UUID | None = None
 
 
 class SaleBillIn(_In):
