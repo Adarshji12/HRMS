@@ -60,6 +60,8 @@ interface EditSource {
   shiftId: string
   docs: EmployeeDocument[]
   structure: SalaryStructure | null
+  /** Company assets this person holds now. */
+  held: Asset[]
 }
 
 /**
@@ -122,14 +124,15 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
 
   const source = useQuery<EditSource | null>(`hire-edit-${editId ?? ''}`, async () => {
     if (!editId) return null
-    const [profile, shifts, docs, structures] = await Promise.all([
+    const [profile, shifts, docs, structures, held] = await Promise.all([
       can.people ? api.get<EmployeeProfile>(`/people/${editId}`).catch(() => null) : Promise.resolve(null),
       soft(api.get<Array<{ shift_id: string }>>(`/attendance/shift-assignments?user_id=${editId}&current_only=true`)),
       can.people ? soft(api.get<EmployeeDocument[]>(`/people/${editId}/documents`)) : Promise.resolve([] as EmployeeDocument[]),
       can.payroll ? soft(api.get<SalaryStructure[]>(`/payroll/${editId}`)) : Promise.resolve([] as SalaryStructure[]),
+      can.assets ? soft(api.get<Asset[]>(`/assets?holder_user_id=${editId}`)) : Promise.resolve([] as Asset[]),
     ])
     const structure = (structures as SalaryStructure[]).find((s) => s.is_current || s.effective_to === null) ?? null
-    return { profile, shiftId: shifts[0]?.shift_id ?? '', docs: docs as EmployeeDocument[], structure }
+    return { profile, shiftId: shifts[0]?.shift_id ?? '', docs: docs as EmployeeDocument[], structure, held: (held as Asset[]).filter((a) => a.status !== 'available') }
   })
 
   const [d, setD] = useState<HireDraft>(emptyDraft)
@@ -589,7 +592,7 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
   const props: StepProps = {
     d, set, errors: errors[step], lk: lookups.data, can, touched: visited.has(step), goTo,
     editing, onFile, fm: fieldMode, orderOf: fields.orderOf,
-    original, savedDocs, removeSavedDoc, currentSalary: source.data?.structure ?? null,
+    original, savedDocs, removeSavedDoc, currentSalary: source.data?.structure ?? null, heldAssets: source.data?.held ?? [],
   }
   const current = STEPS[index]
   const stepLabel = (s: (typeof STEPS)[number]) => (editing && s.id === 'review' ? 'Review & save' : s.label)

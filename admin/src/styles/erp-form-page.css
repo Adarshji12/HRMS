@@ -1,0 +1,6 @@
+.efp { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.efp-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.efp-bar h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+.efp-body { min-width: 0; }
+/* the popup forms already carry their own cards; on a page they sit straight on the page background */
+.efp-body .sb.sb-themed { background: transparent; padding: 0; }

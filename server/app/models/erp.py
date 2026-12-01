@@ -1917,6 +1917,7 @@ class ErpVoucher(UUIDMixin, TimestampMixin, Base):
 class ErpVoucherLine(UUIDMixin, Base):
     __tablename__ = "erp_voucher_lines"
 
+    org_id: Mapped[uuid.UUID] = _org_fk()
     voucher_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("erp_vouchers.id", ondelete="CASCADE"), nullable=False, index=True
     )

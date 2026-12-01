@@ -80,3 +80,20 @@ def test_the_order_page_reports_its_transporter(client, acme, checker):
     _, item = _stocked(client, acme, checker, quantity="10")
     _, so = _released_order(client, acme, checker, item, quantity="2", transporter_name="VRL Logistics")
     assert ok(client.get(f"{API}/sales-orders/{so['id']}", headers=acme.headers()))["transporter_name"] == "VRL Logistics"
+
+
+def test_a_quotation_for_a_lead_makes_the_lead_the_customer_when_the_order_is_booked(client, acme):
+    lead = client.post("/api/v1/crm/leads", json={"name": "Lead Buyer", "mobile": "9811100789"}, headers=acme.headers())
+    assert lead.status_code in (200, 201), lead.text
+    lead = lead.json()
+    quote = client.post("/api/v1/crm/quotations", json={
+        "quote_date": date.today().isoformat(), "lead_id": lead["id"], "customer_name": "Lead Buyer",
+        "lines": [{"name": "Thing", "rate": "100", "quantity": "1"}],
+    }, headers=acme.headers())
+    assert quote.status_code == 201, quote.text
+    quote = quote.json()
+    client.post(f"/api/v1/crm/quotations/{quote['id']}/status", json={"status": "accepted"}, headers=acme.headers())
+    so = ok(client.post(f"{API}/sales-orders/from-quotation", json={"quotation_id": quote["id"]}, headers=acme.headers()), 201)
+    assert so["customer_name"] and so["customer_id"]
+    after = client.get(f"/api/v1/crm/leads/{lead['id']}", headers=acme.headers()).json()
+    assert after["customer_id"] == so["customer_id"]

@@ -595,7 +595,7 @@ function renderCell(key: string, row: Record<string, unknown>): ReactNode {
   return String(value)
 }
 
-function MasterForm({
+export function MasterForm({
   list,
   row,
   defaultParentId,
@@ -606,7 +606,8 @@ function MasterForm({
   row: Record<string, unknown> | null
   defaultParentId: string
   onClose: () => void
-  onSaved: () => void
+  /** With the entry the server saved, for a caller that wants to select it. */
+  onSaved: (saved?: { name?: string }) => void
 }) {
   const [values, setValues] = useState<Record<string, unknown>>(() => {
     const initial: Record<string, unknown> = { is_active: row?.is_active ?? true }
@@ -674,9 +675,10 @@ function MasterForm({
       return
     }
     try {
+      let saved: { name?: string } | undefined
       if (row) await crm.updateMaster(list.kind, String(row.id), body)
-      else await crm.createMaster(list.kind, body)
-      onSaved()
+      else saved = await crm.createMaster<{ name?: string }>(list.kind, body)
+      onSaved(saved)
     } catch (err) {
       setError(crmError(err, 'That entry could not be saved'))
       setBusy(false)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.test_erp import API, _item, acme, checker, globex, ok  # noqa: F401
+from tests.test_erp import API, _item, _warehouse, acme, checker, globex, ok  # noqa: F401
 
 
 def _ledger(client, tenant, name="Dell International", **extra) -> dict:
@@ -28,6 +28,7 @@ def test_an_order_needs_a_party(client, acme):
 
 
 def test_a_purchase_bill_is_a_bill_against_a_supplier_ledger(client, acme):
+    _warehouse(client, acme)
     ledger = _ledger(client, acme, name="Paliwal Traders", credit_days=30)
     item = _item(client, acme)
     body = {"doc_type": "purchase", "ledger_id": ledger["id"], "bill_date": "2026-11-17", "supplier_inv_no": "SI-77",
@@ -43,16 +44,19 @@ def test_a_purchase_bill_is_a_bill_against_a_supplier_ledger(client, acme):
 
 
 def test_a_purchase_return_is_a_debit_note_against_a_supplier(client, acme):
+    _warehouse(client, acme)
     ledger = _ledger(client, acme, name="Paliwal Traders")
     item = _item(client, acme)
+    ok(client.post(f"{API}/sale-bills", json={"doc_type": "purchase", "ledger_id": ledger["id"], "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "5", "rate": "100"}]}, headers=acme.headers()), 201)
     body = {"doc_type": "purchase_return", "ledger_id": ledger["id"], "against_number": "BILL/26-27/0001",
             "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "1", "rate": "100", "gst_percent": "18"}]}
     ret = ok(client.post(f"{API}/sale-bills", json=body, headers=acme.headers()), 201)
     assert ret["number"].startswith("DN-") and ret["against_number"] == "BILL/26-27/0001" and ret["grand_total"] == "118.00"
-    assert ok(client.get(f"{API}/sale-bills", params={"doc_type": "purchase"}, headers=acme.headers())) == []
+    assert len(ok(client.get(f"{API}/sale-bills", params={"doc_type": "purchase"}, headers=acme.headers()))) == 1   # the bill, not the return
 
 
 def test_a_stock_receive_records_who_it_came_from(client, acme):
+    _warehouse(client, acme)
     item = _item(client, acme)
     body = {"doc_type": "receive", "issued_to": "Head office", "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "5", "rate": "100"}]}
     rec = ok(client.post(f"{API}/sale-bills", json=body, headers=acme.headers()), 201)
@@ -64,6 +68,7 @@ def test_a_stock_receive_records_who_it_came_from(client, acme):
 
 
 def test_the_overview_counts_each_screen(client, acme):
+    _warehouse(client, acme)
     ledger = _ledger(client, acme, name="Overview Traders")
     item = _item(client, acme)
     body = {"doc_type": "purchase", "ledger_id": ledger["id"], "lines": [{"item_id": item["id"], "description": "Cable", "quantity": "1", "rate": "100"}]}
@@ -82,3 +87,53 @@ def test_a_sale_can_be_raised_against_a_ledger_through_its_customer_account(clie
     assert again["customer_id"] == made["customer_id"]
     listed = ok(client.get(f"{API}/customers", headers=acme.headers()))
     assert made["customer_id"] in {c["customer_id"] for c in listed}
+
+
+def _on_hand(client, tenant, item_id) -> float:
+    rows = ok(client.get(f"{API}/items", headers=tenant.headers()))
+    return float(next(i for i in rows if i["id"] == item_id)["available_qty"])
+
+
+def _doc(client, tenant, doc_type, item, quantity, **extra):
+    body = {"doc_type": doc_type, "lines": [{"item_id": item["id"], "description": "x", "quantity": str(quantity), "rate": "100"}], **extra}
+    return client.post(f"{API}/sale-bills", json=body, headers=tenant.headers())
+
+
+def test_the_documents_move_stock_in_and_out(client, acme):
+    _warehouse(client, acme)
+    item = _item(client, acme)
+    ledger = _ledger(client, acme, name="Stock Supplier")
+    assert _on_hand(client, acme, item["id"]) == 0
+
+    ok(_doc(client, acme, "purchase", item, 10, ledger_id=ledger["id"]), 201)
+    assert _on_hand(client, acme, item["id"]) == 10
+    ok(_doc(client, acme, "receive", item, 5, issued_to="Head office"), 201)
+    assert _on_hand(client, acme, item["id"]) == 15
+    ok(_doc(client, acme, "purchase_return", item, 3, ledger_id=ledger["id"]), 201)
+    assert _on_hand(client, acme, item["id"]) == 12
+    ok(_doc(client, acme, "issue", item, 2, issued_to="Workshop"), 201)
+    assert _on_hand(client, acme, item["id"]) == 10
+    ok(_doc(client, acme, "return", item, 1, walkin_bill=True), 201)
+    assert _on_hand(client, acme, item["id"]) == 11
+    ok(_doc(client, acme, "quotation", item, 50, walkin_bill=True), 201)
+    assert _on_hand(client, acme, item["id"]) == 11            # a quotation moves nothing
+
+    too_many = _doc(client, acme, "issue", item, 500, issued_to="Workshop")
+    assert too_many.status_code == 409 and "only" in too_many.text
+    assert _on_hand(client, acme, item["id"]) == 11            # a refused document leaves stock alone
+
+
+def test_a_posted_manual_invoice_cuts_stock_and_cancelling_it_puts_it_back(client, acme):
+    from tests.test_erp import _customer
+    _warehouse(client, acme)
+    item = _item(client, acme)
+    ledger = _ledger(client, acme, name="Invoice Stock Supplier")
+    ok(_doc(client, acme, "purchase", item, 10, ledger_id=ledger["id"]), 201)
+    customer = _customer(client, acme)
+    inv = ok(client.post(f"{API}/invoices", json={"kind": "service", "customer_id": customer["id"], "invoice_date": "2026-10-01",
+             "lines": [{"item_id": item["id"], "description": "Switch", "quantity": "4", "rate": "1500"}]}, headers=acme.headers()), 201)
+    assert _on_hand(client, acme, item["id"]) == 10                      # a draft takes nothing
+    ok(client.post(f"{API}/invoices/{inv['id']}/post", headers=acme.headers()))
+    assert _on_hand(client, acme, item["id"]) == 6
+    ok(client.post(f"{API}/invoices/{inv['id']}/cancel", json={"reason": "Wrong customer"}, headers=acme.headers()))
+    assert _on_hand(client, acme, item["id"]) == 10

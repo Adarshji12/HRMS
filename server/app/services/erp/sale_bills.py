@@ -1,7 +1,8 @@
-"""Sale bills raised against a ledger (or a walk-in customer).
+"""Sale bills raised against a ledger (or a walk-in customer), and the purchase, return, receive and issue documents
+that share the table.
 
-A bill is saved with its lines and totals. It does not yet move stock or post to the
-ledger's balance; those are linked separately.
+A bill is saved with its lines and totals, and moves stock for the documents that have stock behind them (see
+``STOCK_EFFECT``). It does not yet post to the ledger's balance.
 """
 
 from __future__ import annotations
@@ -14,9 +15,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import User
-from app.models.erp import ErpItem, ErpLedger, ErpSaleBill, ErpSaleBillLine, ErpWalkinCustomer, ErpWarehouse
+from app.models.erp import ErpItem, ErpLedger, ErpSaleBill, ErpSaleBillLine, ErpWalkinCustomer, ErpWarehouse, MovementKind
 from app.schemas import erp as S
-from app.services.erp import bill_series
+from app.services.erp import bill_series, doc_stock
 from app.services.erp.common import ZERO, ErpError, get_owned, money, next_number, price_line, qty, record_audit, require
 
 WALKIN_NAME = "Walk-in Customer"
@@ -64,6 +65,24 @@ def _out(db: Session, bill: ErpSaleBill, *, lines: bool) -> dict:
 #: Which bill series numbers each kind of document.
 SERIES_KEY = {"quotation": "quotation", "return": "credit_note", "issue": "stock_issue", "purchase": "purchase_bill",
               "purchase_return": "debit_note", "receive": "stock_receive"}
+
+
+#: Stock direction and movement kind for each document: purchase and receive bring stock in; a purchase return, a
+#: stock issue take it out; a sale return brings it back. A quotation moves nothing. A sale itself is an invoice, which
+#: takes its stock when it is posted.
+STOCK_EFFECT = {"purchase": (1, MovementKind.GRN), "receive": (1, MovementKind.GRN), "return": (1, MovementKind.RETURN),
+                "purchase_return": (-1, MovementKind.ISSUE), "issue": (-1, MovementKind.ISSUE)}
+
+
+def _move_stock(db: Session, viewer: User, bill: ErpSaleBill, payload: S.SaleBillIn) -> None:
+    effect = STOCK_EFFECT.get(bill.doc_type)
+    if effect is None:
+        return
+    direction, kind = effect
+    lines = [(ln.item_id, qty(ln.quantity) + (qty(ln.free_qty) if direction > 0 else ZERO),
+              money(ln.rate) if direction > 0 else None) for ln in payload.lines]
+    doc_stock.move_lines(db, viewer, lines=lines, direction=direction, kind=kind, ref_type="sale_bill", ref_id=bill.id,
+                         ref_number=bill.number, warehouse_id=bill.warehouse_id)
 
 
 def list_bills(db: Session, viewer: User, *, q: str | None = None, date_from: date | None = None, date_to: date | None = None, doc_type: str = "bill") -> list[dict]:
@@ -143,6 +162,7 @@ def create_bill(db: Session, viewer: User, payload: S.SaleBillIn, request: Reque
         grand += priced["amount"]
     bill.sub_total, bill.discount_total, bill.tax_total, bill.grand_total = money(sub), money(disc), money(tax), money(grand)
     db.flush()
+    _move_stock(db, viewer, bill, payload)
     record_audit(db, viewer, "sale_bill.create", bill, request=request, detail={"number": number, "total": str(bill.grand_total)})
     db.commit()
     return _out(db, bill, lines=True)

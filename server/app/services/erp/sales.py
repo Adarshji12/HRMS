@@ -687,6 +687,23 @@ def _clip(text: str | None, limit: int) -> str | None:
     return text if len(text) <= limit else f"{text[:limit - 1].rstrip()}…"
 
 
+def _customer_from_lead(db: Session, viewer: User, quotation: CrmQuotation, request: Request | None) -> uuid.UUID:
+    """An accepted quotation raised for a lead: booking the order is the sale, so the lead becomes the customer.
+
+    A lead that already became a customer (the quotation just never followed) is used as it is.
+    """
+    from app.models import CrmLead
+    from app.schemas import crm as crm_schemas
+    from app.services import crm as crm_svc
+
+    lead = db.get(CrmLead, quotation.lead_id) if quotation.lead_id else None
+    if lead is None or lead.org_id != viewer.org_id:
+        raise ErpError("no_customer", "This quotation has no customer or lead to book the order for.", 409)
+    if lead.customer_id:
+        return lead.customer_id
+    return crm_svc.convert_lead(db, viewer, lead.id, crm_schemas.ConvertLeadIn(), request=request).id
+
+
 def from_quotation(db: Session, viewer: User, quotation_id: uuid.UUID, request: Request | None = None) -> dict:
     """Convert an accepted CRM quotation — J01's handoff, no re-entry.
 
@@ -700,7 +717,7 @@ def from_quotation(db: Session, viewer: User, quotation_id: uuid.UUID, request: 
     if quotation.status != "accepted":
         raise ErpError("not_accepted", f"Quotation {quotation.number} is {quotation.status}, not accepted.", 409)
     if quotation.customer_id is None:
-        raise ErpError("no_customer", "Convert the lead to a customer before booking the order.", 409)
+        quotation.customer_id = _customer_from_lead(db, viewer, quotation, request)
     existing = db.scalar(select(ErpSalesOrder).where(
         ErpSalesOrder.org_id == viewer.org_id, ErpSalesOrder.quotation_id == quotation.id,
         ErpSalesOrder.status != SalesOrderStatus.CANCELLED.value))

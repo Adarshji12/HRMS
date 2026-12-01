@@ -203,7 +203,7 @@ function lookupFields(kind: LookupKind): { sections: FieldSection[]; defs: Field
 }
 const spec_parent = (kind: LookupKind) => Boolean(SPECS[kind].parent)
 
-function LookupForm({ kind, row, onClose, onSaved }: { kind: LookupKind; row: Lookup | null; onClose: () => void; onSaved: (l: Lookup) => void }) {
+export function LookupForm({ kind, row, onClose, onSaved }: { kind: LookupKind; row: Lookup | null; onClose: () => void; onSaved: (l: Lookup) => void }) {
   const spec = SPECS[kind]
   const [f, setF] = useState({
     name: row?.name ?? '', description: row?.description ?? '', parent: row?.parent_name ?? '', is_active: row?.is_active ?? true,

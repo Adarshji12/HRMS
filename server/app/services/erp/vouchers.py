@@ -133,7 +133,7 @@ def create_voucher(
     )
     for order, ln in enumerate(payload.lines):
         voucher.lines.append(ErpVoucherLine(
-            ledger_id=ln.ledger_id, sort_order=order, entry=ln.entry, narration=ln.narration,
+            org_id=viewer.org_id, ledger_id=ln.ledger_id, sort_order=order, entry=ln.entry, narration=ln.narration,
             debit=ln.amount if ln.entry == "dr" else ZERO, credit=ln.amount if ln.entry == "cr" else ZERO,
         ))
     db.add(voucher)

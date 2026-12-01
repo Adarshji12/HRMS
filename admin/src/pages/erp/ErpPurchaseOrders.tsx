@@ -23,6 +23,7 @@ import { downloadCsv, downloadXlsx } from '../../lib/sheet'
 import { CrmPage } from '../crm/parts'
 import { RowMenu } from './ErpBilling'
 import { PartyPicker } from './ErpSaleBill'
+import ErpFormPage from './ErpFormPage'
 import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import { cells, heads, type Col } from './listColumns'
 import PurchaseOrderPrint, { downloadPurchaseOrderPdf, purchaseOrderPdfBase64 } from './PurchaseOrderPrint'
@@ -126,14 +127,14 @@ export default function ErpPurchaseOrders() {
 
   if (!loaded) return <CrmPage><Loading /></CrmPage>
   const orderForm = (shown === 'new' || shown === 'edit') && buyer ? (
-    <Dialog wide title={editing && editing !== 'new' ? `Edit ${editing.number}` : 'New purchase order'}
-      onClose={() => { setEditing(null); setView('list') }}>
+    <ErpFormPage>
       <PoForm key={editing && editing !== 'new' ? editing.id : `new-${fresh}`} po={editing && editing !== 'new' ? editing : null}
         onClose={() => { setEditing(null); setView('list') }}
         onShowAll={() => { setEditing(null); setView('list') }}
         onSaved={(saved) => { setEditing(null); setView('list'); list.reload(); setOpenId(saved.id) }} />
-    </Dialog>
+    </ErpFormPage>
   ) : null
+  if (orderForm) return <CrmPage>{orderForm}</CrmPage>
 
   const all = list.data ?? []
   const live = all.filter((po) => po.status !== 'cancelled')
@@ -241,7 +242,6 @@ export default function ErpPurchaseOrders() {
         </div>
         {buyer && <button type="button" className="btn btn-primary" onClick={() => { setFresh((n) => n + 1); setView('new') }}><IconPlus size={15} /> Create</button>}
       </div>
-      {orderForm}
       {list.error && <ErrorNote>{erpError(list.cause, 'Could not load purchase orders')}</ErrorNote>}
       {notice && <div className="notice notice-ok" role="status" style={{ marginBottom: 10 }}>{notice}</div>}
       {pdfError && <div style={{ marginBottom: 10 }}><ErrorNote>{pdfError}</ErrorNote></div>}

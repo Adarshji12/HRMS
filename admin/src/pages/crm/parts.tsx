@@ -358,9 +358,12 @@ export function Field({
   wide,
   required,
   aside,
+  icon,
   children,
 }: {
   label: string
+  /** A small glyph in front of the label. */
+  icon?: ReactNode
   /** A note on the right of the label row, e.g. a live value or a count. */
   aside?: ReactNode
   hint?: ReactNode
@@ -372,6 +375,7 @@ export function Field({
   return (
     <label className={`crm-field${wide ? ' crm-form-wide' : ''}`}>
       <span className="crm-field-label">
+        {icon && <span className="crm-field-icon" aria-hidden>{icon}</span>}
         <StarLabel text={label} />
         {required && <span className="lf-req"> *</span>}
         {aside && <span className="crm-field-aside">{aside}</span>}

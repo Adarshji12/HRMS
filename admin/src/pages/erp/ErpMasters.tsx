@@ -7,7 +7,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconBriefcase, IconBuilding, IconCamera, IconCard, IconCheck, IconClose, IconEdit, IconPlus, IconSearch, IconSheet, IconTrash, IconUser } from '../../components/Icons'
+import { IconBriefcase, IconBuilding, IconCamera, IconCard, IconCheck, IconClose, IconEdit, IconPlus, IconSearch, IconSheet, IconTrash, IconUser, IconPanel, IconGrid, IconCopy, IconSliders, IconChart, IconShield, IconFolder, IconMonitor, IconGauge, IconPaperclip } from '../../components/Icons'
 import {
   erp, erpError, qtyText, rupees,
   type CustomerAccount, type Item, type Vendor, type Warehouse,
@@ -23,10 +23,11 @@ import { cells, heads, type Col } from './listColumns'
 import RowShare from '../../components/RowShare'
 import ImportExport, { type IoColumn } from '../../components/ImportExport'
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
+import { LISTS, MasterForm } from '../masters/masterKit'
 import Ledgers from './ErpLedgers'
 import Accounts from './ErpAccounts'
 import Salesmen from './ErpSalesmen'
-import Lookups from './ErpLookups'
+import Lookups, { LookupForm } from './ErpLookups'
 import Companies from './ErpCompanies'
 import BillSeriesPage from './ErpBillSeries'
 import Stations from './ErpStations'
@@ -362,6 +363,12 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
   const categories = useQuery<Array<{ id: string; name: string; is_active: boolean }>>(
     'crm-master-item-categories', () => crm.masters('item-categories'),
   )
+  const [adding, setAdding] = useState<null | 'category' | 'company'>(null)
+  /* Master -> Inventory Masters -> Units and HSN / SAC; the item keeps the code as text. */
+  const [addingLookup, setAddingLookup] = useState<null | 'unit' | 'hsn'>(null)
+  const unitList = useQuery('erp-item-units', () => erp.lookups('unit', { active: true }))
+  const hsnList = useQuery('erp-item-hsn', () => erp.lookups('hsn', { active: true }))
+  const unitNames = (unitList.data ?? []).length ? (unitList.data ?? []).map((u) => u.name) : UNITS
   const category = value('category')
   const categoryNames = (categories.data ?? []).filter((c) => c.is_active).map((c) => c.name)
   /* Master -> ERP Master -> Companies, stored on the item as its make. */
@@ -400,63 +407,69 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
   const missing = Object.keys(emptyField).some((k) => fm(k) === 'mandatory' && emptyField[k])
   const fieldNodes: Record<string, ReactNode> = {
     code: (
-      <Field label="Reference / SKU *">
+      <Field icon={<IconGrid size={13} />} label="Reference / SKU *">
         <input value={value('code')} onChange={(e) => set('code', e.target.value.toUpperCase())}
           placeholder="e.g. CAM-4MP-01" maxLength={40} autoFocus={!item} className="itx-mono" />
       </Field>
     ),
     name: (
-      <Field label="Item name *" wide>
+      <Field icon={<IconSheet size={13} />} label="Item name *" wide>
         <input value={value('name')} onChange={(e) => set('name', e.target.value)}
           placeholder="As it should print on documents" maxLength={200} />
       </Field>
     ),
     category: fm('category') !== 'hide' && (
-      <Field label="Category" required={rq('category')}>
-        <select value={category} onChange={(e) => set('category', e.target.value)}>
-          <option value="">{categoryNames.length ? 'Select category' : 'None yet — add in Master'}</option>
-          {category && !categoryNames.includes(category) && <option value={category}>{category}</option>}
-          {categoryNames.map((name) => <option key={name} value={name}>{name}</option>)}
-        </select>
+      <Field icon={<IconFolder size={13} />} label="Category" required={rq('category')}>
+        <div className="itx-withadd">
+          <select value={category} onChange={(e) => set('category', e.target.value)}>
+            <option value="">{categoryNames.length ? 'Select category' : 'None yet — add one with +'}</option>
+            {category && !categoryNames.includes(category) && <option value={category}>{category}</option>}
+            {categoryNames.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+          <button type="button" className="btn vw-refresh" title="Add a category" aria-label="Add a category" onClick={() => setAdding('category')}><IconPlus size={14} /></button>
+        </div>
       </Field>
     ),
     uom: fm('uom') !== 'hide' && (
-      <Field label="Unit">
-        <select value={value('uom')} onChange={(e) => set('uom', e.target.value)}>
-          {!UNITS.includes(value('uom')) && <option value={value('uom')}>{value('uom')}</option>}
-          {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-        </select>
+      <Field icon={<IconSliders size={13} />} label="Unit">
+        <div className="itx-withadd">
+          <select value={value('uom')} onChange={(e) => set('uom', e.target.value)}>
+            {!unitNames.includes(value('uom')) && <option value={value('uom')}>{value('uom')}</option>}
+            {unitNames.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+          <button type="button" className="btn vw-refresh" title="Add a unit" aria-label="Add a unit" onClick={() => setAddingLookup('unit')}><IconPlus size={14} /></button>
+        </div>
       </Field>
     ),
     /* A service has nothing to scan. */
     barcode: goods && fm('barcode') !== 'hide' && (
-      <Field label="Barcode" required={rq('barcode')}>
+      <Field icon={<IconCopy size={13} />} label="Barcode" required={rq('barcode')}>
         <input value={value('barcode')} onChange={(e) => set('barcode', e.target.value)}
           placeholder="EAN / UPC — scan or type" maxLength={64} />
       </Field>
     ),
     tags: fm('tags') !== 'hide' && (
       <div className={`crm-field ${goods ? 'crm-form-wide' : 'itx-span-3'}`}>
-        <span className="crm-field-label">Tags{rq('tags') && <span className="lf-req"> *</span>}</span>
+        <span className="crm-field-label"><span className="crm-field-icon" aria-hidden><IconPaperclip size={13} /></span>Tags{rq('tags') && <span className="lf-req"> *</span>}</span>
         <TagInput tags={(form.tags as string[]) ?? []} onChange={(next) => set('tags', next)} />
       </div>
     ),
     description: fm('description') !== 'hide' && (
       <div className="crm-field itx-full">
-        <span className="crm-field-label">Description{rq('description') && <span className="lf-req"> *</span>}</span>
+        <span className="crm-field-label"><span className="crm-field-icon" aria-hidden><IconEdit size={13} /></span>Description{rq('description') && <span className="lf-req"> *</span>}</span>
         <input value={value('description')} onChange={(e) => set('description', e.target.value)}
           placeholder="Specification or notes (optional)" />
       </div>
     ),
     sale_price: fm('sale_price') !== 'hide' && (
-      <Field label="Sale price" required={rq('sale_price')}>
+      <Field icon={<IconCard size={13} />} label="Sale price" required={rq('sale_price')}>
         <span className="itf-affix"><i>₹</i>
           <input placeholder="e.g. 45000" type="number" data-spin min={0} step="any" value={value('sale_price')} onChange={(e) => set('sale_price', e.target.value)} />
         </span>
       </Field>
     ),
     gst_percent: fm('gst_percent') !== 'hide' && (
-      <Field label="Sales tax">
+      <Field icon={<IconChart size={13} />} label="Sales tax">
         <select value={gst} onChange={(e) => {
           // A purchase rate still equal to the old sales rate was never
           // set on its own, so it follows.
@@ -472,14 +485,14 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
       </Field>
     ),
     standard_cost: fm('standard_cost') !== 'hide' && (
-      <Field label="Cost" required={rq('standard_cost')}>
+      <Field icon={<IconCard size={13} />} label="Cost" required={rq('standard_cost')}>
         <span className="itf-affix"><i>₹</i>
           <input placeholder="e.g. 32000" type="number" data-spin min={0} step="any" value={value('standard_cost')} onChange={(e) => set('standard_cost', e.target.value)} />
         </span>
       </Field>
     ),
     purchase_gst_percent: fm('purchase_gst_percent') !== 'hide' && (
-      <Field label="Purchase tax">
+      <Field icon={<IconChart size={13} />} label="Purchase tax">
         <select value={purchaseGst} onChange={(e) => set('purchase_gst_percent', e.target.value)}>
           {!GST_RATES.includes(purchaseGst) && <option value={purchaseGst}>GST {purchaseGst}%</option>}
           {GST_RATES.map((r) => <option key={r} value={r}>GST {r}%</option>)}
@@ -487,32 +500,39 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
       </Field>
     ),
     hsn_sac: fm('hsn_sac') !== 'hide' && (
-      <Field label={goods ? 'HSN code' : 'SAC code'} required={rq('hsn_sac')}>
-        <input value={value('hsn_sac')} onChange={(e) => set('hsn_sac', e.target.value)} className="itx-mono"
-          placeholder={goods ? 'e.g. 8525' : 'e.g. 998313'} maxLength={16} inputMode="numeric" />
+      <Field icon={<IconGrid size={13} />} label={goods ? 'HSN code' : 'SAC code'} required={rq('hsn_sac')}>
+        <div className="itx-withadd">
+          <input value={value('hsn_sac')} onChange={(e) => set('hsn_sac', e.target.value)} className="itx-mono" list="itx-hsn-codes"
+            placeholder={goods ? 'e.g. 8525' : 'e.g. 998313'} maxLength={16} inputMode="numeric" />
+          <datalist id="itx-hsn-codes">{(hsnList.data ?? []).map((h) => <option key={h.id} value={h.name}>{`${Number(h.data.gst ?? 0)}% GST`}</option>)}</datalist>
+          <button type="button" className="btn vw-refresh" title="Add an HSN / SAC code" aria-label="Add an HSN / SAC code" onClick={() => setAddingLookup('hsn')}><IconPlus size={14} /></button>
+        </div>
       </Field>
     ),
     make: fm('make') !== 'hide' && (
-      <Field label="Company (make / OEM)" required={rq('make')}>
-        <select value={make} onChange={(e) => set('make', e.target.value)}>
-          <option value="">{companyNames.length ? 'Select company' : 'None yet — add in Master'}</option>
-          {make && !companyNames.includes(make) && <option value={make}>{make}</option>}
-          {companyNames.map((name) => <option key={name} value={name}>{name}</option>)}
-        </select>
+      <Field icon={<IconBuilding size={13} />} label="Company (make / OEM)" required={rq('make')}>
+        <div className="itx-withadd">
+          <select value={make} onChange={(e) => set('make', e.target.value)}>
+            <option value="">{companyNames.length ? 'Select company' : 'None yet — add one with +'}</option>
+            {make && !companyNames.includes(make) && <option value={make}>{make}</option>}
+            {companyNames.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+          <button type="button" className="btn vw-refresh" title="Add a company" aria-label="Add a company" onClick={() => setAdding('company')}><IconPlus size={14} /></button>
+        </div>
       </Field>
     ),
     model: fm('model') !== 'hide' && (
-      <Field label="Model" required={rq('model')}>
+      <Field icon={<IconMonitor size={13} />} label="Model" required={rq('model')}>
         <input value={value('model')} onChange={(e) => set('model', e.target.value)} placeholder="Model" />
       </Field>
     ),
     part_number: fm('part_number') !== 'hide' && (
-      <Field label="Part number" required={rq('part_number')}>
+      <Field icon={<IconGrid size={13} />} label="Part number" required={rq('part_number')}>
         <input value={value('part_number')} onChange={(e) => set('part_number', e.target.value)} placeholder="Part no." className="itx-mono" />
       </Field>
     ),
     warranty_months: fm('warranty_months') !== 'hide' && (
-      <Field label="Warranty">
+      <Field icon={<IconShield size={13} />} label="Warranty">
         <span className="itf-affix is-suffix">
           <input placeholder="12" type="number" data-spin min={0} step={1} value={String(form.warranty_months ?? 0)}
             onChange={(e) => set('warranty_months', Number(e.target.value.replace(/\D/g, '')) || 0)} />
@@ -521,7 +541,7 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
       </Field>
     ),
     weight_kg: fm('weight_kg') !== 'hide' && (
-      <Field label="Weight" required={rq('weight_kg')}>
+      <Field icon={<IconGauge size={13} />} label="Weight" required={rq('weight_kg')}>
         <span className="itf-affix is-suffix">
           <input type="number" data-spin min={0} step="any" value={value('weight_kg')} placeholder="0.00"
             onChange={(e) => set('weight_kg', e.target.value)} />
@@ -530,7 +550,7 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
       </Field>
     ),
     volume_m3: fm('volume_m3') !== 'hide' && (
-      <Field label="Volume" required={rq('volume_m3')}>
+      <Field icon={<IconPanel size={13} />} label="Volume" required={rq('volume_m3')}>
         <span className="itf-affix is-suffix">
           <input type="number" data-spin min={0} step="any" value={value('volume_m3')} placeholder="0.00"
             onChange={(e) => set('volume_m3', e.target.value)} />
@@ -627,6 +647,27 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
           )}
         </div>
       </div>
+      {addingLookup && (
+        <LookupForm kind={addingLookup} row={null} onClose={() => setAddingLookup(null)}
+          onSaved={(saved) => {
+            if (addingLookup === 'unit') { unitList.reload(); set('uom', saved.name) }
+            else {
+              hsnList.reload(); set('hsn_sac', saved.name)
+              const rate = String(Number(saved.data.gst ?? 0))
+              setForm((f) => ({ ...f, gst_percent: rate, purchase_gst_percent: rate }))
+            }
+            setAddingLookup(null)
+          }} />
+      )}
+      {adding && (
+        <MasterForm list={LISTS.find((l) => l.kind === (adding === 'category' ? 'item-categories' : 'item-companies'))!} row={null} defaultParentId=""
+          onClose={() => setAdding(null)}
+          onSaved={(saved) => {
+            const name = saved?.name ?? ''
+            if (adding === 'category') { categories.reload(); if (name) set('category', name) } else { companies.reload(); if (name) set('make', name) }
+            setAdding(null)
+          }} />
+      )}
     </Dialog>
   )
 }

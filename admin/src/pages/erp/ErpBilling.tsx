@@ -1023,11 +1023,35 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   const [confirming, setConfirming] = useState(false)
   const [savedBill, setSavedBill] = useState<Invoice | null>(null)
   const [printing, setPrinting] = useState(false)
-  const saveBill = () => setConfirming(true)
+  // Stock is checked before anything is saved: the bill would be refused at posting anyway, and a draft left
+  // behind by a refused bill is clutter.
+  const [stockMsg, setStockMsg] = useState<string | null>(null)
+  function shortage(): string | null {
+    const asked = new Map<string, number>()
+    for (const l of filled) if (l.item_id) asked.set(l.item_id, (asked.get(l.item_id) ?? 0) + Number(l.quantity || 0) + Number(l.free || 0))
+    for (const [id, want] of asked) {
+      const it = (items.data ?? []).find((i) => i.id === id)
+      if (it && it.is_stocked && want > Number(it.available_qty || 0)) {
+        return `Only ${qtyText(String(it.available_qty))} ${it.uom} of ${it.name} in stock, and the bill asks for ${qtyText(String(want))}. Lower the quantity or receive more stock first.`
+      }
+    }
+    return null
+  }
+  const saveBill = () => {
+    const short = shortage()
+    setStockMsg(short)
+    if (!short) setConfirming(true)
+  }
   const doSave = () => void run(async () => {
     const saved = await erp.saveInvoice(payload(), target)
     setConfirming(false)
-    setSavedBill(await erp.postInvoice(saved.id))
+    try {
+      setSavedBill(await erp.postInvoice(saved.id))
+    } catch (err) {
+      // Refused at posting (stock, credit hold…): do not leave a draft behind that nobody asked for.
+      if (!editing) await erp.deleteInvoice(saved.id).catch(() => undefined)
+      throw err
+    }
   })
   // Profit: what the lines sell for after discount, less the items' standard cost.
   const costOf = new Map((items.data ?? []).map((i) => [i.id, Number(i.standard_cost || 0)]))
@@ -1312,6 +1336,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
         </div>
       )}
 
+      {stockMsg && <div style={{ margin: '0 0 10px' }}><ErrorNote>{stockMsg}</ErrorNote></div>}
       <div className="sb-lines-bar">
         <h3>Items</h3>
         <span className="sb-lines-tools">
@@ -1485,6 +1510,11 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
           {cessBad && <p className="error sb-error">A cess rate cannot be above 300%.</p>}
           {error && <p className="error sb-error">{error}</p>}
           {!transportOk && <p className="error sb-error">Check the vehicle / e-way bill number in More details.</p>}
+          {/* Why the buttons are greyed out, so a disabled Save bill is never a mystery. */}
+          {!(customerId || walkinMode) ? <p className="sb-warn">Choose the party first (F3) to save the bill.</p>
+            : filled.length === 0 ? <p className="sb-warn">Add at least one item to save the bill.</p>
+            : dueBad ? <p className="sb-warn">The due date cannot be before the bill date.</p>
+            : !discOk ? <p className="sb-warn">Check the discounts: one is above its limit, or its reason is missing.</p> : null}
           <div className="sb-save">
             <button type="button" className="btn" disabled={busy || !ready} onClick={saveDraft}>Save draft</button>
             {!inline && <button type="button" className="btn" onClick={onClose}>Cancel</button>}

@@ -19,6 +19,7 @@ import { CrmPage, OwnerSelect } from '../crm/parts'
 import { DATE_RANGES, rangeDates, type DateRange } from './ErpBilling'
 import { PartyPicker } from './ErpSaleBill'
 import AskBox from './AskBox'
+import ErpFormPage from './ErpFormPage'
 import { blankPoLine, PO_UNITS, PoSummary, priceLine, type PoLine } from './ErpPurchaseOrders'
 import DispatchChallan from './DispatchChallan'
 import SalesOrderPrint, { DELIVERY_MODES, downloadSalesOrderPdf, FREIGHT_TERMS, salesOrderPdfBase64 } from './SalesOrderPrint'
@@ -221,8 +222,7 @@ export default function ErpSalesOrders() {
 
   if (!loaded) return <CrmPage><Loading /></CrmPage>
   const orderForm = (shown === 'new' || shown === 'edit') && seller ? (
-    <Dialog wide title={editing ? `Edit ${editing.number}` : 'New sales order'}
-      onClose={() => { if (editing) setEditing(null); setView('list') }}>
+    <ErpFormPage>
       <SalesOrderPage key={editing?.id ?? `new-${fresh}`} so={editing}
         onClose={() => { if (editing) setEditing(null); setView('list') }}
         onShowAll={() => { setEditing(null); setView('list') }}
@@ -230,8 +230,9 @@ export default function ErpSalesOrders() {
           setEditing(null); setView('list'); list.reload(); setOpenId(order.id)
           setSaved(submitted ? `${order.number} was submitted for approval.` : `${order.number} was saved as a draft. Open it any time from the Draft tab to edit or submit it.`)
         }} />
-    </Dialog>
+    </ErpFormPage>
   ) : null
+  if (orderForm) return <CrmPage>{orderForm}</CrmPage>
 
   const book = list.data?.summary ?? {}
   const count = (...names: string[]) => names.reduce((t, n) => t + (book[n]?.count ?? 0), 0)
@@ -413,7 +414,6 @@ export default function ErpSalesOrders() {
         )}
         </div>
       </div>
-      {orderForm}
       {saved && <div className="notice notice-ok" role="status" style={{ marginBottom: 12 }}>{saved}</div>}
       {list.error && <ErrorNote>{erpError(list.cause, 'Could not load sales orders')}</ErrorNote>}
       {downloadError && <div style={{ marginBottom: 10 }}><ErrorNote>{downloadError}</ErrorNote></div>}
@@ -1476,7 +1476,7 @@ function FromQuotation({ onClose, onDone }: { onClose: () => void; onDone: (so: 
   const [picked, setPicked] = useState('')
   const { busy, error, run } = useRun()
   return (
-    <Dialog title="Book an order from a quotation" subtitle="Accepted quotations only. Lines, rates and tax come across unchanged." onClose={onClose} footer={
+    <Dialog title="Book an order from a quotation" subtitle="Accepted quotations only. Lines, rates and tax come across unchanged. A quotation made for a lead turns that lead into a customer." onClose={onClose} footer={
       <>
         {error && <span className="error">{error}</span>}
         <button className="btn" onClick={onClose}>Cancel</button>

@@ -7,11 +7,12 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconClose, IconSheet, IconTrash } from '../../components/Icons'
+import { IconArrowLeft, IconClose, IconSheet, IconTrash } from '../../components/Icons'
 import { FieldSettings, useFieldModes, type FieldDef } from '../../components/ViewSettings'
 import { daysFromTodayISO, todayISO } from '../crm/api'
 import AskBox from './AskBox'
 import ErpDocList from './ErpDocList'
+import ErpFormPage from './ErpFormPage'
 import '../../styles/so-form.css'
 import { Dialog as CrmDialog } from '../crm/parts'
 import { CrmPage } from '../crm/parts'
@@ -69,18 +70,23 @@ export default function ErpSaleBill({ kind = 'bill' }: { kind?: 'bill' | 'quotat
       </CrmPage>
     )
   }
+  if (slim && shownView === 'new' && can('can_manage_billing')) {
+    const back = () => { setView('list'); list.reload() }
+    return (
+      <CrmPage>
+        <ErpFormPage>
+          <SaleBillEntry key={entryKey} popup kind={kind} backLabel={`All ${word.toLowerCase()}s`} onClose={back}
+            onSaved={(again) => { list.reload(); if (again) setEntryKey((n) => n + 1); else setView('list') }} />
+        </ErpFormPage>
+      </CrmPage>
+    )
+  }
   if (slim) {
     return (
       <CrmPage>
         <ErpDocList kind={kind as 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive'} word={word} rows={rows} loading={!list.data} error={list.error}
           canNew={can('can_manage_billing')} onNew={() => setView('new')} onOpen={(b) => erp.saleBill(b.id).then(setShown)} />
         {shown && <BillView bill={shown} word={word} onClose={() => setShown(null)} />}
-        {shownView === 'new' && can('can_manage_billing') && (
-          <CrmDialog wide title={kind === 'purchase' ? 'New Purchase Bill' : `New ${word}`} onClose={() => { setView('list'); list.reload() }}>
-            <SaleBillEntry key={entryKey} popup kind={kind} onClose={() => { setView('list'); list.reload() }}
-              onSaved={(again) => { list.reload(); if (again) setEntryKey((n) => n + 1); else setView('list') }} />
-          </CrmDialog>
-        )}
       </CrmPage>
     )
   }
@@ -151,8 +157,8 @@ function headerFields(kind: string): FieldDef[] {
   switch (kind) {
     case 'receive': return [h('party', 'Received from', { fixed: true }), number, date, h('store', 'Store'), narration, h('value', 'Value (shown only)', { optionalOnly: true })]
     case 'issue': return [h('party', 'Issued to', { fixed: true }), number, date, narration, h('value', 'Value (shown only)', { optionalOnly: true })]
-    case 'return': case 'purchase_return': return [h('party', kind === 'return' ? 'Party' : 'Supplier', { fixed: true }), number, date, h('against', 'Against bill'), narration]
-    case 'purchase': return [h('party', 'Supplier', { fixed: true }), number, date, h('supinv', 'Supplier invoice no.'), h('supdate', 'Invoice date'), h('type', 'Type (Credit / Cash)'), narration]
+    case 'return': case 'purchase_return': return [h('party', kind === 'return' ? 'Party' : 'Supplier', { fixed: true }), number, date, h('store', 'Store'), h('against', 'Against bill'), narration]
+    case 'purchase': return [h('party', 'Supplier', { fixed: true }), number, date, h('store', 'Store'), h('supinv', 'Supplier invoice no.'), h('supdate', 'Invoice date'), h('type', 'Type (Credit / Cash)'), narration]
     case 'quotation': return [h('party', 'Party', { fixed: true }), number, date, h('validtill', 'Valid till'), narration]
     default: return [h('party', 'Party', { fixed: true }), number, date, h('type', 'Type (Credit / Cash)'), h('store', 'Store')]
   }
@@ -169,7 +175,7 @@ function rowAmount(r: Row, mode: '%' | '₹') {
 const cell: React.CSSProperties = { border: 0, background: 'transparent', width: '100%', padding: '6px 8px', font: 'inherit', outline: 'none' }
 const right: React.CSSProperties = { ...cell, textAlign: 'right' }
 
-export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false, popup = false }: { onClose: () => void; onSaved: (again: boolean) => void; kind?: 'bill' | 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive'; inline?: boolean; /** In a popup: no page chrome, themed cards. */ popup?: boolean }) {
+export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false, popup = false, backLabel }: { onClose: () => void; /** On a page of its own: the way back to the list, in the top bar. */ backLabel?: string; onSaved: (again: boolean) => void; kind?: 'bill' | 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive'; inline?: boolean; /** In a popup: no page chrome, themed cards. */ popup?: boolean }) {
   const quote = kind === 'quotation'
   const ret = kind === 'return' || kind === 'purchase_return'
   const recv = kind === 'receive'
@@ -307,7 +313,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         doc_type: kind, valid_till: quote ? validTill || undefined : undefined,
         bill_date: date, bill_type: type, against_number: ret ? against || undefined : undefined,
         ...(kind === 'purchase' ? { supplier_inv_no: supInv.trim() || undefined, supplier_inv_date: supInvDate || undefined } : {}),
-        warehouse_id: slim && !issue ? undefined : storeId || undefined, notes: notes || undefined,
+        warehouse_id: issue && !recv ? undefined : storeId || undefined, notes: notes || undefined,
         ...(issue ? { issued_to: recv ? recvFrom.trim() : storeList.find((w) => w.id === storeId)?.name ?? '' } : party!.kind === 'ledger' ? { ledger_id: party!.ledger.id } : party!.walkin ? { walkin_id: party!.walkin.id } : { walkin_bill: true }),
         lines: used.map((r) => ({
           item_id: r.item?.id, description: r.item?.name ?? r.text.trim(), lot_no: r.lot || undefined, quantity: r.qty, free_qty: r.free || '0', uom: r.uom || undefined,
@@ -364,6 +370,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         </div>
         <span className="sb-bar-gap" />
         <FieldSettings defs={defs} sections={[{ id: 'header', label: 'Details' }]} modes={fields.modes} order={fields.order} onSave={fields.save} onReset={fields.reset} />
+        {popup && backLabel && <button type="button" className="btn btn-sm" onClick={onClose}><IconArrowLeft size={14} /> {backLabel}</button>}
         {!popup && <button type="button" className="btn btn-sm" onClick={onClose}>{inline ? `All ${quote ? 'quotations' : ret ? 'returns' : 'bills'}` : 'Close'} <kbd>Esc</kbd></button>}
       </div>
       {popup && pl && <div className="pof-tab"><IconSheet size={15} /> {pret ? 'Return information' : recv ? 'Receive information' : issue ? 'Issue information' : 'Bill information'}</div>}

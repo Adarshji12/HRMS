@@ -16,6 +16,7 @@ import { download } from '../../../../lib/api'
 import type { Department, Designation, EmployeeDocument, PayComponent, SalaryStructure, Team, User, WorkSchedule } from '../../../../lib/types'
 import type { OrgRole } from '../../roles/Roles'
 import type { Asset } from '../../assets/assetLib'
+import { Dialog } from '../../../crm/parts'
 import {
   ATTENDANCE_TYPES, BGV_STATUSES, BLOOD_GROUPS, DOC_TYPES, EMPLOYMENT_TYPES, RELATIONSHIPS,
   addMonths, fullName, type Errors, type HireDraft, type OnFile, type StepId,
@@ -77,6 +78,8 @@ export interface StepProps {
   removeSavedDoc?: (id: string) => Promise<void>
   /** The salary structure in force now (editing only). */
   currentSalary?: SalaryStructure | null
+  /** Company assets this person holds now (editing only). */
+  heldAssets?: Asset[]
   /** How this person has set each field: shown, mandatory or hidden (Settings). */
   fm: (key: string) => FieldMode
   /** The fields of one part of a step, in the order they were arranged. */
@@ -693,6 +696,29 @@ export function AssetsStep(p: StepProps) {
         <h3>Issue company assets</h3>
         <p>Only items currently in stock are listed. Each one is handed over the moment the employee is created.</p>
       </header>
+      {p.editing && (
+        <div className="hire-held">
+          <h4 style={{ margin: '0 0 8px', fontSize: 13 }}>Assigned to this employee now ({(p.heldAssets ?? []).length})</h4>
+          {(p.heldAssets ?? []).length === 0 ? (
+            <div className="hire-empty">No company assets are assigned to this employee.</div>
+          ) : (
+            <div className="hire-asset-list">
+              {(p.heldAssets ?? []).map((a) => (
+                <div key={a.id} className="hire-asset is-on">
+                  <span className="hire-asset-tag">{a.asset_tag}</span>
+                  <span className="hire-asset-name">
+                    {a.name || [a.brand, a.model_name].filter(Boolean).join(' ') || a.category}
+                    <span className="hire-asset-meta">
+                      {a.category.replace(/_/g, ' ')}{a.serial_number ? ` · SN ${a.serial_number}` : ''}{a.location ? ` · ${a.location}` : ''}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="muted-sm" style={{ margin: '8px 0 14px' }}>Return an asset from Asset Management. Issue more from the list below.</p>
+        </div>
+      )}
       {available.length === 0 ? (
         <Locked>No assets are in stock. Add them to the asset register, or issue them later.</Locked>
       ) : (
@@ -744,13 +770,13 @@ export function DocumentsStep(p: StepProps) {
     return <Locked>Uploading documents to someone else’s record needs the “See and edit HR records” permission.</Locked>
   }
   const docs = p.d.documents
-  const update = (key: string, patch: Partial<HireDraft['documents'][number]>) =>
-    p.set({ documents: docs.map((x) => (x.key === key ? { ...x, ...patch } : x)) })
-  const add = (doc_type = 'offer_letter') => p.set({
-    documents: [...docs, {
-      key: Math.random().toString(36).slice(2), doc_type, title: '', issued_on: '', expires_on: '', file: null,
-    }],
+  // A shortcut opens a popup for that kind of document; Add puts it in the list to upload when the employee is saved.
+  const [draft, setDraft] = useState<HireDraft['documents'][number] | null>(null)
+  const add = (doc_type = 'other') => setDraft({
+    key: Math.random().toString(36).slice(2), doc_type, title: '', issued_on: '', expires_on: '', file: null,
   })
+  const draftErr = !draft ? '' : !draft.file ? 'Choose a file.' : draft.file.size > 10 * 1024 * 1024 ? 'Larger than 10 MB.'
+    : draft.issued_on && draft.expires_on && draft.expires_on < draft.issued_on ? 'Expires before it was issued.' : ''
   const quick = ['offer_letter', 'pan_card', 'aadhaar_card', 'education', 'experience_letter', 'bank_proof']
   return (
     <section className="hire-section">
@@ -765,6 +791,30 @@ export function DocumentsStep(p: StepProps) {
           </button>
         ))}
       </div>
+      {docs.length === 0 ? (
+        <div className="hire-dropzone">
+          <p>{p.editing ? 'No new document to upload. Use a shortcut above, or' : 'No documents added. Use a shortcut above, or'}</p>
+          <button type="button" className="btn" onClick={() => add('other')}>Add a document</button>
+        </div>
+      ) : (
+        <div className="hire-docs">
+          <h4 style={{ margin: '4px 0 6px', fontSize: 13 }}>To upload ({docs.length})</h4>
+          {docs.map((doc) => {
+            const err = shown(p, `doc_${doc.key}`)
+            return (
+              <div className={`hire-doc${err ? ' has-error' : ''}`} key={doc.key}>
+                <span><b>{DOC_TYPES.find((x) => x.value === doc.doc_type)?.label ?? doc.doc_type}</b>{doc.title ? ` — ${doc.title}` : ''}</span>
+                <span className="hire-hint">{doc.file ? doc.file.name : 'No file chosen'}</span>
+                <span className="hire-hint">{doc.expires_on ? `Expires ${doc.expires_on}` : doc.issued_on ? `Issued ${doc.issued_on}` : ''}</span>
+                <button type="button" className="btn btn-sm btn-ghost" aria-label="Remove document"
+                        onClick={() => p.set({ documents: docs.filter((x) => x.key !== doc.key) })}>Remove</button>
+                {err && <span className="hire-error hire-doc-error">{err}</span>}
+              </div>
+            )
+          })}
+          <button type="button" className="btn btn-sm" onClick={() => add('other')}>+ Add another</button>
+        </div>
+      )}
       {p.editing && (
         <div className="hire-docs" style={{ marginBottom: 12 }}>
           <h4 style={{ margin: '4px 0 6px', fontSize: 13 }}>On record ({(p.savedDocs ?? []).length})</h4>
@@ -784,42 +834,35 @@ export function DocumentsStep(p: StepProps) {
           ))}
         </div>
       )}
-      {docs.length === 0 ? (
-        <div className="hire-dropzone">
-          <p>{p.editing ? 'No new document to upload. Use a shortcut above, or' : 'No documents added. Use a shortcut above, or'}</p>
-          <button type="button" className="btn" onClick={() => add('other')}>Add a document</button>
-        </div>
-      ) : (
-        <div className="hire-docs">
-          {docs.map((doc) => {
-            const err = shown(p, `doc_${doc.key}`)
-            return (
-              <div className={`hire-doc${err ? ' has-error' : ''}`} key={doc.key}>
-                <select value={doc.doc_type} onChange={(e) => update(doc.key, { doc_type: e.target.value })}
-                        aria-label="Document type">
-                  {DOC_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                </select>
-                <input placeholder="Title (optional)" value={doc.title}
-                       onChange={(e) => update(doc.key, { title: e.target.value })} aria-label="Title" />
-                <label className="hire-file">
-                  <input type="file" accept=".pdf,image/*"
-                         onChange={(e) => update(doc.key, { file: e.target.files?.[0] ?? null })} />
-                  <span>{doc.file ? doc.file.name : 'Choose file…'}</span>
-                </label>
-                <input type="date" value={doc.issued_on} aria-label="Issued on" title="Issued on"
-                       onChange={(e) => update(doc.key, { issued_on: e.target.value })} />
-                <input type="date" value={doc.expires_on} aria-label="Expires on" title="Expires on"
-                       onChange={(e) => update(doc.key, { expires_on: e.target.value })} />
-                <button type="button" className="btn btn-sm btn-ghost" aria-label="Remove document"
-                        onClick={() => p.set({ documents: docs.filter((x) => x.key !== doc.key) })}>
-                  Remove
-                </button>
-                {err && <span className="hire-error hire-doc-error">{err}</span>}
-              </div>
-            )
-          })}
-          <button type="button" className="btn btn-sm" onClick={() => add('other')}>+ Add another</button>
-        </div>
+      {draft && (
+        <Dialog narrow title="Add a document" subtitle="PDF or image, up to 10 MB. It is uploaded when you save the employee." onClose={() => setDraft(null)}
+          footer={<>
+            {draftErr && <span className="error">{draftErr}</span>}
+            <button className="btn crm-push" type="button" onClick={() => setDraft(null)}>Cancel</button>
+            <button className="btn btn-primary" type="button" disabled={Boolean(draftErr)}
+                    onClick={() => { p.set({ documents: [...docs, draft] }); setDraft(null) }}>Add document</button>
+          </>}>
+          <div style={{ display: 'grid', gap: 12, padding: '8px 24px 20px' }}>
+            <Field label="Document type">
+              <select value={draft.doc_type} onChange={(e) => setDraft({ ...draft, doc_type: e.target.value })} aria-label="Document type">
+                {DOC_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+            </Field>
+            <Field label="Title (optional)">
+              <input value={draft.title} placeholder="e.g. Offer letter, Dec 2026" onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+            </Field>
+            <Field label="File" required>
+              <label className="hire-file">
+                <input type="file" accept=".pdf,image/*" onChange={(e) => setDraft({ ...draft, file: e.target.files?.[0] ?? null })} />
+                <span>{draft.file ? draft.file.name : 'Choose file…'}</span>
+              </label>
+            </Field>
+            <div className="hire-grid">
+              <Field label="Issued on"><input type="date" value={draft.issued_on} onChange={(e) => setDraft({ ...draft, issued_on: e.target.value })} /></Field>
+              <Field label="Expires on"><input type="date" value={draft.expires_on} onChange={(e) => setDraft({ ...draft, expires_on: e.target.value })} /></Field>
+            </div>
+          </div>
+        </Dialog>
       )}
     </section>
   )

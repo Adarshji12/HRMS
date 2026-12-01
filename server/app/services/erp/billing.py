@@ -47,7 +47,8 @@ from app.models.erp import (
     ErpWalkinCustomer,
 )
 from app.schemas import erp as S
-from app.services.erp import masters, walkins
+from app.models.erp import MovementKind
+from app.services.erp import doc_stock, masters, walkins
 from app.services.erp.common import (
     ZERO,
     ErpError,
@@ -593,6 +594,18 @@ def _release_number(db: Session, inv: ErpInvoice) -> bool:
     return True
 
 
+def _take_stock(db: Session, viewer: User, inv: ErpInvoice) -> None:
+    """An invoice raised straight from the Sale screen takes its stocked goods out of the store.
+
+    One raised from a sales order or a dispatch is not touched here: the dispatch is what moved that stock.
+    """
+    if inv.kind not in (InvoiceKind.PRODUCT.value, InvoiceKind.SERVICE.value) or inv.sales_order_id or inv.dispatch_id or inv.milestone_id:
+        return
+    lines = [(ln.item_id, qty(ln.quantity), None) for ln in inv.lines if ln.item_id and not getattr(ln, "is_charge", False)]
+    doc_stock.move_lines(db, viewer, lines=lines, direction=-1, kind=MovementKind.ISSUE, ref_type="invoice", ref_id=inv.id,
+                         ref_number=inv.number, warehouse_id=None)
+
+
 def post_invoice(db: Session, viewer: User, invoice_id: uuid.UUID, request: Request | None = None) -> dict:
     """Issue the number and post. Credit notes are posted by approval instead."""
     require(viewer, "can_manage_billing")
@@ -615,6 +628,7 @@ def post_invoice(db: Session, viewer: User, invoice_id: uuid.UUID, request: Requ
     inv.status = InvoiceStatus.POSTED.value
     inv.posted_by = viewer.id
     inv.posted_at = _now()
+    _take_stock(db, viewer, inv)
     record_audit(db, viewer, "invoice.posted", inv, request=request, detail={"grand_total": str(inv.grand_total)})
     db.commit()
     return get_invoice(db, viewer, inv.id)
@@ -632,6 +646,7 @@ def cancel_invoice(db: Session, viewer: User, invoice_id: uuid.UUID, reason: str
     inv.cancel_reason = require_reason(reason, "invoice is cancelled")
     inv.status = InvoiceStatus.CANCELLED.value
     _unclaim(db, inv)
+    doc_stock.reverse(db, viewer, ref_type="invoice", ref_id=inv.id, ref_number=inv.number, reason=f"Invoice {inv.number} cancelled")
     record_audit(db, viewer, "invoice.cancelled", inv, request=request, detail={"reason": inv.cancel_reason})
     db.commit()
     return get_invoice(db, viewer, inv.id)

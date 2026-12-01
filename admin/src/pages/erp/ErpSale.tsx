@@ -202,6 +202,15 @@ export default function ErpSale() {
     )
   }
 
+  // Create opens the bill as a page of its own; the bill's own bar has the way back.
+  if (billOpen && biller) {
+    return (
+      <CrmPage>
+        <ManualInvoice inline onClose={() => setBillOpen(false)} onShowAll={() => setBillOpen(false)}
+          onSaved={(inv) => { setReload((n) => n + 1); setBillOpen(false); setOpenId(inv.id) }} />
+      </CrmPage>
+    )
+  }
   return (
     <CrmPage>
       <div className="sl">
@@ -311,12 +320,6 @@ export default function ErpSale() {
         )}
       </div>
 
-      {billOpen && biller && (
-        <ManualInvoice
-          onClose={() => setBillOpen(false)}
-          onSaved={(inv) => { setReload((n) => n + 1); setBillOpen(false); setOpenId(inv.id) }}
-        />
-      )}
 
       {openId && (
         <InvoiceDrawer id={openId} onOpen={setOpenId} onClose={() => setOpenId(null)} onChanged={() => setReload((n) => n + 1)} />
