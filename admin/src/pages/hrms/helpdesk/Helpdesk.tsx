@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import '../../../styles/helpdesk.css'
 import { api, ApiError } from '../../../lib/api'
 import { canViewTeam, useAuth } from '../../../lib/auth'
@@ -278,8 +278,8 @@ export default function Helpdesk() {
   const sourceModule = params.get('source_module')
   const sourceRef = params.get('source_ref')
 
+  const navigate = useNavigate()
   const [dismissed, setDismissed] = useState(false)
-  const [raising, setRaising] = useState(sourceModule !== null && sourceRef !== null)
   const [openOnly, setOpenOnly] = useState(false)
   const [status, setStatus] = useState('')
   const columns = useColumns('my-tickets', TICKET_COLUMNS)
@@ -289,9 +289,6 @@ export default function Helpdesk() {
     const query = status ? `?status=${status}` : openOnly ? '?open_only=true' : ''
     return api.get<Ticket[]>(`/helpdesk/tickets${query}`)
   })
-  const categories = useQuery<Category[]>('hd-categories', () =>
-    api.get<Category[]>('/helpdesk/categories'),
-  )
   const stats = useQuery<{ avg_first_response_minutes: number | null } | null>('hd-stats', () =>
     api.get<{ avg_first_response_minutes: number | null }>('/helpdesk/stats').catch(() => null),
   )
@@ -323,7 +320,12 @@ export default function Helpdesk() {
     const all = tickets.data ?? []
     return all.length ? [...all].sort((x, y) => y.created_at.localeCompare(x.created_at))[0].id : null
   }, [tickets.data])
-  const shown = selected ?? (raising || dismissed ? null : latestId)
+  const shown = selected ?? (dismissed ? null : latestId)
+
+  // A link from another module ("dispute this rejection") lands on the new incident page with its pair intact.
+  if (sourceModule !== null && sourceRef !== null) {
+    return <Navigate to={`/helpdesk/new?source_module=${encodeURIComponent(sourceModule)}&source_ref=${encodeURIComponent(sourceRef)}`} replace />
+  }
 
   if (tickets.error) {
     return <ErrorNote>{errorText(tickets.error, 'Could not load your tickets')}</ErrorNote>
@@ -340,24 +342,8 @@ export default function Helpdesk() {
         </div>
         <span className="hd-pill-open">{counts.open} Open</span>
         {stats.data?.avg_first_response_minutes != null && <span className="hd-pill-avg">Avg response: {minutesText(stats.data.avg_first_response_minutes)}</span>}
-        <button className="btn btn-primary" onClick={() => setRaising((v) => !v)}>
-          {raising ? 'Hide form' : 'New incident'}
-        </button>
+        <button className="btn btn-primary" onClick={() => navigate('/helpdesk/new')}>New incident</button>
       </div>
-
-      {raising && (
-        <RaiseTicket
-          categories={categories.data ?? []}
-          sourceModule={sourceModule}
-          sourceRef={sourceRef}
-          onCancel={() => setRaising(false)}
-          onDone={(id) => {
-            setRaising(false)
-            tickets.reload()
-            select(id)
-          }}
-        />
-      )}
 
       <div className="filter-row">
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
@@ -384,7 +370,7 @@ export default function Helpdesk() {
                         onSave={columns.save} onReset={columns.reset} />
       </div>
 
-      <div className="hd-split">
+      <div className={shown ? 'hd-split' : undefined}>
         <section className="card" style={{ opacity: tickets.refetching ? 0.6 : 1 }}>
           <div className="card-head">
             <h2 className="card-title">My tickets</h2>
@@ -402,7 +388,7 @@ export default function Helpdesk() {
               }
               action={
                 !status && !openOnly ? (
-                  <button className="btn btn-primary" onClick={() => setRaising(true)}>
+                  <button className="btn btn-primary" onClick={() => navigate('/helpdesk/new')}>
                     Raise your first ticket
                   </button>
                 ) : undefined
@@ -432,24 +418,50 @@ export default function Helpdesk() {
           )}
         </section>
 
-        <section className="card">
-          {shown ? (
+        {shown && (
+          <section className="card">
             <MyTicket
               key={shown}
               ticketId={shown}
               onChanged={() => tickets.reload()}
               onClose={() => select(null)}
             />
-          ) : (
-            <Empty>Pick a ticket to read the replies on it.</Empty>
-          )}
-        </section>
+          </section>
+        )}
       </div>
     </div>
   )
 }
 
 /* ---------------------------------------------------------------- raise --- */
+
+/** `/helpdesk/new`: the create-incident form on a page of its own. */
+export function NewIncident() {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const sourceModule = params.get('source_module')
+  const sourceRef = params.get('source_ref')
+  const categories = useQuery<Category[]>('hd-categories', () => api.get<Category[]>('/helpdesk/categories'))
+  return (
+    <div>
+      <div className="hd-page-head">
+        <i className="hd-page-ic" aria-hidden><IconInfo size={22} /></i>
+        <div className="hd-page-title">
+          <div className="hd-crumb">Support <span>&rsaquo;</span> <b>Incident desk</b></div>
+          <h1>New incident</h1>
+        </div>
+        <button className="btn" onClick={() => navigate('/helpdesk')}>&larr; Back to incidents</button>
+      </div>
+      <RaiseTicket
+        categories={categories.data ?? []}
+        sourceModule={sourceModule}
+        sourceRef={sourceRef}
+        onCancel={() => navigate('/helpdesk')}
+        onDone={(id) => navigate(`/helpdesk?t=${id}`)}
+      />
+    </div>
+  )
+}
 
 function RaiseTicket({
   categories,
@@ -628,8 +640,8 @@ function RaiseTicket({
             )}
           </div>
           <label className="hd-f"><span className="hd-lab-row">Problem summary <b className="lf-req">*</b><em>Required to submit</em></span>
-            <input value={f.problem} maxLength={300} required autoFocus onChange={(e) => set({ problem: e.target.value })}
-                   placeholder="e.g., Unable to process the monthly payroll batch or login timeout" />
+            <textarea rows={3} maxLength={300} required autoFocus value={f.problem} onChange={(e) => set({ problem: e.target.value })}
+                      placeholder="e.g., Unable to process the monthly payroll batch or login timeout" />
           </label>
           <label className="hd-f"><span className="hd-lab">Additional description / steps to reproduce <small>(optional)</small></span>
             <textarea rows={3} maxLength={20000} value={f.details} onChange={(e) => set({ details: e.target.value })}
@@ -770,7 +782,7 @@ function MyTicket({
   return (
     <div className="hd-detail">
       <div className="hd-detail-head">
-        <div style={{ minWidth: 0 }}>
+        <div style={{ minWidth: 0, flex: 1 }}>
           <h2 className="hd-detail-title">{ticket.ticket_no ? <code className="hd-no">#INC-{ticket.ticket_no}</code> : null}{ticket.subject}</h2>
           <div className="hd-detail-meta">
             <span>{ticket.category_name ?? 'Uncategorised'}</span>
@@ -778,10 +790,12 @@ function MyTicket({
             <span className="hd-when">Raised {relativeTime(ticket.created_at)}</span>
           </div>
         </div>
-        <TicketStatusPill value={ticket.status} />
-        <button className="btn btn-sm" onClick={onClose}>
-          Close panel
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
+          <TicketStatusPill value={ticket.status} />
+          <button className="btn btn-sm" onClick={onClose}>
+            Close panel
+          </button>
+        </div>
       </div>
 
       {(ticket.customer_name || ticket.contact_name || ticket.assigned_to_name) && (

@@ -114,7 +114,7 @@ import AssetDashboard from './pages/hrms/assets/AssetDashboard'
 import AssetRenewals from './pages/hrms/assets/AssetRenewals'
 import AssetReport from './pages/hrms/assets/AssetReport'
 import MyAssets from './pages/hrms/assets/MyAssets'
-import Helpdesk from './pages/hrms/helpdesk/Helpdesk'
+import Helpdesk, { NewIncident } from './pages/hrms/helpdesk/Helpdesk'
 import HelpdeskQueue from './pages/hrms/helpdesk/HelpdeskQueue'
 import Onboarding from './pages/hrms/onboarding/Onboarding'
 import MyOnboarding from './pages/hrms/onboarding/MyOnboarding'
@@ -972,6 +972,7 @@ function Shell() {
 
           <Route element={<ModulePanel group={mod('helpdesk')} />}>
             <Route path="/helpdesk" element={<Helpdesk />} />
+            <Route path="/helpdesk/new" element={<NewIncident />} />
             <Route
               path="/helpdesk/queue"
               element={access.canViewTeam ? <HelpdeskQueue /> : <Navigate to="/helpdesk" replace />}
