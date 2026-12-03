@@ -52,7 +52,7 @@ def _out(db: Session, bill: ErpSaleBill, *, lines: bool) -> dict:
         "ledger_id": str(bill.ledger_id) if bill.ledger_id else None, "walkin_id": str(bill.walkin_id) if bill.walkin_id else None,
         "party_name": bill.party_name, "doc_type": bill.doc_type, "valid_till": bill.valid_till.isoformat() if bill.valid_till else None, "against_number": bill.against_number,
         "supplier_inv_no": bill.supplier_inv_no, "supplier_inv_date": bill.supplier_inv_date.isoformat() if bill.supplier_inv_date else None,
-        "due_date": bill.due_date.isoformat() if bill.due_date else None, "balance": str(bill.grand_total),
+        "due_date": bill.due_date.isoformat() if bill.due_date else None, "balance": str(bill.grand_total - (bill.amount_settled or ZERO)),
         "status": bill.status, "station": party[0], "mobile": party[1], "warehouse_id": str(bill.warehouse_id) if bill.warehouse_id else None,
         "warehouse_name": wh.name if wh else None, "sub_total": str(bill.sub_total), "discount_total": str(bill.discount_total),
         "tax_total": str(bill.tax_total), "grand_total": str(bill.grand_total), "notes": bill.notes,

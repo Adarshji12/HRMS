@@ -206,6 +206,7 @@ const BILL_SECTIONS: FieldSection[] = [
 const BILL_FIELDS: FieldDef[] = [
   { key: 'customer', label: 'Name (party)', section: 'head', fixed: true },
   { key: 'invoice_date', label: 'Date', section: 'head' },
+  { key: 'store', label: 'Store', section: 'head' },
   { key: 'bill_no', label: 'Bill no. (assigned automatically)', section: 'head', optionalOnly: true },
   { key: 'bill_type', label: 'Type (credit / cash)', section: 'head' },
   { key: 'salesperson_id', label: 'Salesman', section: 'head', initial: 'hide' },
@@ -807,6 +808,7 @@ function seedFrom(inv: Invoice, copy: boolean) {
     shipOther: inv.shipping_address ?? '',
     deliveryDate: copy ? '' : inv.delivery_date ?? '',
     bankId: inv.recipient_bank?.id ?? '',
+    storeId: inv.warehouse_id ?? '',
     payRef: inv.payment_ref_standard ? '' : inv.payment_reference ?? '',
     payRefStandard: inv.payment_ref_standard,
     notes: inv.notes ?? '',
@@ -862,6 +864,12 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   const [pickerOpen, setPickerOpen] = useState(false)
   const [invoiceDate, setInvoiceDate] = useState(seed?.invoiceDate ?? todayISO())
   const [billType, setBillType] = useState<'credit' | 'cash'>(seed?.billType ?? 'credit')
+  /* The store the stock comes out of. It starts on the store called Main Store, else the default store, else the first. */
+  const stores = useQuery('erp-bill-stores', () => erp.warehouses(true))
+  const [storeChoice, setStoreChoice] = useState(seed?.storeId ?? '')
+  const storeList = stores.data ?? []
+  const storeId = storeChoice || (storeList.find((w) => w.name.trim().toLowerCase() === 'main store') ?? storeList.find((w) => w.is_default) ?? storeList[0])?.id || ''
+  const storeStock = useQuery(`erp-bill-stock-${storeId}`, () => erp.stock({ warehouse_id: storeId }), { enabled: Boolean(storeId) })
   const [salespersonId, setSalespersonId] = useState(seed ? seed.salespersonId : user?.id ?? '')
   const [place, setPlace] = useState<string | null>(seed ? seed.place : null)
   const [dueOverride, setDueOverride] = useState(seed?.dueOverride ?? '')
@@ -1033,7 +1041,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
       invoice_date: invoiceDate, due_date: due,
       place_of_supply: placeOfSupply || null, billing_address: billingAddress || null,
       shipping_address: shippingAddress, notes: notes || null, terms: termsText || null,
-      salesperson_id: salespersonId || null, delivery_date: deliveryDate || null,
+      salesperson_id: salespersonId || null, delivery_date: deliveryDate || null, warehouse_id: storeId || null,
       recipient_bank_id: chosenBankId || null, payment_ref_standard: payRefStandard,
       payment_reference: payRefStandard ? null : payRef || null,
       bill_discount_percent: billDisc || '0', round_off: roundOff,
@@ -1062,10 +1070,14 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   function shortage(): string | null {
     const asked = new Map<string, number>()
     for (const l of filled) if (l.item_id) asked.set(l.item_id, (asked.get(l.item_id) ?? 0) + Number(l.quantity || 0) + Number(l.free || 0))
+    const storeName = storeList.find((w) => w.id === storeId)?.name ?? 'the store'
     for (const [id, want] of asked) {
       const it = (items.data ?? []).find((i) => i.id === id)
-      if (it && it.is_stocked && want > Number(it.available_qty || 0)) {
-        return `Only ${qtyText(String(it.available_qty))} ${it.uom} of ${it.name} in stock, and the bill asks for ${qtyText(String(want))}. Lower the quantity or receive more stock first.`
+      if (!it || !it.is_stocked) continue
+      // Only what the chosen store holds counts, in good condition.
+      const have = (storeStock.data ?? []).filter((r) => r.item_id === id && r.condition === 'good').reduce((t, r) => t + Number(r.available_qty || 0), 0)
+      if (storeStock.data && want > have) {
+        return `Only ${qtyText(String(have))} ${it.uom} of ${it.name} in ${storeName}, and the bill asks for ${qtyText(String(want))}. Choose another store, lower the quantity, or receive more stock first.`
       }
     }
     return null
@@ -1194,6 +1206,15 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
         <label className="sb-f sb-f-date">
           <span>Date{star('invoice_date')}</span>
           <input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} onBlur={() => { if (!invoiceDate) setInvoiceDate(todayISO()) }} />
+        </label>
+    ),
+    store: fm('store') !== 'hide' && (
+        <label className="sb-f">
+          <span>Store{star('store')}</span>
+          <select value={storeId} onChange={(e) => setStoreChoice(e.target.value)} aria-label="Store">
+            {storeList.length === 0 && <option value="">{stores.loading ? 'Loading…' : 'No store yet'}</option>}
+            {storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          </select>
         </label>
     ),
     bill_no: fm('bill_no') !== 'hide' && (
@@ -1470,7 +1491,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
                   <td className="sb-c-free" data-label="Free"><input placeholder="0" inputMode="decimal" value={l.free} onChange={(e) => setLine(l.key, { free: decimal(e.target.value, 3) })} /></td>
                   <td className="sb-c-unit" data-label="Unit"><input placeholder="e.g. Nos" value={isFilled(l) ? l.uom : ''} onChange={(e) => setLine(l.key, { uom: e.target.value })} /></td>
                   <td className="sb-c-rate" data-label="Rate"><input inputMode="decimal" value={l.rate} placeholder={isFilled(l) ? '0' : ''} onChange={(e) => setLine(l.key, { rate: decimal(e.target.value, 2) })} /></td>
-                  <td className="sb-c-dis" data-label={`Discount ${discMode === "pct" ? "%" : "₹"}`}><input inputMode="decimal" value={l.discount} placeholder={isFilled(l) ? '0' : ''} onChange={(e) => setLine(l.key, { discount: decimal(e.target.value, 2, discMode === 'pct' ? 100 : (Number(l.quantity || 0) * Number(l.rate || 0) || undefined)) })} /></td>
+                  <td className="sb-c-dis sb-c-dis1" data-label={`Discount ${discMode === "pct" ? "%" : "₹"}`}><input inputMode="decimal" value={l.discount} placeholder={isFilled(l) ? '0' : ''} onChange={(e) => setLine(l.key, { discount: decimal(e.target.value, 2, discMode === 'pct' ? 100 : (Number(l.quantity || 0) * Number(l.rate || 0) || undefined)) })} /></td>
                   <td className="sb-c-dis" data-label={`Discount 2 ${discMode2 === "pct" ? "%" : "₹"}`}><input inputMode="decimal" value={l.discount2} placeholder={isFilled(l) ? '0' : ''} onChange={(e) => setLine(l.key, { discount2: decimal(e.target.value, 2, discMode2 === 'pct' ? 100 : (Number(l.quantity || 0) * Number(l.rate || 0) || undefined)) })} /></td>
                   <td className="sb-c-gst" data-label="GST %">
                     {isFilled(l) ? (
@@ -1488,7 +1509,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
                   )}
                   <td className="sb-c-amt" data-label="Amount">{m ? fmt(m.amount) : ''}</td>
                   <td className="sb-c-x">
-                    {isFilled(l) && <button type="button" className="sb-del" title="Remove line" aria-label="Remove line" onClick={() => removeLine(l.key)}><IconTrash size={13} /></button>}
+                    {isFilled(l) && <button type="button" className="sb-del" title="Remove line" aria-label="Remove line" onClick={() => removeLine(l.key)}><IconTrash size={17} /></button>}
                   </td>
                 </tr>
               )

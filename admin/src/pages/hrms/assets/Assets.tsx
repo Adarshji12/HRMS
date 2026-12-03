@@ -6,8 +6,9 @@ import { useQuery } from '../../../lib/useQuery'
 import { canAdminister, useAuth } from '../../../lib/auth'
 import { dateTime } from '../../../lib/format'
 import type { User } from '../../../lib/types'
-import { Empty, EmptyState, ErrorNote, Loading, StatTile } from '../../../components/ui'
+import { Empty, EmptyState, ErrorNote, Loading } from '../../../components/ui'
 import { IconCard, IconDownload, IconReturn } from '../../../components/Icons'
+import { Dialog } from '../../crm/parts'
 import {
   ASSET_STATUS_LABEL,
   AssetStatusPill,
@@ -43,44 +44,29 @@ type AssetColumn = ColumnDef & {
   thClass?: string
 }
 
+/* The columns follow the export, field for field, so the list and the downloaded sheet read the same. */
+const dash = '—'
 const ASSET_COLUMNS: AssetColumn[] = [
-  { key: 'asset', label: 'Asset', locked: true, td: (asset) => (
-    <>
-      <div className="as-tag">{asset.asset_tag}</div>
-      {asset.name && <div className="as-name">{asset.name}</div>}
-      {(asset.serial_number || asset.location) && (
-        <div className="as-serial">
-          {[asset.serial_number, asset.location].filter(Boolean).join(' · ')}
-        </div>
-      )}
-    </>
-  ) },
+  { key: 'asset', label: 'Asset tag', locked: true, td: (asset) => <div className="as-tag">{asset.asset_tag}</div> },
+  { key: 'name', label: 'Name', td: (a) => a.name ?? dash },
   { key: 'category', label: 'Category', className: 'as-cat', td: (a) => categoryLabel(a.category) },
+  { key: 'brand', label: 'Brand', td: (a) => a.brand ?? dash },
+  { key: 'model', label: 'Model', td: (a) => a.model_name ?? dash },
+  { key: 'serial', label: 'Serial', td: (a) => a.serial_number ?? dash },
   { key: 'status', label: 'Status', td: (a) => <AssetStatusPill value={a.status} /> },
-  { key: 'holder', label: 'Assigned to', td: (a) => (
-    <>
-      {a.current_holder_name ?? <span className="as-muted">nobody</span>}
-      {a.assigned_at && <div className="as-when">since {dateTime(a.assigned_at)}</div>}
-    </>
-  ) },
-  { key: 'renewal', label: 'Renewal', td: (a) => (
-    <>
-      <RenewalPill asset={a} />
-      {a.renewal_date && a.renewal_state !== 'none' && (
-        <div className="as-when">{day(a.renewal_date)} · {dueText(a)}</div>
-      )}
-    </>
-  ) },
-  { key: 'brand', label: 'Brand', initial: false, td: (a) => a.brand ?? '—' },
-  { key: 'model', label: 'Model', initial: false, td: (a) => a.model_name ?? '—' },
-  { key: 'serial', label: 'Serial / licence key', initial: false, td: (a) => a.serial_number ?? '—' },
-  { key: 'location', label: 'Location', initial: false, td: (a) => a.location ?? '—' },
-  { key: 'vendor', label: 'Vendor', initial: false, td: (a) => a.vendor ?? '—' },
-  { key: 'invoice', label: 'Invoice number', initial: false, td: (a) => a.invoice_number ?? '—' },
-  { key: 'purchase_date', label: 'Purchase date', initial: false, td: (a) => day(a.purchase_date) },
-  { key: 'purchase_cost', label: 'Purchase cost', initial: false, className: 'num', thClass: 'num', td: (a) => rupees(a.purchase_cost_paise) },
-  { key: 'warranty', label: 'Warranty till', initial: false, td: (a) => day(a.warranty_expiry) },
-  { key: 'renewal_cost', label: 'Renewal cost', initial: false, className: 'num', thClass: 'num', td: (a) => rupees(a.renewal_cost_paise) },
+  { key: 'holder', label: 'Assigned to', td: (a) => a.current_holder_name ?? <span className="as-muted">nobody</span> },
+  { key: 'assigned_on', label: 'Assigned on', className: 'crm-nowrap', td: (a) => (a.assigned_at ? day(a.assigned_at.slice(0, 10)) : dash) },
+  { key: 'location', label: 'Location', td: (a) => a.location ?? dash },
+  { key: 'vendor', label: 'Vendor', td: (a) => a.vendor ?? dash },
+  { key: 'invoice', label: 'Invoice', td: (a) => a.invoice_number ?? dash },
+  { key: 'purchase_date', label: 'Purchase date', className: 'crm-nowrap', td: (a) => day(a.purchase_date) },
+  { key: 'purchase_cost', label: 'Purchase cost', className: 'num', thClass: 'num', td: (a) => rupees(a.purchase_cost_paise) },
+  { key: 'warranty', label: 'Warranty till', className: 'crm-nowrap', td: (a) => day(a.warranty_expiry) },
+  { key: 'renewal_due', label: 'Renewal due', className: 'crm-nowrap', td: (a) => (a.renewal_date ? <>{day(a.renewal_date)}{a.renewal_state !== 'none' && <div className="as-when">{dueText(a)}</div>}</> : dash) },
+  { key: 'renewal_cycle', label: 'Renewal cycle', td: (a) => (a.renewal_date ? CYCLE_LABEL[a.renewal_cycle] ?? a.renewal_cycle : dash) },
+  { key: 'renewal_cost', label: 'Renewal cost', className: 'num', thClass: 'num', td: (a) => rupees(a.renewal_cost_paise) },
+  { key: 'renewal', label: 'Renewal status', td: (a) => <RenewalPill asset={a} /> },
+  { key: 'notes', label: 'Notes', td: (a) => a.notes ?? dash },
 ]
 
 // Only the asset tag is required by the server; the category always has a value.
@@ -224,18 +210,6 @@ export default function Assets() {
     return [...all].sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b)))
   }, [assets.data])
 
-  const counts = useMemo(() => {
-    const all = assets.data ?? []
-    const by = (s: string) => all.filter((a) => a.status === s).length
-    return {
-      total: all.length,
-      available: by('available'),
-      assigned: by('assigned'),
-      repair: by('under_repair'),
-      attention: all.filter((a) => a.renewal_state === 'overdue' || a.renewal_state === 'due').length,
-    }
-  }, [assets.data])
-
   if (!allowed) {
     return (
       <div>
@@ -300,26 +274,6 @@ export default function Assets() {
           </button>
         </div>
       </div>
-
-      {(assets.data ?? []).length > 0 && (
-        <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
-          <StatTile label="Total assets" value={String(counts.total)} />
-          <StatTile label="Available" value={String(counts.available)} accent="var(--status-good)" />
-          <StatTile label="Assigned" value={String(counts.assigned)} accent="var(--brand)" />
-          <StatTile
-            label="Under repair"
-            value={String(counts.repair)}
-            meta={counts.repair ? 'cannot be assigned' : undefined}
-            accent={counts.repair ? 'var(--status-warn)' : undefined}
-          />
-          <StatTile
-            label="Renewal due / overdue"
-            value={String(counts.attention)}
-            meta={counts.attention ? 'needs action' : 'all on track'}
-            accent={counts.attention ? 'var(--status-bad)' : undefined}
-          />
-        </div>
-      )}
 
       {(adding || editing) && (
         <AssetForm
@@ -827,7 +781,7 @@ function AssetForm({
   const fieldNodes: Record<string, ReactNode> = {
     asset_tag: (
       <label className="setting">
-        Asset tag / ID <span className="lf-req"> *</span>
+        <span>Asset tag / ID<span className="lf-req"> *</span></span>
         <input
           value={form.asset_tag}
           onChange={(e) => set({ asset_tag: e.target.value })}
@@ -841,7 +795,7 @@ function AssetForm({
     ),
     name: fm('name') !== 'hide' && (
       <label className="setting">
-        Asset name{star('name')}
+        <span>Asset name{star('name')}</span>
         <input
           value={form.name}
           onChange={(e) => set({ name: e.target.value })}
@@ -852,7 +806,7 @@ function AssetForm({
     ),
     category: fm('category') !== 'hide' && (
       <label className="setting">
-        Category{star('category')}
+        <span>Category{star('category')}</span>
         <select value={form.category} onChange={(e) => set({ category: e.target.value })}>
           {categories.map((value) => (
             <option key={value} value={value}>
@@ -874,25 +828,25 @@ function AssetForm({
     ),
     brand: fm('brand') !== 'hide' && (
       <label className="setting">
-        Brand / make{star('brand')}
+        <span>Brand / make{star('brand')}</span>
         <input placeholder="e.g. Dell" value={form.brand} onChange={(e) => set({ brand: e.target.value })} maxLength={120} />
       </label>
     ),
     model_name: fm('model_name') !== 'hide' && (
       <label className="setting">
-        Model{star('model_name')}
+        <span>Model{star('model_name')}</span>
         <input placeholder="e.g. Latitude 5440" value={form.model_name} onChange={(e) => set({ model_name: e.target.value })} maxLength={120} />
       </label>
     ),
     serial_number: fm('serial_number') !== 'hide' && (
       <label className="setting">
-        Serial / licence key / reg. no.{star('serial_number')}
+        <span>Serial / licence key / reg. no.{star('serial_number')}</span>
         <input placeholder="e.g. SN-7H2K9Q1" value={form.serial_number} onChange={(e) => set({ serial_number: e.target.value })} maxLength={120} />
       </label>
     ),
     location: fm('location') !== 'hide' && (
       <label className="setting">
-        Location{star('location')}
+        <span>Location{star('location')}</span>
         <input
           value={form.location}
           onChange={(e) => set({ location: e.target.value })}
@@ -903,7 +857,7 @@ function AssetForm({
     ),
     status: fm('status') !== 'hide' && (
       <label className="setting">
-        Status{star('status')}
+        <span>Status{star('status')}</span>
         <select value={form.status} onChange={(e) => set({ status: e.target.value })} disabled={held}>
           {SETTABLE_STATUSES.map((value) => (
             <option key={value} value={value}>
@@ -920,25 +874,25 @@ function AssetForm({
     ),
     vendor: fm('vendor') !== 'hide' && (
       <label className="setting">
-        Supplier{star('vendor')}
+        <span>Supplier{star('vendor')}</span>
         <input placeholder="e.g. Croma Retail Pvt Ltd" value={form.vendor} onChange={(e) => set({ vendor: e.target.value })} maxLength={160} />
       </label>
     ),
     invoice_number: fm('invoice_number') !== 'hide' && (
       <label className="setting">
-        Invoice number{star('invoice_number')}
+        <span>Invoice number{star('invoice_number')}</span>
         <input placeholder="e.g. INV-2024-0183" value={form.invoice_number} onChange={(e) => set({ invoice_number: e.target.value })} maxLength={80} />
       </label>
     ),
     purchase_date: fm('purchase_date') !== 'hide' && (
       <label className="setting">
-        Purchase date{star('purchase_date')}
+        <span>Purchase date{star('purchase_date')}</span>
         <input type="date" value={form.purchase_date} onChange={(e) => set({ purchase_date: e.target.value })} />
       </label>
     ),
     purchase_cost: fm('purchase_cost') !== 'hide' && (
       <label className="setting">
-        Purchase cost (₹){star('purchase_cost')}
+        <span>Purchase cost (₹){star('purchase_cost')}</span>
         <input
           value={form.purchase_cost}
           onChange={(e) => set({ purchase_cost: e.target.value })}
@@ -949,7 +903,7 @@ function AssetForm({
     ),
     warranty_expiry: fm('warranty_expiry') !== 'hide' && (
       <label className="setting">
-        Warranty valid till{star('warranty_expiry')}
+        <span>Warranty valid till{star('warranty_expiry')}</span>
         <input type="date" value={form.warranty_expiry} onChange={(e) => set({ warranty_expiry: e.target.value })} />
       </label>
     ),
@@ -961,7 +915,7 @@ function AssetForm({
     ),
     renewal_date: tracksRenewal && (
       <label className="setting">
-        Next renewal date <span className="lf-req"> *</span>
+        <span>Next renewal date<span className="lf-req"> *</span></span>
         <input
           type="date"
           value={form.renewal_date}
@@ -972,7 +926,7 @@ function AssetForm({
     ),
     renewal_cycle: tracksRenewal && fm('renewal_cycle') !== 'hide' && (
       <label className="setting">
-        Renews every{star('renewal_cycle')}
+        <span>Renews every{star('renewal_cycle')}</span>
         <select value={form.renewal_cycle} onChange={(e) => set({ renewal_cycle: e.target.value })}>
           {Object.entries(CYCLE_LABEL).map(([value, label]) => (
             <option key={value} value={value}>
@@ -984,7 +938,7 @@ function AssetForm({
     ),
     renewal_cost: tracksRenewal && fm('renewal_cost') !== 'hide' && (
       <label className="setting">
-        Renewal cost (₹){star('renewal_cost')}
+        <span>Renewal cost (₹){star('renewal_cost')}</span>
         <input
           value={form.renewal_cost}
           onChange={(e) => set({ renewal_cost: e.target.value })}
@@ -995,7 +949,7 @@ function AssetForm({
     ),
     reminder_days: tracksRenewal && fm('reminder_days') !== 'hide' && (
       <label className="setting">
-        Remind me (days before){star('reminder_days')}
+        <span>Remind me (days before){star('reminder_days')}</span>
         <input placeholder="30"
           type="number"
           min={0}
@@ -1014,7 +968,7 @@ function AssetForm({
     ),
     assign_to: !asset && fm('assign_to') !== 'hide' && (
       <label className="setting">
-        Assign to employee{star('assign_to')}
+        <span>Assign to employee{star('assign_to')}</span>
         <select
           value={assignTo}
           onChange={(e) => setAssignTo(e.target.value)}
@@ -1034,7 +988,7 @@ function AssetForm({
     ),
     notes: fm('notes') !== 'hide' && (
       <label className="setting" style={{ display: 'grid' }}>
-        Notes{star('notes')}
+        <span>Notes{star('notes')}</span>
         <textarea
           value={form.notes}
           onChange={(e) => set({ notes: e.target.value })}
@@ -1049,14 +1003,25 @@ function AssetForm({
     fields.orderOf(section).map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)
 
   return (
-    <form className="card" style={{ marginBottom: 16 }} onSubmit={submit}>
-      <div className="card-head">
-        <h2 className="card-title">{asset ? `Edit ${asset.asset_tag}` : 'Add an asset'}</h2>
-        <div className="lf-settings">
+    <Dialog
+      wide
+      title={asset ? `Edit ${asset.asset_tag}` : 'Add an asset'}
+      onClose={onCancel}
+      footer={
+        <>
+          {missing && <span className="lf-foot-note lf-foot-link">Fill in the fields marked <b className="lf-req">*</b></span>}
+          <button type="button" className="btn crm-push" onClick={onCancel}>Cancel</button>
+          <button type="submit" form="asset-form" className="btn btn-primary" disabled={busy || missing}>
+            {busy ? 'Saving…' : asset ? 'Save changes' : 'Save asset'}
+          </button>
+        </>
+      }
+    >
+      <form id="asset-form" className="as-dialog-body" onSubmit={submit}>
+        <div className="lf-settings" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
           <FieldSettings defs={ASSET_FIELDS} sections={ASSET_SECTIONS} modes={fields.modes} order={fields.order}
                          onSave={fields.save} onReset={fields.reset} />
         </div>
-      </div>
       {error && (
         <div style={{ marginBottom: 12 }}>
           <ErrorNote>{error}</ErrorNote>
@@ -1064,33 +1029,25 @@ function AssetForm({
       )}
 
       <h3 className="as-subhead">Basic details</h3>
-      <div className="settings-grid">{fieldsOf('basic')}</div>
+      <div className="settings-grid as-fields">{fieldsOf('basic')}</div>
 
       <h3 className="as-subhead">Purchase &amp; warranty</h3>
-      <div className="settings-grid">{fieldsOf('purchase')}</div>
+      <div className="settings-grid as-fields">{fieldsOf('purchase')}</div>
 
       <h3 className="as-subhead">Renewal</h3>
-      <div className="settings-grid">{fieldsOf('renewal')}</div>
+      <div className="settings-grid as-fields">{fieldsOf('renewal')}</div>
 
       {!asset && (
         <>
           <h3 className="as-subhead">Assign (optional)</h3>
-          <div className="settings-grid">{fieldsOf('assign')}</div>
+          <div className="settings-grid as-fields">{fieldsOf('assign')}</div>
         </>
       )}
 
       <div style={{ marginTop: 14 }}>{fieldsOf('notes')}</div>
 
-      <div className="btn-group" style={{ marginTop: 14 }}>
-        <button className="btn btn-primary" disabled={busy || missing}>
-          {busy ? 'Saving…' : asset ? 'Save changes' : 'Save asset'}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          Cancel
-        </button>
-        {missing && <span className="as-muted">Fill in the fields marked <b className="lf-req">*</b>.</span>}
-      </div>
-    </form>
+      </form>
+    </Dialog>
   )
 }
 

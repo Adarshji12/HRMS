@@ -340,9 +340,7 @@ def _notify_decision(
 
 def _console_url(org_id: uuid.UUID, db: DbSession, path: str) -> str:
     org = db.get(Organization, org_id)
-    port = f":{settings.public_port}" if settings.public_port else ""
-    slug = org.slug if org else ""
-    return f"{settings.public_scheme}://{slug}.{settings.base_domain}{port}{path}"
+    return settings.tenant_url(org.slug if org else "", path)
 
 
 @router.post("/{user_id}/approve")

@@ -129,3 +129,8 @@
 .vc-themed .vc-grid2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .vc-table th.vc-act, .vc-table td.vc-act { width: 80px; text-align: right; padding-right: 18px; white-space: nowrap; }
 .vc-themed .vc-lines td.vc-x { align-self: end; justify-content: flex-end; flex-direction: row; }
+
+/* Receipt / Payment: the bills a party can settle, under the postings. */
+.vc-settle-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.vc-settle-foot .vc-ledger-note { margin: 0 0 0 auto; }
+.vc-lines tr.is-on td input { border-color: var(--brand) !important; }

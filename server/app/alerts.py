@@ -58,8 +58,7 @@ SILENT_AFTER_MINUTES = 30
 
 def _console_url(org: Organization, path: str = "/") -> str:
     """The tenant's own address. Links into someone else's workspace are noise."""
-    port = f":{settings.public_port}" if settings.public_port else ""
-    return f"{settings.public_scheme}://{org.slug}.{settings.base_domain}{port}{path}"
+    return settings.tenant_url(org.slug, path)
 
 
 def _org_tz(db: Session, org: Organization) -> str:

@@ -5,7 +5,7 @@
    its debits and credits balance. A receipt credits the party and debits the cash or bank the money landed in; a
    payment is the reverse. The lines are free, so the same form records an expense, a transfer or an adjustment. */
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../../styles/erp-voucher.css'
 import { useQuery } from '../../lib/useQuery'
@@ -16,7 +16,7 @@ import { IconDownload, IconPlus, IconSearch, IconSheet, IconTrash } from '../../
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
 import { CrmPage } from '../crm/parts'
 import { DateText, Dialog, ReasonDialog, SearchSelect, useAccess, useRun } from './parts'
-import { erp, rupees, type Ledger, type Voucher, type VoucherType } from './api'
+import { erp, rupees, type Ledger, type Voucher, type VoucherPending, type VoucherType } from './api'
 
 const TITLE: Record<VoucherType, { noun: string; base: string }> = {
   receipt: { noun: 'Receipt', base: '/erp/receipt-voucher' },
@@ -157,6 +157,15 @@ export function VoucherBook({ type, startNew }: { type: VoucherType; startNew?: 
                     </tbody>
                   </table>
                 ) : <p className="vc-none">—</p>}
+                {current?.allocations && current.allocations.length > 0 && (
+                  <>
+                    <h2 style={{ marginTop: 12 }}>Settled bills</h2>
+                    <table className="vc-post">
+                      <thead><tr><th>Bill</th><th className="num">Amount</th></tr></thead>
+                      <tbody>{current.allocations.map((a, i) => <tr key={i}><td>{a.doc_number ?? '—'}</td><td className="num">{money(Number(a.amount))}</td></tr>)}</tbody>
+                    </table>
+                  </>
+                )}
               </section>
               <section className="card vc-info">
                 <h2>Entry &amp; narration</h2>
@@ -205,6 +214,40 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
   const number = useQuery(`voucher-number-${type}-${date}`, () => erp.voucherNumber(type, date))
   const save = useRun()
 
+  /* The party is the first line (a receipt credits the customer, a payment debits the supplier). Its pending bills are
+     offered to settle; whatever is entered becomes the voucher's amount, and any amount beyond stays on account. */
+  const party = lines[0]
+  const [pendingDocs, setPendingDocs] = useState<VoucherPending[] | null>(null)
+  const [settle, setSettle] = useState<Record<string, string>>({})
+  const docKey = (d: VoucherPending) => `${d.doc_type}:${d.id}`
+  const settled = (pendingDocs ?? []).reduce((n, d) => n + Number(settle[docKey(d)] || 0), 0)
+  const partyAmount = Number(party.amount || 0)
+  useEffect(() => {
+    setSettle({})
+    if (!party.ledger) { setPendingDocs(null); return }
+    let live = true
+    setPendingDocs(null)
+    erp.voucherPending(type, party.ledger).then((rows) => { if (live) setPendingDocs(rows) }).catch(() => { if (live) setPendingDocs([]) })
+    return () => { live = false }
+  }, [party.ledger, type])
+
+  /** The settled total becomes the voucher's amount on its two lines (or on the party line when there are more). */
+  function applySettled(next: Record<string, string>) {
+    setSettle(next)
+    const total = (pendingDocs ?? []).reduce((n, d) => n + Number(next[docKey(d)] || 0), 0)
+    if (total <= 0) return
+    const amount = total.toFixed(2)
+    setLines((rows) => rows.map((r, i) => (i === 0 || rows.length === 2 ? { ...r, amount } : r)))
+  }
+  function changeSettle(d: VoucherPending, value: string) {
+    const clean = value.replace(/[^0-9.]/g, '')
+    const capped = Number(clean) > Number(d.pending) ? d.pending : clean
+    applySettled({ ...settle, [docKey(d)]: capped })
+  }
+  function settleAll() {
+    applySettled(Object.fromEntries((pendingDocs ?? []).map((d) => [docKey(d), d.pending])))
+  }
+
   const options = useMemo(
     () => (ledgers.data ?? []).filter((l) => l.is_active).map((l) => ({ value: l.id, label: l.name, hint: l.account_group })),
     [ledgers.data],
@@ -237,7 +280,8 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
   )
   const filled = lines.filter((l) => l.ledger && Number(l.amount) > 0)
   const balanced = totals.dr > 0 && Math.abs(totals.dr - totals.cr) < 0.005
-  const complete = balanced && filled.length === lines.length
+  const settledTooMuch = settled > partyAmount + 0.005
+  const complete = balanced && filled.length === lines.length && !settledTooMuch
   const focused = lines[focus]?.ledger ? byId.get(lines[focus].ledger) : undefined
 
   async function submit() {
@@ -245,6 +289,7 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
       voucher_date: date,
       narration: narration.trim() || null,
       lines: lines.map((l) => ({ ledger_id: l.ledger, entry: l.entry, amount: Number(l.amount).toFixed(2), narration: l.narration.trim() || null })),
+      allocations: (pendingDocs ?? []).filter((d) => Number(settle[docKey(d)]) > 0).map((d) => ({ doc_type: d.doc_type, doc_id: d.id, amount: Number(settle[docKey(d)]).toFixed(2) })),
     }), `That ${type} could not be saved`)
     if (saved) onSaved()
   }
@@ -258,7 +303,7 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
       footer={
         <>
           {save.error && <span className="error">{save.error}</span>}
-          {!save.error && !complete && <span className="lf-foot-note lf-foot-link">Pick a ledger and an amount on every line, and balance debit with credit</span>}
+          {!save.error && !complete && <span className="lf-foot-note lf-foot-link">{settledTooMuch ? 'The bills settled add up to more than the voucher amount' : 'Pick a ledger and an amount on every line, and balance debit with credit'}</span>}
           <button className="btn crm-push" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={!complete || save.busy} onClick={submit}>{save.busy ? 'Saving…' : 'Save'}</button>
         </>
@@ -334,6 +379,45 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
             </table>
           </div>
           <button className="btn vc-add" onClick={() => setLines((rows) => [...rows, blank(totals.dr > totals.cr ? 'cr' : 'dr')])}><IconPlus size={14} /> Add line</button>
+          {party.ledger && (
+            <>
+              <h3 className="vc-sec"><IconSheet size={15} /> {type === 'receipt' ? 'Settle sale bills' : 'Settle purchase bills'}</h3>
+              <div className="vc-posts">
+                {pendingDocs === null ? <p className="vc-none">Loading bills…</p> : pendingDocs.length === 0 ? (
+                  <p className="vc-none">{type === 'receipt' ? 'This customer has no pending sale bills.' : 'This supplier has no pending purchase bills.'} The amount stays on account.</p>
+                ) : (
+                  <table className="table vc-lines">
+                    <thead><tr><th>Bill no.</th><th>Date</th><th>Due</th><th className="num">Bill amount</th><th className="num">Pending</th><th className="num">Settle</th></tr></thead>
+                    <tbody>
+                      {pendingDocs.map((d) => {
+                        const k = docKey(d)
+                        return (
+                          <tr key={k} className={Number(settle[k]) > 0 ? 'is-on' : ''}>
+                            <td data-label="Bill no."><b>{d.number}</b></td>
+                            <td data-label="Date"><DateText iso={d.date} /></td>
+                            <td data-label="Due">{d.due_date ? <DateText iso={d.due_date} /> : '—'}</td>
+                            <td className="num" data-label="Bill amount">{money(Number(d.total))}</td>
+                            <td className="num" data-label="Pending">{money(Number(d.pending))}</td>
+                            <td className="num" data-label="Settle">
+                              <input inputMode="decimal" value={settle[k] ?? ''} placeholder="0.00" aria-label={`Settle ${d.number}`}
+                                     onChange={(e) => changeSettle(d, e.target.value)} onDoubleClick={() => changeSettle(d, d.pending)} />
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+              {pendingDocs && pendingDocs.length > 0 && (
+                <div className="vc-settle-foot">
+                  <button type="button" className="btn" onClick={settleAll}>Settle all</button>
+                  <button type="button" className="btn" onClick={() => { setSettle({}) }} disabled={settled === 0}>Clear</button>
+                  <span className="vc-ledger-note">Settled <b>{money(settled)}</b>{partyAmount > settled ? <> · on account <b>{money(partyAmount - settled)}</b></> : null}</span>
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
     </Dialog>

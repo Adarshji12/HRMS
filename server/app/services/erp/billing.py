@@ -38,6 +38,7 @@ from app.models.erp import (
     ErpInvoiceLine,
     ErpItem,
     ErpReceipt,
+    ErpWarehouse,
     ErpSalesOrder,
     ErpSalesOrderLine,
     InvoiceKind,
@@ -367,6 +368,9 @@ def save_manual(db: Session, viewer: User, payload: S.InvoiceIn, invoice_id: uui
                        invoice_date=payload.invoice_date, place_of_supply=payload.place_of_supply, sales_order=so)
     if walkin_name:
         inv.customer_name = walkin_name
+    if payload.warehouse_id:
+        get_owned(db, ErpWarehouse, viewer.org_id, payload.warehouse_id, "store")
+    inv.warehouse_id = payload.warehouse_id
     inv.notes = payload.notes
     if payload.due_date is not None:
         if payload.due_date < inv.invoice_date:
@@ -616,7 +620,7 @@ def _take_stock(db: Session, viewer: User, inv: ErpInvoice) -> None:
         return
     lines = [(ln.item_id, qty(ln.quantity), None) for ln in inv.lines if ln.item_id and not getattr(ln, "is_charge", False)]
     doc_stock.move_lines(db, viewer, lines=lines, direction=-1, kind=MovementKind.ISSUE, ref_type="invoice", ref_id=inv.id,
-                         ref_number=inv.number, warehouse_id=None)
+                         ref_number=inv.number, warehouse_id=inv.warehouse_id)
 
 
 def post_invoice(db: Session, viewer: User, invoice_id: uuid.UUID, request: Request | None = None) -> dict:

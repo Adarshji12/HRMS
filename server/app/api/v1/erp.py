@@ -1078,6 +1078,12 @@ def voucher_ledger_balance(ledger_id: uuid.UUID, viewer: CurrentUser, db: DbSess
     return vouchers.ledger_balance(db, viewer, ledger_id)
 
 
+@router.get("/vouchers/{voucher_type}/pending")
+def voucher_pending(voucher_type: str, ledger_id: uuid.UUID, viewer: CurrentUser, db: DbSession) -> list[dict]:
+    """The bills a receipt (sale) or payment (purchase) can settle for this party."""
+    return vouchers.pending_documents(db, viewer, voucher_type, ledger_id)
+
+
 @router.get("/vouchers/{voucher_type}/next-number")
 def voucher_next_number(voucher_type: str, viewer: CurrentUser, db: DbSession, on: date | None = None) -> dict:
     return vouchers.next_voucher_number(db, viewer, voucher_type, on or date.today())

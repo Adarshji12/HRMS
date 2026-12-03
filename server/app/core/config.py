@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     # "<slug>.localhost", which browsers resolve to 127.0.0.1 without any hosts
     # file entry.
     base_domain: str = "localhost"
+    #: False for a deployment on one address (https://erp.example.com): companies have no <slug>. host of their own,
+    #: so every link built for them points at the base domain itself.
+    tenant_subdomains: bool = True
     # Where signup and other tenant-less pages live. Must not collide with a slug.
     marketing_host: str = "app"
     # Scheme + host used when building links in emails.
@@ -212,7 +215,8 @@ class Settings(BaseSettings):
 
     def tenant_url(self, slug: str, path: str = "") -> str:
         port = f":{self.public_port}" if self.public_port else ""
-        return f"{self.public_scheme}://{slug}.{self.base_domain}{port}{path}"
+        host = f"{slug}.{self.base_domain}" if self.tenant_subdomains else self.base_domain
+        return f"{self.public_scheme}://{host}{port}{path}"
 
     def marketing_url(self, path: str = "") -> str:
         port = f":{self.public_port}" if self.public_port else ""

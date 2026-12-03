@@ -613,6 +613,8 @@ class InvoiceIn(_In):
     walkin_id: uuid.UUID | None = None
     walkin_bill: bool = False
     sales_order_id: uuid.UUID | None = None
+    #: The store the stock comes out of; left out, the default store.
+    warehouse_id: uuid.UUID | None = None
     invoice_date: date | None = None
     #: Left out, the customer's credit days from the invoice date.
     due_date: date | None = None
@@ -1044,7 +1046,17 @@ class VoucherLineIn(_In):
     narration: str | None = Field(default=None, max_length=200)
 
 
+class VoucherAllocationIn(_In):
+    """An amount of the voucher settling one bill."""
+
+    doc_type: Literal["invoice", "sale_bill"]
+    doc_id: uuid.UUID
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+
+
 class VoucherIn(_In):
     voucher_date: date
     lines: list[VoucherLineIn] = Field(min_length=2, max_length=60)
     narration: str | None = Field(default=None, max_length=1000)
+    #: The bills this settles (sale bills for a receipt, purchase bills for a payment); the rest stays on account.
+    allocations: list[VoucherAllocationIn] = Field(default_factory=list, max_length=200)

@@ -185,3 +185,62 @@ def test_a_sale_brought_in_from_a_pending_order_claims_its_lines(client, acme, c
     ok(client.delete(f"{API}/invoices/{inv['id']}", headers=acme.headers()), 204) if False else client.delete(f"{API}/invoices/{inv['id']}", headers=acme.headers())
     back = ok(client.get(f"{API}/sales-orders", params={"status": "pending", "customer_id": customer["id"]}, headers=acme.headers()))
     assert back[0]["lines"][0]["bill_pending_qty"] == "4.000"
+
+
+def test_a_sale_takes_its_stock_from_the_store_chosen(client, acme):
+    from tests.test_erp import _customer
+    first = _warehouse(client, acme)
+    second = ok(client.post(f"{API}/warehouses", json={"name": "Second Store"}, headers=acme.headers()), 201)
+    item = _item(client, acme, code="ST-1")
+    ledger = _ledger(client, acme, name="Store Supplier")
+    ok(_doc(client, acme, "purchase", item, 10, ledger_id=ledger["id"], warehouse_id=second["id"]), 201)
+    customer = _customer(client, acme)
+    body = {"kind": "service", "customer_id": customer["id"], "invoice_date": "2026-10-01", "warehouse_id": second["id"],
+            "lines": [{"item_id": item["id"], "description": "x", "quantity": "4", "rate": "100"}]}
+    inv = ok(client.post(f"{API}/invoices", json=body, headers=acme.headers()), 201)
+    assert inv["warehouse_id"] == second["id"]
+    ok(client.post(f"{API}/invoices/{inv['id']}/post", headers=acme.headers()))
+    stock = {r["warehouse_id"]: float(r["quantity"]) for r in ok(client.get(f"{API}/stock", params={"item_id": item["id"]}, headers=acme.headers()))}
+    assert stock.get(second["id"]) == 6 and first["id"] not in stock
+
+
+def test_a_payment_settles_a_purchase_bill_and_cancelling_gives_it_back(client, acme):
+    _warehouse(client, acme)
+    supplier = _ledger(client, acme, name="Pay Supplier")
+    cash = _ledger(client, acme, name="Cash Box", account_group="Cash-in-Hand")
+    item = _item(client, acme, code="PAY-1")
+    bill = ok(_doc(client, acme, "purchase", item, 2, ledger_id=supplier["id"], supplier_inv_no="P-9"), 201)
+    pending = ok(client.get(f"{API}/vouchers/payment/pending", params={"ledger_id": supplier["id"]}, headers=acme.headers()))
+    assert [p["id"] for p in pending] == [bill["id"]] and pending[0]["pending"] == bill["balance"]
+    total = float(bill["balance"])
+    body = {"voucher_date": "2026-12-01", "lines": [
+        {"ledger_id": supplier["id"], "entry": "dr", "amount": "100.00"}, {"ledger_id": cash["id"], "entry": "cr", "amount": "100.00"}],
+        "allocations": [{"doc_type": "sale_bill", "doc_id": bill["id"], "amount": "100.00"}]}
+    voucher = ok(client.post(f"{API}/vouchers/payment", json=body, headers=acme.headers()), 201)
+    assert voucher["allocations"][0]["amount"] == "100.00"
+    left = ok(client.get(f"{API}/vouchers/payment/pending", params={"ledger_id": supplier["id"]}, headers=acme.headers()))
+    assert float(left[0]["pending"]) == round(total - 100, 2)
+    # more than is pending, or than the voucher carries, is refused
+    big = {**body, "allocations": [{"doc_type": "sale_bill", "doc_id": bill["id"], "amount": str(total)}]}
+    assert client.post(f"{API}/vouchers/payment", json=big, headers=acme.headers()).status_code == 422
+    ok(client.post(f"{API}/vouchers/item/{voucher['id']}/cancel", json={"reason": "wrong"}, headers=acme.headers()))
+    back = ok(client.get(f"{API}/vouchers/payment/pending", params={"ledger_id": supplier["id"]}, headers=acme.headers()))
+    assert float(back[0]["pending"]) == total
+
+
+def test_a_receipt_settles_a_posted_sale_invoice(client, acme):
+    from tests.test_erp import _customer
+    ledger = _ledger(client, acme, name="Recv Customer", account_group="Sundry Debtors")
+    cash = _ledger(client, acme, name="Cash Box 2", account_group="Cash-in-Hand")
+    made = ok(client.post(f"{API}/customers/from-ledger", json={"ledger_id": ledger["id"]}, headers=acme.headers()))
+    inv = ok(client.post(f"{API}/invoices", json={"kind": "service", "customer_id": made["customer_id"], "invoice_date": "2026-10-01",
+             "lines": [{"description": "Service", "quantity": "1", "rate": "1000"}]}, headers=acme.headers()), 201)
+    ok(client.post(f"{API}/invoices/{inv['id']}/post", headers=acme.headers()))
+    pending = ok(client.get(f"{API}/vouchers/receipt/pending", params={"ledger_id": ledger["id"]}, headers=acme.headers()))
+    assert [p["id"] for p in pending] == [inv["id"]]
+    body = {"voucher_date": "2026-12-01", "lines": [
+        {"ledger_id": cash["id"], "entry": "dr", "amount": "400.00"}, {"ledger_id": ledger["id"], "entry": "cr", "amount": "400.00"}],
+        "allocations": [{"doc_type": "invoice", "doc_id": inv["id"], "amount": "400.00"}]}
+    ok(client.post(f"{API}/vouchers/receipt", json=body, headers=acme.headers()), 201)
+    after = ok(client.get(f"{API}/invoices/{inv['id']}", headers=acme.headers()))
+    assert float(after["outstanding"]) == float(inv["grand_total"]) - 400

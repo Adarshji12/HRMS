@@ -126,8 +126,8 @@
 
 /* The old sheet forced spans with !important; one row here: party 5, bill no. 3, date 2, type 2. */
 .sb-themed:not(.sbe) .sb-head > .sb-f { grid-column: span 2 !important; height: auto !important; }
-.sb-themed:not(.sbe) .sb-head > .sb-f.sb-f-name { grid-column: span 5 !important; }
-.sb-themed:not(.sbe) .sb-head > .sb-f.sb-f-billno { grid-column: span 3 !important; }
+.sb-themed:not(.sbe) .sb-head > .sb-f.sb-f-name { grid-column: span 4 !important; }
+.sb-themed:not(.sbe) .sb-head > .sb-f.sb-f-billno { grid-column: span 2 !important; }
 .sb-themed:not(.sbe) .sb-head > .sb-f.sb-f-date { grid-column: span 2 !important; }
 @media (max-width: 1100px) { .sb-themed .sb-head > .sb-f, .sb-themed .sb-head > .sb-f.sb-f-name, .sb-themed .sb-head > .sb-f.sb-f-billno, .sb-themed:not(.sbe) .sb-head > .sb-f.sb-f-date { grid-column: span 6 !important; } }
 
@@ -246,3 +246,23 @@
 .sb-themed.sbe.stk .sb-grid td.sb-c-amt { grid-column: span 2; align-self: end; }
 
 .sb-themed.sbe.stk .sb-grid td.sb-c-x { grid-column: span 1; align-self: end; }
+
+/* The Sale bill's item card: the second line starts under the item name and ends under the rate, with the amount at the right edge. */
+@media (min-width: 901px) {
+  .sb-themed:not(.sbe):not(.sof) .sb-grid td.sb-c-dis1 { grid-column: 2 / span 2; }
+  .sb-themed:not(.sbe):not(.sof) .sb-grid td.sb-c-dis { grid-column: span 2; }
+  .sb-themed:not(.sbe):not(.sof) .sb-grid td.sb-c-dis1 + td.sb-c-dis { grid-column: span 2; }
+  .sb-themed:not(.sbe):not(.sof) .sb-grid td.sb-c-gst, .sb-themed:not(.sbe):not(.sof) .sb-grid td.sb-c-cess { grid-column: span 2; }
+  .sb-themed:not(.sbe):not(.sof) .sb-grid td.sb-c-x { grid-column: 13; order: 3; align-self: end; justify-self: end; }
+  .sb-themed:not(.sbe):not(.sof) .sb-grid td.sb-c-x .sb-del { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 8px; }
+  .sb-themed:not(.sbe):not(.sof) .sb-grid td.sb-c-amt {
+    grid-column: 11 / span 2; order: 2; align-self: end; justify-self: end; justify-content: center; align-items: center; min-height: 38px;
+    min-width: 112px; width: auto; background: var(--brand-soft); border-radius: 8px; padding: 0 12px !important; color: var(--brand); font-size: 15px;
+  }
+  .sb-themed:not(.sbe):not(.sof) .sb-grid td.sb-c-amt::before { display: none; }
+}
+/* A card, not a table: the active row tints the whole card, never the cells (which left strips behind each label). */
+.sb-themed:not(.sbe):not(.sof) .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) td { background: transparent !important; }
+.sb-themed:not(.sbe):not(.sof) .sb-grid tbody tr.is-active { background: color-mix(in srgb, var(--brand-soft) 35%, var(--surface-1)); }
+.sb-themed:not(.sbe):not(.sof) .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) td.sb-c-amt { background: var(--brand-soft) !important; }
+.sb-themed:not(.sbe):not(.sof) .sb-grid tbody tr.is-active td.sb-c-sr { box-shadow: none; }

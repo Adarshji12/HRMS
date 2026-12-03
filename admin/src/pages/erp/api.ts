@@ -213,9 +213,17 @@ export interface Voucher {
   narration: string | null; amount: string; status: 'posted' | 'cancelled'
   debit: string; credit: string; entered_at: string | null; entered_by: string | null
   cancel_reason: string | null; postings: VoucherPosting[]
+  /** The bills this voucher settled. */
+  allocations?: Array<{ doc_type: string; doc_number: string | null; amount: string }>
+}
+
+/** A bill a receipt or payment can still settle. */
+export interface VoucherPending {
+  doc_type: 'invoice' | 'sale_bill'; id: string; number: string | null; date: string; due_date: string | null; total: string; pending: string
 }
 
 export interface VoucherBody {
+  allocations?: Array<{ doc_type: 'invoice' | 'sale_bill'; doc_id: string; amount: string }>
   voucher_date: string
   narration: string | null
   lines: Array<{ ledger_id: string; entry: 'dr' | 'cr'; amount: string; narration: string | null }>
@@ -885,6 +893,8 @@ export interface InvoiceReceipt {
 export interface Invoice {
   id: string
   number: string | null
+  /** The store the stock came out of. */
+  warehouse_id?: string | null
   kind: 'product' | 'service' | 'milestone' | 'proforma' | 'credit_note'
   customer_id: string
   customer_name: string
@@ -1106,6 +1116,7 @@ export const erp = {
   accountGroups: () => api.get<AccountGroup[]>(`${B}/account-groups`),
   addAccountGroup: (body: Body) => api.post<AccountGroup>(`${B}/account-groups`, body),
   vouchers: (type: VoucherType, p: { start?: string; end?: string } = {}) => api.get<Voucher[]>(`${B}/vouchers/${type}${qs(p)}`),
+  voucherPending: (type: VoucherType, ledgerId: string) => api.get<VoucherPending[]>(`${B}/vouchers/${type}/pending${qs({ ledger_id: ledgerId })}`),
   voucherNumber: (type: VoucherType, on: string) => api.get<{ number: string }>(`${B}/vouchers/${type}/next-number${qs({ on })}`),
   createVoucher: (type: VoucherType, body: VoucherBody) => api.post<Voucher>(`${B}/vouchers/${type}`, body),
   cancelVoucher: (id: string, reason: string) => api.post<Voucher>(`${B}/vouchers/item/${id}/cancel`, { reason }),

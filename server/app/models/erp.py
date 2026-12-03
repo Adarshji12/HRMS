@@ -1468,6 +1468,8 @@ class ErpInvoice(UUIDMixin, TimestampMixin, Base):
     customer_po_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
     #: GST payable by the recipient under reverse charge — printed on the invoice.
     reverse_charge: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    #: The store a Sale-screen invoice takes its stock from; left empty, the default store.
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("erp_warehouses.id", ondelete="SET NULL"), nullable=True)
     #: Transport, all optional: what the goods travelled under.
     dispatch_doc_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
     transporter_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -1860,6 +1862,8 @@ class ErpSaleBill(UUIDMixin, TimestampMixin, Base):
     discount_total: Mapped[Decimal] = mapped_column(MONEY, default=ZERO, nullable=False)
     tax_total: Mapped[Decimal] = mapped_column(MONEY, default=ZERO, nullable=False)
     grand_total: Mapped[Decimal] = mapped_column(MONEY, default=ZERO, nullable=False)
+    #: What receipts or payments have settled so far; the balance is the total less this.
+    amount_settled: Mapped[Decimal] = mapped_column(MONEY, default=ZERO, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[uuid.UUID | None] = _user_fk()
 
@@ -1914,6 +1918,21 @@ class ErpVoucher(UUIDMixin, TimestampMixin, Base):
     lines: Mapped[list["ErpVoucherLine"]] = relationship(
         back_populates="voucher", cascade="all, delete-orphan", order_by="ErpVoucherLine.sort_order"
     )
+    allocations: Mapped[list["ErpVoucherAllocation"]] = relationship(cascade="all, delete-orphan")
+
+
+class ErpVoucherAllocation(UUIDMixin, Base):
+    """What a receipt or payment settled: an amount against one sale invoice, sale bill or purchase bill."""
+
+    __tablename__ = "erp_voucher_allocations"
+
+    org_id: Mapped[uuid.UUID] = _org_fk()
+    voucher_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("erp_vouchers.id", ondelete="CASCADE"), nullable=False, index=True)
+    #: invoice | sale_bill
+    doc_type: Mapped[str] = mapped_column(String(12), nullable=False)
+    doc_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
+    doc_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    amount: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
 
 
 class ErpVoucherLine(UUIDMixin, Base):

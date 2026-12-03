@@ -119,8 +119,7 @@ def agent_login(
 
 
 def _org_console_url(org) -> str:
-    port = f":{app_settings.public_port}" if app_settings.public_port else ""
-    return f"{app_settings.public_scheme}://{org.slug}.{app_settings.base_domain}{port}/"
+    return app_settings.tenant_url(org.slug, "/")
 
 
 def _bind_device(

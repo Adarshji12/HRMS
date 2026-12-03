@@ -17,7 +17,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import User
-from app.models.erp import ErpLedger, ErpVoucher, ErpVoucherLine
+from app.models.erp import (
+    ErpCustomerAccount, ErpInvoice, ErpLedger, ErpSaleBill, ErpVoucher, ErpVoucherAllocation, ErpVoucherLine, InvoiceKind,
+    InvoiceStatus,
+)
 from app.schemas import erp as S
 from app.services.erp import bill_series
 from app.services.erp.common import (
@@ -60,6 +63,95 @@ def _party_side(voucher_type: str) -> str:
     return "cr" if voucher_type == "receipt" else "dr"
 
 
+def pending_documents(db: Session, viewer: User, voucher_type: str, ledger_id: uuid.UUID) -> list[dict]:
+    """What a party still owes, or is still owed, for a receipt or a payment to settle.
+
+    A receipt settles the customer's sale invoices and sale bills; a payment settles the supplier's purchase bills.
+    Each row carries what is pending now, so the form can offer it and the save can refuse more.
+    """
+    _kind(voucher_type)
+    ledger = get_owned(db, ErpLedger, viewer.org_id, ledger_id, "ledger")
+    out: list[dict] = []
+    if voucher_type == "receipt":
+        # A customer account made from this ledger, or one carrying the same name from before the ledger existed.
+        from app.models import CrmCustomer
+
+        customers = {a.customer_id for a in db.scalars(select(ErpCustomerAccount).where(
+            ErpCustomerAccount.org_id == viewer.org_id, ErpCustomerAccount.ledger_id == ledger.id))}
+        customers |= {c.id for c in db.scalars(select(CrmCustomer).where(
+            CrmCustomer.org_id == viewer.org_id, func.lower(CrmCustomer.name) == ledger.name.strip().lower()))}
+        if customers:
+            for inv in db.scalars(select(ErpInvoice).where(
+                ErpInvoice.org_id == viewer.org_id, ErpInvoice.customer_id.in_(customers),
+                ErpInvoice.status == InvoiceStatus.POSTED.value,
+                ErpInvoice.kind.notin_([InvoiceKind.PROFORMA.value, InvoiceKind.CREDIT_NOTE.value]),
+            ).order_by(ErpInvoice.invoice_date, ErpInvoice.created_at)):
+                if inv.outstanding > 0:
+                    out.append({"doc_type": "invoice", "id": str(inv.id), "number": inv.number, "date": inv.invoice_date.isoformat(),
+                                "due_date": inv.due_date.isoformat() if inv.due_date else None,
+                                "total": _money(inv.grand_total), "pending": _money(inv.outstanding)})
+    doc = "bill" if voucher_type == "receipt" else "purchase"
+    for b in db.scalars(select(ErpSaleBill).where(
+        ErpSaleBill.org_id == viewer.org_id, ErpSaleBill.ledger_id == ledger.id, ErpSaleBill.doc_type == doc,
+        ErpSaleBill.status != "cancelled",
+    ).order_by(ErpSaleBill.bill_date, ErpSaleBill.created_at)):
+        pending = b.grand_total - (b.amount_settled or ZERO)
+        if pending > 0:
+            out.append({"doc_type": "sale_bill", "id": str(b.id), "number": b.number, "date": b.bill_date.isoformat(),
+                        "due_date": b.due_date.isoformat() if b.due_date else None,
+                        "total": _money(b.grand_total), "pending": _money(pending)})
+    out.sort(key=lambda r: (r["date"], r["number"] or ""))
+    return out
+
+
+def _apply_allocations(db: Session, viewer: User, voucher: ErpVoucher, payload: S.VoucherIn) -> None:
+    """Settle the named bills with this voucher: each within what is pending, and all within the party's amount."""
+    if not payload.allocations:
+        return
+    side = _party_side(voucher.voucher_type)
+    party_lines = [ln for ln in payload.lines if ln.entry == side]
+    party_total = sum((ln.amount for ln in party_lines), ZERO)
+    allowed: dict[tuple[str, uuid.UUID], Decimal] = {}
+    for ledger_id in {ln.ledger_id for ln in party_lines}:
+        for row in pending_documents(db, viewer, voucher.voucher_type, ledger_id):
+            allowed[(row["doc_type"], uuid.UUID(row["id"]))] = Decimal(row["pending"])
+    asked: dict[tuple[str, uuid.UUID], Decimal] = {}
+    for al in payload.allocations:
+        key = (al.doc_type, al.doc_id)
+        if key not in allowed:
+            raise ErpError("bad_allocation", "A bill on this voucher is not pending for this party.", 422)
+        asked[key] = asked.get(key, ZERO) + al.amount
+    for key, amount in asked.items():
+        if amount > allowed[key]:
+            raise ErpError("over_allocation", f"\u20b9{amount:,.2f} is more than the \u20b9{allowed[key]:,.2f} pending on a bill.", 422)
+    total = sum(asked.values(), ZERO)
+    if total > party_total:
+        raise ErpError("allocation_exceeds", f"The bills add up to {total}, more than the {party_total} on this voucher.", 422)
+    for (kind, doc_id), amount in asked.items():
+        if kind == "invoice":
+            inv = db.get(ErpInvoice, doc_id)
+            inv.amount_received = (inv.amount_received or ZERO) + amount
+            number = inv.number
+        else:
+            bill = db.get(ErpSaleBill, doc_id)
+            bill.amount_settled = (bill.amount_settled or ZERO) + amount
+            number = bill.number
+        voucher.allocations.append(ErpVoucherAllocation(org_id=viewer.org_id, doc_type=kind, doc_id=doc_id, doc_number=number, amount=amount))
+
+
+def _release_allocations(db: Session, v: ErpVoucher) -> None:
+    """A cancelled voucher gives back what it had settled: the bills owe, or are owed, again."""
+    for al in v.allocations:
+        if al.doc_type == "invoice":
+            inv = db.get(ErpInvoice, al.doc_id)
+            if inv is not None:
+                inv.amount_received = max(ZERO, (inv.amount_received or ZERO) - al.amount)
+        else:
+            bill = db.get(ErpSaleBill, al.doc_id)
+            if bill is not None:
+                bill.amount_settled = max(ZERO, (bill.amount_settled or ZERO) - al.amount)
+
+
 def _row(db: Session, v: ErpVoucher, names: dict[uuid.UUID, str]) -> dict:
     ids = {ln.ledger_id for ln in v.lines}
     ledgers = {l.id: l for l in db.scalars(select(ErpLedger).where(ErpLedger.id.in_(ids)))}
@@ -75,6 +167,7 @@ def _row(db: Session, v: ErpVoucher, names: dict[uuid.UUID, str]) -> dict:
         "entered_at": v.created_at.isoformat() if v.created_at else None,
         "entered_by": names.get(v.created_by) if v.created_by else None,
         "cancel_reason": v.cancel_reason,
+        "allocations": [{"doc_type": a.doc_type, "doc_number": a.doc_number, "amount": _money(a.amount)} for a in v.allocations],
         "postings": [
             {
                 "ledger_id": str(ln.ledger_id), "ledger": ledgers[ln.ledger_id].name,
@@ -138,6 +231,7 @@ def create_voucher(
         ))
     db.add(voucher)
     db.flush()
+    _apply_allocations(db, viewer, voucher, payload)
     record_audit(db, viewer, f"voucher.{voucher_type}.created", voucher, request=request, detail={"amount": str(debit)})
     db.commit()
     return get_voucher(db, viewer, voucher.id)
@@ -152,6 +246,7 @@ def cancel_voucher(
         raise ErpError("already_cancelled", "This voucher is already cancelled.", 409)
     v.cancel_reason = require_reason(reason, "voucher is being cancelled")
     v.status = "cancelled"
+    _release_allocations(db, v)
     record_audit(db, viewer, f"voucher.{v.voucher_type}.cancelled", v, request=request, detail={"reason": v.cancel_reason})
     db.commit()
     return get_voucher(db, viewer, v.id)

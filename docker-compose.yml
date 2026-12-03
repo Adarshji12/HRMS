@@ -24,6 +24,7 @@ x-api-env: &api-env
   # whole point — a signing key that falls back to a published default is not
   # a signing key.
   SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY to a long random string}
+  TENANT_SUBDOMAINS: ${TENANT_SUBDOMAINS:-true}
   BASE_DOMAIN: ${BASE_DOMAIN:-localhost}
   PUBLIC_SCHEME: ${PUBLIC_SCHEME:-https}
   PUBLIC_PORT: ${PUBLIC_PORT:-}
