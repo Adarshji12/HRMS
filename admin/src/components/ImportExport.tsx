@@ -71,7 +71,7 @@ export default function ImportExport<T>({
   )
 }
 
-function ImportDialog<T>({ name, columns, build, save, onClose, onDone }: {
+export function ImportDialog<T>({ name, columns, build, save, onClose, onDone }: {
   name: string
   columns: IoColumn<T>[]
   build: (record: Record<string, string>) => Record<string, unknown>

@@ -82,7 +82,6 @@ from app.models import (
     AttendanceRecord,
     HelpdeskCategory,
     HelpdeskComment,
-    HelpdeskSla,
     HelpdeskTicket,
     LeaveApplication,
     OffboardingRequest,
@@ -418,8 +417,6 @@ def _base_fields(
         "source_module": ticket.source_module,
         "source_ref": ticket.source_ref,
         "ticket_no": ticket.ticket_no,
-        "respond_by": ticket.respond_by,
-        "resolve_by": ticket.resolve_by,
         "first_response_at": ticket.first_response_at,
         "incident_on": ticket.incident_on,
         "customer_name": ticket.customer_name,
@@ -430,6 +427,11 @@ def _base_fields(
         "city": ticket.city,
         "state": ticket.state,
         "pincode": ticket.pincode,
+        "serial_number": ticket.serial_number,
+        "make": ticket.make,
+        "model_name": ticket.model_name,
+        "asset_type": ticket.asset_type,
+        "sla": ticket.sla,
         "category_name": categories.get(ticket.category_id) if ticket.category_id else None,
         "raised_by_name": raiser[0] if raiser else None,
         "assigned_to_name": assignee[0] if assignee else None,
@@ -894,39 +896,6 @@ def _default_assignee(db: Session, org_id: uuid.UUID, category: HelpdeskCategory
     return None
 
 
-def sla_table(db: Session, org_id: uuid.UUID) -> dict[str, tuple[int, int]]:
-    """Minutes to respond and to resolve, per priority: the company's own rows over the defaults."""
-    from app.models.helpdesk import DEFAULT_SLA
-
-    table = dict(DEFAULT_SLA)
-    for row in db.scalars(select(HelpdeskSla).where(HelpdeskSla.org_id == org_id)):
-        table[row.priority] = (row.respond_minutes, row.resolve_minutes)
-    return table
-
-
-def set_sla(db: Session, org_id: uuid.UUID, rows) -> dict[str, tuple[int, int]]:
-    existing = {r.priority: r for r in db.scalars(select(HelpdeskSla).where(HelpdeskSla.org_id == org_id))}
-    for row in rows:
-        found = existing.get(row.priority)
-        if found is None:
-            db.add(HelpdeskSla(org_id=org_id, priority=row.priority,
-                               respond_minutes=row.respond_minutes, resolve_minutes=row.resolve_minutes))
-        else:
-            found.respond_minutes, found.resolve_minutes = row.respond_minutes, row.resolve_minutes
-    db.commit()
-    return sla_table(db, org_id)
-
-
-def apply_sla(db: Session, ticket: HelpdeskTicket) -> None:
-    """Fix the two deadlines from the ticket's own raise time and its current priority."""
-    from datetime import timedelta
-
-    respond, resolve = sla_table(db, ticket.org_id).get(ticket.priority, (None, None))
-    start = ticket.created_at or datetime.now(timezone.utc)
-    ticket.respond_by = start + timedelta(minutes=respond) if respond else None
-    ticket.resolve_by = start + timedelta(minutes=resolve) if resolve else None
-
-
 def average_first_response_minutes(db: Session, org_id: uuid.UUID, *, raised_by: uuid.UUID | None = None) -> int | None:
     """Mean minutes from raising to the first staff reply, over tickets that have had one."""
     stmt = select(HelpdeskTicket.created_at, HelpdeskTicket.first_response_at).where(
@@ -967,6 +936,11 @@ def raise_ticket(db: Session, raiser: User, payload: TicketIn) -> HelpdeskTicket
             )
 
     assignee = _default_assignee(db, raiser.org_id, category)
+    if payload.assigned_to is not None:
+        # Naming the engineer is a staff decision, and it goes through the same check as any assignment.
+        if not is_helpdesk_staff(raiser):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only helpdesk staff can choose the engineer")
+        assignee = _resolve_assignee(db, raiser.org_id, payload.assigned_to)
     ticket = HelpdeskTicket(
         org_id=raiser.org_id,
         ticket_no=next_ticket_no(db, raiser.org_id),
@@ -988,11 +962,13 @@ def raise_ticket(db: Session, raiser: User, payload: TicketIn) -> HelpdeskTicket
         city=(payload.city.strip() or None) if isinstance(payload.city, str) else payload.city,
         state=(payload.state.strip() or None) if isinstance(payload.state, str) else payload.state,
         pincode=(payload.pincode.strip() or None) if isinstance(payload.pincode, str) else payload.pincode,
+        serial_number=(payload.serial_number or '').strip() or None,
+        make=(payload.make or '').strip() or None,
+        model_name=(payload.model_name or '').strip() or None,
+        asset_type=(payload.asset_type or '').strip() or None,
+        sla=(payload.sla or '').strip() or None,
     )
     db.add(ticket)
-    db.commit()
-    db.refresh(ticket)
-    apply_sla(db, ticket)
     db.commit()
     db.refresh(ticket)
 
@@ -1079,7 +1055,6 @@ def update_ticket(
         ticket.category_id = get_category(db, staff.org_id, payload.category_id).id
     if payload.priority is not None and payload.priority != ticket.priority:
         ticket.priority = payload.priority
-        apply_sla(db, ticket)
 
     if payload.status is not None and payload.status != ticket.status:
         became_resolved = payload.status == TicketStatus.RESOLVED.value

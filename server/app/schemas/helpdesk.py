@@ -212,6 +212,13 @@ class TicketIn(BaseModel):
     city: str | None = Field(default=None, max_length=120)
     state: str | None = Field(default=None, max_length=120)
     pincode: str | None = Field(default=None, max_length=20)
+    # The equipment, the agreed service level (plain text) and, for helpdesk staff only, the engineer to send.
+    serial_number: str | None = Field(default=None, max_length=120)
+    make: str | None = Field(default=None, max_length=120)
+    model_name: str | None = Field(default=None, max_length=120)
+    asset_type: str | None = Field(default=None, max_length=120)
+    sla: str | None = Field(default=None, max_length=500)
+    assigned_to: uuid.UUID | None = None
 
     @model_validator(mode="after")
     def _source_pair(self) -> "TicketIn":
@@ -283,8 +290,6 @@ class TicketOut(ORMModel):
     source_module: str | None = None
     source_ref: uuid.UUID | None = None
     ticket_no: int | None = None
-    respond_by: datetime | None = None
-    resolve_by: datetime | None = None
     first_response_at: datetime | None = None
     incident_on: datetime | None = None
     customer_name: str | None = None
@@ -295,6 +300,11 @@ class TicketOut(ORMModel):
     city: str | None = None
     state: str | None = None
     pincode: str | None = None
+    serial_number: str | None = None
+    make: str | None = None
+    model_name: str | None = None
+    asset_type: str | None = None
+    sla: str | None = None
     # Derived display fields, so a ticket table needs no client-side joins.
     category_name: str | None = None
     raised_by_name: str | None = None
@@ -331,31 +341,3 @@ class TicketStaffDetailOut(TicketOut):
     comments: list[StaffCommentOut] = []
     comment_count: int = 0
     internal_comment_count: int = 0
-
-
-# --------------------------------------------------------------------------
-# SLA
-# --------------------------------------------------------------------------
-
-
-class SlaRow(BaseModel):
-    priority: TicketPriorityLiteral
-    #: Minutes to a first reply from staff, and to resolution.
-    respond_minutes: int = Field(ge=1, le=60 * 24 * 90)
-    resolve_minutes: int = Field(ge=1, le=60 * 24 * 365)
-
-    @model_validator(mode="after")
-    def _resolve_after_respond(self) -> "SlaRow":
-        if self.resolve_minutes < self.respond_minutes:
-            raise ValueError("resolution cannot be due before the first response")
-        return self
-
-
-class SlaIn(BaseModel):
-    rows: list[SlaRow] = Field(min_length=1, max_length=4)
-
-    @model_validator(mode="after")
-    def _one_per_priority(self) -> "SlaIn":
-        if len({r.priority for r in self.rows}) != len(self.rows):
-            raise ValueError("one row per priority")
-        return self

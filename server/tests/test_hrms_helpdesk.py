@@ -1124,21 +1124,12 @@ def test_tickets_are_numbered_and_the_next_number_is_offered(client, cast):
     assert second["ticket_no"] == first["ticket_no"] + 1
 
 
-def test_sla_deadlines_follow_priority_and_first_response_is_the_first_staff_reply(client, cast):
-    """P1 is due in 15 minutes by default; a priority change re-works the deadline from the raise time; only staff
-    answering publicly stops the response clock."""
-    from datetime import datetime, timedelta
-
-    table = client.get(f"{BASE}/sla", headers=cast["alice"].headers).json()["rows"]
-    assert {r["priority"]: r["respond_minutes"] for r in table}["urgent"] == 15
-
+def test_first_response_is_the_first_public_staff_reply(client, cast):
+    """Only staff answering publicly stops the response clock: not the raiser's own reply, not an internal note."""
     ticket = _raise_ticket(client, cast["alice"], subject="Down", priority="urgent")
-    made = datetime.fromisoformat(ticket["created_at"].replace("Z", "+00:00"))
-    due = datetime.fromisoformat(ticket["respond_by"].replace("Z", "+00:00"))
-    assert abs((due - made) - timedelta(minutes=15)) < timedelta(seconds=2)
     assert ticket["first_response_at"] is None
+    assert "respond_by" not in ticket and "resolve_by" not in ticket
 
-    # The raiser's own reply and an internal note do not count as a response.
     client.post(f"{BASE}/tickets/{ticket['id']}/comments", json={"body": "any news?"}, headers=cast["alice"].headers)
     client.post(f"{BASE}/staff/tickets/{ticket['id']}/comments", json={"body": "note", "is_internal": True}, headers=cast["hr"].headers)
     assert client.get(f"{BASE}/tickets/{ticket['id']}", headers=cast["alice"].headers).json()["first_response_at"] is None
@@ -1146,23 +1137,29 @@ def test_sla_deadlines_follow_priority_and_first_response_is_the_first_staff_rep
     client.post(f"{BASE}/staff/tickets/{ticket['id']}/comments", json={"body": "On it", "is_internal": False}, headers=cast["hr"].headers)
     seen = client.get(f"{BASE}/tickets/{ticket['id']}", headers=cast["alice"].headers).json()
     assert seen["first_response_at"] is not None
-
-    # Lowering the priority moves the deadline to the new row, measured from when it was raised.
-    changed = client.patch(f"{BASE}/staff/tickets/{ticket['id']}", json={"priority": "low"}, headers=cast["hr"].headers)
-    assert changed.status_code == 200, changed.text
-    new_due = datetime.fromisoformat(changed.json()["respond_by"].replace("Z", "+00:00"))
-    assert abs((new_due - made) - timedelta(minutes=24 * 60)) < timedelta(seconds=2)
-
-    stats = client.get(f"{BASE}/stats", headers=cast["alice"].headers).json()
-    assert stats["avg_first_response_minutes"] is not None
+    assert client.get(f"{BASE}/stats", headers=cast["alice"].headers).json()["avg_first_response_minutes"] is not None
 
 
-def test_only_helpdesk_staff_change_the_sla_and_it_applies_to_new_tickets(client, cast):
-    rows = {"rows": [{"priority": "urgent", "respond_minutes": 30, "resolve_minutes": 120}]}
-    assert client.put(f"{BASE}/sla", json=rows, headers=cast["alice"].headers).status_code in (403, 404)
-    saved = client.put(f"{BASE}/sla", json=rows, headers=cast["hr"].headers)
-    assert saved.status_code == 200, saved.text
-    assert {r["priority"]: r["respond_minutes"] for r in saved.json()["rows"]}["urgent"] == 30
-    # Resolution before response is refused.
-    bad = client.put(f"{BASE}/sla", json={"rows": [{"priority": "high", "respond_minutes": 60, "resolve_minutes": 30}]}, headers=cast["hr"].headers)
-    assert bad.status_code == 422
+def test_there_is_no_sla_table_any_more(client, cast):
+    assert client.get(f"{BASE}/sla", headers=cast["hr"].headers).status_code in (404, 405)
+
+
+def test_equipment_sla_text_and_engineer_are_stored_on_the_incident(client, cast):
+    ticket = _raise_ticket(client, cast["alice"], subject="Printer jam", serial_number=" SN-4821 ", make="HP", model_name="LaserJet 1020",
+                           asset_type="Printer", sla="4 hour response, next business day onsite")
+    assert ticket["serial_number"] == "SN-4821" and ticket["make"] == "HP"
+    assert ticket["model_name"] == "LaserJet 1020" and ticket["asset_type"] == "Printer"
+    assert ticket["sla"] == "4 hour response, next business day onsite"
+    seen = client.get(f"{BASE}/tickets/{ticket['id']}", headers=cast["alice"].headers).json()
+    assert seen["serial_number"] == "SN-4821" and seen["sla"].startswith("4 hour")
+    plain = _raise_ticket(client, cast["alice"], subject="Plain")
+    assert plain["serial_number"] is None and plain["sla"] is None
+
+
+def test_only_helpdesk_staff_can_name_the_engineer_when_raising(client, cast):
+    hr_id = client.get("/api/v1/auth/me", headers=cast["hr"].headers).json()["id"]
+    body = {"subject": "Server down", "description": "Server down", "assigned_to": hr_id}
+    assert client.post(f"{BASE}/tickets", json=body, headers=cast["alice"].headers).status_code == 403
+    made = client.post(f"{BASE}/tickets", json=body, headers=cast["hr"].headers)
+    assert made.status_code == 201, made.text
+    assert made.json()["assigned_to"] == hr_id

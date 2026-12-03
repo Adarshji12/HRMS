@@ -8,8 +8,6 @@ import type { EmployeeProfile, User } from '../../../lib/types'
 import { dateTime, relativeTime } from '../../../lib/format'
 import { Avatar, Empty, EmptyState, ErrorNote, Loading } from '../../../components/ui'
 import { IconCheck, IconInfo, IconPlus } from '../../../components/Icons'
-import { crm, type Customer } from '../../crm/api'
-import { SlaChips, SlaSettings, isBreached, minutesText, useSla } from './sla'
 import {
   ColumnSettings, useColumns,
   type ColumnDef,
@@ -51,9 +49,13 @@ export interface Ticket {
   state?: string | null
   pincode?: string | null
   ticket_no?: number | null
-  respond_by?: string | null
-  resolve_by?: string | null
   first_response_at?: string | null
+  /* The equipment the call is about, and the agreed service level as typed text. */
+  serial_number?: string | null
+  make?: string | null
+  model_name?: string | null
+  asset_type?: string | null
+  sla?: string | null
 }
 
 /**
@@ -109,6 +111,17 @@ export const PRIORITY_LABEL: Record<string, string> = {
 }
 
 export const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const
+
+/** 15 -> "15 mins", 240 -> "4 hours", 2880 -> "2 days". */
+function minutesText(minutes: number): string {
+  if (minutes < 60) return `${minutes} min${minutes === 1 ? '' : 's'}`
+  if (minutes < 60 * 24) {
+    const h = minutes / 60
+    return Number.isInteger(h) ? `${h} hour${h === 1 ? '' : 's'}` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+  }
+  const d = minutes / (60 * 24)
+  return Number.isInteger(d) ? `${d} day${d === 1 ? '' : 's'}` : `${Math.floor(minutes / 60)} hours`
+}
 
 /**
  * A 403 or 409 here may carry a typed body — `{reason, message}`. `api.ts`
@@ -198,7 +211,6 @@ const TICKET_COLUMNS: TicketColumn[] = [
         {ticket.category_name ?? 'Uncategorised'}
         {' · '}
         <span className={`hd-ptxt hd-ptxt-${ticket.priority}`}>{PRIORITY_P[ticket.priority] ?? ticket.priority}</span>
-        {isBreached(ticket) && <span className="hd-breach">SLA breached</span>}
       </div>
     </button>
   ) },
@@ -219,13 +231,19 @@ const PRIORITY_P: Record<string, string> = { urgent: 'P1 - Critical', high: 'P2 
 /** The incident's own details in two columns, read-only. Nothing renders for an ordinary ticket with none of them. */
 export function IncidentDetails({ ticket }: { ticket: Ticket }) {
   const has = [ticket.customer_name, ticket.contact_name, ticket.contact_email, ticket.contact_phone, ticket.address,
-    ticket.city, ticket.state, ticket.pincode, ticket.incident_on].some(Boolean)
+    ticket.city, ticket.state, ticket.pincode, ticket.incident_on, ticket.serial_number, ticket.make, ticket.model_name,
+    ticket.asset_type, ticket.sla].some(Boolean)
   if (!has) return null
   const rows: Array<[string, string | null | undefined]> = [
     ['Incident date', ticket.incident_on ? dateTime(ticket.incident_on) : null],
     ['Priority', PRIORITY_P[ticket.priority] ?? ticket.priority],
+    ['SLA', ticket.sla],
     ['Customer', ticket.customer_name],
     ['Engineer', ticket.assigned_to_name],
+    ['Asset type', ticket.asset_type],
+    ['Make', ticket.make],
+    ['Model', ticket.model_name],
+    ['Serial number', ticket.serial_number],
     ['Contact name', ticket.contact_name],
     ['Contact email', ticket.contact_email],
     ['Contact number', ticket.contact_phone],
@@ -261,9 +279,6 @@ export default function Helpdesk() {
   const sourceRef = params.get('source_ref')
 
   const [dismissed, setDismissed] = useState(false)
-  const [slaOpen, setSlaOpen] = useState(false)
-  const { user: me } = useAuth()
-  const staff = canViewTeam(me) && permits(me, 'can_manage_helpdesk')
   const [raising, setRaising] = useState(sourceModule !== null && sourceRef !== null)
   const [openOnly, setOpenOnly] = useState(false)
   const [status, setStatus] = useState('')
@@ -325,12 +340,10 @@ export default function Helpdesk() {
         </div>
         <span className="hd-pill-open">{counts.open} Open</span>
         {stats.data?.avg_first_response_minutes != null && <span className="hd-pill-avg">Avg response: {minutesText(stats.data.avg_first_response_minutes)}</span>}
-        {staff && <button className="btn" onClick={() => setSlaOpen(true)}>SLA targets</button>}
         <button className="btn btn-primary" onClick={() => setRaising((v) => !v)}>
           {raising ? 'Hide form' : 'New incident'}
         </button>
       </div>
-      {slaOpen && <SlaSettings onClose={() => setSlaOpen(false)} />}
 
       {raising && (
         <RaiseTicket
@@ -453,7 +466,8 @@ function RaiseTicket({
 }) {
   const nowLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)
   const blank = {
-    incident_on: nowLocal(), priority: 'normal', category_id: '', problem: '', details: '',
+    incident_on: nowLocal(), priority: 'normal', category_id: '', problem: '', details: '', sla: '', engineer: '',
+    asset_type: '', make: '', model_name: '', serial_number: '',
     customer_id: '', customer_name: '', contact_name: '', contact_email: '', contact_phone: '',
     address: '', city: '', state: '', pincode: '',
   }
@@ -462,11 +476,12 @@ function RaiseTicket({
   const [busy, setBusy] = useState(false)
   const [locOpen, setLocOpen] = useState(true)
   const linked = sourceModule !== null && sourceRef !== null
-  const customersQ = useQuery<Customer[]>('hd-customers', () => crm.customers({}).catch(() => [] as Customer[]))
-  const sla = useSla()
-  const [slaForm, setSlaForm] = useState(false)
   const { user: formUser } = useAuth()
   const staffForm = canViewTeam(formUser) && permits(formUser, 'can_manage_helpdesk')
+  /* The engineer to send: only helpdesk staff choose one, from the people who may work the helpdesk. */
+  const engineersQ = useQuery<User[]>('hd-engineers', () => (staffForm ? api.get<User[]>('/admin/employees').catch(() => [] as User[]) : Promise.resolve([] as User[])))
+  const employees = (engineersQ.data ?? []).filter((p) => p.is_active)
+  const engineers = (engineersQ.data ?? []).filter((p) => p.is_active && (p.role === 'owner' || p.role === 'admin' || p.role === 'manager'))
   const nextQ = useQuery<{ next_ticket_no: number } | null>('hd-next-no', () => api.get<{ next_ticket_no: number }>('/helpdesk/tickets/next-number').catch(() => null))
   const set = (patch: Partial<typeof f>) => setF((prev) => ({ ...prev, ...patch }))
 
@@ -477,6 +492,7 @@ function RaiseTicket({
   const mine = useMemo(() => {
     const p = profileQ.data
     return {
+      customer_name: p?.full_name ?? user?.full_name ?? '',
       contact_name: p?.full_name ?? user?.full_name ?? '',
       contact_email: p?.email ?? user?.email ?? '',
       contact_phone: user?.phone ?? p?.alternate_phone ?? '',
@@ -495,16 +511,14 @@ function RaiseTicket({
   }, [mine])
 
   function resetToProfile() {
-    set({ customer_id: '', customer_name: '', ...mine })
+    set({ customer_id: '', ...mine })
   }
 
-  function pickCustomer(id: string) {
-    const c = (customersQ.data ?? []).find((x) => x.id === id)
-    if (!c) { set({ customer_id: '' }); return }
-    set({
-      customer_id: id, customer_name: c.company || c.name, contact_name: c.name, contact_email: c.email ?? '',
-      contact_phone: c.mobile ?? '', address: c.address ?? '', city: c.city_name ?? '', state: c.state_name ?? '', pincode: c.pincode ?? '',
-    })
+  /* Logging the incident for a colleague: their name and email fill the contact block, which stays editable. */
+  function pickEmployee(id: string) {
+    const p = employees.find((x) => x.id === id)
+    if (!p || p.id === user?.id) { resetToProfile(); return }
+    set({ customer_id: id, customer_name: p.full_name, contact_name: p.full_name, contact_email: p.email, contact_phone: '', address: '', city: '', state: '', pincode: '' })
   }
 
   async function submit(event: FormEvent) {
@@ -519,6 +533,12 @@ function RaiseTicket({
         description: f.details.trim() || problem,
         category_id: f.category_id || null,
         priority: f.priority,
+        sla: f.sla.trim() || null,
+        assigned_to: staffForm && f.engineer ? f.engineer : null,
+        asset_type: f.asset_type.trim() || null,
+        make: f.make.trim() || null,
+        model_name: f.model_name.trim() || null,
+        serial_number: f.serial_number.trim() || null,
         incident_on: f.incident_on ? new Date(f.incident_on).toISOString() : null,
         customer_name: f.customer_name.trim() || null,
         contact_name: f.contact_name.trim() || null,
@@ -570,14 +590,13 @@ function RaiseTicket({
           )}
 
           <div className="hd-sec"><span>1. Incident details</span></div>
-          <div className="hd-lab-row">Priority{staffForm && <button type="button" className="hd-linkbtn" onClick={() => setSlaForm(true)}>Edit SLA targets</button>}</div>
-          {slaForm && <SlaSettings onClose={() => setSlaForm(false)} />}
+          <div className="hd-lab-row">Priority</div>
           <div className="hd-prio-cards" role="radiogroup" aria-label="Priority">
             {PRIORITIES_DESC.map((p) => (
               <button key={p} type="button" role="radio" aria-checked={f.priority === p}
                       className={`hd-pc hd-pc-${p}${f.priority === p ? ' is-on' : ''}`} onClick={() => set({ priority: p })}>
                 <i aria-hidden />
-                <span className="hd-pc-t"><b>{PRIORITY_P[p]}</b>{sla.byPriority[p] && <small>SLA: {minutesText(sla.byPriority[p]!.respond_minutes)}</small>}</span>
+                <span className="hd-pc-t"><b>{PRIORITY_P[p]}</b></span>
                 {f.priority === p && <IconCheck size={14} />}
               </button>
             ))}
@@ -595,6 +614,19 @@ function RaiseTicket({
               </select>
             </label>
           </div>
+          <div className="hd-two">
+            <label className="hd-f"><span className="hd-lab">SLA</span>
+              <input value={f.sla} maxLength={500} onChange={(e) => set({ sla: e.target.value })}
+                     placeholder="e.g., 4 hour response, next business day onsite" /></label>
+            {staffForm && (
+              <label className="hd-f"><span className="hd-lab">Engineer</span>
+                <select value={f.engineer} onChange={(e) => set({ engineer: e.target.value })}>
+                  <option value="">Not assigned yet</option>
+                  {engineers.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
           <label className="hd-f"><span className="hd-lab-row">Problem summary <b className="lf-req">*</b><em>Required to submit</em></span>
             <input value={f.problem} maxLength={300} required autoFocus onChange={(e) => set({ problem: e.target.value })}
                    placeholder="e.g., Unable to process the monthly payroll batch or login timeout" />
@@ -604,14 +636,31 @@ function RaiseTicket({
                       placeholder="Include error codes, affected employee IDs, or steps leading up to the issue..." />
           </label>
 
-          <div className="hd-sec"><span>2. Customer &amp; point of contact</span>
+          <div className="hd-sec"><span>2. Equipment</span></div>
+          <div className="hd-two">
+            <label className="hd-f"><span className="hd-lab">Asset type</span>
+              <input value={f.asset_type} maxLength={120} onChange={(e) => set({ asset_type: e.target.value })} placeholder="e.g., Laptop, Printer" /></label>
+            <label className="hd-f"><span className="hd-lab">Serial number</span>
+              <input value={f.serial_number} maxLength={120} onChange={(e) => set({ serial_number: e.target.value })} /></label>
+            <label className="hd-f"><span className="hd-lab">Make</span>
+              <input value={f.make} maxLength={120} onChange={(e) => set({ make: e.target.value })} placeholder="e.g., HP, Dell" /></label>
+            <label className="hd-f"><span className="hd-lab">Model</span>
+              <input value={f.model_name} maxLength={120} onChange={(e) => set({ model_name: e.target.value })} /></label>
+          </div>
+
+          <div className="hd-sec"><span>3. Customer &amp; point of contact</span>
             <button type="button" className="hd-linkbtn" onClick={resetToProfile}>Reset to my profile</button></div>
-          <label className="hd-f"><span className="hd-lab">Select customer account</span>
-            <select value={f.customer_id} onChange={(e) => pickCustomer(e.target.value)}>
-              <option value="">{(customersQ.data ?? []).length ? 'Myself - no customer' : 'Type the customer below'}</option>
-              {(customersQ.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.company || c.name}{c.company ? ` - ${c.name}` : ''}</option>)}
-            </select>
-          </label>
+          {staffForm ? (
+            <label className="hd-f"><span className="hd-lab">Select customer account</span>
+              <select value={f.customer_id || user?.id || ''} onChange={(e) => pickEmployee(e.target.value)}>
+                {employees.map((p) => <option key={p.id} value={p.id}>{p.full_name}{p.id === user?.id ? ' (me)' : ''}</option>)}
+              </select>
+            </label>
+          ) : (
+            <label className="hd-f"><span className="hd-lab">Select customer account</span>
+              <input value={user?.full_name ?? ''} readOnly aria-readonly="true" />
+            </label>
+          )}
           <div className="hd-two">
             <label className="hd-f"><span className="hd-lab">Customer name</span>
               <input value={f.customer_name} maxLength={200} onChange={(e) => set({ customer_name: e.target.value })} /></label>
@@ -625,7 +674,7 @@ function RaiseTicket({
 
           <div className="hd-loc">
             <button type="button" className="hd-loc-head" aria-expanded={locOpen} onClick={() => setLocOpen((v) => !v)}>
-              <b>3. Service location</b>
+              <b>4. Service location</b>
               {!locOpen && place && <span>- {place}</span>}
               <i aria-hidden>{locOpen ? '\u25B4' : '\u25BE'}</i>
             </button>
@@ -659,11 +708,9 @@ function RaiseTicket({
             <div className="hd-pv-sub">Subject</div>
             <div className={`hd-pv-title${f.problem.trim() ? '' : ' is-empty'}`}>{f.problem.trim() || 'Enter a problem summary to preview...'}</div>
             <div className="hd-pv-meta">{catName && <span className="hd-chip">{catName}</span>}<span>{f.incident_on ? dateTime(new Date(f.incident_on).toISOString()) : ''}</span></div>
-            {sla.byPriority[pickedP] && (
-              <div className="hd-pv-sla">
-                <div><b>Target first response</b><span>Resolve within {minutesText(sla.byPriority[pickedP]!.resolve_minutes)}</span></div>
-                <code>{minutesText(sla.byPriority[pickedP]!.respond_minutes)}</code>
-              </div>
+            {f.sla.trim() && <div className="hd-pv-loc">SLA: {f.sla.trim()}</div>}
+            {[f.asset_type, f.make, f.model_name, f.serial_number].some((x) => x.trim()) && (
+              <div className="hd-pv-loc">{[f.asset_type, f.make, f.model_name].filter((x) => x.trim()).join(' ')}{f.serial_number.trim() ? ` - ${f.serial_number.trim()}` : ''}</div>
             )}
             <div className="hd-pv-sub">Customer &amp; contact</div>
             <div className="hd-pv-cust">
@@ -736,8 +783,6 @@ function MyTicket({
           Close panel
         </button>
       </div>
-
-      <SlaChips ticket={ticket} />
 
       {(ticket.customer_name || ticket.contact_name || ticket.assigned_to_name) && (
         <div className="hd-strip">

@@ -46,7 +46,6 @@ from app.schemas.helpdesk import (
     CategoryOut,
     CommentIn,
     PublicCommentOut,
-    SlaIn,
     StaffCommentIn,
     StaffCommentOut,
     TicketDetailOut,
@@ -180,20 +179,6 @@ def raise_ticket(payload: TicketIn, viewer: CurrentUser, db: DbSession) -> Ticke
 def next_number(viewer: CurrentUser, db: DbSession) -> dict:
     """What the ticket being raised will be called, for the preview beside the form."""
     return {"next_ticket_no": hd.next_ticket_no(db, viewer.org_id)}
-
-
-@router.get("/sla")
-def read_sla(viewer: CurrentUser, db: DbSession) -> dict:
-    """The response and resolution targets per priority, in minutes. Anyone may read them: the raise form shows them."""
-    table = hd.sla_table(db, viewer.org_id)
-    return {"rows": [{"priority": p, "respond_minutes": r, "resolve_minutes": s} for p, (r, s) in table.items()]}
-
-
-@router.put("/sla")
-def write_sla(payload: SlaIn, staff: HelpdeskStaff, db: DbSession) -> dict:
-    """Set the targets. Applies to tickets raised from now on; tickets already open keep the deadlines they were given."""
-    table = hd.set_sla(db, staff.org_id, payload.rows)
-    return {"rows": [{"priority": p, "respond_minutes": r, "resolve_minutes": s} for p, (r, s) in table.items()]}
 
 
 @router.get("/stats")

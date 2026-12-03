@@ -300,6 +300,13 @@ class HelpdeskTicket(UUIDMixin, TimestampMixin, Base):
     city: Mapped[str | None] = mapped_column(String(120), nullable=True)
     state: Mapped[str | None] = mapped_column(String(120), nullable=True)
     pincode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # The equipment the call is about, and the service level agreed for it. All plain text typed on the incident:
+    # the SLA is whatever the contract says ("4 hour response, next business day onsite"), not a computed deadline.
+    serial_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    make: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    model_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    asset_type: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    sla: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     category: Mapped["HelpdeskCategory | None"] = relationship(back_populates="tickets")
     # Two FKs to the same table, so SQLAlchemy cannot infer either join.

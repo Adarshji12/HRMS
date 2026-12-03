@@ -48,7 +48,7 @@
    stylesheet only exists here because that page happens to be in the bundle. */
 .as-muted { font-size: 12px; color: var(--text-muted); }
 .as-when { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-.as-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.as-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
 
 /* The register table is the whole page on a wide screen and unreadable on a
    narrow one, so the wrapper scrolls rather than the body. */

@@ -57,7 +57,7 @@ const RENEWAL_COLUMNS: RenewalColumn[] = [
   { key: 'reminder', label: 'Remind (days before)', initial: false, td: (a) => a.reminder_days },
 ]
 
-const STATES: Array<RenewalState | 'all'> = ['overdue', 'due', 'upcoming', 'ok', 'all']
+const STATES: Array<RenewalState | 'all'> = ['overdue', 'due', 'upcoming', 'all']
 
 export default function AssetRenewals() {
   const { user } = useAuth()

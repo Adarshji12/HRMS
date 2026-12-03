@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import '../../../styles/assets.css'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
@@ -7,8 +7,11 @@ import { canAdminister, useAuth } from '../../../lib/auth'
 import { dateTime } from '../../../lib/format'
 import type { User } from '../../../lib/types'
 import { Empty, EmptyState, ErrorNote, Loading } from '../../../components/ui'
-import { IconCard, IconDownload, IconReturn } from '../../../components/Icons'
+import { IconCard, IconClock, IconDownload, IconEdit, IconReturn, IconSheet, IconTrash, IconUser } from '../../../components/Icons'
+import '../../../styles/invoice.css'
+import { RowMenu, type RowAction } from '../../erp/ErpBilling'
 import { Dialog } from '../../crm/parts'
+import AssetImport from './AssetImport'
 import {
   ASSET_STATUS_LABEL,
   AssetStatusPill,
@@ -154,7 +157,7 @@ export default function Assets() {
   const [assigning, setAssigning] = useState<Asset | null>(null)
   const [returning, setReturning] = useState<Asset | null>(null)
   const [renewing, setRenewing] = useState<Asset | null>(null)
-  const [ledgerFor, setLedgerFor] = useState<Asset | null>(null)
+  const navigate = useNavigate()
   const [rowError, setRowError] = useState<string | null>(null)
 
   const [q, setQ] = useState('')
@@ -255,6 +258,7 @@ export default function Assets() {
         <div className="head-actions">
           <ColumnSettings defs={ASSET_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
+          <AssetImport onDone={refresh} />
           <button aria-label="Export" title="Export"
             className="btn"
             disabled={rows.length === 0}
@@ -462,9 +466,7 @@ export default function Assets() {
                             setRenewing(asset)
                             scrollToPanel()
                           }}
-                          onLedger={() =>
-                            setLedgerFor((current) => (current?.id === asset.id ? null : asset))
-                          }
+                          onLedger={() => navigate(`/assets/${asset.id}`)}
                           onEdit={() => {
                             setAdding(false)
                             setEditing(asset)
@@ -492,13 +494,42 @@ export default function Assets() {
         )}
       </section>
 
-      {ledgerFor && <AssetDetail asset={ledgerFor} onClose={() => setLedgerFor(null)} />}
     </div>
   )
 }
 
 /** Everything recorded about one asset: its details, custody history and
  *  renewal history, side by side. */
+/** The asset's own page: `/assets/:id`, opened from the row's ⋯ menu. */
+export function AssetDetailPage() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const allowed = canAdminister(user) && permits(user, 'can_manage_assets')
+  const assets = useQuery<Asset[]>('assets', () => api.get<Asset[]>('/assets'), { enabled: allowed })
+  if (!allowed) {
+    return (
+      <section className="card">
+        <EmptyState icon={<IconCard size={22} />} title="The asset register is administrator-only" body="" />
+      </section>
+    )
+  }
+  if (assets.error) return <ErrorNote>{errorText(assets.error, 'Could not load the asset')}</ErrorNote>
+  if (assets.loading && !assets.data) return <Loading />
+  const asset = (assets.data ?? []).find((a) => a.id === id)
+  if (!asset) {
+    return (
+      <section className="card">
+        <EmptyState icon={<IconCard size={22} />} title="Asset not found" body="It may have been deleted." />
+        <div style={{ textAlign: 'center', paddingBottom: 18 }}>
+          <button className="btn" onClick={() => navigate('/assets')}>Back to all assets</button>
+        </div>
+      </section>
+    )
+  }
+  return <AssetDetail asset={asset} onClose={() => navigate('/assets')} />
+}
+
 function AssetDetail({ asset, onClose }: { asset: Asset; onClose: () => void }) {
   const facts: Array<[string, ReactNode]> = [
     ['Name', asset.name ?? '—'],
@@ -516,7 +547,7 @@ function AssetDetail({ asset, onClose }: { asset: Asset; onClose: () => void }) 
     ['Renewal cost', rupees(asset.renewal_cost_paise)],
   ]
   return (
-    <section className="card" style={{ marginTop: 14 }}>
+    <section className="card">
       <div className="card-head">
         <h2 className="card-title">
           {asset.asset_tag}
@@ -524,7 +555,7 @@ function AssetDetail({ asset, onClose }: { asset: Asset; onClose: () => void }) 
         </h2>
         <div className="card-tools">
           <button className="btn btn-sm" onClick={onClose}>
-            Close
+            ← Back to all assets
           </button>
         </div>
       </div>
@@ -609,42 +640,27 @@ function AssetRowActions({
   onDelete: () => void
 }) {
   const held = asset.current_assignment_id !== null
+  /* The row keeps one thing in view, what state the asset is in; every action sits in the ⋯ menu. */
+  const items: RowAction[] = [
+    ...(held
+      ? [{ label: 'Return', icon: <IconReturn size={14} />, onClick: onReturn }]
+      : asset.status === 'available'
+        ? [{ label: 'Assign', icon: <IconUser size={14} />, onClick: onAssign }]
+        : []),
+    ...(asset.renewal_state !== 'none' ? [{ label: 'Renew', icon: <IconClock size={14} />, onClick: onRenew }] : []),
+    { label: 'Details', icon: <IconSheet size={14} />, onClick: onLedger },
+    { label: 'Edit', icon: <IconEdit size={14} />, onClick: onEdit },
+    ...(!held ? [{ label: 'Delete', icon: <IconTrash size={14} />, onClick: onDelete, danger: true }] : []),
+  ]
   return (
     <>
-      {held ? (
-        <button className="btn btn-sm" onClick={onReturn}>
-          <IconReturn size={13} /> Return
-        </button>
-      ) : asset.status === 'available' ? (
-        <button className="btn btn-sm btn-primary" onClick={onAssign}>
-          Assign
-        </button>
-      ) : (
-        /* under_repair and retired are not issuable, and saying so beats
-           offering a button the server will refuse. */
+      {!held && asset.status !== 'available' && (
+        /* under_repair and retired are not issuable, and saying so beats offering a button the server will refuse. */
         <span className="as-muted">
           {asset.status === 'under_repair' ? 'In the repair queue' : 'Written off'}
         </span>
       )}
-      {asset.renewal_state !== 'none' && (
-        <button
-          className={`btn btn-sm${asset.renewal_state === 'overdue' || asset.renewal_state === 'due' ? ' btn-primary' : ''}`}
-          onClick={onRenew}
-        >
-          Renew
-        </button>
-      )}
-      <button className="btn btn-sm" onClick={onLedger}>
-        Details
-      </button>
-      <button className="btn btn-sm" onClick={onEdit}>
-        Edit
-      </button>
-      {!held && (
-        <button className="btn btn-sm" onClick={onDelete}>
-          Delete
-        </button>
-      )}
+      <RowMenu vertical label={`More actions for ${asset.asset_tag}`} items={items} />
     </>
   )
 }
@@ -983,7 +999,11 @@ function AssetForm({
               </option>
             ))}
         </select>
-        <span className="setting-hint">You can also assign it later from the list.</span>
+        <span className="setting-hint">
+          {form.status !== 'available'
+            ? 'Only an asset whose Status is Available can be assigned. Change the Status above to Available.'
+            : 'You can also assign it later from the list.'}
+        </span>
       </label>
     ),
     notes: fm('notes') !== 'hide' && (
@@ -1090,73 +1110,71 @@ function AssignForm({
   }
 
   return (
-    <form className="as-panel" onSubmit={submit}>
-      <div className="as-panel-head">
-        <div>
-          <h2 className="as-panel-title">Assign {asset.asset_tag}</h2>
-          <p className="as-panel-sub">
-            Opens a custody row. Only one can be open per asset, so this asset cannot be issued
-            again until it is returned.
-          </p>
+    <Dialog
+      title={`Assign ${asset.asset_tag}`}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" className="btn crm-push" onClick={onCancel}>Cancel</button>
+          <button type="submit" form="assign-form" className="btn btn-primary" disabled={busy || !userId}>
+            {busy ? 'Assigning…' : 'Assign asset'}
+          </button>
+        </>
+      }
+    >
+      <form id="assign-form" className="as-dialog-body" onSubmit={submit}>
+        <p className="as-panel-sub" style={{ marginTop: 0 }}>
+          Opens a custody row. Only one can be open per asset, so this asset cannot be issued
+          again until it is returned.
+        </p>
+        {error && (
+          <div style={{ marginBottom: 12 }}>
+            <ErrorNote>{error}</ErrorNote>
+          </div>
+        )}
+        <div className="settings-grid">
+          <label className="setting">
+            Assign to
+            <select value={userId} onChange={(e) => setUserId(e.target.value)} required>
+              <option value="">Choose an employee…</option>
+              {people
+                .filter((p) => p.is_active)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="setting">
+            Handed over
+            <input
+              type="datetime-local"
+              value={assignedAt}
+              onChange={(e) => setAssignedAt(e.target.value)}
+            />
+            <span className="setting-hint">
+              Leave blank for now. Set it to record a handover that physically happened earlier —
+              it cannot be dated in the future.
+            </span>
+          </label>
+          <label className="setting" style={{ gridColumn: '1 / -1' }}>
+            Condition at handover
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={3}
+              maxLength={2000}
+              placeholder="Charger and sleeve included, screen unmarked…"
+            />
+            <span className="setting-hint">
+              The holder can read this for as long as they hold the asset — it is what they will be
+              asked about when it comes back.
+            </span>
+          </label>
         </div>
-      </div>
-      {error && (
-        <div style={{ marginBottom: 12 }}>
-          <ErrorNote>{error}</ErrorNote>
-        </div>
-      )}
-
-      <div className="settings-grid">
-        <label className="setting">
-          Assign to
-          <select value={userId} onChange={(e) => setUserId(e.target.value)} required>
-            <option value="">Choose an employee…</option>
-            {people
-              .filter((p) => p.is_active)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="setting">
-          Handed over
-          <input
-            type="datetime-local"
-            value={assignedAt}
-            onChange={(e) => setAssignedAt(e.target.value)}
-          />
-          <span className="setting-hint">
-            Leave blank for now. Set it to record a handover that physically happened earlier —
-            it cannot be dated in the future.
-          </span>
-        </label>
-        <label className="setting" style={{ gridColumn: '1 / -1' }}>
-          Condition at handover
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={3}
-            maxLength={2000}
-            placeholder="Charger and sleeve included, screen unmarked…"
-          />
-          <span className="setting-hint">
-            The holder can read this for as long as they hold the asset — it is what they will be
-            asked about when it comes back.
-          </span>
-        </label>
-      </div>
-
-      <div className="btn-group" style={{ marginTop: 14 }}>
-        <button className="btn btn-primary" disabled={busy || !userId}>
-          {busy ? 'Assigning…' : 'Assign asset'}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </form>
+      </form>
+    </Dialog>
   )
 }
 

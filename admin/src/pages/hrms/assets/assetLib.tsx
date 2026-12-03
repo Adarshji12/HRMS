@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api, ApiError } from '../../../lib/api'
 import { money, toPaise } from '../../../lib/format'
 import { ErrorNote } from '../../../components/ui'
+import { Dialog } from '../../crm/parts'
 
 /* ---------------------------------------------------------------- types ---
    Shared by the asset pages. These mirror app/schemas/assets.py exactly. */
@@ -320,69 +321,68 @@ export function RenewForm({
   }
 
   return (
-    <form className="as-panel" onSubmit={submit}>
-      <div className="as-panel-head">
-        <div>
-          <h2 className="as-panel-title">
-            Renew {asset.name ? `${asset.name} (${asset.asset_tag})` : asset.asset_tag}
-          </h2>
-          <p className="as-panel-sub">
-            Currently due {day(asset.renewal_date)}
-            {asset.renewal_date ? ` — ${dueText(asset)}` : ''}. Cycle:{' '}
-            {CYCLE_LABEL[asset.renewal_cycle] ?? asset.renewal_cycle}.
-          </p>
+    <Dialog
+      wide
+      title={`Renew ${asset.name ? `${asset.name} (${asset.asset_tag})` : asset.asset_tag}`}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" className="btn crm-push" onClick={onCancel}>Cancel</button>
+          <button type="submit" form="renew-form" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Saving…' : stop ? 'Stop tracking' : 'Record renewal'}
+          </button>
+        </>
+      }
+    >
+      <form id="renew-form" className="as-dialog-body" onSubmit={submit}>
+        <p className="as-panel-sub" style={{ marginTop: 0 }}>
+          Currently due {day(asset.renewal_date)}
+          {asset.renewal_date ? ` — ${dueText(asset)}` : ''}. Cycle:{' '}
+          {CYCLE_LABEL[asset.renewal_cycle] ?? asset.renewal_cycle}.
+        </p>
+        {error && (
+          <div style={{ marginBottom: 12 }}>
+            <ErrorNote>{error}</ErrorNote>
+          </div>
+        )}
+        <div className="settings-grid">
+          <label className="setting">
+            Renewed on
+            <input type="date" value={renewedOn} onChange={(e) => setRenewedOn(e.target.value)} />
+          </label>
+          <label className="setting">
+            Next due date
+            <input
+              type="date"
+              value={nextDue}
+              onChange={(e) => setNextDue(e.target.value)}
+              disabled={stop}
+              required={!hasCycle && !stop}
+            />
+            <span className="setting-hint">
+              {hasCycle
+                ? 'Leave blank to move it one cycle on from the current due date.'
+                : 'No cycle is set, so enter the new expiry date.'}
+            </span>
+          </label>
+          <label className="setting">
+            Amount paid (₹)
+            <input value={cost} onChange={(e) => setCost(e.target.value)} type="number" data-spin min={0} step="any" placeholder="0.00" />
+          </label>
+          <label className="setting">
+            Reference / receipt no.
+            <input placeholder="e.g. Ticket #4821" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={120} />
+          </label>
+          <label className="setting" style={{ gridColumn: '1 / -1' }}>
+            Note
+            <textarea placeholder="e.g. Handed over with charger and bag" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={2000} />
+          </label>
+          <label className="as-check" style={{ gridColumn: '1 / -1' }}>
+            <input type="checkbox" checked={stop} onChange={(e) => setStop(e.target.checked)} />
+            Not renewing any more — stop tracking renewals for this asset
+          </label>
         </div>
-      </div>
-      {error && (
-        <div style={{ marginBottom: 12 }}>
-          <ErrorNote>{error}</ErrorNote>
-        </div>
-      )}
-      <div className="settings-grid">
-        <label className="setting">
-          Renewed on
-          <input type="date" value={renewedOn} onChange={(e) => setRenewedOn(e.target.value)} />
-        </label>
-        <label className="setting">
-          Next due date
-          <input
-            type="date"
-            value={nextDue}
-            onChange={(e) => setNextDue(e.target.value)}
-            disabled={stop}
-            required={!hasCycle && !stop}
-          />
-          <span className="setting-hint">
-            {hasCycle
-              ? 'Leave blank to move it one cycle on from the current due date.'
-              : 'No cycle is set, so enter the new expiry date.'}
-          </span>
-        </label>
-        <label className="setting">
-          Amount paid (₹)
-          <input value={cost} onChange={(e) => setCost(e.target.value)} type="number" data-spin min={0} step="any" placeholder="0.00" />
-        </label>
-        <label className="setting">
-          Reference / receipt no.
-          <input placeholder="e.g. Ticket #4821" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={120} />
-        </label>
-        <label className="setting" style={{ gridColumn: '1 / -1' }}>
-          Note
-          <textarea placeholder="e.g. Handed over with charger and bag" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={2000} />
-        </label>
-        <label className="as-check" style={{ gridColumn: '1 / -1' }}>
-          <input type="checkbox" checked={stop} onChange={(e) => setStop(e.target.checked)} />
-          Not renewing any more — stop tracking renewals for this asset
-        </label>
-      </div>
-      <div className="btn-group" style={{ marginTop: 14 }}>
-        <button className="btn btn-primary" disabled={busy}>
-          {busy ? 'Saving…' : stop ? 'Stop tracking' : 'Record renewal'}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </form>
+      </form>
+    </Dialog>
   )
 }

@@ -2692,7 +2692,7 @@ export type RowAction = { label: string; icon: ReactNode; onClick: () => void; d
 
 /** The ⋯ button on a list row and the menu it opens. Placed with fixed
  *  coordinates so a table that scrolls or clips cannot cut it off. */
-export function RowMenu({ label, items }: { label: string; items: RowAction[] }) {
+export function RowMenu({ label, items, vertical }: { label: string; items: RowAction[]; vertical?: boolean }) {
   const [at, setAt] = useState<{ top: number; right: number; up: boolean } | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -2720,7 +2720,11 @@ export function RowMenu({ label, items }: { label: string; items: RowAction[] })
     <>
       <button ref={btn} className={`crm-icon-btn${at ? ' is-open' : ''}`} title="More" aria-label={label}
         aria-haspopup="menu" aria-expanded={Boolean(at)} onClick={toggle}>
-        <span className="ivl-dots" aria-hidden>⋯</span>
+        {vertical ? (
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+            <circle cx="8" cy="3" r="1.6" /><circle cx="8" cy="8" r="1.6" /><circle cx="8" cy="13" r="1.6" />
+          </svg>
+        ) : <span className="ivl-dots" aria-hidden>⋯</span>}
       </button>
       {at && (
         <div className={`ivl-menu${at.up ? ' is-up' : ''}`} role="menu" style={{ top: at.top, right: at.right }}

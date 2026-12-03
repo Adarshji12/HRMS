@@ -109,7 +109,7 @@ import AttendanceSettings from './pages/hrms/attendance/AttendanceSettings'
 import MyLeave from './pages/hrms/leave/MyLeave'
 import TeamLeave from './pages/hrms/leave/TeamLeave'
 import LeaveSettings from './pages/hrms/leave/LeaveSettings'
-import Assets from './pages/hrms/assets/Assets'
+import Assets, { AssetDetailPage } from './pages/hrms/assets/Assets'
 import AssetDashboard from './pages/hrms/assets/AssetDashboard'
 import AssetRenewals from './pages/hrms/assets/AssetRenewals'
 import AssetReport from './pages/hrms/assets/AssetReport'
@@ -967,6 +967,7 @@ function Shell() {
             <Route path="/assets/dashboard" element={granted("/assets/dashboard") ? <AssetDashboard /> : <Navigate to="/my-assets" replace />} />
             <Route path="/assets/renewals" element={granted("/assets/renewals") ? <AssetRenewals /> : <Navigate to="/my-assets" replace />} />
             <Route path="/assets/report" element={granted("/assets/report") ? <AssetReport /> : <Navigate to="/my-assets" replace />} />
+            <Route path="/assets/:id" element={granted("/assets") ? <AssetDetailPage /> : <Navigate to="/my-assets" replace />} />
           </Route>
 
           <Route element={<ModulePanel group={mod('helpdesk')} />}>

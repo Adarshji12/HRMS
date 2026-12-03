@@ -59,43 +59,42 @@ export default function MyAssets() {
           />
         </section>
       ) : (
-        <div className="as-my-grid" style={{ opacity: assets.refetching ? 0.6 : 1 }}>
-          {rows.map((row) => (
-            <article className="as-my-card" key={row.assignment_id}>
-              <div className="as-my-head">
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="as-tag">{row.asset_tag}</div>
-                  {row.name && <div className="as-name">{row.name}</div>}
-                  <div className="as-cat">{categoryLabel(row.category)}</div>
-                </div>
-                <span className="as-pill as-assigned">
-                  <span className="as-pill-dot" style={{ background: 'currentColor' }} />
-                  With you
-                </span>
-              </div>
-
-              <div className="as-my-meta">
-                <div className="as-my-row">
-                  <span>Issued</span>
-                  <b>{dateTime(row.assigned_at)}</b>
-                </div>
-                {row.serial_number && (
-                  <div className="as-my-row">
-                    <span>Serial</span>
-                    <b className="as-serial">{row.serial_number}</b>
-                  </div>
-                )}
-              </div>
-
-              {row.assigned_condition_note && (
-                <div className="as-note" style={{ marginTop: 12 }}>
-                  <span className="as-note-label">Condition when you received it</span>
-                  {row.assigned_condition_note}
-                </div>
-              )}
-            </article>
-          ))}
-        </div>
+        <section className="card" style={{ opacity: assets.refetching ? 0.6 : 1 }}>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Asset</th>
+                  <th>Category</th>
+                  <th>Serial</th>
+                  <th>Issued on</th>
+                  <th>Condition when you received it</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.assignment_id}>
+                    <td data-label="Asset">
+                      <div className="as-tag">{row.asset_tag}</div>
+                      {row.name && <div className="as-name">{row.name}</div>}
+                    </td>
+                    <td className="as-cat" data-label="Category">{categoryLabel(row.category)}</td>
+                    <td data-label="Serial">{row.serial_number ?? <span className="as-muted">—</span>}</td>
+                    <td className="as-when" data-label="Issued on">{dateTime(row.assigned_at)}</td>
+                    <td data-label="Condition">{row.assigned_condition_note ?? <span className="as-muted">—</span>}</td>
+                    <td data-label="Status">
+                      <span className="as-pill as-assigned">
+                        <span className="as-pill-dot" style={{ background: 'currentColor' }} />
+                        With you
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </div>
   )

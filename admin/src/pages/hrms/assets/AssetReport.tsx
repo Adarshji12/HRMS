@@ -19,6 +19,7 @@ import {
   type Asset,
 } from './assetLib'
 import { permits } from './Assets'
+import { Dialog } from '../../crm/parts'
 
 type View = 'employee' | 'category' | 'stock'
 
@@ -193,75 +194,88 @@ export default function AssetReport() {
             />
           </section>
         ) : (
-          groups.map((g) => (
-            <section className="card" key={g.userId} style={{ marginBottom: 12 }}>
-              <div className="card-head as-group-head">
-                <div>
-                  <h2 className="card-title">{g.name}</h2>
-                  <div className="as-group-meta">
-                    {g.email ? `${g.email} · ` : ''}
-                    {g.assets.length} {g.assets.length === 1 ? 'asset' : 'assets'}
-                    {g.value ? ` · ${rupees(g.value)}` : ''}
-                  </div>
-                </div>
-                <div className="card-tools as-noprint">
-                  <button
-                    className="btn btn-sm"
-                    disabled={available.length === 0}
-                    title={available.length === 0 ? 'No available asset to assign' : undefined}
-                    onClick={() => setAssignFor((cur) => (cur === g.userId ? null : g.userId))}
-                  >
-                    {assignFor === g.userId ? 'Cancel' : '+ Assign asset'}
-                  </button>
-                </div>
-              </div>
-              {assignFor === g.userId && (
-                <QuickAssign
-                  userId={g.userId}
-                  name={g.name}
-                  available={available}
-                  onDone={() => {
-                    setAssignFor(null)
-                    assets.reload()
-                  }}
-                />
-              )}
-              {g.assets.length === 0 ? (
-                <p className="as-muted" style={{ fontSize: 13, margin: 0 }}>No assets assigned.</p>
-              ) : (
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Asset</th>
-                        <th>Category</th>
-                        <th>Serial</th>
-                        <th>Assigned on</th>
-                        <th>Renewal</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {g.assets.map((a) => (
-                        <tr key={a.id}>
-                          <td>
-                            <div className="as-tag">{a.asset_tag}</div>
-                            {a.name && <div className="as-name">{a.name}</div>}
-                          </td>
-                          <td className="as-cat">{categoryLabel(a.category)}</td>
-                          <td>{a.serial_number ?? <span className="as-muted">—</span>}</td>
-                          <td className="as-when">{a.assigned_at ? dateTime(a.assigned_at) : '—'}</td>
-                          <td>
-                            <RenewalPill asset={a} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          ))
+          <section className="card">
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Asset</th>
+                    <th>Category</th>
+                    <th>Serial</th>
+                    <th>Assigned on</th>
+                    <th>Renewal</th>
+                    <th className="as-noprint" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map((g) => {
+                    const assign = (
+                      <button
+                        className="btn btn-sm"
+                        disabled={available.length === 0}
+                        title={available.length === 0 ? 'No available asset to assign' : undefined}
+                        onClick={() => setAssignFor(g.userId)}
+                      >
+                        + Assign asset
+                      </button>
+                    )
+                    const who = (
+                      <td data-label="Employee">
+                        <div className="as-tag">{g.name}</div>
+                        <div className="as-name">
+                          {g.email ? `${g.email} · ` : ''}
+                          {g.assets.length} {g.assets.length === 1 ? 'asset' : 'assets'}
+                          {g.value ? ` · ${rupees(g.value)}` : ''}
+                        </div>
+                      </td>
+                    )
+                    return [
+                      ...(g.assets.length === 0
+                        ? [
+                            <tr key={g.userId}>
+                              {who}
+                              <td colSpan={5}><span className="as-muted">No assets assigned.</span></td>
+                              <td className="as-noprint">{assign}</td>
+                            </tr>,
+                          ]
+                        : g.assets.map((a, i) => (
+                            <tr key={a.id}>
+                              {i === 0 ? who : <td data-label="Employee"><span className="as-muted">{g.name}</span></td>}
+                              <td data-label="Asset">
+                                <div className="as-tag">{a.asset_tag}</div>
+                                {a.name && <div className="as-name">{a.name}</div>}
+                              </td>
+                              <td className="as-cat" data-label="Category">{categoryLabel(a.category)}</td>
+                              <td data-label="Serial">{a.serial_number ?? <span className="as-muted">—</span>}</td>
+                              <td className="as-when" data-label="Assigned on">{a.assigned_at ? dateTime(a.assigned_at) : '—'}</td>
+                              <td data-label="Renewal"><RenewalPill asset={a} /></td>
+                              <td className="as-noprint">{i === 0 ? assign : null}</td>
+                            </tr>
+                          ))),
+                    ]
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
         ))}
+
+      {view === 'employee' && assignFor && (() => {
+        const g = groups.find((x) => x.userId === assignFor)
+        return g ? (
+          <QuickAssign
+            userId={g.userId}
+            name={g.name}
+            available={available}
+            onCancel={() => setAssignFor(null)}
+            onDone={() => {
+              setAssignFor(null)
+              assets.reload()
+            }}
+          />
+        ) : null
+      })()}
 
       {view === 'category' && (
         <section className="card">
@@ -353,11 +367,13 @@ function QuickAssign({
   userId,
   name,
   available,
+  onCancel,
   onDone,
 }: {
   userId: string
   name: string
   available: Asset[]
+  onCancel: () => void
   onDone: () => void
 }) {
   const [assetId, setAssetId] = useState('')
@@ -384,35 +400,43 @@ function QuickAssign({
   }
 
   return (
-    <form className="as-panel as-noprint" onSubmit={submit} style={{ marginBottom: 12 }}>
-      {error && (
-        <div style={{ marginBottom: 10 }}>
-          <ErrorNote>{error}</ErrorNote>
+    <Dialog
+      title={`Assign an asset to ${name}`}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" className="btn crm-push" onClick={onCancel}>Cancel</button>
+          <button type="submit" form="quick-assign-form" className="btn btn-primary" disabled={busy || !assetId}>
+            {busy ? 'Assigning…' : 'Assign'}
+          </button>
+        </>
+      }
+    >
+      <form id="quick-assign-form" className="as-dialog-body" onSubmit={submit}>
+        {error && (
+          <div style={{ marginBottom: 10 }}>
+            <ErrorNote>{error}</ErrorNote>
+          </div>
+        )}
+        <div className="settings-grid">
+          <label className="setting">
+            Asset to assign to {name}
+            <select value={assetId} onChange={(e) => setAssetId(e.target.value)} required>
+              <option value="">Choose an available asset…</option>
+              {available.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.asset_tag}
+                  {a.name ? ` — ${a.name}` : ''} ({categoryLabel(a.category)})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="setting">
+            Condition at handover
+            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} placeholder="Charger included…" />
+          </label>
         </div>
-      )}
-      <div className="settings-grid">
-        <label className="setting">
-          Asset to assign to {name}
-          <select value={assetId} onChange={(e) => setAssetId(e.target.value)} required>
-            <option value="">Choose an available asset…</option>
-            {available.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.asset_tag}
-                {a.name ? ` — ${a.name}` : ''} ({categoryLabel(a.category)})
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="setting">
-          Condition at handover
-          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} placeholder="Charger included…" />
-        </label>
-      </div>
-      <div className="btn-group" style={{ marginTop: 10 }}>
-        <button className="btn btn-primary" disabled={busy || !assetId}>
-          {busy ? 'Assigning…' : 'Assign'}
-        </button>
-      </div>
-    </form>
+      </form>
+    </Dialog>
   )
 }
