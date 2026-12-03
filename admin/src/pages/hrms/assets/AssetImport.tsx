@@ -1,27 +1,23 @@
 import { useState } from 'react'
 import { api } from '../../../lib/api'
 import { ImportDialog, type IoColumn } from '../../../components/ImportExport'
-import { ASSET_STATUS_LABEL, CATEGORY_LABEL, CYCLE_LABEL, toCategorySlug, type Asset } from './assetLib'
+import { CATEGORY_LABEL, toCategorySlug, type Asset } from './assetLib'
 
 /* The columns follow the All assets list and its export, so a downloaded sheet can be edited and brought back in. */
 const COLUMNS: IoColumn<Asset>[] = [
-  { key: 'asset_tag', label: 'Asset tag', required: true, sample: 'MS365-001', get: (a) => a.asset_tag },
-  { key: 'name', label: 'Name', sample: 'Microsoft 365 Business', get: (a) => a.name },
-  { key: 'category', label: 'Category', required: true, sample: 'Software licence', get: (a) => a.category },
-  { key: 'brand', label: 'Brand', sample: 'Microsoft', get: (a) => a.brand },
-  { key: 'model', label: 'Model', sample: 'Business Standard', get: (a) => a.model_name },
-  { key: 'serial', label: 'Serial', sample: '', get: (a) => a.serial_number },
-  { key: 'status', label: 'Status', sample: 'Available', get: (a) => a.status },
-  { key: 'location', label: 'Location', sample: 'Head office', get: (a) => a.location },
-  { key: 'vendor', label: 'Vendor', sample: 'Microsoft India', get: (a) => a.vendor },
-  { key: 'invoice', label: 'Invoice', sample: 'INV-2026-0183', get: (a) => a.invoice_number },
-  { key: 'purchase_date', label: 'Purchase date', sample: '05-01-2026', get: (a) => a.purchase_date },
-  { key: 'purchase_cost', label: 'Purchase cost', sample: '12000', get: (a) => (a.purchase_cost_paise == null ? null : a.purchase_cost_paise / 100) },
-  { key: 'warranty', label: 'Warranty till', sample: '', get: (a) => a.warranty_expiry },
-  { key: 'renewal_due', label: 'Renewal due', sample: '05-01-2027', get: (a) => a.renewal_date },
-  { key: 'renewal_cycle', label: 'Renewal cycle', sample: 'Yearly', get: (a) => a.renewal_cycle },
-  { key: 'renewal_cost', label: 'Renewal cost', sample: '12000', get: (a) => (a.renewal_cost_paise == null ? null : a.renewal_cost_paise / 100) },
-  { key: 'notes', label: 'Notes', sample: '10 users', get: (a) => a.notes },
+  { key: 'user_name', label: 'User name', sample: 'Rahul Sharma', get: (a) => a.user_name },
+  { key: 'po_number', label: 'PO number', sample: 'PO-2026-0183', get: (a) => a.invoice_number },
+  { key: 'make', label: 'Make', sample: 'HP', get: (a) => a.brand },
+  { key: 'model', label: 'Model', sample: 'LaserJet 1020', get: (a) => a.model_name },
+  { key: 'serial', label: 'Serial number', sample: 'SN-4821', get: (a) => a.serial_number },
+  { key: 'category', label: 'Asset type', required: true, sample: 'Printer', get: (a) => a.category },
+  { key: 'start_date', label: 'Start date', sample: '05-01-2026', get: (a) => a.purchase_date },
+  { key: 'end_date', label: 'End date', sample: '04-01-2027', get: (a) => a.warranty_expiry },
+  { key: 'sla', label: 'SLA', sample: '4 hour response, next business day onsite', get: (a) => a.sla },
+  { key: 'pincode', label: 'Pincode', sample: '110001', get: (a) => a.pincode },
+  { key: 'city', label: 'City', sample: 'Delhi', get: (a) => a.city },
+  { key: 'state', label: 'State', sample: 'Delhi', get: (a) => a.state },
+  { key: 'address', label: 'Address', sample: '12 Main Road', get: (a) => a.address },
 ]
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -41,50 +37,31 @@ function toIsoDate(text: string, label: string): string | null {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 }
 
-function toPaiseAmount(text: string, label: string): number | null {
-  const t = text.replace(/[₹,\s]|rs\.?/gi, '')
-  if (!t) return null
-  const n = Number(t)
-  if (!Number.isFinite(n) || n < 0) throw new Error(`${label} “${text}” is not an amount`)
-  return Math.round(n * 100)
-}
-
-/** A label or the stored value → the stored value. */
-function pick(text: string, labels: Record<string, string>, what: string): string {
-  const t = text.trim().toLowerCase().replace(/[\s_-]+/g, ' ')
-  const hit = Object.entries(labels).find(([key, label]) => key.replace(/_/g, ' ') === t || label.toLowerCase() === t)
-  if (!hit) throw new Error(`${what} “${text}” is not one of: ${Object.values(labels).join(', ')}`)
-  return hit[0]
-}
-
 function build(r: Record<string, string>): Record<string, unknown> {
   const wanted = r.category.trim().toLowerCase().replace(/[\s_-]+/g, ' ')
   const known = Object.entries(CATEGORY_LABEL).find(([key, label]) => key.replace(/_/g, ' ') === wanted || label.toLowerCase() === wanted)
   const category = known ? known[0] : toCategorySlug(r.category)
-  if (!category) throw new Error('Category is required')
-  const status = r.status ? pick(r.status, { available: ASSET_STATUS_LABEL.available, under_repair: ASSET_STATUS_LABEL.under_repair, retired: ASSET_STATUS_LABEL.retired }, 'Status') : 'available'
-  const renewalDate = toIsoDate(r.renewal_due ?? '', 'Renewal due')
-  const cycle = renewalDate ? (r.renewal_cycle ? pick(r.renewal_cycle, CYCLE_LABEL, 'Renewal cycle') : 'yearly') : 'none'
+  if (!category) throw new Error('Asset type is required')
+  const clean = (v: string | undefined) => v?.trim() || null
   return {
-    asset_tag: r.asset_tag.trim(),
-    name: r.name?.trim() || null,
+    asset_tag: null, // numbered by the server
     category,
-    brand: r.brand?.trim() || null,
-    model_name: r.model?.trim() || null,
-    serial_number: r.serial?.trim() || null,
-    location: r.location?.trim() || null,
-    status,
-    vendor: r.vendor?.trim() || null,
-    invoice_number: r.invoice?.trim() || null,
-    purchase_date: toIsoDate(r.purchase_date ?? '', 'Purchase date'),
-    purchase_cost_paise: toPaiseAmount(r.purchase_cost ?? '', 'Purchase cost'),
-    warranty_expiry: toIsoDate(r.warranty ?? '', 'Warranty till'),
-    renewal_date: renewalDate,
-    renewal_cycle: cycle,
-    renewal_cost_paise: renewalDate ? toPaiseAmount(r.renewal_cost ?? '', 'Renewal cost') : null,
+    user_name: clean(r.user_name),
+    invoice_number: clean(r.po_number),
+    brand: clean(r.make),
+    model_name: clean(r.model),
+    serial_number: clean(r.serial),
+    purchase_date: toIsoDate(r.start_date ?? '', 'Start date'),
+    warranty_expiry: toIsoDate(r.end_date ?? '', 'End date'),
+    sla: clean(r.sla),
+    pincode: clean(r.pincode),
+    city: clean(r.city),
+    state: clean(r.state),
+    address: clean(r.address),
+    status: 'available',
+    renewal_cycle: 'none',
     reminder_days: 30,
     auto_renew: false,
-    notes: r.notes?.trim() || null,
   }
 }
 

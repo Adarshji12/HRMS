@@ -176,7 +176,7 @@ export default function AssetDashboard() {
           meta={`${rupees(d.renewal_cost_90d_paise)} in next 90 days`}
         />
         <StatTile
-          label="Warranty expiring"
+          label="Ending soon (end date)"
           value={String(d.warranty_expiring)}
           meta={`${d.warranty_expired} already expired`}
           accent={d.warranty_expiring ? 'var(--status-warn)' : undefined}

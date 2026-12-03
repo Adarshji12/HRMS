@@ -42,7 +42,8 @@ class AssetIn(BaseModel):
     custody ledger can never tell two different stories.
     """
 
-    asset_tag: str = Field(min_length=1, max_length=64)
+    # Left blank, the server numbers the asset itself (AST-0001, AST-0002, ...).
+    asset_tag: str | None = Field(default=None, max_length=64)
     category: str = Field(default="other", pattern=CATEGORY_PATTERN)
     serial_number: str | None = Field(default=None, max_length=120)
     purchase_date: date | None = None
@@ -55,6 +56,12 @@ class AssetIn(BaseModel):
     invoice_number: str | None = Field(default=None, max_length=80)
     purchase_cost_paise: int | None = Field(default=None, ge=0)
     location: str | None = Field(default=None, max_length=160)
+    user_name: str | None = Field(default=None, max_length=160)
+    sla: str | None = Field(default=None, max_length=500)
+    pincode: str | None = Field(default=None, max_length=20)
+    city: str | None = Field(default=None, max_length=120)
+    state: str | None = Field(default=None, max_length=120)
+    address: str | None = Field(default=None, max_length=2000)
     warranty_expiry: date | None = None
     renewal_date: date | None = None
     renewal_cycle: str = Field(default="none", pattern=CYCLE_PATTERN)
@@ -80,6 +87,12 @@ class AssetOut(ORMModel):
     invoice_number: str | None = None
     purchase_cost_paise: int | None = None
     location: str | None = None
+    user_name: str | None = None
+    sla: str | None = None
+    pincode: str | None = None
+    city: str | None = None
+    state: str | None = None
+    address: str | None = None
     warranty_expiry: date | None = None
     renewal_date: date | None = None
     renewal_cycle: str = "none"

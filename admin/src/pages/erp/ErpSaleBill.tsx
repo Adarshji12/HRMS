@@ -612,10 +612,10 @@ const fromLedger = (l: Ledger): PickRow => ({
 })
 /** The Select Party list. With `customers` it lists those (the invoice form bills customer
  *  records); without, it lists ledgers. Either way a walk-in row sits on top. */
-export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin = true, supplier = false }: { onClose: () => void; onPick: (p: PickResult) => void; customers?: CustomerAccount[]; rows?: PickRow[]; noWalkin?: boolean; /** A purchase: suppliers first, titled Select Supplier. */ supplier?: boolean }) {
+export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin = true, supplier = false, firstTab }: { onClose: () => void; onPick: (p: PickResult) => void; customers?: CustomerAccount[]; rows?: PickRow[]; noWalkin?: boolean; /** A purchase: suppliers first, titled Select Supplier. */ supplier?: boolean; /** The tab it opens on (a voucher's cash line starts on All Ledgers). */ firstTab?: Tab }) {
   const fixed = Boolean(given)
   const ledgers = useQuery<Ledger[]>('erp-sb-ledgers', () => erp.ledgers(), { enabled: !fixed })
-  const [tab, setTab] = useState<Tab>(supplier ? 'suppliers' : 'customers')
+  const [tab, setTab] = useState<Tab>(firstTab ?? (supplier ? 'suppliers' : 'customers'))
   const [msg, setMsg] = useState('')
   const [q, setQ] = useState('')
   const [hot, setHot] = useState(0)

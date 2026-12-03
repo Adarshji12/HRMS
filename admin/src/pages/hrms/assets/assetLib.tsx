@@ -25,6 +25,12 @@ export interface Asset {
   invoice_number: string | null
   purchase_cost_paise: number | null
   location: string | null
+  user_name: string | null
+  sla: string | null
+  pincode: string | null
+  city: string | null
+  state: string | null
+  address: string | null
   warranty_expiry: string | null
   renewal_date: string | null
   renewal_cycle: string
@@ -221,9 +227,9 @@ export function exportAssetsCsv(filename: string, assets: Asset[]) {
   downloadCsv(
     filename,
     [
-      'Asset tag', 'Name', 'Category', 'Brand', 'Model', 'Serial', 'Status', 'Assigned to',
-      'Assigned on', 'Location', 'Vendor', 'Invoice', 'Purchase date', 'Purchase cost (₹)',
-      'Warranty till', 'Renewal due', 'Renewal cycle', 'Renewal cost (₹)', 'Renewal status', 'Notes',
+      'Asset tag', 'Name', 'Asset type', 'Make', 'Model', 'Serial number', 'Status', 'User name', 'Assigned to',
+      'Assigned on', 'Location', 'Vendor', 'PO number', 'Start date', 'Purchase cost (₹)',
+      'End date', 'SLA', 'Pincode', 'City', 'State', 'Address', 'Renewal due', 'Renewal cycle', 'Renewal cost (₹)', 'Renewal status', 'Notes',
     ],
     assets.map((a) => [
       a.asset_tag,
@@ -233,6 +239,7 @@ export function exportAssetsCsv(filename: string, assets: Asset[]) {
       a.model_name,
       a.serial_number,
       ASSET_STATUS_LABEL[a.status] ?? a.status,
+      a.user_name,
       a.current_holder_name,
       a.assigned_at ? a.assigned_at.slice(0, 10) : null,
       a.location,
@@ -241,6 +248,11 @@ export function exportAssetsCsv(filename: string, assets: Asset[]) {
       a.purchase_date,
       a.purchase_cost_paise == null ? null : a.purchase_cost_paise / 100,
       a.warranty_expiry,
+      a.sla,
+      a.pincode,
+      a.city,
+      a.state,
+      a.address,
       a.renewal_date,
       a.renewal_date ? CYCLE_LABEL[a.renewal_cycle] ?? a.renewal_cycle : null,
       a.renewal_cost_paise == null ? null : a.renewal_cost_paise / 100,

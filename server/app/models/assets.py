@@ -158,6 +158,14 @@ class Asset(UUIDMixin, TimestampMixin, Base):
     # Integer paise, like every other amount in this codebase.
     purchase_cost_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     location: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    # Where the asset is and the service level agreed for it, as plain text typed on the asset.
+    # Who uses the asset, as plain text (not an employee account).
+    user_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    sla: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    pincode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    state: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
     warranty_expiry: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     # Renewal tracking. ``renewal_date`` is the *next* due date and NULL means

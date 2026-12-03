@@ -52,19 +52,25 @@ const dash = '—'
 const ASSET_COLUMNS: AssetColumn[] = [
   { key: 'asset', label: 'Asset tag', locked: true, td: (asset) => <div className="as-tag">{asset.asset_tag}</div> },
   { key: 'name', label: 'Name', td: (a) => a.name ?? dash },
-  { key: 'category', label: 'Category', className: 'as-cat', td: (a) => categoryLabel(a.category) },
-  { key: 'brand', label: 'Brand', td: (a) => a.brand ?? dash },
+  { key: 'category', label: 'Asset type', className: 'as-cat', td: (a) => categoryLabel(a.category) },
+  { key: 'brand', label: 'Make', td: (a) => a.brand ?? dash },
   { key: 'model', label: 'Model', td: (a) => a.model_name ?? dash },
-  { key: 'serial', label: 'Serial', td: (a) => a.serial_number ?? dash },
+  { key: 'serial', label: 'Serial number', td: (a) => a.serial_number ?? dash },
   { key: 'status', label: 'Status', td: (a) => <AssetStatusPill value={a.status} /> },
+  { key: 'user_name', label: 'User name', td: (a) => a.user_name ?? dash },
   { key: 'holder', label: 'Assigned to', td: (a) => a.current_holder_name ?? <span className="as-muted">nobody</span> },
   { key: 'assigned_on', label: 'Assigned on', className: 'crm-nowrap', td: (a) => (a.assigned_at ? day(a.assigned_at.slice(0, 10)) : dash) },
   { key: 'location', label: 'Location', td: (a) => a.location ?? dash },
   { key: 'vendor', label: 'Vendor', td: (a) => a.vendor ?? dash },
-  { key: 'invoice', label: 'Invoice', td: (a) => a.invoice_number ?? dash },
-  { key: 'purchase_date', label: 'Purchase date', className: 'crm-nowrap', td: (a) => day(a.purchase_date) },
+  { key: 'invoice', label: 'PO number', td: (a) => a.invoice_number ?? dash },
+  { key: 'purchase_date', label: 'Start date', className: 'crm-nowrap', td: (a) => day(a.purchase_date) },
   { key: 'purchase_cost', label: 'Purchase cost', className: 'num', thClass: 'num', td: (a) => rupees(a.purchase_cost_paise) },
-  { key: 'warranty', label: 'Warranty till', className: 'crm-nowrap', td: (a) => day(a.warranty_expiry) },
+  { key: 'warranty', label: 'End date', className: 'crm-nowrap', td: (a) => day(a.warranty_expiry) },
+  { key: 'sla', label: 'SLA', td: (a) => a.sla ?? dash },
+  { key: 'pincode', label: 'Pincode', td: (a) => a.pincode ?? dash },
+  { key: 'city', label: 'City', td: (a) => a.city ?? dash },
+  { key: 'state', label: 'State', td: (a) => a.state ?? dash },
+  { key: 'address', label: 'Address', td: (a) => a.address ?? dash },
   { key: 'renewal_due', label: 'Renewal due', className: 'crm-nowrap', td: (a) => (a.renewal_date ? <>{day(a.renewal_date)}{a.renewal_state !== 'none' && <div className="as-when">{dueText(a)}</div>}</> : dash) },
   { key: 'renewal_cycle', label: 'Renewal cycle', td: (a) => (a.renewal_date ? CYCLE_LABEL[a.renewal_cycle] ?? a.renewal_cycle : dash) },
   { key: 'renewal_cost', label: 'Renewal cost', className: 'num', thClass: 'num', td: (a) => rupees(a.renewal_cost_paise) },
@@ -73,42 +79,28 @@ const ASSET_COLUMNS: AssetColumn[] = [
 ]
 
 // Only the asset tag is required by the server; the category always has a value.
+/* Only the fields the asset sheet asks for. The tag is numbered by the server, and whatever an older asset holds in the
+   fields that are not here (name, vendor, cost, renewal, notes) is kept as it was when it is edited. */
 const ASSET_FIELDS: FieldDef[] = [
-  { key: 'asset_tag', label: 'Asset tag / ID', section: 'basic', fixed: true },
-  { key: 'name', label: 'Asset name', section: 'basic' },
-  { key: 'category', label: 'Category', section: 'basic', initial: 'mandatory' },
-  { key: 'brand', label: 'Brand / make', section: 'basic' },
+  { key: 'user_name', label: 'User name', section: 'basic' },
+  { key: 'invoice_number', label: 'PO number', section: 'basic' },
+  { key: 'brand', label: 'Make', section: 'basic' },
   { key: 'model_name', label: 'Model', section: 'basic' },
-  { key: 'serial_number', label: 'Serial / licence key / reg. no.', section: 'basic' },
-  { key: 'location', label: 'Location', section: 'basic' },
-  { key: 'status', label: 'Status', section: 'basic', initial: 'mandatory' },
-  { key: 'vendor', label: 'Supplier', section: 'purchase' },
-  { key: 'invoice_number', label: 'Invoice number', section: 'purchase' },
-  { key: 'purchase_date', label: 'Purchase date', section: 'purchase' },
-  { key: 'purchase_cost', label: 'Purchase cost (₹)', section: 'purchase' },
-  { key: 'warranty_expiry', label: 'Warranty valid till', section: 'purchase' },
-  { key: 'tracks_renewal', label: 'This asset needs renewal', section: 'renewal', optionalOnly: true },
-  { key: 'renewal_date', label: 'Next renewal date', section: 'renewal', fixed: true },
-  { key: 'renewal_cycle', label: 'Renews every', section: 'renewal' },
-  { key: 'renewal_cost', label: 'Renewal cost (₹)', section: 'renewal' },
-  { key: 'reminder_days', label: 'Remind me (days before)', section: 'renewal' },
-  { key: 'auto_renew', label: 'Auto-renews with the vendor', section: 'renewal', optionalOnly: true },
-  { key: 'assign_to', label: 'Assign to employee', section: 'assign' },
-  { key: 'notes', label: 'Notes', section: 'notes' },
+  { key: 'serial_number', label: 'Serial number', section: 'basic' },
+  { key: 'category', label: 'Asset type', section: 'basic', initial: 'mandatory' },
+  { key: 'purchase_date', label: 'Start date', section: 'basic' },
+  { key: 'warranty_expiry', label: 'End date', section: 'basic' },
+  { key: 'sla', label: 'SLA', section: 'basic' },
+  { key: 'pincode', label: 'Pincode', section: 'site' },
+  { key: 'city', label: 'City', section: 'site' },
+  { key: 'state', label: 'State', section: 'site' },
+  { key: 'address', label: 'Address', section: 'site' },
 ]
 const ASSET_SECTIONS: FieldSection[] = [
-  { id: 'basic', label: 'Basic details' },
-  { id: 'purchase', label: 'Purchase & warranty' },
-  { id: 'renewal', label: 'Renewal' },
-  { id: 'assign', label: 'Assign (optional)' },
-  { id: 'notes', label: 'Notes' },
+  { id: 'basic', label: 'Asset details' },
+  { id: 'site', label: 'Site' },
 ]
 export type { Asset, AssetAssignment }
-
-/** The three statuses an asset can be *put into*. `assigned` is absent on
- *  purpose: an asset becomes issued by opening a custody row and no other way,
- *  which is what stops the register and the ledger telling two stories. */
-const SETTABLE_STATUSES = ['available', 'under_repair', 'retired'] as const
 
 /**
  * The HRMS permission flags (D-002) are not on `UserOut` yet, so `/auth/me`
@@ -283,7 +275,6 @@ export default function Assets() {
         <AssetForm
           key={editing?.id ?? 'new'}
           asset={editing}
-          people={people.data ?? []}
           categories={categories}
           onCancel={() => {
             setAdding(false)
@@ -532,19 +523,20 @@ export function AssetDetailPage() {
 
 function AssetDetail({ asset, onClose }: { asset: Asset; onClose: () => void }) {
   const facts: Array<[string, ReactNode]> = [
-    ['Name', asset.name ?? '—'],
-    ['Category', categoryLabel(asset.category)],
-    ['Brand / model', [asset.brand, asset.model_name].filter(Boolean).join(' ') || '—'],
-    ['Serial', asset.serial_number ?? '—'],
-    ['Location', asset.location ?? '—'],
-    ['Vendor', asset.vendor ?? '—'],
-    ['Invoice', asset.invoice_number ?? '—'],
-    ['Purchased', day(asset.purchase_date)],
-    ['Purchase cost', rupees(asset.purchase_cost_paise)],
-    ['Warranty till', day(asset.warranty_expiry)],
-    ['Renewal due', asset.renewal_date ? `${day(asset.renewal_date)} (${dueText(asset)})` : 'Not tracked'],
-    ['Renewal cycle', asset.renewal_date ? CYCLE_LABEL[asset.renewal_cycle] ?? asset.renewal_cycle : '—'],
-    ['Renewal cost', rupees(asset.renewal_cost_paise)],
+    ['User name', asset.user_name ?? '—'],
+    ['PO number', asset.invoice_number ?? '—'],
+    ['Make', asset.brand ?? '—'],
+    ['Model', asset.model_name ?? '—'],
+    ['Serial number', asset.serial_number ?? '—'],
+    ['Asset type', categoryLabel(asset.category)],
+    ['Start date', day(asset.purchase_date)],
+    ['End date', day(asset.warranty_expiry)],
+    ['SLA', asset.sla ?? '—'],
+    ['Pincode', asset.pincode ?? '—'],
+    ['City', asset.city ?? '—'],
+    ['State', asset.state ?? '—'],
+    ['Address', asset.address ?? '—'],
+    ...(asset.renewal_date ? ([['Renewal due', `${day(asset.renewal_date)} (${dueText(asset)})`], ['Renewal cycle', CYCLE_LABEL[asset.renewal_cycle] ?? asset.renewal_cycle]] as Array<[string, ReactNode]>) : []),
   ]
   return (
     <section className="card">
@@ -669,18 +661,15 @@ function AssetRowActions({
 
 function AssetForm({
   asset,
-  people,
   categories,
   onCancel,
   onDone,
 }: {
   asset: Asset | null
-  people: User[]
   categories: string[]
   onCancel: () => void
   onDone: () => void
 }) {
-  const held = asset?.current_assignment_id != null
   const [form, setForm] = useState({
     asset_tag: asset?.asset_tag ?? '',
     name: asset?.name ?? '',
@@ -689,6 +678,12 @@ function AssetForm({
     model_name: asset?.model_name ?? '',
     serial_number: asset?.serial_number ?? '',
     location: asset?.location ?? '',
+    user_name: asset?.user_name ?? '',
+    sla: asset?.sla ?? '',
+    pincode: asset?.pincode ?? '',
+    city: asset?.city ?? '',
+    state: asset?.state ?? '',
+    address: asset?.address ?? '',
     status: asset && asset.status !== 'assigned' ? asset.status : 'available',
     vendor: asset?.vendor ?? '',
     invoice_number: asset?.invoice_number ?? '',
@@ -702,31 +697,28 @@ function AssetForm({
     auto_renew: asset?.auto_renew ?? false,
     notes: asset?.notes ?? '',
   })
-  const [tracksRenewal, setTracksRenewal] = useState(Boolean(asset?.renewal_date))
+  const tracksRenewal = Boolean(asset?.renewal_date)
   const [customCategory, setCustomCategory] = useState('')
-  const [assignTo, setAssignTo] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
-  const fields = useFieldModes('asset-form', ASSET_FIELDS)
+  const fields = useFieldModes('asset-form-v2', ASSET_FIELDS)
   const fm = fields.mode
   const star = (key: string) => (fm(key) === 'mandatory' ? <span className="lf-req"> *</span> : null)
   const emptyField: Record<string, boolean> = {
-    name: !form.name.trim(),
     brand: !form.brand.trim(),
     model_name: !form.model_name.trim(),
     serial_number: !form.serial_number.trim(),
-    location: !form.location.trim(),
-    vendor: !form.vendor.trim(),
     invoice_number: !form.invoice_number.trim(),
     purchase_date: !form.purchase_date,
-    purchase_cost: !form.purchase_cost.trim(),
     warranty_expiry: !form.warranty_expiry,
-    renewal_cost: tracksRenewal && !form.renewal_cost.trim(),
-    reminder_days: tracksRenewal && !String(form.reminder_days).trim(),
-    assign_to: !asset && form.status === 'available' && !assignTo,
-    notes: !form.notes.trim(),
+    sla: !form.sla.trim(),
+    pincode: !form.pincode.trim(),
+    city: !form.city.trim(),
+    state: !form.state.trim(),
+    address: !form.address.trim(),
+    user_name: !form.user_name.trim(),
   }
   const missing = Object.keys(emptyField).some((k) => fm(k) === 'mandatory' && emptyField[k])
   const isCustom = form.category === '__custom'
@@ -751,13 +743,19 @@ function AssetForm({
     setBusy(true)
     setError(null)
     const body = {
-      asset_tag: form.asset_tag.trim(),
+      asset_tag: form.asset_tag.trim() || null,
       name: form.name.trim() || null,
       category,
       brand: form.brand.trim() || null,
       model_name: form.model_name.trim() || null,
       serial_number: form.serial_number.trim() || null,
       location: form.location.trim() || null,
+      user_name: form.user_name.trim() || null,
+      sla: form.sla.trim() || null,
+      pincode: form.pincode.trim() || null,
+      city: form.city.trim() || null,
+      state: form.state.trim() || null,
+      address: form.address.trim() || null,
       status: form.status,
       vendor: form.vendor.trim() || null,
       invoice_number: form.invoice_number.trim() || null,
@@ -775,16 +773,7 @@ function AssetForm({
       if (asset) {
         await api.patch(`/assets/${asset.id}`, body)
       } else {
-        const created = await api.post<Asset>('/assets', body)
-        if (assignTo && form.status === 'available') {
-          try {
-            await api.post('/assets/assign', { asset_id: created.id, user_id: assignTo })
-          } catch (err) {
-            setError(`Asset saved, but it could not be assigned: ${errorText(err, 'unknown error')}`)
-            setBusy(false)
-            return
-          }
-        }
+        await api.post<Asset>('/assets', body)
       }
       onDone()
     } catch (err) {
@@ -794,42 +783,30 @@ function AssetForm({
     }
   }
 
+  const text = (key: 'user_name' | 'brand' | 'model_name' | 'serial_number' | 'invoice_number' | 'sla' | 'pincode' | 'city' | 'state', label: string, max: number, extra?: { placeholder?: string; wide?: boolean; numeric?: boolean }) =>
+    fm(key) !== 'hide' && (
+      <label className="setting" style={extra?.wide ? { gridColumn: '1 / -1' } : undefined}>
+        <span>{label}{star(key)}</span>
+        <input value={form[key]} maxLength={max} placeholder={extra?.placeholder} inputMode={extra?.numeric ? 'numeric' : undefined}
+               onChange={(e) => set({ [key]: e.target.value })} />
+      </label>
+    )
   const fieldNodes: Record<string, ReactNode> = {
-    asset_tag: (
-      <label className="setting">
-        <span>Asset tag / ID<span className="lf-req"> *</span></span>
-        <input
-          value={form.asset_tag}
-          onChange={(e) => set({ asset_tag: e.target.value })}
-          placeholder="LAP-0142"
-          required
-          maxLength={64}
-          autoFocus
-        />
-        <span className="setting-hint">Your own label or sticker number. Unique per company.</span>
-      </label>
-    ),
-    name: fm('name') !== 'hide' && (
-      <label className="setting">
-        <span>Asset name{star('name')}</span>
-        <input
-          value={form.name}
-          onChange={(e) => set({ name: e.target.value })}
-          placeholder="Dell Latitude 5420 / Microsoft 365 / Office AC"
-          maxLength={160}
-        />
-      </label>
-    ),
+    user_name: text('user_name', 'User name', 160, { placeholder: 'e.g. Rahul Sharma' }),
+    invoice_number: text('invoice_number', 'PO number', 80, { placeholder: 'e.g. PO-2026-0183' }),
+    brand: text('brand', 'Make', 120, { placeholder: 'e.g. Dell' }),
+    model_name: text('model_name', 'Model', 120, { placeholder: 'e.g. Latitude 5440' }),
+    serial_number: text('serial_number', 'Serial number', 120, { placeholder: 'e.g. SN-7H2K9Q1' }),
     category: fm('category') !== 'hide' && (
       <label className="setting">
-        <span>Category{star('category')}</span>
+        <span>Asset type{star('category')}</span>
         <select value={form.category} onChange={(e) => set({ category: e.target.value })}>
           {categories.map((value) => (
             <option key={value} value={value}>
               {categoryLabel(value)}
             </option>
           ))}
-          <option value="__custom">+ New category…</option>
+          <option value="__custom">+ New asset type…</option>
         </select>
         {isCustom && (
           <input
@@ -842,180 +819,26 @@ function AssetForm({
         )}
       </label>
     ),
-    brand: fm('brand') !== 'hide' && (
-      <label className="setting">
-        <span>Brand / make{star('brand')}</span>
-        <input placeholder="e.g. Dell" value={form.brand} onChange={(e) => set({ brand: e.target.value })} maxLength={120} />
-      </label>
-    ),
-    model_name: fm('model_name') !== 'hide' && (
-      <label className="setting">
-        <span>Model{star('model_name')}</span>
-        <input placeholder="e.g. Latitude 5440" value={form.model_name} onChange={(e) => set({ model_name: e.target.value })} maxLength={120} />
-      </label>
-    ),
-    serial_number: fm('serial_number') !== 'hide' && (
-      <label className="setting">
-        <span>Serial / licence key / reg. no.{star('serial_number')}</span>
-        <input placeholder="e.g. SN-7H2K9Q1" value={form.serial_number} onChange={(e) => set({ serial_number: e.target.value })} maxLength={120} />
-      </label>
-    ),
-    location: fm('location') !== 'hide' && (
-      <label className="setting">
-        <span>Location{star('location')}</span>
-        <input
-          value={form.location}
-          onChange={(e) => set({ location: e.target.value })}
-          placeholder="Head office, 2nd floor"
-          maxLength={160}
-        />
-      </label>
-    ),
-    status: fm('status') !== 'hide' && (
-      <label className="setting">
-        <span>Status{star('status')}</span>
-        <select value={form.status} onChange={(e) => set({ status: e.target.value })} disabled={held}>
-          {SETTABLE_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {ASSET_STATUS_LABEL[value]}
-            </option>
-          ))}
-        </select>
-        <span className="setting-hint">
-          {held
-            ? 'Assigned, so the status follows the assignment. Record the return to change it.'
-            : '“Assigned” is set by assigning the asset to someone.'}
-        </span>
-      </label>
-    ),
-    vendor: fm('vendor') !== 'hide' && (
-      <label className="setting">
-        <span>Supplier{star('vendor')}</span>
-        <input placeholder="e.g. Croma Retail Pvt Ltd" value={form.vendor} onChange={(e) => set({ vendor: e.target.value })} maxLength={160} />
-      </label>
-    ),
-    invoice_number: fm('invoice_number') !== 'hide' && (
-      <label className="setting">
-        <span>Invoice number{star('invoice_number')}</span>
-        <input placeholder="e.g. INV-2024-0183" value={form.invoice_number} onChange={(e) => set({ invoice_number: e.target.value })} maxLength={80} />
-      </label>
-    ),
     purchase_date: fm('purchase_date') !== 'hide' && (
       <label className="setting">
-        <span>Purchase date{star('purchase_date')}</span>
+        <span>Start date{star('purchase_date')}</span>
         <input type="date" value={form.purchase_date} onChange={(e) => set({ purchase_date: e.target.value })} />
-      </label>
-    ),
-    purchase_cost: fm('purchase_cost') !== 'hide' && (
-      <label className="setting">
-        <span>Purchase cost (₹){star('purchase_cost')}</span>
-        <input
-          value={form.purchase_cost}
-          onChange={(e) => set({ purchase_cost: e.target.value })}
-          type="number" data-spin min={0} step="any"
-          placeholder="0.00"
-        />
       </label>
     ),
     warranty_expiry: fm('warranty_expiry') !== 'hide' && (
       <label className="setting">
-        <span>Warranty valid till{star('warranty_expiry')}</span>
+        <span>End date{star('warranty_expiry')}</span>
         <input type="date" value={form.warranty_expiry} onChange={(e) => set({ warranty_expiry: e.target.value })} />
       </label>
     ),
-    tracks_renewal: fm('tracks_renewal') !== 'hide' && (
-      <label className="as-check" style={{ gridColumn: '1 / -1' }}>
-        <input type="checkbox" checked={tracksRenewal} onChange={(e) => setTracksRenewal(e.target.checked)} />
-        This asset needs renewal (licence, subscription, domain, insurance, AMC, registration…)
-      </label>
-    ),
-    renewal_date: tracksRenewal && (
-      <label className="setting">
-        <span>Next renewal date<span className="lf-req"> *</span></span>
-        <input
-          type="date"
-          value={form.renewal_date}
-          onChange={(e) => set({ renewal_date: e.target.value })}
-          required
-        />
-      </label>
-    ),
-    renewal_cycle: tracksRenewal && fm('renewal_cycle') !== 'hide' && (
-      <label className="setting">
-        <span>Renews every{star('renewal_cycle')}</span>
-        <select value={form.renewal_cycle} onChange={(e) => set({ renewal_cycle: e.target.value })}>
-          {Object.entries(CYCLE_LABEL).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-    ),
-    renewal_cost: tracksRenewal && fm('renewal_cost') !== 'hide' && (
-      <label className="setting">
-        <span>Renewal cost (₹){star('renewal_cost')}</span>
-        <input
-          value={form.renewal_cost}
-          onChange={(e) => set({ renewal_cost: e.target.value })}
-          type="number" data-spin min={0} step="any"
-          placeholder="0.00"
-        />
-      </label>
-    ),
-    reminder_days: tracksRenewal && fm('reminder_days') !== 'hide' && (
-      <label className="setting">
-        <span>Remind me (days before){star('reminder_days')}</span>
-        <input placeholder="30"
-          type="number"
-          min={0}
-          max={365}
-          value={form.reminder_days}
-          onChange={(e) => set({ reminder_days: e.target.value })}
-        />
-        <span className="setting-hint">Shows as “Due soon” on the dashboard from this many days out.</span>
-      </label>
-    ),
-    auto_renew: tracksRenewal && fm('auto_renew') !== 'hide' && (
-      <label className="as-check" style={{ alignSelf: 'center' }}>
-        <input type="checkbox" checked={form.auto_renew} onChange={(e) => set({ auto_renew: e.target.checked })} />
-        Auto-renews with the vendor
-      </label>
-    ),
-    assign_to: !asset && fm('assign_to') !== 'hide' && (
-      <label className="setting">
-        <span>Assign to employee{star('assign_to')}</span>
-        <select
-          value={assignTo}
-          onChange={(e) => setAssignTo(e.target.value)}
-          disabled={form.status !== 'available'}
-        >
-          <option value="">Keep unassigned</option>
-          {people
-            .filter((p) => p.is_active)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.full_name}
-              </option>
-            ))}
-        </select>
-        <span className="setting-hint">
-          {form.status !== 'available'
-            ? 'Only an asset whose Status is Available can be assigned. Change the Status above to Available.'
-            : 'You can also assign it later from the list.'}
-        </span>
-      </label>
-    ),
-    notes: fm('notes') !== 'hide' && (
-      <label className="setting" style={{ display: 'grid' }}>
-        <span>Notes{star('notes')}</span>
-        <textarea
-          value={form.notes}
-          onChange={(e) => set({ notes: e.target.value })}
-          rows={3}
-          maxLength={4000}
-          placeholder="Accessories included, account login owner, policy number…"
-        />
+    sla: text('sla', 'SLA', 500, { placeholder: 'e.g. 4 hour response' }),
+    pincode: text('pincode', 'Pincode', 20, { numeric: true, placeholder: 'e.g. 110001' }),
+    city: text('city', 'City', 120, { placeholder: 'e.g. Delhi' }),
+    state: text('state', 'State', 120, { placeholder: 'e.g. Delhi' }),
+    address: fm('address') !== 'hide' && (
+      <label className="setting" style={{ gridColumn: '1 / -1' }}>
+        <span>Address{star('address')}</span>
+        <textarea value={form.address} rows={2} maxLength={2000} placeholder="e.g. 12 Main Road, Connaught Place" onChange={(e) => set({ address: e.target.value })} />
       </label>
     ),
   }
@@ -1048,23 +871,11 @@ function AssetForm({
         </div>
       )}
 
-      <h3 className="as-subhead">Basic details</h3>
+      <h3 className="as-subhead">Asset details</h3>
       <div className="settings-grid as-fields">{fieldsOf('basic')}</div>
 
-      <h3 className="as-subhead">Purchase &amp; warranty</h3>
-      <div className="settings-grid as-fields">{fieldsOf('purchase')}</div>
-
-      <h3 className="as-subhead">Renewal</h3>
-      <div className="settings-grid as-fields">{fieldsOf('renewal')}</div>
-
-      {!asset && (
-        <>
-          <h3 className="as-subhead">Assign (optional)</h3>
-          <div className="settings-grid as-fields">{fieldsOf('assign')}</div>
-        </>
-      )}
-
-      <div style={{ marginTop: 14 }}>{fieldsOf('notes')}</div>
+      <h3 className="as-subhead">Site</h3>
+      <div className="settings-grid as-fields">{fieldsOf('site')}</div>
 
       </form>
     </Dialog>

@@ -496,3 +496,20 @@ def test_deleting_an_asset_with_custody_history_is_refused(client, tenants, lapt
 
     with SessionLocal() as db:
         assert db.get(Asset, uuid.UUID(laptop["id"])) is not None
+
+
+def test_an_asset_without_a_tag_is_numbered_and_carries_the_site_and_sla(client, tenants, laptop):
+    acme, _ = tenants
+    body = {"category": "printer", "brand": "HP", "model_name": "LaserJet", "serial_number": "SN-1", "invoice_number": "PO-77",
+            "sla": "4 hour response", "pincode": "110001", "city": "Delhi", "state": "Delhi", "address": "1 Main Road"}
+    first = client.post("/api/v1/assets", json=body, headers=acme.headers())
+    assert first.status_code == 201, first.text
+    made = first.json()
+    assert made["asset_tag"].startswith("AST-")
+    assert (made["sla"], made["pincode"], made["city"], made["state"], made["address"]) == ("4 hour response", "110001", "Delhi", "Delhi", "1 Main Road")
+    second = client.post("/api/v1/assets", json=body, headers=acme.headers()).json()
+    assert second["asset_tag"] != made["asset_tag"]
+    # An edit that leaves the tag out keeps the one it has.
+    edited = client.put(f"/api/v1/assets/{made['id']}", json={**body, "city": "Noida"}, headers=acme.headers())         if False else client.patch(f"/api/v1/assets/{made['id']}", json={**body, "city": "Noida"}, headers=acme.headers())
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["asset_tag"] == made["asset_tag"] and edited.json()["city"] == "Noida"

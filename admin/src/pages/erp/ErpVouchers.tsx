@@ -5,17 +5,18 @@
    its debits and credits balance. A receipt credits the party and debits the cash or bank the money landed in; a
    payment is the reverse. The lines are free, so the same form records an expense, a transfer or an adjustment. */
 
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../../styles/erp-voucher.css'
 import { useQuery } from '../../lib/useQuery'
 import { todayISO } from '../../lib/format'
 import { downloadCsv } from '../../lib/sheet'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconDownload, IconPlus, IconSearch, IconSheet, IconTrash } from '../../components/Icons'
+import { IconDownload, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
 import { CrmPage } from '../crm/parts'
-import { DateText, Dialog, ReasonDialog, SearchSelect, useAccess, useRun } from './parts'
+import { DateText, ReasonDialog, useAccess, useRun } from './parts'
+import { PartyPicker } from './ErpSaleBill'
 import { erp, rupees, type Ledger, type Voucher, type VoucherPending, type VoucherType } from './api'
 
 const TITLE: Record<VoucherType, { noun: string; base: string }> = {
@@ -29,7 +30,7 @@ const sideText = (side: string) => (side === 'cr' ? 'Cr' : 'Dr')
 
 /* ------------------------------------------------------------------- book --- */
 
-export function VoucherBook({ type, startNew }: { type: VoucherType; startNew?: boolean }) {
+export function VoucherBook({ type }: { type: VoucherType }) {
   const t = TITLE[type]
   const navigate = useNavigate()
   const { can } = useAccess()
@@ -39,7 +40,6 @@ export function VoucherBook({ type, startNew }: { type: VoucherType; startNew?: 
   const [q, setQ] = useState('')
   const list = useQuery(`vouchers-${type}-${start}-${end}`, () => erp.vouchers(type, { start, end }))
   const [picked, setPicked] = useState<string | null>(null)
-  const [creating, setCreating] = useState(Boolean(startNew))
   const [cancelling, setCancelling] = useState<Voucher | null>(null)
   const act = useRun(() => list.reload())
 
@@ -53,11 +53,6 @@ export function VoucherBook({ type, startNew }: { type: VoucherType; startNew?: 
   const debit = posted.reduce((n, r) => n + Number(r.debit), 0)
   const credit = posted.reduce((n, r) => n + Number(r.credit), 0)
   const filtered = start !== monthStart() || end !== todayISO() ? 1 : 0
-
-  function closeNew() {
-    setCreating(false)
-    if (startNew) navigate(t.base, { replace: true })
-  }
 
   function exportRows() {
     downloadCsv(`${type}-book-${start}-to-${end}.csv`, ['Date', 'Number', 'Party', 'Remark', 'Debit', 'Credit', 'Status'],
@@ -80,7 +75,7 @@ export function VoucherBook({ type, startNew }: { type: VoucherType; startNew?: 
           <div className="vc-tools">
             <button type="button" className="vc-icon-btn" title="Export" aria-label="Export" disabled={rows.length === 0} onClick={exportRows}><IconDownload size={16} /></button>
             {manage && (
-              <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><IconPlus size={15} /> Create</button>
+              <button type="button" className="btn btn-primary" onClick={() => navigate(`${t.base}/new`)}><IconPlus size={15} /> Create</button>
             )}
           </div>
         </div>
@@ -108,8 +103,8 @@ export function VoucherBook({ type, startNew }: { type: VoucherType; startNew?: 
                         <tr key={r.id} className={`${current?.id === r.id ? 'is-on' : ''}${r.status === 'cancelled' ? ' is-void' : ''}`}
                             onClick={() => setPicked(r.id)}>
                           <td><DateText iso={r.voucher_date} /></td>
-                          <td className="vc-num">{r.number}{r.status === 'cancelled' && <span className="vc-tag">Cancelled</span>}</td>
-                          <td><b>{r.party}</b></td>
+                          <td className="vc-num">{r.number}</td>
+                          <td><b>{r.party}</b>{r.status === 'cancelled' && <span className="vc-tag">Cancelled</span>}</td>
                           <td className="vc-remark">{r.narration ?? '—'}</td>
                           <td className="num">{Number(r.debit) ? money(Number(r.debit)) : ''}</td>
                           <td className="num">{Number(r.credit) ? money(Number(r.credit)) : ''}</td>
@@ -126,7 +121,7 @@ export function VoucherBook({ type, startNew }: { type: VoucherType; startNew?: 
                 </div>
               )}
               <footer className="vc-foot">
-                <span>{rows.length} voucher{rows.length === 1 ? '' : 's'}</span>
+                <span>{rows.length} voucher{rows.length === 1 ? '' : 's'}{current && <> <i className="vc-dot" aria-hidden /> Selected: <b className="vc-mono">{current.number}</b></>}</span>
                 <span className="vc-foot-total">Voucher total <b>{money(debit)}</b> <b>{money(credit)}</b></span>
               </footer>
             </section>
@@ -183,7 +178,6 @@ export function VoucherBook({ type, startNew }: { type: VoucherType; startNew?: 
         )}
       </div>
 
-      {creating && <VoucherDialog type={type} onClose={closeNew} onSaved={() => { closeNew(); list.reload() }} />}
       {cancelling && (
         <ReasonDialog
           title={`Cancel ${cancelling.number}`}
@@ -203,13 +197,15 @@ interface Line { entry: 'dr' | 'cr'; ledger: string; amount: string; narration: 
 
 const blank = (entry: 'dr' | 'cr'): Line => ({ entry, ledger: '', amount: '', narration: '' })
 
-function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose: () => void; onSaved: () => void }) {
+function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: () => void; onSaved: () => void }) {
   const t = TITLE[type]
   const [date, setDate] = useState(todayISO)
   const [lines, setLines] = useState<Line[]>(type === 'receipt' ? [blank('cr'), blank('dr')] : [blank('dr'), blank('cr')])
   const [narration, setNarration] = useState('')
   const [focus, setFocus] = useState(0)
   const [balances, setBalances] = useState<Record<string, string>>({})
+  /** Each ledger's balance as a signed number (debit positive), for "after this voucher". */
+  const [signed, setSigned] = useState<Record<string, number>>({})
   const ledgers = useQuery<Ledger[]>('voucher-ledgers', () => erp.ledgers({}))
   const number = useQuery(`voucher-number-${type}-${date}`, () => erp.voucherNumber(type, date))
   const save = useRun()
@@ -219,6 +215,9 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
   const party = lines[0]
   const [pendingDocs, setPendingDocs] = useState<VoucherPending[] | null>(null)
   const [settle, setSettle] = useState<Record<string, string>>({})
+  const [picking, setPicking] = useState(false)
+  /* The line whose Particulars is being chosen: the Select Party list opens for it. */
+  const [pickFor, setPickFor] = useState<number | null>(null)
   const docKey = (d: VoucherPending) => `${d.doc_type}:${d.id}`
   const settled = (pendingDocs ?? []).reduce((n, d) => n + Number(settle[docKey(d)] || 0), 0)
   const partyAmount = Number(party.amount || 0)
@@ -227,7 +226,8 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
     if (!party.ledger) { setPendingDocs(null); return }
     let live = true
     setPendingDocs(null)
-    erp.voucherPending(type, party.ledger).then((rows) => { if (live) setPendingDocs(rows) }).catch(() => { if (live) setPendingDocs([]) })
+    // Choosing the party brings up its pending bills, if it has any, so they can be settled straight away.
+    erp.voucherPending(type, party.ledger).then((rows) => { if (live) { setPendingDocs(rows); if (rows.length) setPicking(true) } }).catch(() => { if (live) setPendingDocs([]) })
     return () => { live = false }
   }, [party.ledger, type])
 
@@ -239,19 +239,6 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
     const amount = total.toFixed(2)
     setLines((rows) => rows.map((r, i) => (i === 0 || rows.length === 2 ? { ...r, amount } : r)))
   }
-  function changeSettle(d: VoucherPending, value: string) {
-    const clean = value.replace(/[^0-9.]/g, '')
-    const capped = Number(clean) > Number(d.pending) ? d.pending : clean
-    applySettled({ ...settle, [docKey(d)]: capped })
-  }
-  function settleAll() {
-    applySettled(Object.fromEntries((pendingDocs ?? []).map((d) => [docKey(d), d.pending])))
-  }
-
-  const options = useMemo(
-    () => (ledgers.data ?? []).filter((l) => l.is_active).map((l) => ({ value: l.id, label: l.name, hint: l.account_group })),
-    [ledgers.data],
-  )
   const byId = useMemo(() => new Map((ledgers.data ?? []).map((l) => [l.id, l])), [ledgers.data])
 
   const set = (at: number, patch: Partial<Line>) => setLines((rows) => rows.map((r, i) => (i === at ? { ...r, ...patch } : r)))
@@ -263,6 +250,7 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
       try {
         const b = await erp.ledgerBalance(ledger)
         setBalances((m) => ({ ...m, [ledger]: `${rupees(b.balance)} ${sideText(b.side)}` }))
+        setSigned((m) => ({ ...m, [ledger]: (b.side === 'cr' ? -1 : 1) * Number(b.balance) }))
       } catch {
         setBalances((m) => ({ ...m, [ledger]: '—' }))
       }
@@ -281,6 +269,7 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
   const filled = lines.filter((l) => l.ledger && Number(l.amount) > 0)
   const balanced = totals.dr > 0 && Math.abs(totals.dr - totals.cr) < 0.005
   const settledTooMuch = settled > partyAmount + 0.005
+  const against = (pendingDocs ?? []).filter((d) => Number(settle[docKey(d)]) > 0)
   const complete = balanced && filled.length === lines.length && !settledTooMuch
   const focused = lines[focus]?.ledger ? byId.get(lines[focus].ledger) : undefined
 
@@ -294,38 +283,97 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
     if (saved) onSaved()
   }
 
+  const weekday = new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long' })
+  const side = (n: number) => `${money(Math.abs(n))} ${n < 0 ? 'Cr' : 'Dr'}`
+  /* The focused line's ledger, and where its balance lands once this voucher is posted. */
+  const fl = lines[focus]
+  const after = fl?.ledger && signed[fl.ledger] !== undefined ? signed[fl.ledger] + (fl.entry === 'dr' ? 1 : -1) * Number(fl.amount || 0) : null
+  const hint = type === 'receipt' ? 'Money in: Cr the party (or income), Dr the cash / bank it landed in.' : 'Money out: Dr the party (or expense), Cr the cash / bank it left from.'
+
   return (
-    <Dialog
-      wide
-      title={`Create ${type}`}
-      subtitle={type === 'receipt' ? 'Money in: credit the party (or income) and debit the cash or bank it landed in.' : 'Money out: debit the party (or expense) and credit the cash or bank it left.'}
-      onClose={onClose}
-      footer={
-        <>
-          {save.error && <span className="error">{save.error}</span>}
-          {!save.error && !complete && <span className="lf-foot-note lf-foot-link">{settledTooMuch ? 'The bills settled add up to more than the voucher amount' : 'Pick a ledger and an amount on every line, and balance debit with credit'}</span>}
-          <button className="btn crm-push" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!complete || save.busy} onClick={submit}>{save.busy ? 'Saving…' : 'Save'}</button>
-        </>
-      }
-    >
+    <div className="vcp-page" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (complete && !save.busy) void submit() } }}>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Create {type}</h1>
+          <p className="page-sub">{type === 'receipt' ? 'Money in: credit the party (or income) and debit the cash or bank it landed in.' : 'Money out: debit the party (or expense) and credit the cash or bank it left.'}</p>
+        </div>
+        <div className="head-actions"><button type="button" className="btn" onClick={onClose}>&larr; Back to {type === 'receipt' ? 'receipts' : 'payments'}</button></div>
+      </div>
       {ledgers.loading ? <Loading /> : ledgers.error ? <ErrorNote>{ledgers.error}</ErrorNote> : (
-        <div className="vc-form vc-themed">
-          <div className="vc-cols">
-            <section>
-              <h3 className="vc-sec"><IconSheet size={15} /> General info</h3>
-              <div className="vc-grid2 vc-box">
-                <div className="vc-field"><span>Type</span><b className="vc-type">{t.noun}</b></div>
-                <div className="vc-field"><span>Voucher no.</span><b>{number.data?.number ?? '…'}</b></div>
-                <label className="vc-field"><span>Date <i>*</i></span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-              </div>
-              <label className="vc-field vc-wide vc-box">
-                <span>Narration</span>
-                <textarea rows={2} value={narration} onChange={(e) => setNarration(e.target.value)} maxLength={1000} placeholder={`What this ${type} is for`} />
+        <div className="vcp">
+          <section className="vcp-main">
+            <div className="vcp-head">
+              <div><span>Type :</span><b className="vcp-type">{t.noun}</b></div>
+              <div><span>Date :</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" /></div>
+              <div><span>Voucher No. :</span><b>{number.data?.number ?? '…'}</b></div>
+              <div><span>Day :</span><b>{weekday}</b></div>
+            </div>
+
+            <table className="table vc-lines vcp-lines">
+              <thead>
+                <tr><th>Dr / Cr</th><th>Particulars <kbd>F3</kbd></th><th className="num">Balance</th><th className="num">Debit</th><th className="num">Credit</th><th>Short narration</th><th /></tr>
+              </thead>
+              <tbody>
+                {lines.map((l, i) => (
+                  <Fragment key={i}>
+                    <tr className={focus === i ? 'is-on' : ''} onFocus={() => setFocus(i)}>
+                      <td>
+                        <select value={l.entry} onChange={(e) => set(i, { entry: e.target.value as 'dr' | 'cr' })} aria-label="Debit or credit">
+                          <option value="dr">Dr</option><option value="cr">Cr</option>
+                        </select>
+                      </td>
+                      <td className="vc-pick">
+                        <button type="button" className="vc-ledger-btn" aria-label="Select ledger" onClick={() => setPickFor(i)}
+                                onKeyDown={(e) => { if (e.key === 'F3') { e.preventDefault(); setPickFor(i) } }}>
+                          {l.ledger ? byId.get(l.ledger)?.name ?? '…' : <span className="vc-ledger-empty">Select ledger…</span>}
+                        </button>
+                      </td>
+                      <td className="num vc-bal">{l.ledger ? balances[l.ledger] ?? '…' : ''}</td>
+                      <td className="num">
+                        <input inputMode="decimal" disabled={l.entry !== 'dr'} value={l.entry === 'dr' ? l.amount : ''} placeholder={l.entry === 'dr' ? '0.00' : ''}
+                               onChange={(e) => amountChanged(i, e.target.value.replace(/[^0-9.]/g, ''))} aria-label="Debit amount" />
+                      </td>
+                      <td className="num">
+                        <input inputMode="decimal" disabled={l.entry !== 'cr'} value={l.entry === 'cr' ? l.amount : ''} placeholder={l.entry === 'cr' ? '0.00' : ''}
+                               onChange={(e) => amountChanged(i, e.target.value.replace(/[^0-9.]/g, ''))} aria-label="Credit amount" />
+                      </td>
+                      <td><input value={l.narration} maxLength={200} onChange={(e) => set(i, { narration: e.target.value })} aria-label="Short narration" /></td>
+                      <td className="vc-x">
+                        <button type="button" className="vc-icon-btn" disabled={lines.length <= 2} aria-label={`Delete line ${i + 1}`}
+                          title={lines.length <= 2 ? 'A voucher needs at least two lines' : 'Delete line'}
+                          onClick={() => setLines((rows) => rows.filter((_, j) => j !== i))}><IconTrash size={14} /></button>
+                      </td>
+                    </tr>
+                    {i === 0 && l.ledger && (
+                      <tr className="vc-against">
+                        <td />
+                        <td colSpan={6}>
+                          <div className="vc-ag">
+                            {against.map((d) => (
+                              <span key={docKey(d)}><em className="is-bill">Against bill</em> {d.number} <b>{money(Number(settle[docKey(d)]))}</b> {sideText(l.entry)}</span>
+                            ))}
+                            {(against.length === 0 || partyAmount - settled > 0.005) && (
+                              <span><em>On account</em> Not against a bill <b>{money(against.length ? partyAmount - settled : partyAmount)}</b> {sideText(l.entry)}</span>
+                            )}
+                            {pendingDocs && pendingDocs.length > 0 && (
+                              <button type="button" className="vw-link" onClick={() => setPicking(true)}>
+                                {against.length ? 'Change bills' : `Pending bills (${pendingDocs.length})`}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+            <button type="button" className="btn vc-add vcp-add" onClick={() => setLines((rows) => [...rows, blank(totals.dr > totals.cr ? 'cr' : 'dr')])}><IconPlus size={14} /> Add line</button>
+
+            <div className="vcp-foot">
+              <label className="vcp-narr"><span>Narration :</span>
+                <textarea rows={2} value={narration} onChange={(e) => setNarration(e.target.value)} maxLength={1000} placeholder={`What this ${type} is for — Ctrl+S to save`} />
               </label>
-            </section>
-            <section>
-              <h3 className="vc-sec"><IconSheet size={15} /> Totals</h3>
               <div className="vc-totals">
                 <div><span>Debit</span><b>{money(totals.dr)}</b></div>
                 <div><span>Credit</span><b>{money(totals.cr)}</b></div>
@@ -333,98 +381,133 @@ function VoucherDialog({ type, onClose, onSaved }: { type: VoucherType; onClose:
                   {totals.dr === 0 && totals.cr === 0 ? 'Enter an amount' : balanced ? 'Balanced' : `Difference ${money(Math.abs(totals.dr - totals.cr))}`}
                 </p>
               </div>
-              <p className="vc-ledger-note">
-                {focused
-                  ? <><b>{focused.name}</b><br />{focused.account_group}{focused.station ? ` · ${focused.station}` : ''}<br />Balance {balances[focused.id] ?? '…'}</>
-                  : 'Move to a line to see its ledger.'}
-              </p>
-            </section>
-          </div>
+            </div>
+          </section>
 
-          <h3 className="vc-sec"><IconSheet size={15} /> Postings</h3>
-          <div className="vc-posts">
-            <table className="table vc-lines">
-              <thead>
-                <tr><th>Dr / Cr</th><th>Particulars <i>*</i></th><th className="num">Balance</th><th className="num">Debit</th><th className="num">Credit</th><th>Short narration</th><th /></tr>
-              </thead>
-              <tbody>
-                {lines.map((l, i) => (
-                  <tr key={i} className={focus === i ? 'is-on' : ''} onFocus={() => setFocus(i)}>
-                    <td data-label="Dr / Cr">
-                      <select value={l.entry} onChange={(e) => set(i, { entry: e.target.value as 'dr' | 'cr' })} aria-label="Debit or credit">
-                        <option value="dr">Dr</option><option value="cr">Cr</option>
-                      </select>
-                    </td>
-                    <td className="vc-pick" data-label="Particulars">
-                      <SearchSelect value={l.ledger} onChange={(v) => void choose(i, v)} options={options} placeholder="Select ledger…" empty="No ledger found" />
-                    </td>
-                    <td className="num vc-bal" data-label="Balance">{l.ledger ? balances[l.ledger] ?? '…' : ''}</td>
-                    <td className="num" data-label="Debit">
-                      <input inputMode="decimal" disabled={l.entry !== 'dr'} value={l.entry === 'dr' ? l.amount : ''} placeholder={l.entry === 'dr' ? '0.00' : ''}
-                             onChange={(e) => amountChanged(i, e.target.value.replace(/[^0-9.]/g, ''))} aria-label="Debit amount" />
-                    </td>
-                    <td className="num" data-label="Credit">
-                      <input inputMode="decimal" disabled={l.entry !== 'cr'} value={l.entry === 'cr' ? l.amount : ''} placeholder={l.entry === 'cr' ? '0.00' : ''}
-                             onChange={(e) => amountChanged(i, e.target.value.replace(/[^0-9.]/g, ''))} aria-label="Credit amount" />
-                    </td>
-                    <td data-label="Short narration"><input value={l.narration} maxLength={200} onChange={(e) => set(i, { narration: e.target.value })} aria-label="Short narration" /></td>
-                    <td className="vc-x">
-                      <button type="button" className="vc-icon-btn" disabled={lines.length <= 2} aria-label={`Delete line ${i + 1}`}
-                        title={lines.length <= 2 ? 'A voucher needs at least two lines' : 'Delete line'}
-                        onClick={() => setLines((rows) => rows.filter((_, j) => j !== i))}><IconTrash size={14} /></button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <button className="btn vc-add" onClick={() => setLines((rows) => [...rows, blank(totals.dr > totals.cr ? 'cr' : 'dr')])}><IconPlus size={14} /> Add line</button>
-          {party.ledger && (
-            <>
-              <h3 className="vc-sec"><IconSheet size={15} /> {type === 'receipt' ? 'Settle sale bills' : 'Settle purchase bills'}</h3>
-              <div className="vc-posts">
-                {pendingDocs === null ? <p className="vc-none">Loading bills…</p> : pendingDocs.length === 0 ? (
-                  <p className="vc-none">{type === 'receipt' ? 'This customer has no pending sale bills.' : 'This supplier has no pending purchase bills.'} The amount stays on account.</p>
-                ) : (
-                  <table className="table vc-lines">
-                    <thead><tr><th>Bill no.</th><th>Date</th><th>Due</th><th className="num">Bill amount</th><th className="num">Pending</th><th className="num">Settle</th></tr></thead>
-                    <tbody>
-                      {pendingDocs.map((d) => {
-                        const k = docKey(d)
-                        return (
-                          <tr key={k} className={Number(settle[k]) > 0 ? 'is-on' : ''}>
-                            <td data-label="Bill no."><b>{d.number}</b></td>
-                            <td data-label="Date"><DateText iso={d.date} /></td>
-                            <td data-label="Due">{d.due_date ? <DateText iso={d.due_date} /> : '—'}</td>
-                            <td className="num" data-label="Bill amount">{money(Number(d.total))}</td>
-                            <td className="num" data-label="Pending">{money(Number(d.pending))}</td>
-                            <td className="num" data-label="Settle">
-                              <input inputMode="decimal" value={settle[k] ?? ''} placeholder="0.00" aria-label={`Settle ${d.number}`}
-                                     onChange={(e) => changeSettle(d, e.target.value)} onDoubleClick={() => changeSettle(d, d.pending)} />
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                )}
+          <aside className="vcp-side">
+            <div className="vcp-side-head">Voucher detail</div>
+            {focused ? (
+              <div className="vcp-side-body">
+                <b className="vcp-ledger">{focused.name}</b>
+                <small>{focused.account_group} · {focused.code}</small>
+                <dl>
+                  <div><dt>Balance</dt><dd>{balances[focused.id] ?? '…'}</dd></div>
+                  {after !== null && <div><dt>After this</dt><dd>{side(after)}</dd></div>}
+                  {focused.station && <div><dt>Station</dt><dd>{focused.station}</dd></div>}
+                </dl>
               </div>
-              {pendingDocs && pendingDocs.length > 0 && (
-                <div className="vc-settle-foot">
-                  <button type="button" className="btn" onClick={settleAll}>Settle all</button>
-                  <button type="button" className="btn" onClick={() => { setSettle({}) }} disabled={settled === 0}>Clear</button>
-                  <span className="vc-ledger-note">Settled <b>{money(settled)}</b>{partyAmount > settled ? <> · on account <b>{money(partyAmount - settled)}</b></> : null}</span>
-                </div>
-              )}
-            </>
-          )}
+            ) : <p className="vcp-side-body vc-none">Move to a line to see its ledger.</p>}
+            <div className="vcp-side-sec">This voucher</div>
+            <dl className="vcp-side-body">
+              <div><dt>Lines</dt><dd>{lines.length}</dd></div>
+              <div><dt>Saved as</dt><dd>{t.noun}</dd></div>
+              <div><dt>Amount</dt><dd>{money(totals.dr)}</dd></div>
+            </dl>
+            <p className="vcp-side-hint">{hint}</p>
+          </aside>
         </div>
       )}
-    </Dialog>
+
+      <div className="vcp-actions">
+        {save.error && <span className="error">{save.error}</span>}
+        {!save.error && !complete && <span className="muted-sm">{settledTooMuch ? 'The bills settled add up to more than the voucher amount' : 'Pick a ledger and an amount on every line, and balance debit with credit'}</span>}
+        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn btn-primary" disabled={!complete || save.busy} onClick={submit}>{save.busy ? 'Saving…' : 'Save'}</button>
+      </div>
+      {pickFor !== null && (
+        <PartyPicker firstTab={pickFor === 0 ? (type === 'receipt' ? 'customers' : 'suppliers') : 'all'} supplier={pickFor === 0 && type === 'payment'}
+                     onClose={() => setPickFor(null)}
+                     onPick={(p) => { const at = pickFor; setPickFor(null); if (p.kind === 'ledger') void choose(at, p.ledger.id) }} />
+      )}
+      {picking && pendingDocs && pendingDocs.length > 0 && (
+        <SettleBills title={`${type === 'receipt' ? 'Pending sale bills' : 'Pending purchase bills'} — ${byId.get(party.ledger)?.name ?? ''}`}
+                     docs={pendingDocs} initial={settle} keyOf={docKey}
+                     onClose={() => setPicking(false)} onApply={(next) => { applySettled(next); setPicking(false) }} />
+      )}
+    </div>
   )
 }
 
-/* The entry used to be a full page; its routes now open the book with the popup up. */
+/** The bills a receipt or payment can settle: tick some, adjust the amounts, and Apply. Skipping leaves the amount on account. */
+function SettleBills({ title, docs, initial, keyOf, onClose, onApply }: {
+  title: string; docs: VoucherPending[]; initial: Record<string, string>
+  keyOf: (d: VoucherPending) => string; onClose: () => void; onApply: (settle: Record<string, string>) => void
+}) {
+  const [draft, setDraft] = useState<Record<string, string>>(initial)
+  const [hot, setHot] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => box.current?.focus(), [])
+  const ticked = (d: VoucherPending) => Number(draft[keyOf(d)]) > 0
+  const total = docs.reduce((n, d) => n + Number(draft[keyOf(d)] || 0), 0)
+  const flip = (d: VoucherPending) => setDraft((m) => {
+    const n = { ...m }
+    if (Number(n[keyOf(d)]) > 0) delete n[keyOf(d)]; else n[keyOf(d)] = d.pending
+    return n
+  })
+  const change = (d: VoucherPending, value: string) => {
+    const clean = value.replace(/[^0-9.]/g, '')
+    setDraft((m) => ({ ...m, [keyOf(d)]: Number(clean) > Number(d.pending) ? d.pending : clean }))
+  }
+  const at = Math.min(hot, docs.length - 1)
+  function key(e: React.KeyboardEvent) {
+    if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } return }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setHot(Math.min(at + 1, docs.length - 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHot(Math.max(at - 1, 0)) }
+    else if (e.key === ' ') { e.preventDefault(); flip(docs[at]) }
+    else if (e.key === 'Enter') { e.preventDefault(); onApply(draft) }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() }
+  }
+  const th = { padding: '8px 10px', fontWeight: 600 } as const
+  const btn = (label: string, run: () => void) => <button type="button" className="btn" style={{ minWidth: 110 }} onClick={run}>{label}</button>
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(15,23,42,.45)', display: 'grid', placeItems: 'center' }} onClick={onClose}>
+      <div ref={box} tabIndex={-1} onKeyDown={key} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}
+        style={{ width: 'min(820px, 94vw)', background: 'var(--surface-1)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden', outline: 'none', boxShadow: '0 24px 70px rgba(15,23,42,.28)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 14px', background: 'var(--brand)', color: 'var(--brand-on)', fontWeight: 600 }}>
+          <span>{title}</span><span style={{ fontWeight: 400 }}>{docs.length} bill{docs.length === 1 ? '' : 's'}</span>
+        </div>
+        <div style={{ minHeight: 190, maxHeight: '48vh', overflowY: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead><tr style={{ color: 'var(--text-muted)', textAlign: 'left', background: 'var(--surface-2)', fontSize: 11, letterSpacing: '.04em' }}>
+              <th style={{ ...th, width: 34 }} /><th style={th}>BILL NO.</th><th style={th}>DATE</th><th style={th}>DUE</th>
+              <th style={{ ...th, textAlign: 'right' }}>BILL AMOUNT</th><th style={{ ...th, textAlign: 'right' }}>PENDING</th><th style={{ ...th, textAlign: 'right', width: 130 }}>SETTLE</th>
+            </tr></thead>
+            <tbody>
+              {docs.map((d, n) => (
+                <tr key={keyOf(d)} onClick={() => { setHot(n); flip(d) }}
+                    style={{ cursor: 'pointer', background: n === at ? 'var(--brand-soft)' : undefined, borderLeft: n === at ? '3px solid var(--brand-accent)' : '3px solid transparent', borderBottom: '1px solid var(--border)' }}>
+                  <td style={{ padding: '7px 10px' }}><input type="checkbox" checked={ticked(d)} onChange={() => flip(d)} onClick={(e) => e.stopPropagation()} aria-label={`Tick ${d.number}`} /></td>
+                  <td style={{ padding: '7px 10px' }}>{d.number}</td>
+                  <td><DateText iso={d.date} /></td>
+                  <td>{d.due_date ? <DateText iso={d.due_date} /> : '—'}</td>
+                  <td style={{ textAlign: 'right', padding: '0 10px' }}>{money(Number(d.total))}</td>
+                  <td style={{ textAlign: 'right', padding: '0 10px' }}>{money(Number(d.pending))}</td>
+                  <td style={{ textAlign: 'right', padding: '4px 10px' }} onClick={(e) => e.stopPropagation()}>
+                    <input inputMode="decimal" style={{ width: 110, textAlign: 'right' }} value={draft[keyOf(d)] ?? ''} placeholder="0.00" aria-label={`Settle ${d.number}`}
+                           onChange={(e) => change(d, e.target.value)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', padding: '12px 14px', borderTop: '1px solid var(--border)', flexWrap: 'wrap', alignItems: 'center' }}>
+          {btn('All', () => setDraft(Object.fromEntries(docs.map((d) => [keyOf(d), d.pending]))))}
+          {btn('Clear', () => setDraft({}))}
+          <button type="button" className="btn btn-primary" onClick={() => onApply(draft)}>{total > 0 ? `Apply ${money(total)}` : 'Apply (on account)'}</button>
+        </div>
+        <div style={{ display: 'flex', gap: 16, padding: '8px 14px', fontSize: 12, color: 'var(--text-muted)', borderTop: '1px solid var(--border)', alignItems: 'center' }}>
+          <span><kbd>↑</kbd><kbd>↓</kbd> Move</span><span><kbd>Space</kbd> Tick</span><span><kbd>Enter</kbd> Apply</span><span><kbd>Esc</kbd> Skip</span>
+          <span style={{ flex: 1 }} /><button type="button" className="link-btn" style={{ color: 'var(--brand)' }} onClick={onClose}>Skip, keep it on account</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* The entry is a page of its own: Create on the book comes here, and saving or cancelling goes back to the book. */
 export function VoucherEntry({ type }: { type: VoucherType }) {
-  return <VoucherBook type={type} startNew />
+  const navigate = useNavigate()
+  const back = () => navigate(TITLE[type].base)
+  return <VoucherForm type={type} onClose={back} onSaved={back} />
 }

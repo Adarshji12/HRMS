@@ -217,6 +217,12 @@ def _asset_out(asset: Asset, held: tuple[AssetAssignment, str | None] | None) ->
         invoice_number=asset.invoice_number,
         purchase_cost_paise=asset.purchase_cost_paise,
         location=asset.location,
+        user_name=asset.user_name,
+        sla=asset.sla,
+        pincode=asset.pincode,
+        city=asset.city,
+        state=asset.state,
+        address=asset.address,
         warranty_expiry=asset.warranty_expiry,
         renewal_date=asset.renewal_date,
         renewal_cycle=asset.renewal_cycle or "none",
@@ -311,6 +317,16 @@ def asset_detail(db: Session, org_id: uuid.UUID, asset_id: uuid.UUID) -> AssetOu
     return _asset_out(asset, _open_rows_by_asset(db, org_id, [asset.id]).get(asset.id))
 
 
+def _next_tag(db: Session, org_id: uuid.UUID) -> str:
+    """The next free AST-0001 style tag, for an asset booked in without one."""
+    from sqlalchemy import func
+
+    n = (db.scalar(select(func.count()).select_from(Asset).where(Asset.org_id == org_id)) or 0) + 1
+    while db.scalar(select(Asset.id).where(Asset.org_id == org_id, Asset.asset_tag == f"AST-{n:04d}")):
+        n += 1
+    return f"AST-{n:04d}"
+
+
 def create_asset(
     db: Session,
     org_id: uuid.UUID,
@@ -319,7 +335,7 @@ def create_asset(
     actor: User,
     request: Request | None = None,
 ) -> AssetOut:
-    tag = payload.asset_tag.strip()
+    tag = (payload.asset_tag or "").strip() or _next_tag(db, org_id)
     # Checked here for the readable message; the unique index is what actually
     # decides, and the IntegrityError below catches the double-submit race this
     # read-then-write cannot.
@@ -370,6 +386,12 @@ def _apply_details(asset: Asset, payload: AssetIn) -> None:
     asset.invoice_number = _clean(payload.invoice_number)
     asset.purchase_cost_paise = payload.purchase_cost_paise
     asset.location = _clean(payload.location)
+    asset.user_name = _clean(payload.user_name)
+    asset.sla = _clean(payload.sla)
+    asset.pincode = _clean(payload.pincode)
+    asset.city = _clean(payload.city)
+    asset.state = _clean(payload.state)
+    asset.address = _clean(payload.address)
     asset.warranty_expiry = payload.warranty_expiry
     asset.renewal_date = payload.renewal_date
     asset.renewal_cycle = payload.renewal_cycle
@@ -402,7 +424,7 @@ def update_asset(
     happened, which is the event that changed its condition anyway.
     """
     asset = get_asset(db, org_id, asset_id)
-    tag = payload.asset_tag.strip()
+    tag = (payload.asset_tag or "").strip() or asset.asset_tag
     clash = db.scalar(
         select(Asset.id).where(
             Asset.org_id == org_id, Asset.asset_tag == tag, Asset.id != asset.id

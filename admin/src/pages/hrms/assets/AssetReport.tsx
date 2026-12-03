@@ -129,7 +129,7 @@ export default function AssetReport() {
         byCategory.map(([k, r]) => [categoryLabel(k), r.total, r.assigned, r.available, r.repair, r.retired, r.value / 100]))
     } else {
       downloadCsv(`available-assets-${todayISODate()}.csv`,
-        ['Asset tag', 'Name', 'Category', 'Serial', 'Location', 'Purchase date', 'Cost (₹)'],
+        ['Asset tag', 'Name', 'Category', 'Serial', 'Location', 'Start date', 'Cost (₹)'],
         available.map((a) => [a.asset_tag, a.name, categoryLabel(a.category), a.serial_number, a.location,
           a.purchase_date, a.purchase_cost_paise == null ? null : a.purchase_cost_paise / 100]))
     }
@@ -332,7 +332,7 @@ export default function AssetReport() {
                     <th>Category</th>
                     <th>Serial</th>
                     <th>Location</th>
-                    <th>Purchased</th>
+                    <th>Start date</th>
                     <th>Status</th>
                   </tr>
                 </thead>
