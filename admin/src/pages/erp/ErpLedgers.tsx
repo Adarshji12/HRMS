@@ -615,13 +615,13 @@ export function LedgerForm({ ledger, known, initialGroup, onClose, onSaved }: { 
 
     mobile: (
       <Field label="Mobile no." required hint={err('mobile')}>
-        <input value={f.mobile} inputMode="tel" maxLength={16} placeholder="+91 9876543210" onChange={phone('mobile')} />
+        <input value={f.mobile} inputMode="tel" maxLength={16} placeholder="9876543210" onChange={phone('mobile')} />
       </Field>
     ),
     whatsapp: fm('whatsapp') !== 'hide' && (
       <Field label="WhatsApp no." required={rq('whatsapp') && !sameWa} hint={err('whatsapp')}>
         <input value={sameWa ? f.mobile : f.whatsapp} disabled={sameWa} inputMode="tel" maxLength={16}
-               onChange={phone('whatsapp')} placeholder="+91 9876543210" />
+               onChange={phone('whatsapp')} placeholder="9876543210" />
         <label className="crm-check" style={{ marginTop: 6 }}>
           <input type="checkbox" checked={sameWa} onChange={(e) => setSameWa(e.target.checked)} /> Same as mobile
         </label>
