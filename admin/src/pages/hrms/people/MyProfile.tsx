@@ -67,6 +67,8 @@ const TABS = [
 
 const GENDERS = ['female', 'male', 'other', 'undisclosed'] as const
 const MARITAL = ['single', 'married', 'divorced', 'widowed', 'other'] as const
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const
+const RELATIONSHIPS = ['Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Friend', 'Other'] as const
 const ATTENDANCE = ['office', 'hybrid', 'remote', 'field'] as const
 const EMPLOYMENT = ['full_time', 'part_time', 'contract', 'intern', 'consultant'] as const
 const CONFIRMATION = ['not_applicable', 'probation', 'confirmed', 'extended', 'terminated'] as const
@@ -442,8 +444,11 @@ function PersonalSection({
         </select>
       </Field>
       <Field label="Blood group">
-        <input placeholder="e.g. B+" value={state.draft.blood_group} disabled={ro} maxLength={8}
-               onChange={(e) => state.set('blood_group', e.target.value)} />
+        <select value={state.draft.blood_group} disabled={ro} onChange={(e) => state.set('blood_group', e.target.value)}>
+          <option value="">Select blood group</option>
+          {state.draft.blood_group && !(BLOOD_GROUPS as readonly string[]).includes(state.draft.blood_group) && <option value={state.draft.blood_group}>{state.draft.blood_group}</option>}
+          {BLOOD_GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
       </Field>
       <Field label="Nationality">
         <input placeholder="e.g. Indian" value={state.draft.nationality} disabled={ro}
@@ -483,8 +488,11 @@ function PersonalSection({
                onChange={(e) => state.set('emergency_name', e.target.value)} />
       </Field>
       <Field label="Relationship">
-        <input placeholder="e.g. Spouse" value={state.draft.emergency_relationship} disabled={ro}
-               onChange={(e) => state.set('emergency_relationship', e.target.value)} />
+        <select value={state.draft.emergency_relationship} disabled={ro} onChange={(e) => state.set('emergency_relationship', e.target.value)}>
+          <option value="">Select relationship</option>
+          {state.draft.emergency_relationship && !(RELATIONSHIPS as readonly string[]).includes(state.draft.emergency_relationship) && <option value={state.draft.emergency_relationship}>{state.draft.emergency_relationship}</option>}
+          {RELATIONSHIPS.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
       </Field>
       <Field label="Emergency phone" hint={phoneHint(state.draft.emergency_phone)}>
         <input placeholder="9876543210" value={state.draft.emergency_phone} disabled={ro} inputMode="numeric" maxLength={10}
