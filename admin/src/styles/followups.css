@@ -148,8 +148,8 @@
 .crm .fu-card .fu-due-text > span:first-child { font-weight: 600; color: var(--text-primary); }
 .crm .fu-card .fu-due-text .crm-sub::before { content: '·'; margin-right: 6px; color: var(--text-muted); }
 
-/* Contact: avatar · name · LEAD · mobile */
-.crm .fu-card .vs-who-text { display: flex; flex-direction: row; align-items: center; gap: 8px; min-width: 0; }
+/* Contact: avatar, then the name on one line and LEAD / mobile under it */
+.crm .fu-card .vs-who-text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .crm .fu-card .vs-who-text .crm-sub {
   display: inline-flex; align-items: center; gap: 6px; margin: 0;
   color: var(--text-muted); font-variant-numeric: tabular-nums;

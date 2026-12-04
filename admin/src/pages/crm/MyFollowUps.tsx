@@ -24,6 +24,8 @@ import { relativeTime } from '../../lib/format'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconAlert, IconBuilding, IconCalendar, IconCheck, IconClock, IconClose, IconEdit, IconPlus, IconSearch, IconSheet, IconTrash, IconUpload, IconUser, IconFilter } from '../../components/Icons'
 import { ExportButton } from '../../components/ExportButton'
+import { RowMenu } from '../erp/ErpBilling'
+import '../../styles/invoice.css'
 import {
   crm,
   crmError,
@@ -31,6 +33,7 @@ import {
   isoToLocalInput,
   localToISO,
   qs,
+  whatsappLink,
   type Customer,
   type FollowUp,
   type Lead,
@@ -44,7 +47,6 @@ import {
   MasterSelect,
   OwnerSelect,
   StateText,
-  WhatsAppButton,
 } from './parts'
 import { splitCsvLine } from './MyLeads'
 import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
@@ -100,22 +102,20 @@ const FOLLOW_UP_COLUMNS: FollowUpColumn[] = [
           <span className={`fu-kind is-${r.subject_kind === 'customer' ? 'customer' : 'lead'}`}>
             {r.subject_kind === 'customer' ? 'Customer' : 'Lead'}
           </span>
-          {r.subject_mobile ? ` ${r.subject_mobile}` : ''}
         </span>
       </span>
     </div>
   ) },
+  { key: 'mobile', label: 'Contact number', className: 'crm-nowrap', td: (r) => r.subject_mobile ?? dash },
   { key: 'purpose', label: 'Purpose', className: 'fu-purpose', td: (r) => (
     <>
       {r.purpose ?? dash}
-      {r.notes && <div className="crm-sub">{r.notes}</div>}
       {r.outcome && <div className="crm-sub">Outcome: {r.outcome}</div>}
     </>
   ) },
   { key: 'owner', label: 'Owner', td: (r) => r.owner_name ?? <span className="crm-muted">Unassigned</span> },
   { key: 'status', label: 'Status', td: (r) => <StateText value={r.status} /> },
   { key: 'kind', label: 'Lead / Customer', initial: false, td: (r) => (r.subject_kind === 'customer' ? 'Customer' : 'Lead') },
-  { key: 'mobile', label: 'Mobile', initial: false, className: 'crm-nowrap', td: (r) => r.subject_mobile ?? dash },
   { key: 'created', label: 'Booked on', initial: false, className: 'crm-nowrap', td: (r) => new Date(r.created_at).toLocaleDateString('en-IN') },
   { key: 'completed', label: 'Completed on', initial: false, className: 'crm-nowrap', td: (r) => (r.completed_at ? new Date(r.completed_at).toLocaleDateString('en-IN') : dash) },
 ]
@@ -434,35 +434,14 @@ export default function MyFollowUps() {
                         ))}
                         <td onClick={(e) => e.stopPropagation()}>
                           <div className="crm-row-actions">
-                            {row.status === 'pending' && (
-                              <button
-                                className="btn btn-sm btn-primary"
-                                onClick={() => setCompleting(row)}
-                              >
-                                Complete
-                              </button>
-                            )}
-                            <WhatsAppButton mobile={row.subject_mobile} />
-                            {row.status === 'pending' && (
-                              <>
-                                <button className="crm-icon-btn" onClick={() => setEditing(row)} title="Edit"
-                                        aria-label={`Edit follow-up for ${row.subject_name ?? 'contact'}`}>
-                                  <IconEdit size={14} />
-                                </button>
-                                <button className="crm-icon-btn" onClick={() => cancel(row)} title="Cancel"
-                                        aria-label={`Cancel follow-up for ${row.subject_name ?? 'contact'}`}>
-                                  <IconClose size={14} />
-                                </button>
-                              </>
-                            )}
-                            <button
-                              className="crm-icon-btn crm-icon-danger"
-                              onClick={() => remove(row)}
-                              title="Delete"
-                              aria-label={`Delete ${row.subject_name ?? 'follow-up'}`}
-                            >
-                              <IconTrash size={15} />
-                            </button>
+                            <RowMenu vertical label={`More actions for ${row.subject_name ?? 'follow-up'}`} items={[
+                              { label: 'Complete', icon: <IconCheck size={14} />, disabled: row.status !== 'pending', onClick: () => setCompleting(row) },
+                              { label: 'WhatsApp', icon: <IconUser size={14} />, disabled: !whatsappLink(row.subject_mobile),
+                                onClick: () => { const href = whatsappLink(row.subject_mobile); if (href) globalThis.open(href, '_blank', 'noreferrer') } },
+                              { label: 'Edit', icon: <IconEdit size={14} />, disabled: row.status !== 'pending', onClick: () => setEditing(row) },
+                              { label: 'Cancel follow-up', icon: <IconClose size={14} />, disabled: row.status !== 'pending', onClick: () => cancel(row) },
+                              { label: 'Delete', icon: <IconTrash size={14} />, danger: true, onClick: () => remove(row) },
+                            ]} />
                           </div>
                         </td>
                       </tr>
