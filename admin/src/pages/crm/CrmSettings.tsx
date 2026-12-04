@@ -46,10 +46,14 @@ type TabKey = 'general' | 'access' | 'quotation'
 
 export default function CrmSettings() {
   const { user } = useAuth()
-  const [tab, setTab] = useState<TabKey>('general')
+  const row = user?.menu_rights?.['/crm/settings']
+  // The tabs the role ticked on Roles & Permission; a role that says nothing about a tab keeps it.
+  const shown = TABS.filter((t) => !row || row[`tab_${t.key}`] !== false)
+  const [picked, setTab] = useState<TabKey>('general')
+  const tab = shown.some((t) => t.key === picked) ? picked : (shown[0]?.key ?? 'general')
   const [unsaved, setUnsaved] = useState(false)
 
-  if (!canAdminister(user)) {
+  if (!canAdminister(user) && row?.access !== true) {
     return (
       <CrmPage title="CRM Settings">
         <section className="card">
@@ -68,7 +72,7 @@ export default function CrmSettings() {
     <div className="crm cs-page">
       <div className="cs-topbar">
         <nav className="cs-tabs" aria-label="CRM settings sections">
-          {TABS.map((entry) => {
+          {shown.map((entry) => {
             const Icon = entry.icon
             return (
               <button

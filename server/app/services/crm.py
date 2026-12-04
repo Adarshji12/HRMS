@@ -206,8 +206,8 @@ def can_administer_crm(user: User) -> bool:
     # A named role that ticks Master page may edit the master lists; the role's own rows for each list (and
     # enforce_menu_rights on every write) still decide which lists and which actions.
     rights = user.menu_rights
-    row = (rights or {}).get("/masters")
-    return bool(row and row.get("access"))
+    # The same for a role that ticks CRM Setting: the tabs it ticked there are the ones its people see.
+    return any(bool(row and row.get("access")) for row in ((rights or {}).get("/masters"), (rights or {}).get("/crm/settings")))
 
 
 def require_admin_crm(user: User) -> None:

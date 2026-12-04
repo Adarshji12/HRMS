@@ -192,7 +192,7 @@ export default function ErpPurchaseOrders() {
 
       <div className="crm-bar itl-bar pol-bar">
         <div className="crm-search"><IconSearch size={15} />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search PO, supplier, item, warehouse" /></div>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search PO, supplier, item, store" /></div>
         <div className="ivl-filter">
           <button type="button" className={`btn ivl-filter-btn${activeFilters ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={filtering}
             onClick={() => setFiltering((v) => !v)}>
@@ -836,7 +836,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
       <div className="sb-f c3 sof-cust">
         <span>Deliver to{star('warehouse_id')}</span>
         <SearchSelect label="Deliver to" value={head.warehouse_id} onChange={(v) => set('warehouse_id', v)} options={whOptions} clearable
-          placeholder="Choose a warehouse" empty="No active warehouse" />
+          placeholder="Choose a store" empty="No active store" />
       </div>
     ),
     expected_date: fm('expected_date') !== 'hide' && (
@@ -1017,7 +1017,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
         <section className="pof-sec sof-p-notes">
           <header className="pof-sec-head"><h3>Bill to</h3></header>
           {fieldsOf('bill')}
-          <small className="sdt-note">The goods ship to the warehouse chosen above.</small>
+          <small className="sdt-note">The goods ship to the store chosen above.</small>
         </section>
 
         <section className="pof-sec sof-p-files">
@@ -1395,7 +1395,7 @@ function GrnRow({ grn, canReverse, onReversed }: { grn: PurchaseOrder['receipts'
       {grn.days_late > 0 && <span className="crm-sub">{grn.days_late} days late · LD {rupees(grn.ld_amount)}</span>}
       <span className="crm-push"><ErpState value={grn.status} /></span>
       {canReverse && grn.status === 'posted' && <button className="btn btn-sm" onClick={() => setReversing(true)}>Reverse</button>}
-      {reversing && <ReasonDialog title={`Reverse ${grn.number}`} danger hint="The stock leaves the warehouse again. Refused if it has already moved on."
+      {reversing && <ReasonDialog title={`Reverse ${grn.number}`} danger hint="The stock leaves the store again. Refused if it has already moved on."
         onClose={() => setReversing(false)} onSubmit={async (r) => { await erp.reverseGoodsReceipt(grn.id, r); onReversed() }} />}
     </div>
   )
@@ -1429,7 +1429,7 @@ function ReceiveForm({ po, onClose, onDone }: { po: PurchaseOrder; onClose: () =
     }>
       <div style={{ padding: '0 20px 12px' }}>
         <div className="crm-form" style={{ marginBottom: 12 }}>
-          <Field label="Into warehouse">
+          <Field label="Into store">
             <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
               <option value="">Choose</option>{(warehouses.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>

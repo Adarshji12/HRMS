@@ -27,6 +27,7 @@ import { ExportButton } from '../../components/ExportButton'
 import {
   crm,
   crmError,
+  daysFromTodayISO,
   isoToLocalInput,
   localToISO,
   qs,
@@ -721,7 +722,6 @@ function parseDue(day: string, at: string): string | null {
 function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [rows, setRows] = useState<Array<Record<string, string>>>([])
   const [fileName, setFileName] = useState('')
-  const [ownerId, setOwnerId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<{ created: number; errors: string[] } | null>(null)
@@ -771,7 +771,6 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
           notes: row.notes || null,
           owner: row.owner || null,
         })),
-        owner_id: ownerId || null,
       })
       if (out.errors.length === 0) {
         onDone()
@@ -787,7 +786,7 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
   return (
     <Dialog
       title="Import follow-ups"
-      subtitle="A CSV with a header row: Contact (Lead ID, customer code or mobile), Due date, and optionally Time, Follow-up type, Purpose, Owner, Notes."
+      subtitle="A CSV with a header row: Contact (Lead ID, customer code or mobile), Due date, and optionally Time, Follow-up type, Purpose, Notes."
       onClose={result ? onDone : onClose}
       footer={
         result ? (
@@ -818,13 +817,10 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
           />
         
           <SampleFile filename="follow-ups-sample.csv"
-            headers={['Contact', 'Contact name', 'Due date', 'Time', 'Follow-up type', 'Purpose', 'Owner', 'Notes']}
-            rows={[['="L-0001"', 'Asha Traders', '="2026-11-03"', '10:30', 'Call', 'Send the quotation', '', 'Asked for annual pricing'],
-              ['="9876543210"', 'Ravi Kumar', '="03-11-2026"', '15:00', 'Demo', 'Product walkthrough', '', '']]} />
-          <p className="muted-sm" style={{ margin: '6px 0 0' }}>Contact name is only there for you to read. Follow-up type (Call, Visit, Demo…) goes in front of the purpose. Owner is an employee's name or e-mail; leave it blank to use the owner below.</p>
-        </Field>
-        <Field label="Owner" hint="Left empty, each goes to its record's owner." wide>
-          <OwnerSelect ownOnly value={ownerId} onChange={setOwnerId} placeholder="Record's owner" />
+            headers={['Contact', 'Contact name', 'Due date', 'Time', 'Follow-up type', 'Purpose', 'Notes']}
+            rows={[['="L-0001"', 'Asha Traders', `="${daysFromTodayISO(2)}"`, '10:30', 'Call', 'Send the quotation', 'Asked for annual pricing'],
+              ['="9876543210"', 'Ravi Kumar', `="${daysFromTodayISO(5)}"`, '15:00', 'Demo', 'Product walkthrough', '']]} />
+          <p className="muted-sm" style={{ margin: '6px 0 0' }}>Contact name is only there for you to read. Follow-up type (Call, Visit, Demo…) goes in front of the purpose. Each follow-up goes to its record's owner.</p>
         </Field>
 
         {error && (

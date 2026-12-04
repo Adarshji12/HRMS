@@ -183,11 +183,6 @@ export default function PayrollOverview() {
             Where this month stands, what it costs, and what is waiting on you.
           </p>
         </div>
-        <div className="head-actions">
-          <Link className="btn btn-primary" to="/payroll/runs">
-            Open pay runs
-          </Link>
-        </div>
       </div>
 
       {!current ? (
