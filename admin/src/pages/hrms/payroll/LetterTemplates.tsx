@@ -46,7 +46,7 @@ export default function LetterTemplates() {
         {q.loading && !q.data ? <Loading /> : q.error ? <ErrorNote>{q.error}</ErrorNote> : !q.data?.length ? (
           <Empty>
             <b>No templates yet</b>
-            <p className="muted-sm">Start from the eleven starter templates, or write your own.</p>
+            <span className="muted-sm" style={{ display: "block" }}>Start from the eleven starter templates, or write your own.</span>
             <button className="btn btn-primary" disabled={busy} onClick={() => void seed()}>{busy ? 'Adding…' : 'Add starter templates'}</button>
           </Empty>
         ) : (

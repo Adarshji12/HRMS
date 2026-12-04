@@ -338,7 +338,8 @@ export default function ApprovalsInbox() {
      So these two check their own flag and nothing else — the same rule the
      services enforce, rather than a stricter one invented here that would hide
      rows the server would happily have decided. */
-  const mayDecideExpenses = permits(user, 'can_approve_expenses')
+  // The server's rule: an owner, admin or manager holding the flag. An employee never has a claim queue to fetch.
+  const mayDecideExpenses = isTeamViewer && permits(user, 'can_approve_expenses')
   const mayExpense = mayDecideExpenses && tabOpen('expense')
   // Local conveyance claims have their own tab, so a role can be given one queue without the other.
   const mayConveyance = mayDecideExpenses && tabOpen('conveyance')

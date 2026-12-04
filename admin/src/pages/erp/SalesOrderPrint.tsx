@@ -2,7 +2,7 @@
  * what an order says rather than what an invoice says. The Download button and
  * the mail to the customer use the PDF in salesOrderPdf.ts. */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import '../../styles/invoice-print.css'
 import { fetchImage } from '../../lib/api'
@@ -70,7 +70,7 @@ export async function salesOrderPdfBase64(so: SalesOrder): Promise<string> {
   return (await makePdf(so)).output('datauristring').split('base64,')[1]
 }
 
-export default function SalesOrderPrint({ so, onClose }: { so: SalesOrder; onClose: () => void }) {
+export default function SalesOrderPrint({ so, onClose, before, after }: { so: SalesOrder; onClose: () => void; before?: ReactNode; after?: ReactNode }) {
   const defaults = useQuery('crm-quotation-defaults', () => crm.quotationDefaults())
   const s = defaults.data?.setup ?? null
   const logo = useImage('logo', s?.has_logo, s?.images_version)
@@ -118,16 +118,18 @@ export default function SalesOrderPrint({ so, onClose }: { so: SalesOrder; onClo
   )
 
   return createPortal(
-    <div className="ip-backdrop" role="dialog" aria-modal="true" aria-label="Print sales order">
+    <div className={`ip-backdrop${before || after ? ' ip-card' : ''}`} role="dialog" aria-modal="true" aria-label="Print sales order">
       <div className="ip-bar">
         <b>Sales order {so.number}</b>
         <span className="ip-gap" />
         {pdfError && <span className="error">{pdfError}</span>}
+        {before}
         <button className="btn" onClick={print}><IconPrinter size={15} /> Print</button>
         <button className="btn btn-primary" disabled={making} onClick={() => void download()}>
           <IconDownload size={15} /> {making ? 'Preparing PDF…' : 'Download PDF'}
         </button>
-        <button className="btn" onClick={onClose}><IconClose size={15} /> Close</button>
+        {after}
+        <button className="btn" onClick={onClose}><IconClose size={15} /> {before || after ? 'Exit' : 'Close'}</button>
       </div>
       <div className="ip-scroll">
         <article className="ip-sheet" style={s?.accent_color ? { ['--ip-accent' as string]: s.accent_color } : undefined}>

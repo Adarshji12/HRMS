@@ -123,7 +123,7 @@ export default function Salesmen() {
         </div>
         {list.error && <ErrorNote>{list.error}</ErrorNote>}
         {removing.error && <div style={{ margin: 10 }}><ErrorNote>{removing.error}</ErrorNote></div>}
-        {!list.data ? <Loading /> : rows.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : rows.length === 0 ? (
           <EmptyState icon={<IconBuilding size={22} />} title={q ? 'Nothing matches' : 'No salesmen yet'}
             body={q ? 'Change the search.' : 'Add the first salesman, then choose them on a ledger.'} />
         ) : (

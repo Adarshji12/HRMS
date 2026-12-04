@@ -117,6 +117,9 @@ def save_ledger(
         setattr(row, field, value)
     db.add(row)
     db.flush()
+    if row_id:
+        from app.services.erp import masters
+        masters.sync_ledger_links(db, row)
     record_audit(db, viewer, "ledger.saved", row, request=request, detail={"code": row.code})
     try:
         db.commit()

@@ -251,7 +251,7 @@ function StockTab({ onLedger, onStart }: { onLedger: (itemId: string, warehouseI
       </div>
       {q.error && <ErrorNote>{erpError(q.cause, 'Could not load stock')}</ErrorNote>}
       <section className="card ivl-card">
-        {q.error ? null : !q.data ? <Loading /> : all.length === 0 ? (
+        {q.error ? null : q.error ? null : !q.data ? <Loading /> : all.length === 0 ? (
           <div className="stk-empty">
             <EmptyState icon={<IconCard size={22} />} title="Nothing in stock yet"
               body="Stock arrives when goods are received against a purchase order. For stock you already hold, enter it as opening stock." />
@@ -355,7 +355,7 @@ function MovementsTab({ initial }: { initial: { itemId: string; warehouseId: str
       </div>
       {q.error && <ErrorNote>{erpError(q.cause, 'Could not load the ledger')}</ErrorNote>}
       <section className="card ivl-card">
-        {q.error ? null : !q.data ? <Loading /> : all.length === 0 ? <EmptyState icon={<IconCard size={22} />} title="No movements" body="Every receipt, issue, transfer and dispatch writes a line here." />
+        {q.error ? null : q.error ? null : !q.data ? <Loading /> : all.length === 0 ? <EmptyState icon={<IconCard size={22} />} title="No movements" body="Every receipt, issue, transfer and dispatch writes a line here." />
           : rows.length === 0 ? <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search or the filters." /> : (
           <div className="table-wrap"><table className="ivl is-plain">
             <thead><tr>{heads<Movement>(columns.visible)}</tr></thead>
@@ -392,7 +392,7 @@ function SerialsTab() {
         <section className="card ivl-card">
           <EmptyState icon={<IconSearch size={22} />} title="Find any serial-tracked unit" body="See where it is now, its condition and warranty, and everything that has happened to it." />
         </section>
-      ) : q.error ? null : !q.data ? <Loading /> : q.data.length === 0 ? (
+      ) : q.error ? null : q.error ? null : !q.data ? <Loading /> : q.data.length === 0 ? (
         <section className="card ivl-card">
           <EmptyState icon={<IconSearch size={22} />} title="No unit with that serial" body={`Nothing matches “${search}”. Check it and try again.`} />
         </section>
@@ -503,7 +503,7 @@ function DocsTab({ startKind, onStarted }: { startKind: DocKind | null; onStarte
       </div>
       {q.error && <ErrorNote>{erpError(q.cause, 'Could not load the documents')}</ErrorNote>}
       <section className="card ivl-card">
-        {q.error ? null : !q.data ? <Loading /> : all.length === 0 ? <EmptyState icon={<IconCard size={22} />} title="No stock documents" body="Issue to a project, return, transfer between warehouses, or adjust after a count." />
+        {q.error ? null : q.error ? null : !q.data ? <Loading /> : all.length === 0 ? <EmptyState icon={<IconCard size={22} />} title="No stock documents" body="Issue to a project, return, transfer between warehouses, or adjust after a count." />
           : rows.length === 0 ? <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search or the filters." /> : (
           <div className="table-wrap"><table className="ivl">
             <thead><tr>{heads<StockDoc>(columns.visible)}</tr></thead>

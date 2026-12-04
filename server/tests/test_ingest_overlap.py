@@ -20,7 +20,8 @@ from app.db.session import SessionLocal
 from app.models import Device, Organization, OrgSettings, User
 from app.models.activity import ActivitySegment
 
-BASE = datetime(2026, 8, 19, 9, 0, tzinfo=timezone.utc)
+# Recent, because the server refuses activity older than its 30-day backfill window; a fixed date ages out.
+BASE = (datetime.now(timezone.utc) - timedelta(days=2)).replace(hour=9, minute=0, second=0, microsecond=0)
 
 
 @pytest.fixture

@@ -6,7 +6,7 @@
    every document uses, and the reason prompt behind every cancel, reject and
    reversal (the PRD requires a reason on all of them, and so does the server). */
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import '../../styles/crm.css'
 import { useQuery } from '../../lib/useQuery'
 import { shortDate } from '../../lib/format'
@@ -387,7 +387,10 @@ export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
   const root = useRef<HTMLDivElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
+  /** The list opens to the right of its field; near the right edge of the screen it opens to the left instead. */
+  const [flip, setFlip] = useState(false)
   const chosen = options.find((o) => o.value === value)
   const needle = q.trim().toLowerCase()
   const shown = options.filter((o) => !needle || `${o.label} ${o.hint ?? ''} ${o.tag ?? ''}`.toLowerCase().includes(needle))
@@ -397,6 +400,13 @@ export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€
     const away = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false) }
     document.addEventListener('mousedown', away)
     return () => document.removeEventListener('mousedown', away)
+  }, [open])
+  useLayoutEffect(() => {
+    if (!open) { setFlip(false); return }
+    const pop = popRef.current
+    if (!pop) return
+    const box = pop.getBoundingClientRect()
+    setFlip(box.right > window.innerWidth - 8)
   }, [open])
   useEffect(() => { listRef.current?.querySelector('.is-at')?.scrollIntoView({ block: 'nearest' }) }, [at, open])
 
@@ -432,7 +442,7 @@ export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€
         <i className="ss-caret" aria-hidden />
       </button>
       {open && (
-        <div className="ss-pop">
+        <div className={`ss-pop${flip ? ' is-end' : ''}`} ref={popRef}>
           <div className="ss-search">
             <IconSearch size={14} />
             <input autoFocus value={q} placeholder="Type to searchâ€¦" onKeyDown={key}

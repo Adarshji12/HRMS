@@ -329,7 +329,7 @@ export default function ErpSalesOrders() {
   }
   function openMenu(so: SalesOrder, button: HTMLElement) {
     const box = button.getBoundingClientRect()
-    const tall = 226
+    const tall = 262
     setMenu({ so, left: Math.max(8, box.right - 200), top: box.bottom + tall + 8 > window.innerHeight ? box.top - tall - 4 : box.bottom + 4 })
   }
 
@@ -419,7 +419,7 @@ export default function ErpSalesOrders() {
       {downloadError && <div style={{ marginBottom: 10 }}><ErrorNote>{downloadError}</ErrorNote></div>}
 
       <section className="card itl-card">
-        {!list.data ? <Loading /> : rows.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : rows.length === 0 ? (
           <EmptyState icon={<IconSheet size={22} />} title={filtered ? 'Nothing matches' : 'No sales orders yet'}
             body={filtered ? 'Change the search or the filters.' : 'Convert an accepted CRM quotation, or book one from the customer\u2019s PO.'} />
         ) : (
@@ -433,7 +433,7 @@ export default function ErpSalesOrders() {
             <tbody>{rows.map((so) => {
               const billed = Number(so.grand_total) > 0 ? Math.min(100, Math.round((Number(so.invoiced_total || 0) / Number(so.grand_total)) * 100)) : 0
               return (
-                <tr key={so.id} onClick={() => setOpenId(so.id)} className={`sol-row${so.status === 'cancelled' ? ' is-off' : ''}`}>
+                <tr key={so.id} onClick={() => setPrinting(so)} className={`sol-row${so.status === 'cancelled' ? ' is-off' : ''}`}>
                   {columns.visible.map((c) => {
                     const col = c as SoColumn
                     const cls = col.key === 'pending' ? `crm-num${Number(so.pending_amount) > 0 ? ' sol-pending' : ' itl-muted'}` : col.className
@@ -441,9 +441,6 @@ export default function ErpSalesOrders() {
                   })}
                   <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                     <div className="crm-row-actions itl-actions">
-                      <button className="crm-icon-btn" title="View" aria-label={`View ${so.number}`} onClick={() => setOpenId(so.id)}><IconSheet size={14} /></button>
-                      <button className="crm-icon-btn" disabled={so.status !== 'draft' || !seller} aria-label={`Edit ${so.number}`}
-                        title={editBlock(so, seller) ?? 'Edit draft'} onClick={() => setEditing(so)}><IconEdit size={14} /></button>
                       <button className="crm-icon-btn" title="More actions" aria-label={`More actions for ${so.number}`} aria-haspopup="menu"
                         onClick={(e) => openMenu(so, e.currentTarget)}>
                         {downloading === so.id ? <span className="ivl-spin" aria-hidden /> : <IconMore size={14} />}
@@ -481,6 +478,7 @@ export default function ErpSalesOrders() {
         <>
           <div className="ivl-filter-scrim" onClick={() => setMenu(null)} />
           <div className="ivl-export-menu sol-menu" role="menu" style={{ top: menu.top, left: menu.left }}>
+            <button type="button" role="menuitem" disabled={menu.so.status !== 'draft' || !seller} title={editBlock(menu.so, seller) ?? undefined} onClick={() => { setEditing(menu.so); setMenu(null) }}><IconEdit size={14} /> Edit</button>
             <button type="button" role="menuitem" onClick={() => { setPrinting(menu.so); setMenu(null) }}><IconPrinter size={14} /> Print</button>
             <button type="button" role="menuitem" onClick={() => { void download(menu.so); setMenu(null) }}><IconDownload size={14} /> Download PDF</button>
             {(() => {
@@ -503,7 +501,28 @@ export default function ErpSalesOrders() {
           </div>
         </>
       )}
-      {printing && <SalesOrderPrint so={printing} onClose={() => setPrinting(null)} />}
+      {printing && (() => {
+        const so = printing
+        const sendBlock = !seller ? 'You cannot send orders' : so.approval_status !== 'approved' ? 'Only an approved order is sent to the customer' : null
+        const cancelBlk = cancelBlock(so, seller)
+        const deleteBlk = deleteBlock(so, deleter)
+        return (
+          <SalesOrderPrint so={so} onClose={() => setPrinting(null)}
+            before={<>
+              <button className="btn" disabled={so.status !== 'draft' || !seller} title={editBlock(so, seller) ?? undefined}
+                onClick={() => { setPrinting(null); setEditing(so) }}><IconEdit size={15} /> Edit</button>
+              <button className="btn" onClick={() => { setPrinting(null); setOpenId(so.id) }}><IconSheet size={15} /> Details</button>
+            </>}
+            after={<>
+              <button className="btn ip-danger" disabled={Boolean(cancelBlk)} title={cancelBlk ?? undefined}
+                onClick={() => { setPrinting(null); setCancelling(so) }}>Cancel</button>
+              <button className="btn" disabled={Boolean(sendBlock)} title={sendBlock ?? undefined}
+                onClick={() => { setPrinting(null); setSending(so) }}><IconMail size={15} /> Email</button>
+              <button className="btn ip-danger" disabled={Boolean(deleteBlk)} title={deleteBlk ?? undefined}
+                onClick={() => { setPrinting(null); void remove(so) }}><IconTrash size={15} /> Delete</button>
+            </>} />
+        )
+      })()}
       {sending && <SendOrder so={sending} onClose={() => setSending(null)} onSent={(to) => { setSaved(`${sending.number} was sent to ${to}.`); setSending(null) }} />}
       {invoicing && <CreateInvoice so={invoicing} onClose={() => setInvoicing(null)} />}
       {cancelling && (
@@ -1152,6 +1171,7 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
                   <input value={head.deviation_note} onChange={(e) => set('deviation_note', e.target.value)} placeholder="Why the order differs from the quotation / PO value" /></label>
     ),
   }
+  const hasFields = (section: string) => fields.orderOf(section).some((key) => Boolean(panelNodes[key]))
   const fieldsOf = (section: string) =>
     fields.orderOf(section).map((key) => <Fragment key={key}>{panelNodes[key]}</Fragment>)
 
@@ -1219,20 +1239,24 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
 
       <SoItems lines={lines} onChange={setLines} items={items.data ?? []} />
 
-      <div className="sof-panels">
-        <section className="pof-sec sdt sof-p-a">
-          <header className="pof-sec-head"><h3>Dispatch &amp; charges</h3></header>
-          <div className="sof-fields">
-            {fieldsOf('dispatch')}
-          </div>
-        </section>
+      <div className={`sof-panels${!hasFields('dispatch') && !hasFields('address') ? ' no-ab' : ''}`}>
+        {hasFields('dispatch') && (
+          <section className="pof-sec sdt sof-p-a">
+            <header className="pof-sec-head"><h3>Dispatch &amp; charges</h3></header>
+            <div className="sof-fields">
+              {fieldsOf('dispatch')}
+            </div>
+          </section>
+        )}
 
-        <section className="pof-sec sdt sof-p-b">
-          <header className="pof-sec-head"><h3>Addresses</h3></header>
-          <div className="sof-stack">
-            {fieldsOf('address')}
-          </div>
-        </section>
+        {hasFields('address') && (
+          <section className="pof-sec sdt sof-p-b">
+            <header className="pof-sec-head"><h3>Addresses</h3></header>
+            <div className="sof-stack">
+              {fieldsOf('address')}
+            </div>
+          </section>
+        )}
 
         <div className="sof-p-sum">
         <PoSummary lines={lines} freight={Number(head.freight || 0)} other={Number(head.other_charges || 0)}
@@ -1269,9 +1293,12 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
           )}
           {milestonesBad && <small className="pof-err">Each milestone needs a name, an amount above 0 and GST of 0–28 %.</small>}
           {!milestonesBad && msOver && <small className="pof-err">Milestones add up to {rupees(msTotal)}, more than the order's taxable value of {rupees(msSub)}.</small>}
-          <button type="button" className="btn btn-sm sof-add" onClick={() => setMilestones([...milestones, { name: '', kind: 'custom', taxable_amount: '', gst_percent: '18', due_date: '' }])}>
-            <IconPlus size={13} /> Add milestone
-          </button>
+          <div className={milestones.length === 0 ? 'sof-ms-empty' : undefined}>
+            <button type="button" className="btn btn-sm sof-add" onClick={() => setMilestones([...milestones, { name: '', kind: 'custom', taxable_amount: '', gst_percent: '18', due_date: '' }])}>
+              <IconPlus size={13} /> Add milestone
+            </button>
+            {milestones.length === 0 && <small>Split the order into stages that are billed separately.</small>}
+          </div>
         </section>
         </div>
 

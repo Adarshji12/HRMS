@@ -54,6 +54,12 @@
   grid-template-areas: 'a b sum' 'ms ms sum' 'notes files sum';
   background: var(--surface-2);
 }
+/* No dispatch or address panels: milestones, then notes and files, rise to the top beside the summary. */
+.sof-panels.no-ab { grid-template-areas: 'ms ms sum' 'notes files sum'; grid-template-rows: auto 1fr; }
+.sof-panels.no-ab .sof-p-notes, .sof-panels.no-ab .sof-p-files { align-self: start; }
+.sof-panels.no-ab .sof-p-notes > .pof-sec, .sof-panels.no-ab .sof-p-files > .pof-sec { height: auto; }
+@media (max-width: 1200px) { .sof-panels.no-ab { grid-template-areas: 'ms ms' 'notes files' 'sum sum'; grid-template-rows: none; } }
+@media (max-width: 760px) { .sof-panels.no-ab { grid-template-areas: 'ms' 'notes' 'files' 'sum'; } }
 .sof-p-a { grid-area: a; align-self: stretch; }
 .sof-p-b { grid-area: b; align-self: stretch; }
 .sof-p-sum { grid-area: sum; position: sticky; top: 8px; }
@@ -94,6 +100,9 @@
 .sof-panels .sof-ms-head span { font-size: 10px; }
 .sof-panels .sof-ms-row input, .sof-panels .sof-ms-row select { height: 30px; }
 .sof-panels .sof-add { height: 28px; }
+.sof-ms-empty { display: grid; justify-items: center; gap: 8px; padding: 18px 12px; border: 1px dashed var(--border); border-radius: 10px; background: var(--surface-2); }
+.sof-ms-empty small { font-size: 11.5px; color: var(--text-muted); }
+.sof-ms-empty .sof-add { height: 32px; padding: 0 16px; background: var(--surface-1); }
 .sof-panels .sof-notes { grid-template-columns: 1fr; gap: 8px; }
 .sof-panels .sof-drop { padding: 10px; }
 .sof-panels .sof-drop b { font-size: 12.5px; }

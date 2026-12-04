@@ -231,3 +231,6 @@
 /* Every field in the Add / Edit asset popup takes the same third of the row, including a lone one such as Assign to employee. */
 .as-dialog-body .settings-grid.as-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 760px) { .as-dialog-body .settings-grid.as-fields { grid-template-columns: minmax(0, 1fr); } }
+
+/* The register scrolls sideways when many columns are shown; the ⋮ column stays in view at the right edge. */
+.as-reg thead th:last-child, .as-reg tbody td:last-child { position: sticky; right: 0; z-index: 1; background: var(--surface-1); box-shadow: -10px 0 8px -8px rgba(15, 23, 42, .14); }

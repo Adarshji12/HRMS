@@ -16,6 +16,24 @@
 .ip-gap { flex: 1; }
 .ip-scroll { flex: 1; overflow: auto; padding: 24px 0 40px; }
 
+/* The order opened from a list: a centred window with its own action bar, not the whole screen. */
+.ip-backdrop.ip-card { align-items: center; justify-content: center; padding: 3vh 16px; backdrop-filter: blur(2px); }
+.ip-card > .ip-bar {
+  width: min(1000px, 100%); flex: none; flex-wrap: wrap; gap: 8px; padding: 14px 18px;
+  border: 1px solid var(--border); border-bottom: 0; border-radius: 16px 16px 0 0; box-shadow: none;
+}
+.ip-card > .ip-bar b { font-size: 15px; letter-spacing: -.01em; margin-right: 6px; }
+.ip-card > .ip-bar .btn { height: 34px; padding: 0 12px; font-size: 13px; border-radius: 9px; }
+.ip-card > .ip-bar .btn:disabled { opacity: .45; }
+.ip-card > .ip-bar .ip-danger:not(:disabled) { color: var(--danger-text); border-color: color-mix(in srgb, var(--status-bad) 45%, transparent); }
+.ip-card > .ip-bar .ip-danger:not(:disabled):hover { background: color-mix(in srgb, var(--status-bad) 10%, transparent); }
+.ip-card > .ip-scroll {
+  width: min(1000px, 100%); flex: 0 1 auto; min-height: 0; padding: 26px 16px 30px;
+  background: var(--surface-2); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 16px 16px;
+}
+.ip-card .ip-sheet { box-shadow: 0 6px 24px rgba(15, 23, 42, .16); border-radius: 4px; }
+@media (max-width: 1020px) { .ip-card .ip-sheet { zoom: .85; } }
+
 .ip-sheet {
   --ip-accent: #0b3a63;
   --ip-line: #c9d2da;
@@ -137,7 +155,8 @@
   body.ip-open > *:not(.ip-backdrop) { display: none !important; }
   body.ip-open .ip-backdrop { position: static; background: none; display: block; }
   body.ip-open .ip-bar { display: none !important; }
-  body.ip-open .ip-scroll { overflow: visible; padding: 0; }
+  body.ip-open .ip-scroll { overflow: visible; padding: 0; width: auto; border: 0; background: none; }
+  body.ip-open .ip-backdrop.ip-card { padding: 0; backdrop-filter: none; }
   body.ip-open .ip-sheet {
     margin: 0; box-shadow: none; min-height: 0; padding-top: 0; padding-bottom: 0;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;

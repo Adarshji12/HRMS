@@ -418,7 +418,7 @@ function PersonalSection({
   const phoneHint = (v: string) => (phoneBad(v) ? `Enter all 10 digits (${v.length} so far).` : undefined)
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 10)
   return (
-    <SectionShell heading="Personal details" blocked={phoneBad(state.draft.alternate_phone) || phoneBad(state.draft.emergency_phone)} icon={<IconUser size={20} />} tone="teal"
+    <SectionShell heading="Personal details" blocked={phoneBad(state.draft.alternate_phone) || phoneBad(state.draft.emergency_phone) || pinBad(state.draft.current_postal_code, state.draft.current_country) || pinBad(state.draft.permanent_postal_code, state.draft.permanent_country)} icon={<IconUser size={20} />} tone="teal"
                   blurb="Basic identity, personal contact channels, residential address, and emergency contact."
                   count={countFilled(state.draft, same ? ADDRESS_PARTS.map((x) => `permanent_${x}`) : [])}
                   editable={editable} state={state}>
@@ -430,14 +430,14 @@ function PersonalSection({
       <Field label="Gender">
         <select value={state.draft.gender} disabled={ro}
                 onChange={(e) => state.set('gender', e.target.value)}>
-          <option value="">—</option>
+          <option value="">Select gender</option>
           {GENDERS.map((g) => <option key={g} value={g}>{title(g)}</option>)}
         </select>
       </Field>
       <Field label="Marital status">
         <select value={state.draft.marital_status} disabled={ro}
                 onChange={(e) => state.set('marital_status', e.target.value)}>
-          <option value="">—</option>
+          <option value="">Select marital status</option>
           {MARITAL.map((m) => <option key={m} value={m}>{title(m)}</option>)}
         </select>
       </Field>
@@ -523,22 +523,26 @@ type Geography = ReturnType<typeof useGeography>
 /** A select over master names that still shows a value typed before the
  *  master existed, so opening an old record never blanks a field. */
 function MasterSelect({
-  value, names, disabled, onChange,
+  value, names, disabled, onChange, placeholder = 'Select',
 }: {
   value: string
   names: Array<{ value: string; label: string }>
   disabled: boolean
   onChange: (value: string) => void
+  placeholder?: string
 }) {
   const known = names.some((n) => n.value === value)
   return (
     <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-      <option value="">—</option>
+      <option value="">{placeholder}</option>
       {value && !known && <option value={value}>{value}</option>}
       {names.map((n) => <option key={n.value} value={n.value}>{n.label}</option>)}
     </select>
   )
 }
+
+/** An Indian pincode is six digits. Empty is fine; another country's postcode is not judged here. */
+const pinBad = (value: string, country: string) => value !== '' && (country === '' || country === 'IN') && !/^\d{6}$/.test(value)
 
 function AddressFields({
   side, label, geo, ro, draft, set,
@@ -581,24 +585,25 @@ function AddressFields({
                   onChange={(e) => set(key('address'), e.target.value)} />
       </Field>
       <Field label="Country">
-        <MasterSelect value={draft[key('country')]} disabled={ro} onChange={(v) => pick('country', v)}
+        <MasterSelect placeholder="Select country" value={draft[key('country')]} disabled={ro} onChange={(v) => pick('country', v)}
                       names={geo.countries.map((c) => ({ value: c.iso2 ?? '', label: c.name }))} />
       </Field>
       <Field label="State">
-        <MasterSelect value={draft[key('state')]} disabled={ro} onChange={(v) => pick('state', v)}
+        <MasterSelect placeholder="Select state" value={draft[key('state')]} disabled={ro} onChange={(v) => pick('state', v)}
                       names={names(states)} />
       </Field>
       <Field label="District">
-        <MasterSelect value={draft[key('district')]} disabled={ro || !state}
+        <MasterSelect placeholder="Select district" value={draft[key('district')]} disabled={ro || !state}
                       onChange={(v) => pick('district', v)} names={names(districts)} />
       </Field>
       <Field label="City">
-        <MasterSelect value={draft[key('city')]} disabled={ro || !state}
+        <MasterSelect placeholder="Select city" value={draft[key('city')]} disabled={ro || !state}
                       onChange={(v) => set(key('city'), v)} names={names(cities)} />
       </Field>
-      <Field label="PIN code">
-        <input placeholder="6-digit pincode" value={draft[key('postal_code')]} disabled={ro} inputMode="numeric" maxLength={20}
-               onChange={(e) => set(key('postal_code'), e.target.value)} />
+      <Field label="PIN code" hint={pinBad(draft[key('postal_code')], draft[key('country')]) ? `Enter all 6 digits (${draft[key('postal_code')].length} so far).` : undefined}>
+        <input placeholder="6-digit pincode" value={draft[key('postal_code')]} disabled={ro} inputMode="numeric"
+               maxLength={draft[key('country')] === '' || draft[key('country')] === 'IN' ? 6 : 20}
+               onChange={(e) => set(key('postal_code'), draft[key('country')] === '' || draft[key('country')] === 'IN' ? e.target.value.replace(/\D/g, '').slice(0, 6) : e.target.value)} />
       </Field>
     </>
   )
@@ -636,56 +641,71 @@ function StatutorySection({
   )
 
   const ro = !editable
+  /* Each rule returns a message while the value is wrong; empty is always fine (nothing is required here). */
+  const d = state.draft
+  const err = {
+    pan: d.pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(d.pan) ? 'PAN is 5 letters, 4 digits and 1 letter, e.g. ABCDE1234F.' : '',
+    aadhaar: d.aadhaar && !/^[2-9]\d{11}$/.test(d.aadhaar) ? `Aadhaar is 12 digits and does not start with 0 or 1 (${d.aadhaar.length} so far).` : '',
+    uan: d.uan && !/^\d{12}$/.test(d.uan) ? `UAN is 12 digits (${d.uan.length} so far).` : '',
+    pf: d.pf_number && !/^[A-Z0-9][A-Z0-9/-]{4,29}$/.test(d.pf_number) ? 'PF number is 5 to 30 letters, digits, / or -.' : '',
+    esi: d.esi_number && !/^\d{17}$/.test(d.esi_number) ? `ESI number is 17 digits (${d.esi_number.length} so far).` : '',
+    bank: d.bank_name && d.bank_name.trim().length < 2 ? 'Enter the bank name.' : '',
+    ifsc: d.bank_ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(d.bank_ifsc) ? 'IFSC is 11 characters: 4 letters, a 0, then 6 letters or digits, e.g. HDFC0001234.' : '',
+    account: d.bank_account && !/^\d{9,18}$/.test(d.bank_account) ? `Account number is 9 to 18 digits (${d.bank_account.length} so far).` : '',
+    holder: d.bank_account_name && !/^[A-Za-z][A-Za-z .'-]{1,79}$/.test(d.bank_account_name.trim()) ? 'Use letters only for the account holder name.' : '',
+  }
+  const blocked = Object.values(err).some(Boolean)
   return (
-    <SectionShell heading="Statutory & bank" icon={<IconBuilding size={20} />} tone="indigo"
+    <SectionShell heading="Statutory & bank\" icon={<IconBuilding size={20} />} tone="indigo"
                   blurb="Tax IDs, social security numbers, and salary payout account."
                   count={countFilled(state.draft, [], [...(profile.has_pan ? ['pan'] : []), ...(profile.has_aadhaar ? ['aadhaar'] : []), ...(profile.has_bank_account ? ['bank_account'] : [])])}
-                  editable={editable} state={state}>
+                  editable={editable} state={state} blocked={blocked}>
       <Group title="Tax & social security" />
       <Secret label="PAN" masked={profile.pan_masked} present={profile.has_pan}
               canReveal={profile.can_reveal} userId={profile.user_id} field="pan"
               value={state.draft.pan} disabled={ro}
-              onChange={(v) => state.set('pan', v.toUpperCase())}
-              placeholder="ABCDE1234F" />
+              onChange={(v) => state.set('pan', v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))}
+              placeholder="ABCDE1234F" error={err.pan} />
       <Secret label="Aadhaar" masked={profile.aadhaar_masked} present={profile.has_aadhaar}
               canReveal={profile.can_reveal} userId={profile.user_id} field="aadhaar"
               value={state.draft.aadhaar} disabled={ro}
-              onChange={(v) => state.set('aadhaar', v)}
-              placeholder="1234 5678 9012" />
-      <Field label="UAN">
-        <input placeholder="12-digit UAN e.g. 100123456789" value={state.draft.uan} disabled={ro}
-               onChange={(e) => state.set('uan', e.target.value)} />
+              onChange={(v) => state.set('aadhaar', v.replace(/\D/g, '').slice(0, 12))}
+              placeholder="234567890123" error={err.aadhaar} />
+      <Field label="UAN" hint={err.uan || undefined}>
+        <input placeholder="12-digit UAN e.g. 100123456789" value={state.draft.uan} disabled={ro} inputMode="numeric" maxLength={12}
+               onChange={(e) => state.set('uan', e.target.value.replace(/\D/g, '').slice(0, 12))} />
       </Field>
-      <Field label="PF number">
-        <input placeholder="e.g. MH/BAN/1234567/000/0001234" value={state.draft.pf_number} disabled={ro}
-               onChange={(e) => state.set('pf_number', e.target.value)} />
+      <Field label="PF number" hint={err.pf || undefined}>
+        <input placeholder="e.g. MH/BAN/1234567/000/0001234" value={state.draft.pf_number} disabled={ro} maxLength={30}
+               onChange={(e) => state.set('pf_number', e.target.value.toUpperCase().replace(/[^A-Z0-9/-]/g, ''))} />
       </Field>
-      <Field label="ESI number">
-        <input placeholder="17-digit ESI number" value={state.draft.esi_number} disabled={ro}
-               onChange={(e) => state.set('esi_number', e.target.value)} />
+      <Field label="ESI number" hint={err.esi || undefined}>
+        <input placeholder="17-digit ESI number e.g. 31000123450000999" value={state.draft.esi_number} disabled={ro} inputMode="numeric" maxLength={17}
+               onChange={(e) => state.set('esi_number', e.target.value.replace(/\D/g, '').slice(0, 17))} />
       </Field>
 
       <Group title="Salary bank account" />
-      <Field label="Bank">
-        <input placeholder="e.g. HDFC Bank" value={state.draft.bank_name} disabled={ro}
+      <Field label="Bank" hint={err.bank || undefined}>
+        <input placeholder="e.g. HDFC Bank" value={state.draft.bank_name} disabled={ro} maxLength={80}
                onChange={(e) => state.set('bank_name', e.target.value)} />
       </Field>
       <Field label="Branch">
-        <input placeholder="e.g. Indiranagar, Bengaluru" value={state.draft.bank_branch} disabled={ro}
+        <input placeholder="e.g. Indiranagar, Bengaluru" value={state.draft.bank_branch} disabled={ro} maxLength={80}
                onChange={(e) => state.set('bank_branch', e.target.value)} />
       </Field>
-      <Field label="IFSC">
-        <input value={state.draft.bank_ifsc} disabled={ro} placeholder="HDFC0001234"
-               onChange={(e) => state.set('bank_ifsc', e.target.value.toUpperCase())} />
+      <Field label="IFSC" hint={err.ifsc || undefined}>
+        <input value={state.draft.bank_ifsc} disabled={ro} placeholder="HDFC0001234" maxLength={11}
+               onChange={(e) => state.set('bank_ifsc', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11))} />
       </Field>
       <Secret label="Account number" masked={profile.bank_account_masked}
               present={profile.has_bank_account} canReveal={profile.can_reveal}
               userId={profile.user_id} field="bank_account"
               value={state.draft.bank_account} disabled={ro}
-              onChange={(v) => state.set('bank_account', v)} />
-      <Field label="Account holder">
-        <input placeholder="e.g. Rahul Sharma" value={state.draft.bank_account_name} disabled={ro}
-               onChange={(e) => state.set('bank_account_name', e.target.value)} />
+              onChange={(v) => state.set('bank_account', v.replace(/\D/g, '').slice(0, 18))}
+              placeholder="e.g. 123456789012" error={err.account} />
+      <Field label="Account holder" hint={err.holder || undefined}>
+        <input placeholder="e.g. Rahul Sharma" value={state.draft.bank_account_name} disabled={ro} maxLength={80}
+               onChange={(e) => state.set('bank_account_name', e.target.value.replace(/[^A-Za-z .'-]/g, ''))} />
       </Field>
     </SectionShell>
   )
@@ -700,7 +720,7 @@ function StatutorySection({
  *  column for no reason. */
 function Secret({
   label, masked, present, canReveal, userId, field,
-  value, disabled, onChange, placeholder,
+  value, disabled, onChange, placeholder, error: invalid,
 }: {
   label: string
   masked: string | null
@@ -712,6 +732,8 @@ function Secret({
   disabled: boolean
   onChange: (value: string) => void
   placeholder?: string
+  /** A message while what was typed is not valid. */
+  error?: string
 }) {
   const [shown, setShown] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -751,6 +773,7 @@ function Secret({
         )}
         {error && <span className="err-inline"> {error}</span>}
       </span>
+      {invalid && <span className="hr-field-hint err-inline">{invalid}</span>}
     </label>
   )
 }
@@ -810,7 +833,7 @@ function EmploymentSection({
       <Field label="Employment type">
         <select value={state.draft.employment_type} disabled={ro}
                 onChange={(e) => state.set('employment_type', e.target.value)}>
-          <option value="">—</option>
+          <option value="">Select employment type</option>
           {EMPLOYMENT.map((t) => <option key={t} value={t}>{title(t)}</option>)}
         </select>
       </Field>
@@ -821,7 +844,7 @@ function EmploymentSection({
       <Field label="Attendance type">
         <select value={state.draft.attendance_type} disabled={ro}
                 onChange={(e) => state.set('attendance_type', e.target.value)}>
-          <option value="">—</option>
+          <option value="">Select attendance type</option>
           {ATTENDANCE.map((t) => <option key={t} value={t}>{title(t)}</option>)}
         </select>
       </Field>

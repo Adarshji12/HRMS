@@ -153,7 +153,7 @@ export default function Lookups({ kind }: { kind: LookupKind }) {
         </div>
         {list.error && <ErrorNote>{list.error}</ErrorNote>}
         {removing.error && <div style={{ margin: 10 }}><ErrorNote>{removing.error}</ErrorNote></div>}
-        {!list.data ? <Loading /> : rows.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : rows.length === 0 ? (
           <EmptyState icon={<IconBuilding size={22} />} title={q ? 'Nothing matches' : `No ${spec.title.toLowerCase()} yet`} body={q ? 'Change the search.' : spec.blurb} />
         ) : (
           <div className="table-wrap"><table className="itl">

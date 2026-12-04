@@ -18,6 +18,7 @@ import {
   topLevelItems,
   visibleModules,
 } from './lib/nav'
+import type { NavGroup } from './lib/nav'
 import ModulePanel from './components/ModulePanel'
 import { TimeOverview } from './pages/hrms/overview/Overviews'
 import Brand from './components/Brand'
@@ -153,7 +154,7 @@ const HRMS_HOME_NAV_KEY = 'hrdesktimesol.nav-hrms-home'
 
 /* Which module a NavGroup key names. The panels take the group itself rather
    than a key so that ModulePanel never has to know NAV exists. */
-const mod = (key: string) => NAV.find((group) => group.key === key)!
+const mod = (key: string): NavGroup => NAV.find((group) => group.key === key) ?? { key, items: [] }
 
 function Shell() {
   const { user, organization, logout } = useAuth()

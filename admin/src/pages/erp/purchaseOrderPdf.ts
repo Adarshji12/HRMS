@@ -90,7 +90,7 @@ export function buildPurchaseOrderPdf(opts: {
     startY: last(), margin: { left: M, right: M }, theme: 'grid',
     styles: { fontSize: 8.5, cellPadding: 2.2, lineColor: LINE, lineWidth: 0.2, textColor: INK, valign: 'top' },
     headStyles: { fillColor: [255, 255, 255], textColor: accent, fontSize: 7.5, fontStyle: 'bold', cellPadding: { top: 2, bottom: 0.5, left: 2.2, right: 2.2 } },
-    head: [['VENDOR', 'BILL TO', 'SHIP TO']], body: [[vendor, billTo, shipTo]],
+    head: [['SUPPLIER', 'BILL TO', 'SHIP TO']], body: [[vendor, billTo, shipTo]],
     columnStyles: { 0: { cellWidth: third }, 1: { cellWidth: third }, 2: { cellWidth: third } },
   })
 

@@ -517,7 +517,7 @@ function InvoiceList({ kind, onOpen, onNew }: {
       {removing.error && <div style={{ marginBottom: 10 }}><ErrorNote>{removing.error}</ErrorNote></div>}
       {downloadError && <div style={{ marginBottom: 10 }}><ErrorNote>{downloadError}</ErrorNote></div>}
       <section className="card ivl-card">
-        {!list.data ? <Loading /> : all.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : all.length === 0 ? (
           <EmptyState icon={<IconCard size={22} />} title={kind === 'invoice' ? 'No invoices yet' : 'No credit notes'}
             body={kind === 'invoice' ? 'Create a sale bill, or raise a product invoice from a dispatch.' : 'Raise one from a posted invoice.'} />
         ) : rows.length === 0 ? (
@@ -616,7 +616,7 @@ function ToBill({ onOpen }: { onOpen: (id: string) => void }) {
       {list.error && <ErrorNote>{erpError(list.cause, 'Could not load the dispatches')}</ErrorNote>}
       {error && <div style={{ marginBottom: 10 }}><ErrorNote>{error}</ErrorNote></div>}
       <section className="card ivl-card">
-        {list.error ? null : !list.data ? <Loading /> : all.length === 0 ? (
+        {list.error ? null : list.error ? null : !list.data ? <Loading /> : all.length === 0 ? (
           <EmptyState icon={<IconCard size={22} />} title="Nothing left to bill" body="Every dispatch is invoiced." />
         ) : rows.length === 0 ? (
           <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search." />
@@ -932,7 +932,12 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   const banks = settings.data?.bank_accounts ?? []
   const chosenBankId = bankId ?? banks.find((b) => b.is_default)?.id ?? ''
   const bank = banks.find((b) => b.id === chosenBankId) ?? null
+  // Only what the chosen store holds: a stocked item with none there is not offered. Services are not stocked, so stay.
+  const heldHere = new Map<string, number>()
+  ;(storeStock.data ?? []).filter((r) => r.condition === 'good').forEach((r) => heldHere.set(r.item_id, (heldHere.get(r.item_id) ?? 0) + Number(r.available_qty || 0)))
   const sellable = (items.data ?? []).filter((i) => i.can_be_sold !== false)
+    .filter((i) => !storeStock.data || !i.is_stocked || (heldHere.get(i.id) ?? 0) > 0)
+    .map((i) => (storeStock.data && i.is_stocked ? { ...i, available_qty: String(heldHere.get(i.id) ?? 0) } : i))
   const codeOf = new Map((items.data ?? []).map((i) => [i.id, i.code]))
 
   // The grid always ends in one empty row to type into. It lives in state
@@ -1253,7 +1258,6 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
     ),
   }
   const showOrder = ['customer_po_number', 'reverse_charge'].some((k) => fm(k) !== 'hide')
-  const showTransport = ['dispatch_doc_number', 'transporter_name', 'vehicle_number', 'eway_bill_number', 'lr_number'].some((k) => fm(k) !== 'hide')
   const moreNodes: Record<string, ReactNode> = {
     billing_address: fm('billing_address') !== 'hide' && (
           <label><span>Billing address{star('billing_address')}</span>
@@ -1373,21 +1377,15 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
       {more && (
         <div className="sb-more">
           {fields.orderOf('more').map((key) => <Fragment key={key}>{moreNodes[key]}</Fragment>)}
-          <div className="sb-more-row">
+          <div className={`sb-more-row sb-more-row-notes${showOrder ? '' : ' no-order'}`}>
             {showOrder && (
               <fieldset className="sb-more-set sb-more-order">
                 <legend>Order &amp; tax</legend>
                 {fields.orderOf('order').map((key) => <Fragment key={key}>{moreNodes[key]}</Fragment>)}
               </fieldset>
             )}
-            {showTransport && (
-              <fieldset className="sb-more-set sb-more-transport">
-                <legend>Transport <small>optional</small></legend>
-                {fields.orderOf('transport').map((key) => <Fragment key={key}>{moreNodes[key]}</Fragment>)}
-              </fieldset>
-            )}
+            {fields.orderOf('notes').map((key) => <Fragment key={key}>{moreNodes[key]}</Fragment>)}
           </div>
-          {fields.orderOf('notes').map((key) => <Fragment key={key}>{moreNodes[key]}</Fragment>)}
         </div>
       )}
 
@@ -2622,7 +2620,7 @@ function Receipts({ onOpen }: { onOpen: (id: string) => void }) {
       </div>
       {list.error && <ErrorNote>{erpError(list.cause, 'Could not load the receipts')}</ErrorNote>}
       <section className="card ivl-card">
-        {list.error ? null : !list.data ? <Loading /> : all.length === 0 ? (
+        {list.error ? null : list.error ? null : !list.data ? <Loading /> : all.length === 0 ? (
           <EmptyState icon={<IconCard size={22} />} title="No receipts yet" body="Record money received from an invoice." />
         ) : rows.length === 0 ? (
           <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search or the filters." />

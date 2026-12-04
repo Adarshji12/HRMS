@@ -4678,3 +4678,31 @@ table.sol .crm-icon-btn:disabled { opacity: .35; cursor: not-allowed; }
 /* a select with a "+" beside it, to add to its list without leaving the form */
 .itx-withadd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .itx-withadd > .vw-refresh { margin: 0; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; color: var(--brand); }
+
+/* Customer details table on the page. */
+.crm .cp-detail td { vertical-align: middle; padding-block: 14px; }
+.crm .cp-detail { width: 100%; }
+
+/* The details popup: tabs on top, the active section beneath, scrolling inside the popup. */
+.crm .cp-dlg { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.crm .cp-tabs { display: flex; align-items: flex-end; gap: 2px; padding: 8px 16px 0; background: var(--surface-2); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.crm .cp-tabs button { display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; border: 1px solid transparent; border-bottom: 0; border-radius: 10px 10px 0 0; background: transparent; font: inherit; font-size: 14px; color: var(--text-secondary); cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
+.crm .cp-tabs button:hover:not(.is-on) { color: var(--text-primary); }
+.crm .cp-tabs button.is-on { background: var(--surface-1); color: var(--text-primary); font-weight: 600; border-color: var(--border); box-shadow: 0 -1px 3px rgba(15, 23, 42, .06); }
+.crm .cp-tabs button em { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--surface-1); color: var(--text-muted); border: 1px solid var(--border); }
+.crm .cp-dlg-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; max-height: min(62vh, 560px); padding: 16px 24px 22px; }
+.crm .cp-kv { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.crm .cp-kv th, .crm .cp-kv td { padding: 11px 14px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.crm .cp-kv th { width: 16%; font-weight: 600; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); background: var(--surface-2); white-space: nowrap; }
+.crm .cp-kv td { width: 34%; }
+@media (max-width: 760px) { .crm .cp-kv th, .crm .cp-kv td { display: block; width: auto; } }
+
+/* The customer in the popup, laid out like the Edit form but read-only. */
+.crm .cp-form { display: grid; gap: 18px; }
+.crm .cp-form-h { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.crm .cp-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+.crm .cp-ro { display: grid; gap: 5px; min-width: 0; }
+.crm .cp-ro.is-wide { grid-column: 1 / -1; }
+.crm .cp-ro > span { font-size: 12.5px; color: var(--text-secondary); }
+.crm .cp-ro > div { min-height: 40px; display: flex; align-items: center; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text-primary); font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .crm .cp-form-grid { grid-template-columns: minmax(0, 1fr); } }

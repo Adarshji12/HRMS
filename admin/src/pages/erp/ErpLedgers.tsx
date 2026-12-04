@@ -217,7 +217,7 @@ export default function Ledgers() {
       {removing.error && <div style={{ marginBottom: 10 }}><ErrorNote>{removing.error}</ErrorNote></div>}
 
       <section className="card itl-card">
-        {!list.data ? <Loading /> : rows.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : rows.length === 0 ? (
           <EmptyState icon={<IconBuilding size={22} />} title={q ? 'Nothing matches' : 'No ledgers yet'}
             body={q ? 'Change the search.' : 'A ledger is a customer, supplier or any other account you keep books for.'} />
         ) : (

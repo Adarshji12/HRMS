@@ -17,6 +17,7 @@
 import { useState } from 'react'
 import '../../styles/crm.css'
 import { useQuery } from '../../lib/useQuery'
+import { canAdminister, useAuth } from '../../lib/auth'
 import { shortDate } from '../../lib/format'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconBell, IconCheck, IconClock, IconPlus, IconUsers } from '../../components/Icons'
@@ -51,7 +52,9 @@ export default function DailyReminders() {
   const history = useQuery<ReminderRun[]>('crm-reminder-history', () => crm.reminderHistory(), {
     enabled: tab === 'history',
   })
-  const settings = useQuery('crm-settings-reminders', () => crm.settings().catch(() => null))
+  // The CRM settings are an administrator's page; asking for them as anybody else is a certain 403.
+  const { user: me } = useAuth()
+  const settings = useQuery('crm-settings-reminders', () => crm.settings().catch(() => null), { enabled: canAdminister(me) })
 
   const list = reminders.data ?? []
   const active = list.filter((row) => row.is_active).length

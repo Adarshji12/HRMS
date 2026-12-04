@@ -58,7 +58,7 @@ const PO_COLUMNS: PoColumn[] = [
       <small className="pol-sub">{po.lines.length} {po.lines.length === 1 ? 'item' : 'items'}{po.company ? ` · ${po.company}` : ''}</small>
     </>
   ) },
-  { key: 'vendor', label: 'Vendor', thClass: 'pol-c-vendor', className: 'pol-c-vendor', td: (po) => (
+  { key: 'vendor', label: 'Supplier', thClass: 'pol-c-vendor', className: 'pol-c-vendor', td: (po) => (
     <span className="itl-item">
       <span className="vdl-avatar pol-avatar" aria-hidden>{poInitials(po.vendor_name ?? '?')}</span>
       <span className="itl-name"><b title={po.vendor_name ?? ''}>{po.vendor_name}</b><small>{po.vendor_code}{po.warehouse_name ? ` · to ${po.warehouse_name}` : ''}</small></span>
@@ -84,10 +84,9 @@ const PO_COLUMNS: PoColumn[] = [
   { key: 'value', label: 'Value', thClass: 'crm-num', className: 'crm-num',
     td: (po) => <><b className="pol-amt">{rupees(po.grand_total)}</b><small className="pol-sub">Taxable {rupees(po.sub_total)}</small></> },
   { key: 'status', label: 'Status', td: (po) => <ErpState value={po.status} /> },
-  { key: 'approval', label: 'Approval', className: 'poa-cell', td: (po) => approvalLine(po) },
   { key: 'company', label: 'Company', initial: false, td: (po) => po.company || '—' },
   { key: 'warehouse', label: 'Deliver to', initial: false, td: (po) => po.warehouse_name || '—' },
-  { key: 'vendor_quote', label: 'Vendor quote', initial: false, td: (po) => po.vendor_quote_ref || '—' },
+  { key: 'vendor_quote', label: 'Supplier quote', initial: false, td: (po) => po.vendor_quote_ref || '—' },
   { key: 'payment_terms', label: 'Payment terms', initial: false, td: (po) => po.payment_terms || '—' },
   { key: 'delivery_terms', label: 'Delivery terms', initial: false, td: (po) => po.delivery_terms || '—' },
   { key: 'taxable', label: 'Taxable', initial: false, thClass: 'crm-num', className: 'crm-num', td: (po) => rupees(po.sub_total) },
@@ -115,6 +114,7 @@ export default function ErpPurchaseOrders() {
   const submitting = useRun(() => list.reload())
   const [printing, setPrinting] = useState<PurchaseOrder | null>(null)
   const [sending, setSending] = useState<PurchaseOrder | null>(null)
+  const [cancelling, setCancelling] = useState<PurchaseOrder | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [pdfError, setPdfError] = useState<string | null>(null)
   useEffect(() => { if (params.get('open')) { setOpenId(params.get('open')); setParams({}, { replace: true }) } }, [params, setParams])
@@ -166,7 +166,7 @@ export default function ErpPurchaseOrders() {
   ]
 
   function exportRows(as: 'csv' | 'xlsx') {
-    const header = ['PO number', 'Revision', 'Vendor', 'Vendor code', 'Company', 'Order date', 'Expected', 'Deliver to', 'Status',
+    const header = ['PO number', 'Revision', 'Supplier', 'Supplier code', 'Company', 'Order date', 'Expected', 'Deliver to', 'Status',
       'Approval', 'Approved / reviewed by', 'Taxable', 'CGST', 'SGST', 'IGST', 'Freight', 'Other charges', 'Grand total', 'Received %']
     const data = rows.map((po) => [po.number, po.revision, po.vendor_name ?? '', po.vendor_code ?? '', po.company ?? '', po.order_date,
       po.committed_date ?? po.expected_date ?? '', po.warehouse_name ?? '', PO_STATUS.find(([k]) => k === po.status)?.[1] ?? po.status,
@@ -192,7 +192,7 @@ export default function ErpPurchaseOrders() {
 
       <div className="crm-bar itl-bar pol-bar">
         <div className="crm-search"><IconSearch size={15} />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search PO, vendor, item, warehouse" /></div>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search PO, supplier, item, warehouse" /></div>
         <div className="ivl-filter">
           <button type="button" className={`btn ivl-filter-btn${activeFilters ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={filtering}
             onClick={() => setFiltering((v) => !v)}>
@@ -208,9 +208,9 @@ export default function ErpPurchaseOrders() {
                       <option value="">All statuses</option>
                       {PO_STATUS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                     </select></label>
-                  <label><span>Vendor</span>
-                    <select value={vendorId} onChange={(e) => setVendorId(e.target.value)} aria-label="Vendor">
-                      <option value="">All vendors</option>
+                  <label><span>Supplier</span>
+                    <select value={vendorId} onChange={(e) => setVendorId(e.target.value)} aria-label="Supplier">
+                      <option value="">All suppliers</option>
                       {vendors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                     </select></label>
                   <label><span>From</span><input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
@@ -248,7 +248,7 @@ export default function ErpPurchaseOrders() {
       {submitting.error && <div style={{ marginBottom: 10 }}><ErrorNote>{submitting.error}</ErrorNote></div>}
 
       <section className="card itl-card">
-        {!list.data ? <Loading /> : all.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : all.length === 0 ? (
           <EmptyState icon={<IconCard size={22} />} title="No purchase orders yet" body="Raise one from scratch, an approved requisition or an awarded RFQ." />
         ) : rows.length === 0 ? (
           <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search or the filters." />
@@ -260,11 +260,10 @@ export default function ErpPurchaseOrders() {
             </tr></thead>
             <tbody>{rows.map((po) => {
               return (
-                <tr key={po.id} onClick={() => setOpenId(po.id)} className={`pol-row${po.status === 'cancelled' ? ' is-off' : ''}`}>
+                <tr key={po.id} onClick={() => setPrinting(po)} className={`pol-row${po.status === 'cancelled' ? ' is-off' : ''}`}>
                   {cells<PurchaseOrder>(columns.visible, po)}
                   <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                     <div className="crm-row-actions itl-actions">
-                      <button className="crm-icon-btn" title="Open" aria-label={`Open ${po.number}`} onClick={() => setOpenId(po.id)}><IconSheet size={14} /></button>
                       {po.status === 'draft' && buyer && <>
                         <button className="crm-icon-btn" title="Edit draft" aria-label={`Edit ${po.number}`} onClick={() => setEditing(po)}><IconEdit size={14} /></button>
                         <button className="crm-icon-btn pol-send" title="Submit for approval" aria-label={`Submit ${po.number}`} disabled={submitting.busy}
@@ -276,8 +275,8 @@ export default function ErpPurchaseOrders() {
                           setPdfError(null)
                           downloadPurchaseOrderPdf(po).catch(() => setPdfError(`${po.number} could not be downloaded. Open Print and use Save as PDF instead.`))
                         } },
-                        { label: 'Send to vendor', icon: <IconMail size={14} />, disabled: !buyer || !SENDABLE.includes(po.status),
-                          hint: !buyer ? 'You cannot send orders' : SENDABLE.includes(po.status) ? undefined : 'Only an approved order is sent to the vendor',
+                        { label: 'Send to supplier', icon: <IconMail size={14} />, disabled: !buyer || !SENDABLE.includes(po.status),
+                          hint: !buyer ? 'You cannot send orders' : SENDABLE.includes(po.status) ? undefined : 'Only an approved order is sent to the supplier',
                           onClick: () => setSending(po) },
                       ]} />
                     </div>
@@ -289,7 +288,39 @@ export default function ErpPurchaseOrders() {
         )}
       </section>
       {openId && <PoDrawer id={openId} onClose={() => setOpenId(null)} onEdit={(po) => { setOpenId(null); setEditing(po) }} onChanged={() => list.reload()} />}
-      {printing && <PurchaseOrderPrint po={printing} onClose={() => setPrinting(null)} />}
+      {printing && (() => {
+        const po = printing
+        const canCancel = buyer && !['cancelled', 'closed', 'received'].includes(po.status) && !po.lines.some((l) => Number(l.received_qty) > 0)
+        const canDelete = buyer && po.status === 'draft' && !po.submitted_at
+        const canSend = buyer && SENDABLE.includes(po.status)
+        return (
+          <PurchaseOrderPrint po={po} onClose={() => setPrinting(null)}
+            before={<>
+              <button className="btn" disabled={po.status !== 'draft' || !buyer} title={po.status !== 'draft' ? 'Only a draft is edited' : undefined}
+                onClick={() => { setPrinting(null); setEditing(po) }}><IconEdit size={15} /> Edit</button>
+              <button className="btn" onClick={() => { setPrinting(null); setOpenId(po.id) }}><IconSheet size={15} /> Details</button>
+            </>}
+            after={<>
+              <button className="btn ip-danger" disabled={!canCancel} title={canCancel ? undefined : 'This order cannot be cancelled'}
+                onClick={() => { setPrinting(null); setCancelling(po) }}>Cancel</button>
+              <button className="btn" disabled={!canSend} title={canSend ? undefined : 'Only an approved order is sent to the supplier'}
+                onClick={() => { setPrinting(null); setSending(po) }}><IconMail size={15} /> Email</button>
+              <button className="btn ip-danger" disabled={!canDelete} title={canDelete ? undefined : 'Only a draft that was never submitted can be deleted'}
+                onClick={() => {
+                  if (!window.confirm(`Delete draft ${po.number} (${rupees(po.grand_total)})?
+
+This cannot be undone.`)) return
+                  setPrinting(null)
+                  erp.deletePurchaseOrder(po.id).then(() => { setNotice(`${po.number} was deleted.`); list.reload() })
+                    .catch((err) => setPdfError(erpError(err, `${po.number} could not be deleted`)))
+                }}><IconTrash size={15} /> Delete</button>
+            </>} />
+        )
+      })()}
+      {cancelling && (
+        <ReasonDialog title={`Cancel ${cancelling.number}`} danger onClose={() => setCancelling(null)}
+          onSubmit={async (reason) => { await erp.purchaseOrderReason(cancelling.id, 'cancel', reason); setNotice(`${cancelling.number} was cancelled.`); list.reload() }} />
+      )}
       {sending && <SendToVendor po={sending} onClose={() => setSending(null)} onSent={(to) => { setNotice(`${sending.number} was sent to ${to}.`); setSending(null) }} />}
     </ErpPage>
   )
@@ -554,7 +585,7 @@ function PoSheet({ lines, onChange, options, items, sell, company, minDate }: {
 }
 
 /** Charges & tax summary: what the server will total, worked out as you type.
- *  GST is CGST + SGST when the vendor is in the company's state, IGST when not
+ *  GST is CGST + SGST when the supplier is in the company's state, IGST when not
  *  (an unknown state counts as the same state — the server's rule). Freight and
  *  other charges go on after tax. */
 export function PoSummary({ lines, freight, other, companyState, vendorState, vendorChosen, party = 'vendor', chargesGst }: {
@@ -679,14 +710,13 @@ const PO_FIELDS: FieldDef[] = [
   { key: 'expected_date', label: 'Expected', section: 'header' },
   { key: 'payment_terms', label: 'Payment', section: 'header' },
   { key: 'delivery_terms', label: 'Delivery', section: 'header' },
-  { key: 'vendor_quote_ref', label: 'Vendor quote', section: 'header' },
   { key: 'vendor_quote_date', label: 'Quote date', section: 'header' },
   { key: 'contact_person', label: 'Contact', section: 'header' },
   { key: 'freight', label: 'Freight charges', section: 'charges', optionalOnly: true },
   { key: 'other_charges', label: 'Other charges', section: 'charges', optionalOnly: true },
   { key: 'ld_percent_per_week', label: 'LD % per week late', section: 'charges', optionalOnly: true },
   { key: 'ld_cap_percent', label: 'LD cap', section: 'charges', optionalOnly: true },
-  { key: 'notes', label: 'Notes to vendor', section: 'notes' },
+  { key: 'notes', label: 'Notes to supplier', section: 'notes' },
   { key: 'terms', label: 'Terms & conditions', section: 'notes' },
   { key: 'billing_address', label: 'Billing address', section: 'bill' },
 ]
@@ -820,7 +850,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
       <div className="sb-f c3">
         <span>Payment{star('payment_terms')}</span>
         <SearchSelect label="Payment terms" value={head.payment_terms} onChange={(v) => set('payment_terms', v)} clearable options={termOptions(PAY_TERMS, head.payment_terms)}
-          placeholder={vendor ? `${vendor.payment_terms_days} days (vendor default)` : 'From the vendor if blank'} empty="No match" />
+          placeholder={vendor ? `${vendor.payment_terms_days} days (supplier default)` : 'From the supplier if blank'} empty="No match" />
       </div>
     ),
     delivery_terms: fm('delivery_terms') !== 'hide' && (
@@ -830,22 +860,16 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
           placeholder="e.g. Door delivery" empty="No match" />
       </div>
     ),
-    vendor_quote_ref: fm('vendor_quote_ref') !== 'hide' && (
-      <label className="sb-f c4">
-        <span>Vendor quote{star('vendor_quote_ref')}</span>
-        <input value={head.vendor_quote_ref} maxLength={80} aria-label="Vendor quotation no." onChange={(e) => set('vendor_quote_ref', e.target.value)} placeholder="The vendor's quotation no." />
-      </label>
-    ),
     vendor_quote_date: fm('vendor_quote_date') !== 'hide' && (
       <label className={`sb-f c3${quoteBad ? ' is-bad' : ''}`} title={quoteBad ? 'Cannot be in the future' : undefined}>
         <span>Quote date{star('vendor_quote_date')}</span>
-        <input type="date" value={head.vendor_quote_date} max={todayISO()} aria-label="Vendor quotation date" onChange={(e) => set('vendor_quote_date', e.target.value)} />
+        <input type="date" value={head.vendor_quote_date} max={todayISO()} aria-label="Supplier quotation date" onChange={(e) => set('vendor_quote_date', e.target.value)} />
       </label>
     ),
     contact_person: fm('contact_person') !== 'hide' && (
       <label className="sb-f c5">
         <span>Contact{star('contact_person')}</span>
-        <input value={head.contact_person} maxLength={120} aria-label="Contact person" onChange={(e) => set('contact_person', e.target.value)} placeholder="Who the vendor should talk to" />
+        <input value={head.contact_person} maxLength={120} aria-label="Contact person" onChange={(e) => set('contact_person', e.target.value)} placeholder="Who the supplier should talk to" />
       </label>
     ),
     freight: fm('freight') !== 'hide' && (
@@ -866,8 +890,8 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
         <span className="pof-affix"><input placeholder="5" type="number" data-spin min={0} step="any" value={head.ld_cap_percent} onChange={(e) => set('ld_cap_percent', e.target.value)} /><i>%</i></span></label>
     ),
     notes: fm('notes') !== 'hide' && (
-      <label className="pof-f"><span className="pof-l">Notes to vendor{star('notes')}</span>
-        <textarea rows={2} value={head.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Anything the vendor should know" /></label>
+      <label className="pof-f"><span className="pof-l">Notes to supplier{star('notes')}</span>
+        <textarea rows={2} value={head.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Anything the supplier should know" /></label>
     ),
     terms: fm('terms') !== 'hide' && (
       <label className="pof-f"><span className="pof-l">Terms &amp; conditions{star('terms')}</span>
@@ -876,7 +900,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
     billing_address: fm('billing_address') !== 'hide' && (
       <label className="pof-f"><span className="pof-l">Billing address{star('billing_address')}</span>
         <textarea rows={3} maxLength={1000} value={head.billing_address} onChange={(e) => set('billing_address', e.target.value)}
-          placeholder="Where the vendor sends the invoice. Left blank, the address in Quotation setup is used." /></label>
+          placeholder="Where the supplier sends the invoice. Left blank, the address in Quotation setup is used." /></label>
     ),
   }
   const fieldsOf = (section: string) =>
@@ -885,7 +909,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
     : !filled.length ? 'Add at least one item'
       : linesBad ? 'Each item needs a quantity above 0, a rate and a discount of 100 % or less'
         : datesBad || lineDatesBad ? 'A delivery date cannot be before the PO date'
-          : quoteBad ? 'The vendor quotation cannot be dated in the future'
+          : quoteBad ? 'The supplier quotation cannot be dated in the future'
           : chargesBad ? 'Check the freight and other charges'
             : missing ? <>Fill in the fields marked <b className="lf-req">*</b></>
               : null
@@ -1002,7 +1026,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
             onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files) }}>
             <IconPlus size={16} />
             <b>Drag &amp; drop files here, or click to upload</b>
-            <small>Vendor quotation, drawings, specs — PDF, JPG, PNG · max 5 MB each</small>
+            <small>Supplier quotation, drawings, specs — PDF, JPG, PNG · max 5 MB each</small>
           </button>
           <input ref={fileInput} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
           {fileError && <small className="pof-err">{fileError}</small>}
@@ -1061,7 +1085,7 @@ async function openData(data: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-/** Mail the order's PDF to the vendor. The address starts as the one on the
+/** Mail the order's PDF to the supplier. The address starts as the one on the
  *  vendor master, and can be changed for this mail. */
 function SendToVendor({ po, onClose, onSent }: { po: PurchaseOrder; onClose: () => void; onSent: (to: string) => void }) {
   const { user } = useAuth()
@@ -1076,7 +1100,7 @@ function SendToVendor({ po, onClose, onSent }: { po: PurchaseOrder; onClose: () 
   const { busy, error, run } = useRun()
   const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim()) && subject.trim() && message.trim()
   return (
-    <Dialog title={`Send ${po.number} to the vendor`} subtitle="The order goes as a PDF attachment." onClose={onClose} footer={
+    <Dialog title={`Send ${po.number} to the supplier`} subtitle="The order goes as a PDF attachment." onClose={onClose} footer={
       <>
         {error && <span className="error">{error}</span>}
         <button className="btn" onClick={onClose}>Cancel</button>
@@ -1088,25 +1112,13 @@ function SendToVendor({ po, onClose, onSent }: { po: PurchaseOrder; onClose: () 
       </>
     }>
       <div className="crm-form" style={{ padding: '0 20px 12px', gridTemplateColumns: '1fr' }}>
-        <Field label="To"><input type="email" value={to} autoFocus placeholder="vendor@company.com" onChange={(e) => setTo(e.target.value)} /></Field>
-        {!po.vendor_email && <small className="crm-muted">No email on this vendor. Type one here, or add it in Master › ERP Master › Vendors.</small>}
+        <Field label="To"><input type="email" value={to} autoFocus placeholder="supplier@company.com" onChange={(e) => setTo(e.target.value)} /></Field>
+        {!po.vendor_email && <small className="crm-muted">No email on this supplier. Type one here, or add it in Master › ERP Master › Vendors.</small>}
         <Field label="Subject"><input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} /></Field>
         <Field label="Message"><textarea rows={7} value={message} maxLength={4000} onChange={(e) => setMessage(e.target.value)} /></Field>
       </div>
     </Dialog>
   )
-}
-
-/** One line for the list: where the approval stands, and with whom. */
-function approvalLine(po: PurchaseOrder) {
-  if (po.status === 'draft') return <span className="poa-muted">Not submitted</span>
-  if (po.status === 'submitted') {
-    const who = po.waiting_on ?? []
-    return <span className="poa-wait" title={who.join(', ')}>Waiting on {who.length ? who.slice(0, 2).join(', ') + (who.length > 2 ? ` +${who.length - 2}` : '') : 'an approver'}</span>
-  }
-  if (po.status === 'rejected') return <span className="poa-bad" title={po.review_note ?? undefined}>Rejected{po.reviewed_by_name ? ` by ${po.reviewed_by_name}` : ''}</span>
-  if (po.status === 'cancelled') return <span className="poa-muted">—</span>
-  return <span className="poa-ok">Approved{po.reviewed_by_name ? ` by ${po.reviewed_by_name}` : ''}</span>
 }
 
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : null)
@@ -1209,8 +1221,8 @@ function PoDrawer({ id, onClose, onEdit, onChanged }: { id: string; onClose: () 
       <>
         <button className="btn btn-sm" onClick={() => setPrinting(true)}><IconPrinter size={14} /> Print</button>
         {buyer && (
-          <button className="btn btn-sm" disabled={!SENDABLE.includes(po.status)} title={SENDABLE.includes(po.status) ? undefined : 'Only an approved order is sent to the vendor'}
-            onClick={() => setSending(true)}><IconMail size={14} /> Send to vendor</button>
+          <button className="btn btn-sm" disabled={!SENDABLE.includes(po.status)} title={SENDABLE.includes(po.status) ? undefined : 'Only an approved order is sent to the supplier'}
+            onClick={() => setSending(true)}><IconMail size={14} /> Send to supplier</button>
         )}
         {po.status === 'draft' && buyer && <>
           <button className="btn btn-sm" onClick={() => onEdit(po)}><IconEdit size={14} /> Edit</button>
@@ -1221,8 +1233,8 @@ function PoDrawer({ id, onClose, onEdit, onChanged }: { id: string; onClose: () 
         )}
         {po.status === 'approved' && buyer && (
           <span className="pov-ack">
-            <input type="date" value={committed} onChange={(e) => setCommitted(e.target.value)} title="Vendor's committed delivery date" aria-label="Committed date" />
-            <button className="btn btn-sm" disabled={busy} onClick={() => void run(() => erp.acknowledgePurchaseOrder(po.id, committed || undefined))}>Vendor acknowledged</button>
+            <input type="date" value={committed} onChange={(e) => setCommitted(e.target.value)} title="Supplier's committed delivery date" aria-label="Committed date" />
+            <button className="btn btn-sm" disabled={busy} onClick={() => void run(() => erp.acknowledgePurchaseOrder(po.id, committed || undefined))}>Supplier acknowledged</button>
           </span>
         )}
         {receivable && can('can_manage_inventory') && <button className="btn btn-sm btn-primary" onClick={() => setReceiving(true)}>Receive goods</button>}
@@ -1297,7 +1309,7 @@ function PoDrawer({ id, onClose, onEdit, onChanged }: { id: string; onClose: () 
 
         <aside className="pov-side">
           <section className="pov-card">
-            <h3 className="pov-h3">Vendor</h3>
+            <h3 className="pov-h3">Supplier</h3>
             <div className="pov-vendor">
               <span className="vdl-avatar" aria-hidden>{poInitials(po.vendor_name ?? '?')}</span>
               <div><b>{po.vendor_name}</b><small>{po.vendor_code}</small></div>
@@ -1312,11 +1324,11 @@ function PoDrawer({ id, onClose, onEdit, onChanged }: { id: string; onClose: () 
             <dl className="pov-kv">
               <dt>PO date</dt><dd><DateText iso={po.order_date} /></dd>
               <dt>Expected</dt><dd className={po.is_overdue ? 'is-bad' : ''}>{po.expected_date ? <DateText iso={po.expected_date} /> : '—'}</dd>
-              <dt>Vendor committed</dt><dd>{po.committed_date ? <DateText iso={po.committed_date} /> : '—'}</dd>
+              <dt>Supplier committed</dt><dd>{po.committed_date ? <DateText iso={po.committed_date} /> : '—'}</dd>
               <dt>Deliver to</dt><dd>{po.warehouse_name ?? '—'}</dd>
               <dt>Payment terms</dt><dd>{po.payment_terms ?? '—'}</dd>
               <dt>Delivery terms</dt><dd>{po.delivery_terms ?? '—'}</dd>
-              <dt>Vendor quote</dt><dd>{po.vendor_quote_ref ?? '—'}{po.vendor_quote_date && <> · <DateText iso={po.vendor_quote_date} /></>}</dd>
+              <dt>Supplier quote</dt><dd>{po.vendor_quote_ref ?? '—'}{po.vendor_quote_date && <> · <DateText iso={po.vendor_quote_date} /></>}</dd>
               <dt>Contact person</dt><dd>{po.contact_person ?? '—'}</dd>
               <dt>Raised by</dt><dd>{po.created_by_name ?? '—'}</dd>
             </dl>
@@ -1423,7 +1435,7 @@ function ReceiveForm({ po, onClose, onDone }: { po: PurchaseOrder; onClose: () =
             </select>
           </Field>
           <Field label="Delivery challan"><input placeholder="e.g. DC-1042" value={challan} onChange={(e) => setChallan(e.target.value)} /></Field>
-          <Field label="Vendor invoice"><input placeholder="e.g. INV/24-25/0731" value={invoiceRef} onChange={(e) => setInvoiceRef(e.target.value)} /></Field>
+          <Field label="Supplier invoice"><input placeholder="e.g. INV/24-25/0731" value={invoiceRef} onChange={(e) => setInvoiceRef(e.target.value)} /></Field>
         </div>
         <div className="table-wrap"><table className="crm-lines">
           <thead><tr><th>Line</th><th className="crm-num">Due</th><th className="crm-num">Received</th><th className="crm-num">Rejected</th><th>Condition</th><th>Serials</th></tr></thead>

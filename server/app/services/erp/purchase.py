@@ -1044,6 +1044,21 @@ def cancel_purchase_order(db: Session, viewer: User, po_id: uuid.UUID, reason: s
     return get_purchase_order(db, viewer, po.id)
 
 
+def delete_purchase_order(db: Session, viewer: User, po_id: uuid.UUID, request: Request | None = None) -> None:
+    """Delete an order nobody but its buyer has seen: a draft that was never submitted.
+    Anything that has been through approval keeps its history and is cancelled instead."""
+    require(viewer, "can_manage_procurement")
+    po = _get_po(db, viewer, po_id)
+    if po.status != PoStatus.DRAFT.value:
+        raise ErpError("not_draft", f"This order is {po.status}. Only a draft that was never submitted is deleted.", 409)
+    if po.submitted_at is not None:
+        raise ErpError("was_submitted", "This order has been through approval, so its history is kept. Cancel it instead.", 409)
+    record_audit(db, viewer, "purchase_order.deleted", po, request=request,
+                 detail={"number": po.number, "grand_total": str(po.grand_total), "lines": len(po.lines)})
+    db.delete(po)
+    db.commit()
+
+
 def short_close(db: Session, viewer: User, po_id: uuid.UUID, reason: str | None,
                 request: Request | None = None) -> dict:
     """Close what will never arrive, releasing the commitment — FR-06.19."""

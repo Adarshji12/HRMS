@@ -51,7 +51,7 @@ type AssetColumn = ColumnDef & {
 const dash = '—'
 const ASSET_COLUMNS: AssetColumn[] = [
   { key: 'asset', label: 'Asset tag', locked: true, td: (asset) => <div className="as-tag">{asset.asset_tag}</div> },
-  { key: 'name', label: 'Name', td: (a) => a.name ?? dash },
+  { key: 'name', initial: false, label: 'Name', td: (a) => a.name ?? dash },
   { key: 'category', label: 'Asset type', className: 'as-cat', td: (a) => categoryLabel(a.category) },
   { key: 'brand', label: 'Make', td: (a) => a.brand ?? dash },
   { key: 'model', label: 'Model', td: (a) => a.model_name ?? dash },
@@ -59,23 +59,23 @@ const ASSET_COLUMNS: AssetColumn[] = [
   { key: 'status', label: 'Status', td: (a) => <AssetStatusPill value={a.status} /> },
   { key: 'user_name', label: 'User name', td: (a) => a.user_name ?? dash },
   { key: 'holder', label: 'Assigned to', td: (a) => a.current_holder_name ?? <span className="as-muted">nobody</span> },
-  { key: 'assigned_on', label: 'Assigned on', className: 'crm-nowrap', td: (a) => (a.assigned_at ? day(a.assigned_at.slice(0, 10)) : dash) },
-  { key: 'location', label: 'Location', td: (a) => a.location ?? dash },
-  { key: 'vendor', label: 'Vendor', td: (a) => a.vendor ?? dash },
+  { key: 'assigned_on', initial: false, label: 'Assigned on', className: 'crm-nowrap', td: (a) => (a.assigned_at ? day(a.assigned_at.slice(0, 10)) : dash) },
+  { key: 'location', initial: false, label: 'Location', td: (a) => a.location ?? dash },
+  { key: 'vendor', initial: false, label: 'Vendor', td: (a) => a.vendor ?? dash },
   { key: 'invoice', label: 'PO number', td: (a) => a.invoice_number ?? dash },
   { key: 'purchase_date', label: 'Start date', className: 'crm-nowrap', td: (a) => day(a.purchase_date) },
-  { key: 'purchase_cost', label: 'Purchase cost', className: 'num', thClass: 'num', td: (a) => rupees(a.purchase_cost_paise) },
+  { key: 'purchase_cost', initial: false, label: 'Purchase cost', className: 'num', thClass: 'num', td: (a) => rupees(a.purchase_cost_paise) },
   { key: 'warranty', label: 'End date', className: 'crm-nowrap', td: (a) => day(a.warranty_expiry) },
   { key: 'sla', label: 'SLA', td: (a) => a.sla ?? dash },
-  { key: 'pincode', label: 'Pincode', td: (a) => a.pincode ?? dash },
+  { key: 'pincode', initial: false, label: 'Pincode', td: (a) => a.pincode ?? dash },
   { key: 'city', label: 'City', td: (a) => a.city ?? dash },
-  { key: 'state', label: 'State', td: (a) => a.state ?? dash },
-  { key: 'address', label: 'Address', td: (a) => a.address ?? dash },
-  { key: 'renewal_due', label: 'Renewal due', className: 'crm-nowrap', td: (a) => (a.renewal_date ? <>{day(a.renewal_date)}{a.renewal_state !== 'none' && <div className="as-when">{dueText(a)}</div>}</> : dash) },
-  { key: 'renewal_cycle', label: 'Renewal cycle', td: (a) => (a.renewal_date ? CYCLE_LABEL[a.renewal_cycle] ?? a.renewal_cycle : dash) },
-  { key: 'renewal_cost', label: 'Renewal cost', className: 'num', thClass: 'num', td: (a) => rupees(a.renewal_cost_paise) },
-  { key: 'renewal', label: 'Renewal status', td: (a) => <RenewalPill asset={a} /> },
-  { key: 'notes', label: 'Notes', td: (a) => a.notes ?? dash },
+  { key: 'state', initial: false, label: 'State', td: (a) => a.state ?? dash },
+  { key: 'address', initial: false, label: 'Address', td: (a) => a.address ?? dash },
+  { key: 'renewal_due', initial: false, label: 'Renewal due', className: 'crm-nowrap', td: (a) => (a.renewal_date ? <>{day(a.renewal_date)}{a.renewal_state !== 'none' && <div className="as-when">{dueText(a)}</div>}</> : dash) },
+  { key: 'renewal_cycle', initial: false, label: 'Renewal cycle', td: (a) => (a.renewal_date ? CYCLE_LABEL[a.renewal_cycle] ?? a.renewal_cycle : dash) },
+  { key: 'renewal_cost', initial: false, label: 'Renewal cost', className: 'num', thClass: 'num', td: (a) => rupees(a.renewal_cost_paise) },
+  { key: 'renewal', initial: false, label: 'Renewal status', td: (a) => <RenewalPill asset={a} /> },
+  { key: 'notes', initial: false, label: 'Notes', td: (a) => a.notes ?? dash },
 ]
 
 // Only the asset tag is required by the server; the category always has a value.
@@ -419,7 +419,7 @@ export default function Assets() {
             />
           )
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap as-reg">
             <table>
               <thead>
                 <tr>

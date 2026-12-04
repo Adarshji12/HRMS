@@ -118,7 +118,7 @@ export default function Companies() {
         </div>
         {list.error && <ErrorNote>{list.error}</ErrorNote>}
         {removing.error && <div style={{ margin: 10 }}><ErrorNote>{removing.error}</ErrorNote></div>}
-        {!list.data ? <Loading /> : rows.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : rows.length === 0 ? (
           <EmptyState icon={<IconBuilding size={22} />} title={needle || extra ? 'Nothing matches' : 'No companies yet'}
             body={needle || extra ? 'Change the search or the filters.' : 'Add the makers your items come from.'} />
         ) : (

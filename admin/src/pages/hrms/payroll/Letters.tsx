@@ -84,7 +84,7 @@ export default function Letters() {
         {q.loading && !q.data ? <Loading /> : q.error ? <ErrorNote>{q.error}</ErrorNote> : rows.length === 0 ? (
           <Empty>
             <b>No letters issued yet</b>
-            <p className="muted-sm">Offer, appointment, experience — eleven templates are ready to use.</p>
+            <span className="muted-sm" style={{ display: "block" }}>Offer, appointment, experience — eleven templates are ready to use.</span>
           </Empty>
         ) : (
           <div className="table-wrap">

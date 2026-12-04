@@ -1190,6 +1190,7 @@ export const erp = {
     api.post<PurchaseOrder>(`${B}/purchase-orders/${id}/decide`, { approve, note }),
   acknowledgePurchaseOrder: (id: string, committed_date?: string) =>
     api.post<PurchaseOrder>(`${B}/purchase-orders/${id}/acknowledge`, { committed_date }),
+  deletePurchaseOrder: (id: string) => api.del<void>(`${B}/purchase-orders/${id}`),
   purchaseOrderReason: (id: string, action: 'amend' | 'cancel' | 'short-close' | 'waive-ld', reason: string) =>
     api.post<PurchaseOrder>(`${B}/purchase-orders/${id}/${action}`, { reason }),
 

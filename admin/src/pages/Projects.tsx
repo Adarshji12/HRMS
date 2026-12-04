@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import '../styles/projects.css'
 import { api } from '../lib/api'
 import { useQuery } from '../lib/useQuery'
-import { canAdminister, useAuth } from '../lib/auth'
+import { canAdminister, canViewTeam, useAuth } from '../lib/auth'
 import { duration } from '../lib/format'
 import type { Department, Project, ProjectReport, User } from '../lib/types'
 import { EmptyState, ErrorNote, Loading, StatTile } from '../components/ui'
@@ -57,8 +57,9 @@ export default function Projects() {
   const projects = useQuery<Project[]>(`projects:${showArchived}`, () =>
     api.get<Project[]>(`/projects?include_archived=${showArchived}`),
   )
+  // The roll-up is for people who see others' work; an employee's own projects list needs no report.
   const report = useQuery<ProjectReport>('project-report', () =>
-    api.get<ProjectReport>('/projects/report'),
+    api.get<ProjectReport>('/projects/report'), { enabled: canViewTeam(user) },
   )
   const departments = useQuery<Department[]>('departments', () =>
     api.get<Department[]>('/org/departments'),

@@ -329,7 +329,7 @@ export default function ErpRfqs() {
       {failure && <div style={{ marginBottom: 10 }}><ErrorNote>{failure}</ErrorNote></div>}
 
       <section className="card itl-card">
-        {!list.data ? <Loading /> : pageRows.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : pageRows.length === 0 ? (
           <EmptyState icon={<IconSheet size={22} />} title={filtered ? 'Nothing matches' : 'No RFQs yet'}
             body={filtered ? 'Change the search or the filters.' : 'Create one here, or open an approved requisition and choose Request quotes.'} />
         ) : (

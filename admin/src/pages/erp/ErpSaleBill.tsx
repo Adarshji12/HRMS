@@ -99,7 +99,7 @@ export default function ErpSaleBill({ kind = 'bill' }: { kind?: 'bill' | 'quotat
           <span className="itl-count crm-push">{quote ? 'Quotations' : ret ? 'Returns' : 'Bills'}: <b>{rows.length}</b></span>
         </div>
         {list.error && <ErrorNote>{list.error}</ErrorNote>}
-        {!list.data ? <Loading /> : rows.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : rows.length === 0 ? (
           <EmptyState icon={<IconSheet size={22} />} title={q ? 'Nothing matches' : quote ? 'No quotations yet' : ret ? 'No sale returns yet' : 'No sale bills yet'} body={q ? 'Change the search.' : 'Add the first one with the Add button.'} />
         ) : (
           <div className="table-wrap"><table className="itl">
@@ -230,7 +230,16 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const { busy, error, run } = useRun()
   const storeList = stores.data ?? []
   const storeId = store || storeList.find((w) => w.is_default)?.id || storeList[0]?.id || ''
-  const goods = useMemo(() => (itemsQ.data ?? []).filter((i) => i.is_active && (pur || recv ? i.can_be_purchased !== false : i.can_be_sold !== false)), [itemsQ.data, pur, recv])
+  // A sale or a purchase return takes stock out of the chosen store, so only what that store holds is offered.
+  const outflow = Boolean(kind) && (kind === 'bill' || kind === 'purchase_return')
+  const stockHere = useQuery(`erp-sb-stock-${storeId}`, () => erp.stock({ warehouse_id: storeId }), { enabled: outflow && Boolean(storeId) })
+  const heldHere = useMemo(() => {
+    const m = new Map<string, number>()
+    ;(stockHere.data ?? []).filter((r) => r.condition === 'good').forEach((r) => m.set(r.item_id, (m.get(r.item_id) ?? 0) + Number(r.available_qty || 0)))
+    return m
+  }, [stockHere.data])
+  const goods = useMemo(() => (itemsQ.data ?? []).filter((i) => i.is_active && (pur || recv ? i.can_be_purchased !== false : i.can_be_sold !== false)
+    && (!outflow || !stockHere.data || !i.is_stocked || (heldHere.get(i.id) ?? 0) > 0)), [itemsQ.data, pur, recv, outflow, stockHere.data, heldHere])
   const itemOptions: PickOption[] = useMemo(() => goods.map((g) => ({ value: g.id, label: `${g.code} · ${g.name}`,
     hint: [g.hsn_sac && `HSN ${g.hsn_sac}`, `₹${num(g.standard_cost || g.sale_price).toLocaleString('en-IN')} / ${g.uom}`].filter(Boolean).join(' · ') })), [goods])
   const partyName = !party ? '' : party.kind === 'ledger' ? party.ledger.name : party.walkin?.name ?? 'Walk-in Customer'
@@ -501,7 +510,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
               ? <p className="muted-sm" style={{ margin: 0 }}>{recv ? `Received from ${recvFrom.trim() || '—'}` : `Issued to ${storeList.find((w) => w.id === storeId)?.name ?? '—'}`}. Items are valued at their cost, with no GST. This records the {recv ? 'receipt' : 'issue'}; stock levels and ledgers are not changed by it yet.</p>
               : pur && !pret
               ? <p className="muted-sm" style={{ margin: 0 }}>{supInv ? `Supplier invoice ${supInv}.` : 'Add the supplier\u2019s own invoice number when you have it.'} {type === 'credit' ? 'A credit bill falls due after the supplier\u2019s credit days.' : 'A cash bill has no due date.'} Stock and the supplier's balance are not changed by a purchase bill yet.</p>
-              : <p className="muted-sm" style={{ margin: 0 }}>{against ? `Against bill ${against}.` : 'Not linked to a bill — pick one with Against bill when you can.'} Stock and the {pret ? 'supplier' : 'party'}'s balance are not changed by a {pret ? 'purchase' : 'sale'} return yet.</p>}
+              : <p className="muted-sm" style={{ margin: 0 }}>{against ? `Against bill ${against}.` : 'Not linked to a bill — pick one with Against bill when you can.'} {pret ? 'Saving takes the returned quantity out of the chosen store, so it cannot be more than the good stock there.' : `Stock and the party's balance are not changed by a sale return yet.`}</p>}
           </section>
           <section className="pof-sec sof-p-sum">
             <header className="pof-sec-head"><h3>Charges &amp; tax summary</h3></header>

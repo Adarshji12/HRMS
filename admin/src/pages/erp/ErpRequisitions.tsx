@@ -318,7 +318,7 @@ export default function ErpRequisitions() {
       {failure && <div style={{ marginBottom: 10 }}><ErrorNote>{failure}</ErrorNote></div>}
 
       <section className="card itl-card">
-        {!list.data ? <Loading /> : pageRows.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : pageRows.length === 0 ? (
           <EmptyState icon={<IconSheet size={22} />} title={filtered ? 'Nothing matches' : 'No requisitions yet'}
             body={filtered ? 'Change the search or the filters.' : 'Raise one for anything the company should buy. It goes to an approver, then to purchase.'} />
         ) : (

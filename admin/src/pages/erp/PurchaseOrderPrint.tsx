@@ -1,8 +1,8 @@
 /* The printed purchase order: the invoice's A4 sheet and print stylesheet, with
- * what an order to a vendor says. The Download button and the mail to the vendor
+ * what an order to a vendor says. The Download button and the mail to the supplier
  * use the PDF in purchaseOrderPdf.ts. */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import '../../styles/invoice-print.css'
 import { fetchImage } from '../../lib/api'
@@ -31,7 +31,7 @@ function orderFacts(po: PurchaseOrder): Array<[string, string]> {
   const facts: Array<[string, string | null | undefined]> = [
     ['PO no.', po.revision > 0 ? `${po.number} (rev ${po.revision})` : po.number], ['PO date', longDate(po.order_date)],
     ['Expected delivery', longDate(po.committed_date ?? po.expected_date)], ['Payment terms', po.payment_terms],
-    ['Delivery terms', po.delivery_terms], ['Vendor quotation', po.vendor_quote_ref],
+    ['Delivery terms', po.delivery_terms], ['Supplier quotation', po.vendor_quote_ref],
     ['Quotation date', longDate(po.vendor_quote_date)], ['Company / make', po.company], ['Contact person', po.contact_person],
   ]
   return facts.filter((f): f is [string, string] => Boolean(f[1]))
@@ -65,12 +65,12 @@ export async function downloadPurchaseOrderPdf(po: PurchaseOrder): Promise<void>
   (await makePdf(po)).save(fileName(po))
 }
 
-/** The PDF as base64, for the mail to the vendor. */
+/** The PDF as base64, for the mail to the supplier. */
 export async function purchaseOrderPdfBase64(po: PurchaseOrder): Promise<string> {
   return (await makePdf(po)).output('datauristring').split('base64,')[1]
 }
 
-export default function PurchaseOrderPrint({ po, onClose }: { po: PurchaseOrder; onClose: () => void }) {
+export default function PurchaseOrderPrint({ po, onClose, before, after }: { po: PurchaseOrder; onClose: () => void; before?: ReactNode; after?: ReactNode }) {
   const defaults = useQuery('crm-quotation-defaults', () => crm.quotationDefaults())
   const s = defaults.data?.setup ?? null
   const logo = useImage('logo', s?.has_logo, s?.images_version)
@@ -122,16 +122,18 @@ export default function PurchaseOrderPrint({ po, onClose }: { po: PurchaseOrder;
   )
 
   return createPortal(
-    <div className="ip-backdrop" role="dialog" aria-modal="true" aria-label="Print purchase order">
+    <div className={`ip-backdrop${before || after ? ' ip-card' : ''}`} role="dialog" aria-modal="true" aria-label="Print purchase order">
       <div className="ip-bar">
         <b>Purchase order {po.number}</b>
         <span className="ip-gap" />
         {pdfError && <span className="error">{pdfError}</span>}
+        {before}
         <button className="btn" onClick={print}><IconPrinter size={15} /> Print</button>
         <button className="btn btn-primary" disabled={making} onClick={() => void download()}>
           <IconDownload size={15} /> {making ? 'Preparing PDF…' : 'Download PDF'}
         </button>
-        <button className="btn" onClick={onClose}><IconClose size={15} /> Close</button>
+        {after}
+        <button className="btn" onClick={onClose}><IconClose size={15} /> {before || after ? 'Exit' : 'Close'}</button>
       </div>
       <div className="ip-scroll">
         <article className="ip-sheet" style={s?.accent_color ? { ['--ip-accent' as string]: s.accent_color } : undefined}>
@@ -158,7 +160,7 @@ export default function PurchaseOrderPrint({ po, onClose }: { po: PurchaseOrder;
 
           <section className="ip-parties pop-parties">
             <div>
-              <h4>Vendor</h4>
+              <h4>Supplier</h4>
               <b>{po.vendor_name}</b>
               {po.vendor_address && <p className="ip-pre">{po.vendor_address}</p>}
               <p>GSTIN: {po.vendor_gstin || 'Unregistered'}</p>

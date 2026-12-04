@@ -11,6 +11,7 @@ import { IconBriefcase, IconBuilding, IconCamera, IconCard, IconCheck, IconClose
 import {
   erp, erpError, qtyText, rupees,
   type CustomerAccount, type Item, type Vendor, type Warehouse,
+  type OpeningLot,
 } from './api'
 import { DateText, Dialog, Drawer, ErpPage, ErpState, Facts, Field, newestFirst, Note, ReasonDialog, Tabs, useAccess, useRun } from './parts'
 import { MasterTrail } from '../masters/MasterBack'
@@ -281,7 +282,7 @@ function Items() {
       {list.error && <ErrorNote>{list.error}</ErrorNote>}
       {removing.error && <div style={{ marginBottom: 10 }}><ErrorNote>{removing.error}</ErrorNote></div>}
       <section className="card itl-card">
-        {!list.data ? <Loading /> : list.data.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : list.data.length === 0 ? (
           <EmptyState icon={<IconBuilding size={22} />} title="No items yet" body="Add what you buy, stock and sell. Services are items too — they are simply never stocked." />
         ) : rows.length === 0 ? (
           <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search or the filters." />
@@ -372,6 +373,11 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
   const [openQty, setOpenQty] = useState('')
   const storeList = stores.data ?? []
   const store = storeId || (storeList.find((w) => w.is_default) ?? storeList[0])?.id || ''
+  // Editing: what this store already holds of the item, so the quantity can be changed here.
+  const heldQ = useQuery<OpeningLot[]>(`erp-item-held-${item?.id ?? 'new'}-${store}`, () => erp.openingLots(item!.id, store), { enabled: Boolean(item && store) })
+  const held = heldQ.data ?? []
+  const heldQty = held.reduce((n, l) => n + Number(l.quantity || 0), 0)
+  useEffect(() => { if (item && heldQ.data) setOpenQty(heldQty ? String(heldQty) : '') }, [item, heldQ.data, heldQty])
   const unitList = useQuery('erp-item-units', () => erp.lookups('unit', { active: true }))
   const hsnList = useQuery('erp-item-hsn', () => erp.lookups('hsn', { active: true }))
   const unitNames = (unitList.data ?? []).length ? (unitList.data ?? []).map((u) => u.name) : UNITS
@@ -593,6 +599,10 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
             if (!item && goods && qty > 0 && store && saved?.id) {
               await erp.saveOpeningLots(saved.id, store, [{ quantity: String(qty), pur_rate: String(Number(form.standard_cost || 0)), mrp: String(Number(form.sale_price || 0)) }])
             }
+            if (item && goods && store && heldQ.data && held.length <= 1 && (qty || 0) !== heldQty) {
+              const { id: _id, value: _v, ...keep } = held[0] ?? ({} as Partial<OpeningLot>)
+              await erp.saveOpeningLots(item.id, store, [{ ...(held[0] ? keep : { mrp: String(Number(form.sale_price || 0)), pur_rate: String(Number(form.standard_cost || 0)) }), quantity: String(qty || 0) }])
+            }
             onSaved()
           })}>
           <IconCheck size={14} /> {busy ? 'Saving…' : item ? 'Save changes' : 'Save item'}
@@ -658,9 +668,9 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
             </div>
           </section>
 
-          {goods && !item && (
+          {goods && (
             <section className="itx-section">
-              <h3 className="itx-title"><IconBriefcase size={14} /> Opening stock</h3>
+              <h3 className="itx-title"><IconBriefcase size={14} /> {item ? 'Stock' : 'Opening stock'}</h3>
               <div className="itx-grid itx-grid-3">
                 <Field icon={<IconBuilding size={13} />} label="Store">
                   <select value={store} onChange={(e) => setStoreId(e.target.value)}>
@@ -668,9 +678,9 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
                     {storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                   </select>
                 </Field>
-                <Field icon={<IconGrid size={13} />} label="Opening quantity" hint="Leave empty to add stock later with a Purchase or Stock Receive.">
+                <Field icon={<IconGrid size={13} />} label="Opening quantity" hint={item ? (held.length > 1 ? `${held.length} lots here. Change them under Update Master.` : 'Stock held in this store. Changing it sets the opening stock.') : 'Leave empty to add stock later with a Purchase or Stock Receive.'}>
                   <span className="itf-affix is-suffix">
-                    <input placeholder="0" type="number" data-spin min={0} step="any" value={openQty} onChange={(e) => setOpenQty(e.target.value)} />
+                    <input placeholder="0" type="number" data-spin min={0} step="any" value={openQty} disabled={Boolean(item) && held.length > 1} onChange={(e) => setOpenQty(e.target.value)} />
                     <i>{value('uom') || 'Nos'}</i>
                   </span>
                 </Field>
@@ -877,7 +887,7 @@ function Warehouses() {
           </FilterPopup>
         </div>
         {removing.error && <div style={{ margin: 10 }}><ErrorNote>{removing.error}</ErrorNote></div>}
-        {!list.data ? <Loading /> : rows.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : rows.length === 0 ? (
           <EmptyState icon={<IconBuilding size={22} />} title={needle || extra ? 'Nothing matches' : 'No stores yet'}
             body={needle || extra ? 'Change the search or the filters.' : 'Add the shops, godowns and cold rooms where stock is kept.'} />
         ) : (
@@ -1139,7 +1149,7 @@ function Vendors() {
       {list.error && <ErrorNote>{list.error}</ErrorNote>}
 
       <section className="card itl-card">
-        {!list.data ? <Loading /> : all.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : all.length === 0 ? (
           <EmptyState icon={<IconBuilding size={22} />} title="No vendors" body="A vendor is purchasable once somebody other than its creator approves it." />
         ) : rows.length === 0 ? (
           <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search or the filters." />
@@ -1665,7 +1675,7 @@ function Customers() {
       </div>
       {list.error && <ErrorNote>{erpError(list.cause, 'Could not load customers')}</ErrorNote>}
       <section className="card">
-        {!list.data ? <Loading /> : list.data.length === 0 ? (
+        {list.error ? null : !list.data ? <Loading /> : list.data.length === 0 ? (
           <EmptyState icon={<IconBuilding size={22} />} title="No customers" body="Customers come from the CRM — convert a lead, or add one under CRM → My Customers." />
         ) : (
           <div className="table-wrap"><table>

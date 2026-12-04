@@ -62,8 +62,8 @@ def test_the_owner_exemption_differs_by_flow_on_purpose():
     assert workflow.LEAVE.self_review is workflow.SelfReview.OWNER_MAY
     assert workflow.TIMESHEET.self_review is workflow.SelfReview.OWNER_MAY
     assert workflow.REGULARIZATION.self_review is workflow.SelfReview.OWNER_MAY
-    # Somebody else signs off your spending, even if you own the company.
-    assert workflow.EXPENSE.self_review is workflow.SelfReview.FORBIDDEN
+    # An owner may decide their own claim (nobody is above them); everybody else still needs somebody else.
+    assert workflow.EXPENSE.self_review is workflow.SelfReview.OWNER_MAY
     assert workflow.LOAN.self_review is workflow.SelfReview.FORBIDDEN
 
 

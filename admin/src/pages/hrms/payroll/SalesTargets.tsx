@@ -82,7 +82,7 @@ export default function SalesTargets() {
         {q.loading && !q.data ? <Loading /> : q.error ? <ErrorNote>{q.error}</ErrorNote> : assigned.length === 0 ? (
           <Empty>
             <b>No targets for this month</b>
-            <p className="muted-sm">Assign one to an employee. Assigning earns nothing on its own — the incentive appears when you record an achievement that meets the rule.</p>
+            <span className="muted-sm" style={{ display: "block" }}>Assign one to an employee. Assigning earns nothing on its own — the incentive appears when you record an achievement that meets the rule.</span>
           </Empty>
         ) : (
           <div className="table-wrap">

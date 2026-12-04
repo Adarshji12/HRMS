@@ -1,5 +1,6 @@
 /* Master -> Update Master: Ledger Openings, Stock Openings, Rack Update and Print Barcode. */
 
+import '../../styles/erp-voucher.css'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
@@ -95,7 +96,7 @@ export function LedgerOpenings() {
       {error && <ErrorNote>{error}</ErrorNote>}
       {list.error && <ErrorNote>{list.error}</ErrorNote>}
       {saved && <p className="muted-sm" style={{ margin: '8px 18px' }}>{saved}</p>}
-      {!list.data ? <Loading /> : rows.length === 0 ? (
+      {list.error ? null : !list.data ? <Loading /> : rows.length === 0 ? (
         <EmptyState icon={<IconBuilding size={22} />} title={all.length ? 'Nothing matches' : 'No ledgers yet'} body={all.length ? 'Change the search or the filters.' : 'Create ledgers first, then set what they start with.'} />
       ) : (
         <div className="table-wrap" style={{ maxHeight: '60vh', overflowY: 'auto' }}><table className="itl">
@@ -202,7 +203,7 @@ export function StockOpenings() {
       {note && <p className="muted-sm" style={{ margin: '8px 18px' }}>{note}</p>}
       {stores.data && storeList.length === 0 ? (
         <EmptyState icon={<IconBuilding size={22} />} title="No store yet" body="Create a store first; opening stock is held in one." />
-      ) : !rowsQ.data ? <Loading /> : rows.length === 0 ? (
+      ) : rowsQ.error ? null : !rowsQ.data ? <Loading /> : rows.length === 0 ? (
         <EmptyState icon={<IconBuilding size={22} />} title={all.length ? 'Nothing matches' : 'No stocked items yet'} body={all.length ? 'Change the search or the filters.' : 'Add goods items first, then enter what you hold.'} />
       ) : (
         <div className="table-wrap" style={{ maxHeight: '60vh', overflowY: 'auto' }}><table className="itl">
@@ -277,25 +278,32 @@ function LotsDialog({ row, storeId, onClose, onSaved }: { row: StockOpeningRow; 
               <button className="btn btn-primary" disabled={busy || !lots || bad} onClick={done}>{busy ? 'Saving…' : 'Done'}</button>
             </>}>
       <div style={{ overflowY: 'auto', minHeight: 0, flex: 1 }}>
-        <div className="table-wrap"><table className="itl">
-          <thead><tr><th style={{ width: 32 }}>#</th><th>S.Stock No.</th><th>Barcode</th>{LOT_MONEY.map(([k, label]) => <th key={k} style={{ textAlign: 'right' }}>{label.replace('*', '')}{label.includes('*') && <span className="lf-req"> *</span>}</th>)}<th style={{ textAlign: 'right' }}>Value ₹</th><th style={{ width: 32 }} /></tr></thead>
-          <tbody>
-            {list.map((l, i) => (
-              <tr key={i}>
-                <td>{i + 1}</td>
-                <td><input value={l.lot_no} placeholder="Auto" aria-label={`S.Stock No., lot ${i + 1}`} onChange={(e) => set(i, { lot_no: e.target.value })} /></td>
-                <td><input value={l.barcode} placeholder="Scan or type" aria-label={`Barcode, lot ${i + 1}`} onChange={(e) => set(i, { barcode: e.target.value })} /></td>
-                {LOT_MONEY.map(([k, label]) => (
-                  <td key={k}><input value={l[k]} inputMode="decimal" placeholder="0.00" aria-label={`${label.replace(' *', '')}, lot ${i + 1}`} style={{ textAlign: 'right', width: 90 }}
-                                     onChange={(e) => set(i, { [k]: e.target.value.replace(/[^\d.]/g, '') } as Partial<LotDraft>)} /></td>
-                ))}
-                <td style={{ textAlign: 'right' }}>{num(l.quantity) * num(l.pur_rate) ? rupees(num(l.quantity) * num(l.pur_rate)) : '—'}</td>
-                <td><button type="button" className="btn btn-sm" aria-label={`Remove lot ${i + 1}`} onClick={() => setLots(list.filter((_, j) => j !== i))}>×</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 22, padding: '12px 4px' }}>
+        <div className="lot-list">
+          {list.map((l, i) => {
+            const value = num(l.quantity) * num(l.pur_rate)
+            return (
+              <section className="lot-card" key={i}>
+                <header>
+                  <b>Lot {i + 1}</b>
+                  <span className="lot-value">Value <b>{value ? rupees(value) : '—'}</b></span>
+                  <button type="button" className="btn btn-sm" aria-label={`Remove lot ${i + 1}`} disabled={list.length <= 1} title={list.length <= 1 ? 'Keep at least one lot' : 'Remove this lot'}
+                          onClick={() => setLots(list.filter((_, j) => j !== i))}>Remove</button>
+                </header>
+                <div className="lot-grid">
+                  <label className="lot-f"><span>S.Stock No.</span>
+                    <input value={l.lot_no} placeholder="Auto" onChange={(e) => set(i, { lot_no: e.target.value })} /></label>
+                  <label className="lot-f"><span>Barcode</span>
+                    <input value={l.barcode} placeholder="Scan or type" onChange={(e) => set(i, { barcode: e.target.value })} /></label>
+                  {LOT_MONEY.map(([k, label]) => (
+                    <label className="lot-f" key={k}><span>{label.replace(' *', '')}{label.includes('*') && <i className="lf-req"> *</i>}</span>
+                      <input value={l[k]} inputMode="decimal" placeholder="0.00" onChange={(e) => set(i, { [k]: e.target.value.replace(/[^\d.]/g, '') } as Partial<LotDraft>)} /></label>
+                  ))}
+                </div>
+              </section>
+            )
+          })}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 22, padding: '14px 24px 18px' }}>
           <button type="button" className="btn" onClick={() => setLots([...list, { ...BLANK_LOT }])}>+ Add lot</button>
           <span className="crm-push muted-sm">Lots <b>{list.length}</b> · Opening <b>{totalQty} {row.uom}</b> · Value <b>{rupees(totalValue)}</b></span>
         </div>
@@ -377,7 +385,7 @@ export function RackUpdate() {
       {error && <ErrorNote>{error}</ErrorNote>}
       {items.error && <ErrorNote>{items.error}</ErrorNote>}
       {note && <p className="muted-sm" style={{ margin: '8px 18px' }}>{note}</p>}
-      {!items.data ? <Loading /> : rows.length === 0 ? (
+      {items.error ? null : !items.data ? <Loading /> : rows.length === 0 ? (
         <EmptyState icon={<IconBuilding size={22} />} title={all.length ? 'Nothing matches' : 'No items yet'} body={all.length ? 'Change the search or the filters.' : 'Add goods items first, then put them on racks.'} />
       ) : (
         <div className="table-wrap"><table className="itl">
@@ -560,7 +568,7 @@ export function PrintBarcode() {
             <button className="btn btn-sm" disabled={all.length === 0} onClick={() => add(all.map((i) => i.id))}>All items</button>
             {listed.length > 0 && <button className="btn btn-sm" onClick={() => setCopies({})}>Clear</button>}
           </div>
-          {!items.data ? <Loading /> : listed.length === 0 ? (
+          {items.error ? null : !items.data ? <Loading /> : listed.length === 0 ? (
             <EmptyState icon={<IconBuilding size={22} />} title="No items yet" body="Add one item above, a whole category or company, or every item at once." />
           ) : (
             <div className="table-wrap"><table className="itl">

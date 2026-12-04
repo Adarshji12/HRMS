@@ -201,3 +201,16 @@
 .vc-table tbody tr { border-bottom: 1px solid var(--border); }
 .vc-table tbody tr:last-child { border-bottom: 0; }
 .vc-foot { background: var(--surface-1); }
+
+/* Opening stock lots: each lot is a card of labelled fields. */
+.lot-list { display: grid; gap: 14px; padding: 6px 24px 4px; }
+.lot-card { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-1); overflow: hidden; }
+.lot-card > header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.lot-card > header .lot-value { margin-left: auto; font-size: 12.5px; color: var(--text-muted); }
+.lot-card > header .lot-value b { color: var(--text-primary); }
+.lot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 14px; padding: 14px 16px 16px; }
+.lot-f { display: grid; gap: 5px; min-width: 0; }
+.lot-f > span { font-size: 12.5px; color: var(--text-secondary); }
+.lot-f input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); font: inherit; }
+.lot-f input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+@media (max-width: 900px) { .lot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

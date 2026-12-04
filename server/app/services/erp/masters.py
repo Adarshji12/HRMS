@@ -583,6 +583,38 @@ def vendor_for_ledger(db: Session, org_id: uuid.UUID, ledger_id: uuid.UUID) -> E
     return vendor
 
 
+def sync_ledger_links(db: Session, ledger: ErpLedger) -> None:
+    """Carry a ledger's edited name and details to the vendor and customer rows made from it, so the orders,
+    bills and invoices that show them do not keep the old name."""
+    from app.models.erp import ErpInvoice, ErpSalesOrder
+
+    from app.models.erp import ErpSaleBill
+
+    for bill in db.scalars(select(ErpSaleBill).where(ErpSaleBill.org_id == ledger.org_id, ErpSaleBill.ledger_id == ledger.id,
+                                                      ErpSaleBill.doc_type != "issue")):
+        bill.party_name = ledger.name[:160]
+    vendor = db.scalar(select(ErpVendor).where(ErpVendor.org_id == ledger.org_id, ErpVendor.ledger_id == ledger.id))
+    if vendor is not None:
+        vendor.legal_name, vendor.gstin, vendor.pan = ledger.name, ledger.gstin, ledger.pan
+        vendor.contact_name, vendor.email, vendor.phone = ledger.contact_person, ledger.email or ledger.mail_to, ledger.mobile
+        vendor.address = ", ".join(x for x in (ledger.address1, ledger.address2, ledger.address3) if x) or None
+        vendor.city, vendor.state, vendor.pincode = ledger.city, ledger.state, ledger.pincode
+    account = db.scalar(select(ErpCustomerAccount).where(
+        ErpCustomerAccount.org_id == ledger.org_id, ErpCustomerAccount.ledger_id == ledger.id))
+    if account is not None:
+        address = ", ".join(x for x in (ledger.address1, ledger.address2, ledger.address3, ledger.city, ledger.pincode) if x) or None
+        customer = db.get(CrmCustomer, account.customer_id)
+        if customer is not None:
+            customer.company, customer.gstin = ledger.name, ledger.gstin
+            customer.mobile = ledger.mobile or ledger.mobile1 or customer.mobile
+        account.legal_name, account.gstin, account.pan = ledger.name, ledger.gstin, ledger.pan
+        account.billing_address, account.billing_state = address, ledger.state
+        for so in db.scalars(select(ErpSalesOrder).where(ErpSalesOrder.customer_id == account.customer_id)):
+            so.customer_name = ledger.name
+        for inv in db.scalars(select(ErpInvoice).where(ErpInvoice.customer_id == account.customer_id)):
+            inv.customer_name = ledger.name
+
+
 def purchasable_vendor(db: Session, org_id: uuid.UUID, vendor_id: uuid.UUID) -> ErpVendor:
     """The vendor, if an order may be placed with them today."""
     vendor = get_owned(db, ErpVendor, org_id, vendor_id, "vendor")

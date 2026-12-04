@@ -641,6 +641,12 @@ def cancel_po(po_id: uuid.UUID, payload: S.ReasonIn, viewer: CurrentUser, db: Db
     return purchase.cancel_purchase_order(db, viewer, po_id, payload.reason, request=request)
 
 
+@router.delete("/purchase-orders/{po_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_po(po_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Request) -> Response:
+    purchase.delete_purchase_order(db, viewer, po_id, request=request)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post("/purchase-orders/{po_id}/short-close")
 def short_close_po(po_id: uuid.UUID, payload: S.ReasonIn, viewer: CurrentUser, db: DbSession,
                    request: Request) -> dict:

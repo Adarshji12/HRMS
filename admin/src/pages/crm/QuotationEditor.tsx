@@ -82,6 +82,9 @@ export default function QuotationEditor() {
   const [gstin, setGstin] = useState('')
   const [mobile, setMobile] = useState('')
   const [whatsapp, setWhatsapp] = useState('')
+  /** WhatsApp is the mobile number unless this is switched off. */
+  const [sameWa, setSameWa] = useState(true)
+  const applyContact = (m: string, w: string | null | undefined) => { setMobile(m); setWhatsapp(w ?? ''); setSameWa(!w || w === m) }
   const [email, setEmail] = useState('')
   const [city, setCity] = useState('')
   const [state, setState] = useState('')
@@ -121,8 +124,7 @@ export default function QuotationEditor() {
     setCustomerName(row.customer_name ?? '')
     setCompanyName(row.company ?? '')
     setGstin(row.gstin ?? '')
-    setMobile(row.mobile ?? '')
-    setWhatsapp(row.whatsapp ?? '')
+    applyContact(row.mobile ?? '', row.whatsapp)
     setEmail(row.email ?? '')
     setCity(row.city ?? '')
     setState(row.state ?? '')
@@ -160,8 +162,7 @@ export default function QuotationEditor() {
     setCustomerName(c.name)
     setCompanyName(c.company ?? '')
     setGstin(c.gstin ?? '')
-    setMobile(c.mobile)
-    setWhatsapp(c.whatsapp ?? '')
+    applyContact(c.mobile, c.whatsapp)
     setEmail(c.email ?? '')
     setCity(c.city_name ?? '')
     setState(c.state_name ?? '')
@@ -179,8 +180,7 @@ export default function QuotationEditor() {
         setCustomerName(customer.name)
         setCompanyName(customer.company ?? '')
         setGstin(customer.gstin ?? '')
-        setMobile(customer.mobile)
-        setWhatsapp(customer.whatsapp ?? '')
+        applyContact(customer.mobile, customer.whatsapp)
         setEmail(customer.email ?? '')
         setCity(customer.city_name ?? '')
         setState(customer.state_name ?? '')
@@ -203,8 +203,7 @@ export default function QuotationEditor() {
       .then((lead) => {
         setCustomerName(lead.name)
         setCompanyName(lead.company ?? '')
-        setMobile(lead.mobile)
-        setWhatsapp(lead.whatsapp ?? '')
+        applyContact(lead.mobile, lead.whatsapp)
         setEmail(lead.email ?? '')
         setCity(lead.city_name ?? '')
         setState(lead.state_name ?? '')
@@ -300,7 +299,25 @@ export default function QuotationEditor() {
     })
   }
 
+  /* A mobile is ten digits, with or without +91 or 91 in front; spaces and dashes are tolerated. */
+  const phoneBad = (v: string) => {
+    if (v.trim() === '') return false
+    let d = v.replace(/[\s-]/g, '')
+    if (!/^\+?\d+$/.test(d)) return true
+    if (d.startsWith('+91')) d = d.slice(3)
+    else if (d.length === 12 && d.startsWith('91')) d = d.slice(2)
+    return !/^\d{10}$/.test(d)
+  }
+  const mobileBad = phoneBad(mobile)
+  const whatsappBad = !sameWa && phoneBad(whatsapp)
+  const [phoneTouched, setPhoneTouched] = useState<{ mobile?: boolean; whatsapp?: boolean }>({})
+
   async function save(nextStatus?: string, thenPreview = false, thenEmail = false) {
+    if (mobileBad || whatsappBad) {
+      setPhoneTouched({ mobile: true, whatsapp: true })
+      setError(`Enter a valid 10-digit ${mobileBad ? 'mobile' : 'WhatsApp'} number.`)
+      return
+    }
     setBusy(true)
     setError(null)
     const body = {
@@ -312,7 +329,7 @@ export default function QuotationEditor() {
       company: companyName || null,
       gstin: gstin || null,
       mobile: mobile || null,
-      whatsapp: whatsapp || null,
+      whatsapp: (sameWa ? mobile : whatsapp) || null,
       email: email || null,
       city: city || null,
       state: state || null,
@@ -523,10 +540,21 @@ export default function QuotationEditor() {
             <input placeholder="22AAAAA0000A1Z5" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} disabled={decided} />
           </Field>
           <Field label="Mobile">
-            <input placeholder="9876543210" value={mobile} onChange={(e) => setMobile(e.target.value)} disabled={decided} />
+            <input placeholder="9876543210" value={mobile} inputMode="tel" maxLength={14} aria-invalid={phoneTouched.mobile && mobileBad ? true : undefined}
+                   onChange={(e) => setMobile(e.target.value.replace(/[^\d+\s-]/g, ''))} onBlur={() => setPhoneTouched((t) => ({ ...t, mobile: true }))} disabled={decided}
+                   style={phoneTouched.mobile && mobileBad ? { borderColor: 'var(--danger-text, #c0392b)' } : undefined} />
+            {phoneTouched.mobile && mobileBad && <span className="crm-field-warn">Enter a valid 10-digit mobile number.</span>}
           </Field>
           <Field label="WhatsApp">
-            <input placeholder="9876543210" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} disabled={decided} />
+            <input placeholder={sameWa ? 'Uses the mobile number' : '9876543210'} value={sameWa ? mobile : whatsapp} inputMode="tel" maxLength={14}
+                   aria-invalid={phoneTouched.whatsapp && whatsappBad ? true : undefined}
+                   onChange={(e) => setWhatsapp(e.target.value.replace(/[^\d+\s-]/g, ''))} onBlur={() => setPhoneTouched((t) => ({ ...t, whatsapp: true }))}
+                   disabled={decided || sameWa}
+                   style={phoneTouched.whatsapp && whatsappBad ? { borderColor: 'var(--danger-text, #c0392b)' } : undefined} />
+            {phoneTouched.whatsapp && whatsappBad && <span className="crm-field-warn">Enter a valid 10-digit WhatsApp number.</span>}
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 6, fontSize: 12.5, color: 'var(--text-secondary)', cursor: decided ? 'default' : 'pointer' }}>
+              <input type="checkbox" checked={sameWa} disabled={decided} onChange={(e) => setSameWa(e.target.checked)} /> Same as mobile
+            </label>
           </Field>
           <Field label="Email">
             <input placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} disabled={decided} />
