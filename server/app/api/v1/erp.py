@@ -255,6 +255,16 @@ def get_sale_bill(bill_id: uuid.UUID, viewer: CurrentUser, db: DbSession) -> dic
     return sale_bills.get_bill(db, viewer, bill_id)
 
 
+@router.put("/sale-bills/{bill_id}")
+def update_quotation(bill_id: uuid.UUID, payload: S.SaleBillIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return sale_bills.update_quotation(db, viewer, bill_id, payload, request=request)
+
+
+@router.patch("/sale-bills/{bill_id}/status")
+def set_quotation_status(bill_id: uuid.UUID, payload: dict, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return sale_bills.set_quotation_status(db, viewer, bill_id, str(payload.get("status", "")), request=request)
+
+
 @router.get("/walkin-customers")
 def list_walkins(viewer: CurrentUser, db: DbSession, q: str | None = None, active: bool | None = None) -> list[dict]:
     return walkins.list_walkins(db, viewer, q=q, active=active)

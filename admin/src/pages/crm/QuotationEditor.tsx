@@ -971,7 +971,7 @@ const SvgEye = () => (
 )
 
 /** Save as Draft, with Save & Send and Preview under the arrow. */
-function SaveMenu({ busy, decided, label, onSave, onSend, onPreview }: {
+export function SaveMenu({ busy, decided, label, onSave, onSend, onPreview }: {
   busy: boolean
   decided: boolean
   label: string

@@ -1087,6 +1087,8 @@ export const erp = {
   saleBills: (p: { q?: string; doc_type?: string } = {}) => api.get<SaleBill[]>(`${B}/sale-bills${qs(p)}`),
   saleBill: (id: string) => api.get<SaleBill>(`${B}/sale-bills/${id}`),
   createSaleBill: (body: Body) => api.post<SaleBill>(`${B}/sale-bills`, body),
+  updateQuotation: (id: string, body: Body) => api.put<SaleBill>(`${B}/sale-bills/${id}`, body),
+  setQuotationStatus: (id: string, status: string) => api.patch<SaleBill>(`${B}/sale-bills/${id}/status`, { status }),
   stations: () => api.get<Station[]>(`${B}/stations`),
   saveStation: (body: Body, id?: string) =>
     id ? api.put<Station>(`${B}/stations/${id}`, body) : api.post<Station>(`${B}/stations`, body),

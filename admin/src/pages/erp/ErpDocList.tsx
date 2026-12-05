@@ -46,7 +46,7 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
 
   const COLUMNS: Col[] = useMemo(() => [
     { key: 'no', label: '#', thClass: 'sl-c', className: 'sl-c sl-dim', td: (_b, i) => <>{i}</> },
-    { key: 'number', label: pur ? 'Bill No.' : 'No.', locked: true, td: (b) => <span className="sl-link">{b.number}</span> },
+    { key: 'number', label: pur ? 'Bill No.' : 'No.', locked: true, td: (b) => <button type="button" className="sl-link" onClick={(e) => { e.stopPropagation(); onOpen(b) }}>{b.number}</button> },
     { key: 'date', label: 'Date', td: (b) => <DateText iso={b.bill_date} /> },
     ...(pur ? [{ key: 'supinv', label: 'Supplier Inv.', td: (b: SaleBill) => <>{b.supplier_inv_no ?? dash}</> }] : []),
     { key: 'party', label: recv ? 'Received from' : issue ? 'Issued to' : pur || pret ? 'Supplier' : 'Party', className: 'sl-party', td: (b) => <>{b.party_name}</> },

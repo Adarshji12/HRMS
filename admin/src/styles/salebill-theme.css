@@ -276,3 +276,8 @@
 .sb-themed.sbe:not(.pur):not(.stk) .sb-grid td.sb-c-x { position: absolute; right: 10px; bottom: 10px; padding: 0 !important; width: auto; }
 .sb-themed.sbe:not(.pur):not(.stk) .sb-grid td.sb-c-x .sb-del { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 8px; }
 .sb-themed.sbe:not(.pur):not(.stk) .sb-grid td.sb-c-x .sb-del svg { width: 18px; height: 18px; }
+
+/* A saved document opened as the form: filled in, nothing editable. */
+.sb-viewonly :is(.sb-head, .sb-grid, .sb-more, .sb-lines-bar, .sb-foot, .pof-page-foot) :is(input, select, textarea, .sb-del, button) { pointer-events: none; }
+.sb-viewonly .pof-page-foot button, .sb-viewonly .sb-foot .btn { pointer-events: auto; }
+.sb-viewonly .sb-del { display: none; }

@@ -193,3 +193,59 @@ def create_bill(db: Session, viewer: User, payload: S.SaleBillIn, request: Reque
     record_audit(db, viewer, "sale_bill.create", bill, request=request, detail={"number": number, "total": str(bill.grand_total)})
     db.commit()
     return _out(db, bill, lines=True)
+
+
+QUOTATION_STATUSES = ("open", "sent", "accepted", "rejected", "expired", "failed")
+
+
+def _quotation(db: Session, viewer: User, bill_id: uuid.UUID) -> ErpSaleBill:
+    bill = get_owned(db, ErpSaleBill, viewer.org_id, bill_id, "quotation")
+    if bill.doc_type != "quotation":
+        raise ErpError("not_a_quotation", "Only a quotation can be changed this way.", 422)
+    return bill
+
+
+def update_quotation(db: Session, viewer: User, bill_id: uuid.UUID, payload: S.SaleBillIn, request: Request | None = None) -> dict:
+    """Save changes to a quotation: its date, validity, narration and lines. The party and the number stay as they were,
+    and nothing moves in stock, so the lines are simply replaced."""
+    require(viewer, "can_manage_billing")
+    bill = _quotation(db, viewer, bill_id)
+    if not payload.lines:
+        raise ErpError("lines_required", "Add at least one item.", 422)
+    bill.bill_date = payload.bill_date or bill.bill_date
+    bill.valid_till = payload.valid_till
+    bill.notes = (payload.notes or "").strip() or None
+    for old in list(db.scalars(select(ErpSaleBillLine).where(ErpSaleBillLine.bill_id == bill.id))):
+        db.delete(old)
+    db.flush()
+    sub, disc, tax, grand = ZERO, ZERO, ZERO, ZERO
+    for n, line in enumerate(payload.lines, start=1):
+        item = get_owned(db, ErpItem, viewer.org_id, line.item_id, "item") if line.item_id else None
+        gross = money(qty(line.quantity) * money(line.rate))
+        priced = price_line(line.quantity, line.rate, line.gst_percent, line.discount_percent, line.discount_amount)
+        db.add(ErpSaleBillLine(
+            org_id=viewer.org_id, bill_id=bill.id, line_no=n, item_id=item.id if item else None, description=line.description.strip(),
+            lot_no=(line.lot_no or "").strip() or None, quantity=qty(line.quantity), free_qty=qty(line.free_qty),
+            uom=line.uom or (item.uom if item else None), mrp=money(line.mrp), rate=money(line.rate),
+            discount_percent=line.discount_percent, discount_amount=money(line.discount_amount), gst_percent=line.gst_percent,
+            taxable=priced["taxable_value"], tax=priced["tax_amount"], amount=priced["amount"],
+        ))
+        sub += priced["taxable_value"]
+        disc += gross - priced["taxable_value"]
+        tax += priced["tax_amount"]
+        grand += priced["amount"]
+    bill.sub_total, bill.discount_total, bill.tax_total, bill.grand_total = money(sub), money(disc), money(tax), money(grand)
+    record_audit(db, viewer, "sale_bill.update", bill, request=request, detail={"number": bill.number, "total": str(bill.grand_total)})
+    db.commit()
+    return _out(db, bill, lines=True)
+
+
+def set_quotation_status(db: Session, viewer: User, bill_id: uuid.UUID, status: str, request: Request | None = None) -> dict:
+    require(viewer, "can_manage_billing")
+    bill = _quotation(db, viewer, bill_id)
+    if status not in QUOTATION_STATUSES:
+        raise ErpError("bad_status", "Choose Sent, Accepted, Rejected, Expired or Failed to send.", 422)
+    bill.status = status
+    record_audit(db, viewer, "sale_bill.status", bill, request=request, detail={"number": bill.number, "status": status})
+    db.commit()
+    return _out(db, bill, lines=True)
