@@ -357,7 +357,7 @@ export function RenewForm({
             <ErrorNote>{error}</ErrorNote>
           </div>
         )}
-        <div className="settings-grid">
+        <div className="settings-grid" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
           <label className="setting">
             Renewed on
             <input type="date" value={renewedOn} onChange={(e) => setRenewedOn(e.target.value)} />

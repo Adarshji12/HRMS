@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Dialog } from '../../crm/parts'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import '../../../styles/helpdesk.css'
 import { api, ApiError } from '../../../lib/api'
@@ -279,7 +280,6 @@ export default function Helpdesk() {
   const sourceRef = params.get('source_ref')
 
   const navigate = useNavigate()
-  const [dismissed, setDismissed] = useState(false)
   const [openOnly, setOpenOnly] = useState(false)
   const [status, setStatus] = useState('')
   const columns = useColumns('my-tickets', TICKET_COLUMNS)
@@ -302,8 +302,6 @@ export default function Helpdesk() {
   }, [tickets.data])
 
   function select(id: string | null) {
-    // Closing the panel is a choice: it stays closed until another ticket is picked.
-    setDismissed(id === null)
     const next = new URLSearchParams(params)
     if (id) next.set('t', id)
     else next.delete('t')
@@ -314,13 +312,7 @@ export default function Helpdesk() {
     setParams(next, { replace: true })
   }
 
-  // Open on the most recent ticket rather than an empty panel. Not while a new incident is being raised from a link,
-  // and not once somebody has picked one (or closed the panel on purpose, which clears it only until the next load).
-  const latestId = useMemo(() => {
-    const all = tickets.data ?? []
-    return all.length ? [...all].sort((x, y) => y.created_at.localeCompare(x.created_at))[0].id : null
-  }, [tickets.data])
-  const shown = selected ?? (dismissed ? null : latestId)
+  const shown = selected
 
   // A link from another module ("dispute this rejection") lands on the new incident page with its pair intact.
   if (sourceModule !== null && sourceRef !== null) {
@@ -419,14 +411,16 @@ export default function Helpdesk() {
         </section>
 
         {shown && (
-          <section className="card">
+          <Dialog title="Ticket" wide onClose={() => select(null)}>
+          <div className="hd-dialog-body">
             <MyTicket
               key={shown}
               ticketId={shown}
               onChanged={() => tickets.reload()}
               onClose={() => select(null)}
             />
-          </section>
+          </div>
+          </Dialog>
         )}
       </div>
     </div>

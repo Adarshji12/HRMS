@@ -108,6 +108,9 @@ APPROVAL_TABS: tuple[tuple[str, str], ...] = (
 #: The tabs of CRM Setting. A role ticks the ones its people may open.
 CRM_SETTING_TABS: tuple[tuple[str, str], ...] = (("general", "General"), ("access", "Access"), ("quotation", "Quotation"))
 
+#: The two quotation registers on the Quotation menu. A role ticks the ones its people may switch to.
+QUOTATION_TABS: tuple[tuple[str, str], ...] = (("crm", "CRM quotation"), ("erp", "ERP quotation"))
+
 
 GROUPS: tuple[Group, ...] = (
     _g("overview", "Overview", "Where people land, and what they sign off.",
@@ -215,7 +218,7 @@ GROUPS: tuple[Group, ...] = (
        _m("/crm/visits", "My Visit", "crm", ("/crm/visits",)),
        _m("/crm/support", "My Support Desk", "crm"),
        _m("/crm/customers", "My Customers", "crm", ("/crm/customers",)),
-       _m("/crm/quotations", "Quotation", "crm", ("/crm/quotations",)),
+       _m("/crm/quotations", "Quotation", "crm", ("/crm/quotations",), tabs=QUOTATION_TABS),
        _m("/crm/settings", "CRM Setting", "crm", ("/crm/settings",), tabs=CRM_SETTING_TABS)),
     _g("erp", "ERP", "Buying, stock, selling and billing.",
        _m("/erp", "ERP Dashboard", "erp"),

@@ -11,6 +11,7 @@ import { IconCard, IconClock, IconDownload, IconEdit, IconReturn, IconSheet, Ico
 import '../../../styles/invoice.css'
 import { RowMenu, type RowAction } from '../../erp/ErpBilling'
 import { Dialog } from '../../crm/parts'
+import { crm, type Master } from '../../crm/api'
 import AssetImport from './AssetImport'
 import {
   ASSET_STATUS_LABEL,
@@ -59,7 +60,7 @@ const ASSET_COLUMNS: AssetColumn[] = [
   { key: 'status', label: 'Status', td: (a) => <AssetStatusPill value={a.status} /> },
   { key: 'user_name', label: 'User name', td: (a) => a.user_name ?? dash },
   { key: 'holder', label: 'Assigned to', td: (a) => a.current_holder_name ?? <span className="as-muted">nobody</span> },
-  { key: 'assigned_on', initial: false, label: 'Assigned on', className: 'crm-nowrap', td: (a) => (a.assigned_at ? day(a.assigned_at.slice(0, 10)) : dash) },
+  { key: 'assigned_on', initial: false, label: 'Assigned on', className: 'crm-nowrap', td: (a) => (a.purchase_date ? day(a.purchase_date) : dash) },
   { key: 'location', initial: false, label: 'Location', td: (a) => a.location ?? dash },
   { key: 'vendor', initial: false, label: 'Vendor', td: (a) => a.vendor ?? dash },
   { key: 'invoice', label: 'PO number', td: (a) => a.invoice_number ?? dash },
@@ -88,12 +89,13 @@ const ASSET_FIELDS: FieldDef[] = [
   { key: 'model_name', label: 'Model', section: 'basic' },
   { key: 'serial_number', label: 'Serial number', section: 'basic' },
   { key: 'category', label: 'Asset type', section: 'basic', initial: 'mandatory' },
+  { key: 'status', label: 'Status', section: 'basic', initial: 'mandatory' },
   { key: 'purchase_date', label: 'Start date', section: 'basic' },
   { key: 'warranty_expiry', label: 'End date', section: 'basic' },
   { key: 'sla', label: 'SLA', section: 'basic' },
   { key: 'pincode', label: 'Pincode', section: 'site' },
-  { key: 'city', label: 'City', section: 'site' },
   { key: 'state', label: 'State', section: 'site' },
+  { key: 'city', label: 'City', section: 'site' },
   { key: 'address', label: 'Address', section: 'site' },
 ]
 const ASSET_SECTIONS: FieldSection[] = [
@@ -165,7 +167,7 @@ export default function Assets() {
      without being any more correct. */
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    return (assets.data ?? []).filter((a) => {
+    return [...(assets.data ?? [])].sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '')).filter((a) => {
       if (status && a.status !== status) return false
       if (category && a.category !== category) return false
       if (holderId && a.current_holder_id !== holderId) return false
@@ -697,7 +699,7 @@ function AssetForm({
     auto_renew: asset?.auto_renew ?? false,
     notes: asset?.notes ?? '',
   })
-  const tracksRenewal = Boolean(asset?.renewal_date)
+  const [tracksRenewal, setTracksRenewal] = useState(Boolean(asset?.renewal_date))
   const [customCategory, setCustomCategory] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -783,7 +785,7 @@ function AssetForm({
     }
   }
 
-  const text = (key: 'user_name' | 'brand' | 'model_name' | 'serial_number' | 'invoice_number' | 'sla' | 'pincode' | 'city' | 'state', label: string, max: number, extra?: { placeholder?: string; wide?: boolean; numeric?: boolean }) =>
+  const text = (key: 'user_name' | 'brand' | 'model_name' | 'serial_number' | 'invoice_number' | 'sla' | 'pincode', label: string, max: number, extra?: { placeholder?: string; wide?: boolean; numeric?: boolean }) =>
     fm(key) !== 'hide' && (
       <label className="setting" style={extra?.wide ? { gridColumn: '1 / -1' } : undefined}>
         <span>{label}{star(key)}</span>
@@ -791,6 +793,11 @@ function AssetForm({
                onChange={(e) => set({ [key]: e.target.value })} />
       </label>
     )
+  const states = useQuery<Master[]>('asset-form-states', () => crm.masters<Master>('states'))
+  const stateRows = (states.data ?? []).filter((r) => r.is_active !== false)
+  const stateId = stateRows.find((r) => r.name === form.state)?.id ?? ''
+  const cities = useQuery<Master[]>(`asset-form-cities-${stateId}`, () => crm.masters<Master>('cities', stateId), { enabled: Boolean(stateId) })
+  const cityRows = stateId ? (cities.data ?? []).filter((r) => r.is_active !== false) : []
   const fieldNodes: Record<string, ReactNode> = {
     user_name: text('user_name', 'User name', 160, { placeholder: 'e.g. Rahul Sharma' }),
     invoice_number: text('invoice_number', 'PO number', 80, { placeholder: 'e.g. PO-2026-0183' }),
@@ -819,6 +826,18 @@ function AssetForm({
         )}
       </label>
     ),
+    status: fm('status') !== 'hide' && (
+      <label className="setting">
+        <span>Status{star('status')}</span>
+        {asset?.status === 'assigned'
+          ? <select value="assigned" disabled title="Return the asset to change its status"><option value="assigned">{ASSET_STATUS_LABEL.assigned ?? 'Assigned'}</option></select>
+          : (
+            <select value={form.status} onChange={(e) => set({ status: e.target.value })}>
+              {Object.entries(ASSET_STATUS_LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            </select>
+          )}
+      </label>
+    ),
     purchase_date: fm('purchase_date') !== 'hide' && (
       <label className="setting">
         <span>Start date{star('purchase_date')}</span>
@@ -833,8 +852,26 @@ function AssetForm({
     ),
     sla: text('sla', 'SLA', 500, { placeholder: 'e.g. 4 hour response' }),
     pincode: text('pincode', 'Pincode', 20, { numeric: true, placeholder: 'e.g. 110001' }),
-    city: text('city', 'City', 120, { placeholder: 'e.g. Delhi' }),
-    state: text('state', 'State', 120, { placeholder: 'e.g. Delhi' }),
+    state: fm('state') !== 'hide' && (
+      <label className="setting">
+        <span>State{star('state')}</span>
+        <select value={form.state} onChange={(e) => set({ state: e.target.value, city: '' })}>
+          <option value="">Select state</option>
+          {form.state && !stateRows.some((r) => r.name === form.state) && <option value={form.state}>{form.state}</option>}
+          {stateRows.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
+        </select>
+      </label>
+    ),
+    city: fm('city') !== 'hide' && (
+      <label className="setting">
+        <span>City{star('city')}</span>
+        <select value={form.city} onChange={(e) => set({ city: e.target.value })} disabled={!form.state}>
+          <option value="">{form.state ? 'Select city' : 'Choose the state first'}</option>
+          {form.city && !cityRows.some((r) => r.name === form.city) && <option value={form.city}>{form.city}</option>}
+          {cityRows.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
+        </select>
+      </label>
+    ),
     address: fm('address') !== 'hide' && (
       <label className="setting" style={{ gridColumn: '1 / -1' }}>
         <span>Address{star('address')}</span>
@@ -872,7 +909,30 @@ function AssetForm({
       )}
 
       <h3 className="as-subhead">Asset details</h3>
-      <div className="settings-grid as-fields">{fieldsOf('basic')}</div>
+      <div className="settings-grid as-fields">
+        {fieldsOf('basic')}
+        <label className="setting">
+          <span>Renewal</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 38 }}>
+            <input type="checkbox" checked={tracksRenewal} onChange={(e) => setTracksRenewal(e.target.checked)} style={{ width: 'auto' }} />
+            Track renewal
+          </span>
+        </label>
+      </div>
+      {tracksRenewal && (
+        <div className="settings-grid as-fields" style={{ marginTop: 12 }}>
+          <label className="setting"><span>Renewal due<span className="lf-req"> *</span></span>
+            <input type="date" value={form.renewal_date} onChange={(e) => set({ renewal_date: e.target.value })} /></label>
+          <label className="setting"><span>Renewal cycle</span>
+            <select value={form.renewal_cycle} onChange={(e) => set({ renewal_cycle: e.target.value })}>
+              {Object.entries(CYCLE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select></label>
+          <label className="setting"><span>Renewal cost (₹)</span>
+            <input value={form.renewal_cost} inputMode="decimal" onChange={(e) => set({ renewal_cost: e.target.value })} /></label>
+          <label className="setting"><span>Remind before (days)</span>
+            <input value={form.reminder_days} inputMode="numeric" onChange={(e) => set({ reminder_days: e.target.value.replace(/\D/g, '') })} /></label>
+        </div>
+      )}
 
       <h3 className="as-subhead">Site</h3>
       <div className="settings-grid as-fields">{fieldsOf('site')}</div>
@@ -1053,19 +1113,23 @@ function ReturnForm({
   }
 
   return (
-    <form className="as-panel" onSubmit={submit}>
-      <div className="as-panel-head">
-        <div>
-          <h2 className="as-panel-title">
-            Record the return of {asset.asset_tag}
-            {asset.current_holder_name ? ` from ${asset.current_holder_name}` : ''}
-          </h2>
-          <p className="as-panel-sub">
-            Closes the custody row. Getting it back and it being available again are two
-            different things, so say which one this was.
-          </p>
-        </div>
-      </div>
+    <Dialog
+      title={`Return ${asset.asset_tag}${asset.current_holder_name ? ` from ${asset.current_holder_name}` : ''}`}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" className="btn crm-push" onClick={onCancel}>Cancel</button>
+          <button type="submit" form="return-form" className="btn btn-primary" disabled={busy || !resulting}>
+            {busy ? 'Recording…' : 'Record return'}
+          </button>
+        </>
+      }
+    >
+    <form id="return-form" className="as-dialog-body" onSubmit={submit}>
+      <p className="as-panel-sub" style={{ marginTop: 0 }}>
+        Closes the custody row. Getting it back and it being available again are two
+        different things, so say which one this was.
+      </p>
       {error && (
         <div style={{ marginBottom: 12 }}>
           <ErrorNote>{error}</ErrorNote>
@@ -1118,20 +1182,13 @@ function ReturnForm({
         </label>
       </div>
 
-      <div className="btn-group" style={{ marginTop: 14 }}>
-        <button className="btn btn-primary" disabled={busy || !resulting}>
-          {busy ? 'Recording…' : 'Record return'}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
       {!resulting && (
         <p className="as-panel-sub" style={{ marginTop: 8 }}>
           Choose what happens to the asset to continue.
         </p>
       )}
     </form>
+    </Dialog>
   )
 }
 

@@ -269,3 +269,10 @@
 .sb-themed:not(.sbe):not(.sof) .sb-grid tbody tr.is-active { background: color-mix(in srgb, var(--brand-soft) 35%, var(--surface-1)); }
 .sb-themed:not(.sbe):not(.sof) .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) td.sb-c-amt { background: var(--brand-soft) !important; }
 .sb-themed:not(.sbe):not(.sof) .sb-grid tbody tr.is-active td.sb-c-sr { box-shadow: none; }
+
+/* Quotation / sale rows: delete icon sits inside the card, at the end of the Amount line. */
+.sb-themed.sbe:not(.pur):not(.stk) .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) { position: relative; }
+.sb-themed.sbe:not(.pur):not(.stk) .sb-grid td.sb-c-amt { grid-column: 1 / -1; padding-right: 44px !important; }
+.sb-themed.sbe:not(.pur):not(.stk) .sb-grid td.sb-c-x { position: absolute; right: 10px; bottom: 10px; padding: 0 !important; width: auto; }
+.sb-themed.sbe:not(.pur):not(.stk) .sb-grid td.sb-c-x .sb-del { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 8px; }
+.sb-themed.sbe:not(.pur):not(.stk) .sb-grid td.sb-c-x .sb-del svg { width: 18px; height: 18px; }

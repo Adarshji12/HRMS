@@ -169,13 +169,13 @@ export default function AssetRenewals() {
             Renewal history
           </button>
         </div>
-        {tab === 'schedule' && (
+        {(
           <div className="btn-group">
             {STATES.map((s) => (
               <button
                 key={s}
-                className={`btn btn-sm${state === s ? ' btn-primary' : ''}`}
-                onClick={() => setParams(s === 'all' ? {} : { state: s }, { replace: true })}
+                className={`btn btn-sm${tab === 'schedule' && state === s ? ' btn-primary' : ''}`}
+                onClick={() => { setTab('schedule'); setParams(s === 'all' ? {} : { state: s }, { replace: true }) }}
               >
                 {s === 'all' ? 'All tracked' : RENEWAL_STATE_LABEL[s]} ({counts[s] ?? 0})
               </button>

@@ -5,6 +5,7 @@
  */
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import QuotationSwitch from '../../components/QuotationSwitch'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconArrowLeft, IconClose, IconSheet, IconTrash } from '../../components/Icons'
@@ -84,6 +85,7 @@ export default function ErpSaleBill({ kind = 'bill' }: { kind?: 'bill' | 'quotat
   if (slim) {
     return (
       <CrmPage>
+        {quote && <QuotationSwitch active="erp" />}
         <ErpDocList kind={kind as 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive'} word={word} rows={rows} loading={!list.data} error={list.error}
           canNew={can('can_manage_billing')} onNew={() => setView('new')} onOpen={(b) => erp.saleBill(b.id).then(setShown)} />
         {shown && <BillView bill={shown} word={word} onClose={() => setShown(null)} />}
@@ -443,7 +445,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
             <th style={{ width: 70 }}>Unit</th>{!slim && <th style={{ width: 90, textAlign: 'right' }}>M.R.P.</th>}<th style={{ width: 100, textAlign: 'right' }}>{issue ? 'Cost' : 'Rate'}</th>
             {!issue && <th style={{ width: 120 }}>Dis
               <span className="sb-mini-seg">{(['%', '₹'] as const).map((m) => <button key={m} type="button" className={mode === m ? 'is-on' : ''} onClick={() => setMode(m)}>{m}</button>)}</span></th>}
-            {!issue && <th style={{ width: 80, textAlign: 'right' }}>GST %</th>}<th style={{ width: 120, textAlign: 'right' }}>{issue ? 'Value' : 'Amount'}</th>{pl && <th style={{ width: 36 }} />}
+            {!issue && <th style={{ width: 80, textAlign: 'right' }}>GST %</th>}<th style={{ width: 120, textAlign: 'right' }}>{issue ? 'Value' : 'Amount'}</th>{(pl || quote) && <th style={{ width: 36 }} />}
           </tr></thead>
           <tbody>
             {(popup ? rows.slice(0, Math.max(2, rows.reduce((n, x, k) => (x.text.trim() || x.item ? k + 2 : n), 0))) : rows).map((r, i) => {
@@ -494,7 +496,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
                     ? <select value={r.gst} style={cell} aria-label={`GST %, line ${i + 1}`} onChange={(e) => update(i, { gst: e.target.value })}>{[...(r.gst && !GST_RATES.includes(r.gst) ? [r.gst] : []), ...GST_RATES].map((g) => <option key={g} value={g}>{g}%</option>)}</select>
                     : <input value={r.gst} inputMode="decimal" style={right} aria-label={`GST %, line ${i + 1}`} onChange={(e) => update(i, { gst: e.target.value.replace(/[^\d.]/g, '') })} />}</td>}
                   <td className="sb-c-amt" data-label={issue ? 'Value' : 'Amount'}>{pur ? rupees(amt) : amt ? rupees(amt) : ''}</td>
-                  {pl && <td className="sb-c-x" data-label="">{(r.item || r.text.trim()) && <button type="button" className="sb-del" title="Remove line" aria-label={`Remove line ${i + 1}`} onClick={() => setRows((c) => (c.length > 1 ? c.filter((_, j) => j !== i) : [blankRow()]))}><IconTrash size={13} /></button>}</td>}
+                  {(pl || quote) && <td className="sb-c-x" data-label="">{(r.item || r.text.trim()) && <button type="button" className="sb-del" title="Remove line" aria-label={`Remove line ${i + 1}`} onClick={() => setRows((c) => (c.length > 1 ? c.filter((_, j) => j !== i) : [blankRow()]))}><IconTrash size={13} /></button>}</td>}
                 </tr>
               )
             })}
@@ -532,8 +534,8 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
             <span className="muted-sm">Taxable <b>{rupees(totals.taxable)}</b></span>
             <span className="muted-sm">GST <b>{rupees(totals.tax)}</b></span>
             <span style={{ fontSize: 16 }}>Net <b>{rupees(totals.amount)}</b></span></>}
-          <span className="crm-push" />
           {error ? <span className="error">{error}</span> : blocked ? <span className={cardy ? 'sof-hint' : 'lf-foot-note lf-foot-link'}>{blocked}</span> : cardy && <span className="sof-ok">Ready to save</span>}
+          <span className="crm-push" style={{ marginLeft: 'auto' }} />
           {cardy
             ? <button className="btn" onClick={() => { setRows(Array.from({ length: MIN_ROWS }, blankRow)); setParty(null); setAgainst(''); setAgainstOrders([]); setNotes(''); setSupInv(''); setRecvFrom('') }}>Clear</button>
             : <button className="btn" onClick={onClose}>Cancel</button>}

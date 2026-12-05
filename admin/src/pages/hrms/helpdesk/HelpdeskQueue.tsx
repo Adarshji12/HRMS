@@ -7,6 +7,7 @@ import { canViewTeam, useAuth } from '../../../lib/auth'
 import { dateTime, relativeTime } from '../../../lib/format'
 import type { User } from '../../../lib/types'
 import { Empty, EmptyState, ErrorNote, Loading, StatTile } from '../../../components/ui'
+import { Dialog } from '../../crm/parts'
 import { IconInfo } from '../../../components/Icons'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../../components/ViewSettings'
 import {
@@ -98,21 +99,14 @@ type QueueColumn = ColumnDef & {
 
 const QUEUE_COLUMNS: QueueColumn[] = [
   { key: 'ticket', label: 'Ticket', locked: true, td: (row, ctx) => (
-    <>
-      <button className="hd-rowbtn" onClick={ctx.onSelect}>
-        <div className="hd-subject">{row.subject}</div>
-        <div className="hd-sub">
-          {row.raised_by_name ?? 'Former employee'}
-          {' · '}
-          {row.category_name ?? 'Uncategorised'}
-        </div>
-      </button>
-      <div className="hd-detail-meta" style={{ marginTop: 6 }}>
-        <TicketStatusPill value={row.status} />
-        <PriorityTag value={row.priority} />
-      </div>
-    </>
+    <button className="hd-rowbtn" onClick={ctx.onSelect}>
+      <div className="hd-subject">{row.subject}</div>
+    </button>
   ) },
+  { key: 'raised_by', label: 'Raised by', td: (row) => row.raised_by_name ?? 'Former employee' },
+  { key: 'category', label: 'Category', td: (row) => row.category_name ?? 'Uncategorised' },
+  { key: 'status', label: 'Status', td: (row) => <TicketStatusPill value={row.status} /> },
+  { key: 'priority', label: 'Priority', td: (row) => <PriorityTag value={row.priority} /> },
   { key: 'assignee', label: 'Assignee', td: (row) => row.assigned_to_name ?? <span className="hd-muted">unassigned</span> },
   { key: 'notes', label: 'Notes', td: (row) => {
     /* Counts render only on the rows the API sent them for. A row without
@@ -135,10 +129,6 @@ const QUEUE_COLUMNS: QueueColumn[] = [
     )
   } },
   { key: 'age', label: 'Age', className: 'hd-when', td: (row) => relativeTime(row.created_at) },
-  { key: 'status', label: 'Status', initial: false, td: (row) => <TicketStatusPill value={row.status} /> },
-  { key: 'priority', label: 'Priority', initial: false, td: (row) => <PriorityTag value={row.priority} /> },
-  { key: 'category', label: 'Category', initial: false, td: (row) => row.category_name ?? 'Uncategorised' },
-  { key: 'raised_by', label: 'Raised by', initial: false, td: (row) => row.raised_by_name ?? 'Former employee' },
   { key: 'raised_on', label: 'Raised on', initial: false, className: 'hd-when', td: (row) => dateTime(row.created_at) },
 ]
 
@@ -342,8 +332,9 @@ export default function HelpdeskQueue() {
           )}
         </section>
 
-        <section className="card">
-          {selected ? (
+        {selected && (
+          <Dialog title="Ticket" wide onClose={() => select(null)}>
+          <div className="hd-dialog-body">
             <StaffTicket
               key={selected}
               ticketId={selected}
@@ -353,10 +344,9 @@ export default function HelpdeskQueue() {
               onChanged={() => queue.reload()}
               onClosePanel={() => select(null)}
             />
-          ) : (
-            <Empty>Pick a ticket to triage it.</Empty>
-          )}
-        </section>
+          </div>
+          </Dialog>
+        )}
       </div>
     </div>
   )

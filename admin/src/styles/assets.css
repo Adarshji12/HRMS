@@ -234,3 +234,8 @@
 
 /* The register scrolls sideways when many columns are shown; the ⋮ column stays in view at the right edge. */
 .as-reg thead th:last-child, .as-reg tbody td:last-child { position: sticky; right: 0; z-index: 1; background: var(--surface-1); box-shadow: -10px 0 8px -8px rgba(15, 23, 42, .14); }
+/* The pinned actions cell is opaque, so it paints the row's tint itself, once. */
+.as-reg tbody tr.as-row-open td:last-child { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-1); }
+.as-reg tbody tr:hover td:last-child { background: linear-gradient(var(--crm-hover), var(--crm-hover)), var(--surface-1); }
+/* An open ⋯ menu lifts its own cell above the pinned cells of the rows below. */
+.as-reg tbody td:last-child:has(.is-open) { z-index: 30; }

@@ -1,0 +1,5 @@
+/* The CRM / ERP quotation tabs. */
+.qsw { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); box-shadow: var(--shadow-sm); }
+.qsw-tab { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--text-muted); text-decoration: none; }
+.qsw-tab:hover { color: var(--text-primary); background: var(--surface-hover); }
+.qsw-tab.is-on { color: var(--brand-ink); background: var(--brand-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 30%, transparent); }

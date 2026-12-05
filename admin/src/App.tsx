@@ -40,9 +40,8 @@ import ErpApprovals from './pages/erp/ErpApprovals'
 import ErpRequisitions from './pages/erp/ErpRequisitions'
 import ErpRfqs from './pages/erp/ErpRfqs'
 import ErpPurchaseOrders from './pages/erp/ErpPurchaseOrders'
-import ErpQuotations from './pages/erp/ErpQuotations'
 import ErpInventory from './pages/erp/ErpInventory'
-import { ErpPurchase, ErpPurchaseReturn, ErpSaleReturn, ErpStockIssue, ErpStockReceive } from './pages/erp/ErpSaleBill'
+import { ErpQuotation, ErpPurchase, ErpPurchaseReturn, ErpSaleReturn, ErpStockIssue, ErpStockReceive } from './pages/erp/ErpSaleBill'
 import ErpSalesOrders from './pages/erp/ErpSalesOrders'
 import ErpBilling from './pages/erp/ErpBilling'
 import ErpSale from './pages/erp/ErpSale'
@@ -737,7 +736,7 @@ function Shell() {
           <Route path="/erp/rfqs" element={<ErpRfqs />} />
           <Route path="/erp/purchase-orders" element={<ErpPurchaseOrders />} />
           <Route path="/erp/inventory" element={<ErpInventory key={location.search} />} />
-          <Route path="/erp/quotation" element={<ErpQuotations />} />
+          <Route path="/erp/quotation" element={<ErpQuotation />} />
           <Route path="/erp/sale-return" element={<ErpSaleReturn />} />
           <Route path="/erp/stock-issue" element={<ErpStockIssue />} />
           <Route path="/erp/stock-receive" element={<ErpStockReceive />} />
