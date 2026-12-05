@@ -131,7 +131,7 @@ export default function ErpPurchaseOrders() {
       <PoForm key={editing && editing !== 'new' ? editing.id : `new-${fresh}`} po={editing && editing !== 'new' ? editing : null}
         onClose={() => { setEditing(null); setView('list') }}
         onShowAll={() => { setEditing(null); setView('list') }}
-        onSaved={(saved) => { setEditing(null); setView('list'); list.reload(); setOpenId(saved.id) }} />
+        onSaved={(saved) => { setEditing(null); setView('list'); list.reload(); setNotice(saved.status === 'submitted' ? `${saved.number} was saved and sent for approval.` : `${saved.number} was saved as a draft.`) }} />
     </ErpFormPage>
   ) : null
   if (orderForm) return <CrmPage>{orderForm}</CrmPage>
@@ -1068,7 +1068,7 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
         <button className="btn" disabled={busy} onClick={onClose}>{po ? 'Cancel' : 'Clear'}</button>
         <button className="btn" disabled={!ready} onClick={() => save()}>{busy ? 'Saving…' : 'Save as draft'}</button>
         <button className="btn btn-primary" disabled={!ready} onClick={() => save(true)} title="Saves the order and sends it to an approver">
-          <IconCheck size={14} /> Submit for approval
+          <IconCheck size={14} /> Save Purchase Order
         </button>
       </footer>
       {pickerOpen && <PartyPicker supplier onClose={() => setPickerOpen(false)}

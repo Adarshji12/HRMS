@@ -227,7 +227,7 @@ export default function ErpSalesOrders() {
         onClose={() => { if (editing) setEditing(null); setView('list') }}
         onShowAll={() => { setEditing(null); setView('list') }}
         onSaved={(order, submitted) => {
-          setEditing(null); setView('list'); list.reload(); setOpenId(order.id)
+          setEditing(null); setView('list'); list.reload()
           setSaved(submitted ? `${order.number} was submitted for approval.` : `${order.number} was saved as a draft. Open it any time from the Draft tab to edit or submit it.`)
         }} />
     </ErpFormPage>
@@ -544,7 +544,6 @@ export default function ErpSalesOrders() {
 const ORDER_TYPES: [string, string][] = [
   ['standard', 'Standard order'], ['project', 'Project'], ['service', 'Service'], ['amc', 'AMC / contract'], ['sample', 'Sample / demo'], ['export', 'Export'],
 ]
-const PRIORITIES: [string, string][] = [['normal', 'Normal'], ['high', 'High'], ['urgent', 'Urgent']]
 const OTHER = '__other__'
 const NET_DAYS = { net7: 7, net15: 15, net30: 30, net45: 45, net60: 60, net90: 90 } as const
 const PAY_KINDS: [string, string][] = [
@@ -1188,12 +1187,6 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
             {filled.length > 0 && <> · {filled.length} line{filled.length === 1 ? '' : 's'}</>}
           </span>
         </div>
-        <div className="sb-seg sof-prio" role="radiogroup" aria-label="Priority">
-          {PRIORITIES.map(([k, l]) => (
-            <button key={k} type="button" role="radio" aria-checked={head.priority === k}
-              className={`${head.priority === k ? 'is-on' : ''} is-${k}`} onClick={() => set('priority', k)}>{l}</button>
-          ))}
-        </div>
         <span className="sb-bar-gap" />
         <small className="sof-req-note">Fields marked <b className="pof-req">*</b> are required</small>
         <FieldSettings defs={SO_FIELDS} sections={SO_SECTIONS} modes={fields.modes} order={fields.order}
@@ -1355,7 +1348,7 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
         <span className="crm-push" />
         <button className="btn" disabled={busy} onClick={onClose}>{so ? 'Cancel' : 'Clear'}</button>
         <button className="btn" disabled={!ready} onClick={() => setConfirming('draft')}>{busy ? 'Saving…' : 'Save as draft'}</button>
-        <button className="btn btn-primary" disabled={!ready} onClick={() => setConfirming('submit')}><IconCheck size={14} /> Submit for approval</button>
+        <button className="btn btn-primary" disabled={!ready} onClick={() => setConfirming('submit')}><IconCheck size={14} /> Save Sale Order</button>
       </footer>
       {pickerOpen && <PartyPicker noWalkin customers={all} onClose={() => setPickerOpen(false)}
         onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer') { setFresh((f) => [...f, p.customer]); pickCustomer(p.customer.customer_id, p.customer) } }} />}
