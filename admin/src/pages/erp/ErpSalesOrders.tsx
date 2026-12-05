@@ -329,7 +329,7 @@ export default function ErpSalesOrders() {
   }
   function openMenu(so: SalesOrder, button: HTMLElement) {
     const box = button.getBoundingClientRect()
-    const tall = 262
+    const tall = 222
     setMenu({ so, left: Math.max(8, box.right - 200), top: box.bottom + tall + 8 > window.innerHeight ? box.top - tall - 4 : box.bottom + 4 })
   }
 
@@ -478,7 +478,6 @@ export default function ErpSalesOrders() {
         <>
           <div className="ivl-filter-scrim" onClick={() => setMenu(null)} />
           <div className="ivl-export-menu sol-menu" role="menu" style={{ top: menu.top, left: menu.left }}>
-            <button type="button" role="menuitem" disabled={menu.so.status !== 'draft' || !seller} title={editBlock(menu.so, seller) ?? undefined} onClick={() => { setEditing(menu.so); setMenu(null) }}><IconEdit size={14} /> Edit</button>
             <button type="button" role="menuitem" onClick={() => { setPrinting(menu.so); setMenu(null) }}><IconPrinter size={14} /> Print</button>
             <button type="button" role="menuitem" onClick={() => { void download(menu.so); setMenu(null) }}><IconDownload size={14} /> Download PDF</button>
             {(() => {
@@ -493,10 +492,6 @@ export default function ErpSalesOrders() {
             {(() => {
               const block = cancelBlock(menu.so, seller)
               return <button type="button" role="menuitem" className="is-danger" disabled={Boolean(block)} title={block ?? undefined} onClick={() => { setCancelling(menu.so); setMenu(null) }}><IconClose size={14} /> Cancel order</button>
-            })()}
-            {(() => {
-              const block = deleteBlock(menu.so, deleter)
-              return <button type="button" role="menuitem" className="is-danger" disabled={Boolean(block)} title={block ?? undefined} onClick={() => void remove(menu.so)}><IconTrash size={14} /> Delete</button>
             })()}
           </div>
         </>

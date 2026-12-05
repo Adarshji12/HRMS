@@ -25,13 +25,15 @@ const MoreGlyph = () => <svg {...svg}><circle cx="5" cy="12" r="1.4" /><circle c
 const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const NL = String.fromCharCode(10)
 
-export default function RowShare<T>({ name, title, columns, row }: {
+export default function RowShare<T>({ name, title, columns, row, extra }: {
   /** What a row is called, e.g. "walk-in customer". */
   name: string
   /** The row's own heading, e.g. the customer's name. */
   title: string
   columns: IoColumn<T>[]
   row: T
+  /** When given, everything folds into one vertical ⋮ menu: Print, the share options, then these. */
+  extra?: Array<{ label: string; icon: JSX.Element; onClick: () => void; danger?: boolean; disabled?: boolean }>
 }) {
   const [open, setOpen] = useState(false)
   const [at, setAt] = useState<{ top: number; left: number } | null>(null)
@@ -99,6 +101,41 @@ export default function RowShare<T>({ name, title, columns, row }: {
     ['copy', 'Copy details', 'Paste them anywhere', <CopyGlyph key="c" />],
     ...(typeof navigator !== 'undefined' && 'share' in navigator ? [['device', 'More apps…', 'Use this device’s share sheet', <MoreGlyph key="m" />] as ['device', string, string, JSX.Element]] : []),
   ]
+
+  if (extra) {
+    const run = (fn: () => void) => { setOpen(false); fn() }
+    const all: Array<{ label: string; icon: JSX.Element; onClick: () => void; danger?: boolean; disabled?: boolean }> = [
+      { label: 'Print', icon: <IconPrinter size={14} />, onClick: print },
+      ...items.filter(([k]) => k !== 'device').map(([k, label, , icon]) => ({ label: `Share · ${label}`, icon, onClick: () => void share(k) })),
+      ...extra,
+    ]
+    return (
+      <>
+        <button ref={button} type="button" className="crm-icon-btn" onClick={toggle} title="More" aria-label={`More actions for ${title}`} aria-expanded={open}>
+          <svg {...svg} width={16} height={16}><circle cx="12" cy="5" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="12" cy="19" r="1.5" /></svg>
+        </button>
+        {done && <span className="muted-sm" role="status" style={{ whiteSpace: 'nowrap' }}>{done}</span>}
+        {open && at && createPortal(
+          <>
+            <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 999 }} />
+            <div role="menu" style={{
+              position: 'fixed', top: Math.min(at.top, window.innerHeight - all.length * 38 - 20), left: at.left, zIndex: 1000, width: 210, padding: 6, borderRadius: 14,
+              background: 'var(--surface-1, #fff)', border: '1px solid var(--border, #e2e8f0)', boxShadow: '0 16px 40px rgba(15,23,42,.22)',
+            }}>
+              {all.map((it) => (
+                <button key={it.label} type="button" role="menuitem" disabled={it.disabled} onClick={() => run(it.onClick)} className="rs-item"
+                        style={it.danger ? { color: 'var(--status-critical, #dc2626)' } : undefined}>
+                  <span className="rs-icon">{it.icon}</span>
+                  <span><b>{it.label}</b></span>
+                </button>
+              ))}
+            </div>
+          </>,
+          document.body,
+        )}
+      </>
+    )
+  }
 
   return (
     <>

@@ -426,7 +426,9 @@ function PeopleAccessPanel({ kind }: { kind: 'lead' | 'customer' }) {
     }
   }
 
-  const options: Array<[AccessScope, string]> = [['own', words.own], ['all', words.all], ['all_assign', words.assign]]
+  const everyOption: Array<[AccessScope, string]> = [['own', words.own], ['all', words.all], ['all_assign', words.assign]]
+  // Leads offer two choices; a person already set to plain "All Leads" keeps seeing that one so nothing is hidden.
+  const optionsFor = (current: AccessScope | null | undefined) => (kind === 'lead' ? everyOption.filter(([v]) => v !== 'all' || current === 'all') : everyOption)
 
   return (
     <section className="card cs-card">
@@ -466,7 +468,7 @@ function PeopleAccessPanel({ kind }: { kind: 'lead' | 'customer' }) {
                     ) : (
                       <>
                         <div className="cs-seg" role="radiogroup" aria-label={`${person.name}: ${words.noun} visibility`}>
-                          {options.map(([value, label]) => (
+                          {optionsFor(scope).map(([value, label]) => (
                             <button key={value} type="button" role="radio" aria-checked={scope === value}
                                     className={scope === value ? 'is-on' : ''} disabled={saving === person.user_id}
                                     onClick={() => scope !== value && choose(person, value)}>

@@ -237,14 +237,10 @@ export default function Ledgers() {
                   {manage && (
                     <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                       <div className="crm-row-actions itl-actions">
-                        <RowShare name="ledger" title={l.name} columns={IO} row={l} />
-                        <button className="crm-icon-btn" onClick={() => setEditing(l)} title="Edit" aria-label={`Edit ${l.name}`}>
-                          <IconEdit size={14} />
-                        </button>
-                        <button className="crm-icon-btn crm-icon-danger" onClick={() => remove(l)} disabled={removing.busy}
-                          title="Delete" aria-label={`Delete ${l.name}`}>
-                          <IconTrash size={14} />
-                        </button>
+                        <RowShare name="ledger" title={l.name} columns={IO} row={l} extra={[
+                          { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(l) },
+                          { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(l), danger: true, disabled: removing.busy },
+                        ]} />
                       </div>
                     </td>
                   )}
