@@ -481,16 +481,12 @@ export default function QuotationEditor() {
       <section className="card qe-card">
         <div className="crm-panel-head">
           <h2 className="crm-panel-title">Customer details</h2>
+          {!leadId && !customerId && <span className="crm-field-hint">Type a name to pick from My Customers, or fill the details by hand.</span>}
           {state && (
             <span className={`qe-tax${interstate ? ' is-inter' : ''}`}>
               {interstate ? 'IGST · inter-state' : homeState ? 'CGST + SGST · same state' : 'Set your company state for the tax split'}
             </span>
           )}
-          <span className="crm-field-hint">
-            {leadId || customerId
-              ? `Fetched from the ${leadId ? 'lead' : 'customer'} — edits change this quotation only.`
-              : 'Type a name to pick from My Customers, or fill the details by hand.'}
-          </span>
           {!editingParty && !decided && (
             <button className="btn btn-sm crm-panel-link" onClick={() => setEditingParty(true)}>
               <IconEdit size={14} /> Edit details
