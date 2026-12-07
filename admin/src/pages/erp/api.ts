@@ -1268,6 +1268,7 @@ export const erp = {
     api.get<{ number: string; company_state: string | null }>(`${B}/invoices/next-number${qs({ kind, on })}`),
   postInvoice: (id: string) => api.post<Invoice>(`${B}/invoices/${id}/post`),
   cancelInvoice: (id: string, reason: string) => api.post<Invoice>(`${B}/invoices/${id}/cancel`, { reason }),
+  uncancelInvoice: (id: string) => api.post<Invoice>(`${B}/invoices/${id}/uncancel`),
   deleteInvoice: (id: string) => api.del(`${B}/invoices/${id}`),
   createCreditNote: (body: Body) => api.post<Invoice>(`${B}/credit-notes`, body),
   decideCreditNote: (id: string, approve: boolean, note?: string) =>

@@ -115,7 +115,7 @@ export function buildInvoicePdf(opts: {
   ]
   const right: Array<[string, string]> = [
     ...(inv.order_number ? [['Sales order', inv.order_number]] as Array<[string, string]> : []),
-    ...(inv.customer_po_number ? [['Customer PO', inv.customer_po_number]] as Array<[string, string]> : []),
+    ...(inv.customer_po_number ? [['Party Order', inv.customer_po_number]] as Array<[string, string]> : []),
     ...(inv.delivery_date ? [['Delivery date', longDate(inv.delivery_date)]] as Array<[string, string]> : []),
     ...(inv.salesperson_name ? [['Salesperson', inv.salesperson_name]] as Array<[string, string]> : []),
     ...(inv.payment_reference ? [['Payment ref.', inv.payment_reference]] as Array<[string, string]> : []),

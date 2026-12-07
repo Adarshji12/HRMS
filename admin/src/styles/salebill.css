@@ -188,7 +188,7 @@
 .sb-save { display: flex; gap: 6px; }
 .sb-save .btn { height: 36px; }
 .sb-save-btn {
-  flex: 1; justify-content: center; gap: 8px; border: 0 !important; color: #fff !important; font-weight: 700;
+  flex: 0 0 auto; padding: 0 22px; justify-content: center; gap: 8px; border: 0 !important; color: #fff !important; font-weight: 700;
   background: var(--status-good) !important;
 }
 .sb-save-btn:hover:not(:disabled) { filter: brightness(.95); }
@@ -455,7 +455,7 @@
 .sb-net b { font-size: 20px !important; }
 
 /* Actions: the brand primary for Save bill, a quiet outline for Save draft. */
-.sb-save { gap: 8px; }
+.sb-save { gap: 8px; justify-content: flex-end; }
 .sb-save .btn { height: 38px; border-radius: 9px; font-weight: 600; }
 .sb-save-btn { background: var(--brand) !important; box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 30%, transparent); }
 .sb-save-btn:disabled { box-shadow: none; }

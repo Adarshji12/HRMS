@@ -6,13 +6,15 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Loading, ErrorNote } from '../../components/ui'
-import { IconDownload, IconFilter, IconPlus, IconSearch } from '../../components/Icons'
+import { IconDownload, IconEdit, IconFilter, IconPlus, IconSearch } from '../../components/Icons'
 import { downloadCsv } from '../../lib/sheet'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import { Dialog } from '../crm/parts'
 import { todayISO } from '../crm/api'
 import { rupees, type SaleBill } from './api'
 import { DateText } from './parts'
+import { RowMenu } from './ErpBilling'
+import '../../styles/invoice.css'
 import '../../styles/sale-list.css'
 
 const PAGE_SIZE = 14
@@ -71,6 +73,13 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
       { key: 'due', label: 'Due Date', td: (b: SaleBill) => <>{b.due_date ? <DateText iso={b.due_date} /> : dash}</> },
     ] : []),
     { key: 'status', label: 'Status', td: (b) => <span className={`sl-pill ${pur ? 'sl-pill-good' : 'sl-pill-warn'}`}>{pur ? 'Saved' : b.status === 'open' ? 'Open' : b.status}</span> },
+    ...(pur ? [{ key: 'actions', label: 'Action', thClass: 'sl-c', className: 'sl-c', td: (b: SaleBill) => (
+      <span onClick={(e) => e.stopPropagation()}>
+        <RowMenu vertical label={`More actions for ${b.number}`} items={[
+          { label: 'Edit', icon: <IconEdit size={14} />, disabled: true, hint: 'A saved purchase bill cannot be edited yet', onClick: () => undefined },
+        ]} />
+      </span>
+    ) }] : []),
   ] as Col[], [ret, issue, pur])
   const columns = useColumns(`erp-${kind}-list`, COLUMNS)
 

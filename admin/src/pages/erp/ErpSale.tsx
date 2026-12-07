@@ -13,7 +13,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { Loading, ErrorNote } from '../../components/ui'
 import {
-  IconDownload, IconFilter, IconPlus, IconPrinter, IconSearch,
+  IconDownload, IconEdit, IconFilter, IconPlus, IconPrinter, IconSearch,
 } from '../../components/Icons'
 import { downloadCsv } from '../../lib/sheet'
 import { todayISO } from '../crm/api'
@@ -21,7 +21,8 @@ import { CrmPage } from '../crm/parts'
 import { erp, erpError, rupees, type Invoice } from './api'
 import { DateText, useAccess } from './parts'
 import { Dialog } from '../crm/parts'
-import { InvoiceDrawer, ManualInvoice, PAY_LABEL, PrintById, payState, type PayState } from './ErpBilling'
+import { InvoiceDrawer, ManualInvoice, PAY_LABEL, PrintById, RowMenu, payState, type PayState } from './ErpBilling'
+import '../../styles/invoice.css'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import '../../styles/sale-list.css'
 
@@ -42,7 +43,7 @@ const KIND_LABEL: Record<string, string> = {
   product: 'Product invoice', service: 'Tax invoice', milestone: 'Milestone invoice', proforma: 'Proforma',
 }
 
-interface SaleCtx { index: number; mobiles: Map<string, string>; openBill: (id: string) => void; printBill: (id: string) => void }
+interface SaleCtx { index: number; mobiles: Map<string, string>; openBill: (id: string) => void; printBill: (id: string) => void; editBill: (i: Invoice) => void; canEdit: boolean }
 type SaleColumn = ColumnDef & { td: (i: Invoice, ctx: SaleCtx) => ReactNode; className?: string; thClass?: string }
 const dash = <span className="sl-dim">—</span>
 const SALE_COLUMNS: SaleColumn[] = [
@@ -59,15 +60,22 @@ const SALE_COLUMNS: SaleColumn[] = [
   { key: 'balance', label: 'Balance', thClass: 'sl-r', className: 'sl-r', td: (i) => <>{rupees(i.outstanding)}</> },
   { key: 'due', label: 'Due Date', td: (i) => <DateText iso={i.due_date} /> },
   { key: 'status', label: 'Status', td: (i) => <span className={`sl-pill sl-pill-${TONE[payState(i)]}`}>{PAY_LABEL[payState(i)]}</span> },
-  { key: 'print', label: 'Print', thClass: 'sl-c', className: 'sl-c', td: (i, c) => (
-    <button type="button" className="sl-icon" aria-label={`Print ${i.number ?? 'draft'}`} onClick={(e) => { e.stopPropagation(); c.printBill(i.id) }}>
-      <IconPrinter size={14} />
-    </button>
-  ) },
   { key: 'user', label: 'User', td: (i) => <>{i.created_by_name ?? dash}</> },
+  { key: 'actions', label: 'Action', thClass: 'sl-c', className: 'sl-c', td: (i, c) => {
+    const editable = c.canEdit && ['service', 'proforma'].includes(i.kind) && (i.status === 'draft' || (i.status === 'posted' && Number(i.amount_received) + Number(i.amount_credited) === 0))
+    return (
+      <span onClick={(e) => e.stopPropagation()}>
+        <RowMenu vertical label={`More actions for ${i.number ?? 'draft'}`} items={[
+          { label: 'Edit', icon: <IconEdit size={14} />, disabled: !editable,
+            hint: !c.canEdit ? 'You cannot edit bills' : editable ? undefined : i.status === 'cancelled' ? 'Uncancel the bill first' : ['service', 'proforma'].includes(i.kind) ? 'Money is received against it — raise a credit note' : 'Only service and proforma bills can be edited', onClick: () => c.editBill(i) },
+          { label: 'Print', icon: <IconPrinter size={14} />, onClick: () => c.printBill(i.id) },
+        ]} />
+      </span>
+    )
+  } },
   { key: 'gstin', label: 'Party GSTIN', initial: false, className: 'sl-mono', td: (i) => <>{i.gstin ?? dash}</> },
   { key: 'order', label: 'Sales order', initial: false, td: (i) => <>{i.order_number ?? dash}</> },
-  { key: 'po', label: 'Customer PO', initial: false, td: (i) => <>{i.customer_po_number ?? dash}</> },
+  { key: 'po', label: 'Party Order', initial: false, td: (i) => <>{i.customer_po_number ?? dash}</> },
   { key: 'salesperson', label: 'Salesperson', initial: false, td: (i) => <>{i.salesperson_name ?? dash}</> },
   { key: 'eway', label: 'E-Way Bill', initial: false, td: (i) => <>{i.eway_bill_number ?? dash}</> },
   { key: 'kind', label: 'Type', initial: false, td: (i) => <>{KIND_LABEL[i.kind] ?? i.kind}</> },
@@ -107,6 +115,7 @@ export default function ErpSale() {
   const [billOpen, setBillOpen] = useState(false)
   const [openId, setOpenId] = useState<string | null>(params.get('open'))
   const [printId, setPrintId] = useState<string | null>(null)
+  const [editingBill, setEditingBill] = useState<Invoice | null>(null)
   useEffect(() => {
     if (params.get('open')) {
       setOpenId(params.get('open'))
@@ -203,6 +212,14 @@ export default function ErpSale() {
   }
 
   // Create opens the bill as a page of its own; the bill's own bar has the way back.
+  if (editingBill && biller) {
+    return (
+      <CrmPage>
+        <ManualInvoice inline invoice={editingBill} onClose={() => setEditingBill(null)} onShowAll={() => setEditingBill(null)}
+          onSaved={(inv) => { setReload((n) => n + 1); setEditingBill(null); setOpenId(inv.id) }} />
+      </CrmPage>
+    )
+  }
   if (billOpen && biller) {
     return (
       <CrmPage>
@@ -272,7 +289,7 @@ export default function ErpSale() {
                         const col = c as SaleColumn
                         return (
                           <td key={col.key} className={col.className} title={col.key === 'party' ? i.customer_name : undefined}>
-                            {col.td(i, { index: safePage * PAGE_SIZE + index + 1, mobiles, openBill: setOpenId, printBill: setPrintId })}
+                            {col.td(i, { index: safePage * PAGE_SIZE + index + 1, mobiles, openBill: setOpenId, printBill: setPrintId, editBill: setEditingBill, canEdit: biller })}
                           </td>
                         )
                       })}
@@ -296,7 +313,7 @@ export default function ErpSale() {
                 <h2>Order details</h2>
                 <dl>
                   <dt>Sales order</dt><dd>{current?.order_number ?? '—'}</dd>
-                  <dt>Customer PO</dt><dd>{current?.customer_po_number ?? '—'}</dd>
+                  <dt>Party Order</dt><dd>{current?.customer_po_number ?? '—'}</dd>
                   <dt>Salesperson</dt><dd>{current?.salesperson_name ?? '—'}</dd>
                 </dl>
               </section>

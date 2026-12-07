@@ -175,7 +175,7 @@ function headerFields(kind: string): FieldDef[] {
   switch (kind) {
     case 'receive': return [h('party', 'Received from', { fixed: true }), number, date, h('store', 'Store'), narration, h('value', 'Value (shown only)', { optionalOnly: true })]
     case 'issue': return [h('party', 'Issued to', { fixed: true }), number, date, narration, h('value', 'Value (shown only)', { optionalOnly: true })]
-    case 'return': case 'purchase_return': return [h('party', kind === 'return' ? 'Party' : 'Supplier', { fixed: true }), number, date, h('store', 'Store'), h('against', 'Against bill'), narration]
+    case 'return': case 'purchase_return': return [h('party', kind === 'return' ? 'Party' : 'Supplier', { fixed: true }), number, date, h('store', 'Store'), h('against', 'Against bill'), h('outstanding', 'Outstanding'), narration]
     case 'purchase': return [h('party', 'Supplier', { fixed: true }), number, date, h('store', 'Store'), h('supinv', 'Supplier invoice no.'), h('supdate', 'Invoice date'), h('type', 'Type (Credit / Cash)'), narration]
     case 'quotation': return [h('party', 'Party', { fixed: true }), number, date, h('validtill', 'Valid till'), narration]
     default: return [h('party', 'Party', { fixed: true }), number, date, h('type', 'Type (Credit / Cash)'), h('store', 'Store')]
@@ -255,8 +255,8 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const { can } = useAccess()
   const storeList = stores.data ?? []
   const storeId = store || storeList.find((w) => w.is_default)?.id || storeList[0]?.id || ''
-  // A sale or a purchase return takes stock out of the chosen store, so only what that store holds is offered.
-  const outflow = Boolean(kind) && (kind === 'bill' || kind === 'purchase_return')
+  // A sale, a purchase return or a stock issue takes stock out of the chosen store, so only what that store holds is offered.
+  const outflow = Boolean(kind) && (kind === 'bill' || kind === 'purchase_return' || kind === 'issue')
   const stockHere = useQuery(`erp-sb-stock-${storeId}`, () => erp.stock({ warehouse_id: storeId }), { enabled: outflow && Boolean(storeId) })
   const heldHere = useMemo(() => {
     const m = new Map<string, number>()
@@ -411,6 +411,11 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
     date: <label className="sb-f" style={{ gridColumn: 'span 2' }}><span>Date{star('date')}</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" /></label>,
     store: <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Store{star('store')}</span>
       <select value={storeId} onChange={(e) => { setStore(e.target.value); setLots({}) }} aria-label="Store">{storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>,
+    outstanding: (() => {
+      const l = party?.kind === 'ledger' ? party.ledger : null
+      const shown = l ? `${rupees(Number(l.balance || 0))}${Number(l.balance || 0) ? (l.balance_type === 'cr' ? ' Cr' : ' Dr') : ''}` : ''
+      return <label className="sb-f" style={{ gridColumn: 'span 2' }}><span>Outstanding</span><input readOnly value={shown} placeholder="—" style={{ textAlign: 'right' }} aria-label="Outstanding" title="The party's balance on the ledger" /></label>
+    })(),
     narration: <label className="sb-f" style={{ gridColumn: 'span 5' }}><span>Narration{star('narration')}</span><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" aria-label="Narration" /></label>,
     value: <label className="sb-f" style={{ gridColumn: 'span 4' }}><span>Value</span><input readOnly value={rupees(totals.amount)} style={{ textAlign: 'right' }} aria-label="Value" /></label>,
     against: (
@@ -549,12 +554,26 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
       {cardy && (
         <div className="sof-panels" style={{ gridTemplateAreas: "'a sum'", gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 360px)', padding: '16px 16px 12px' }}>
           <section className="pof-sec sdt sof-p-a">
-            <header className="pof-sec-head"><h3>{pur && !pret ? 'Bill details' : issue ? (recv ? 'Receive details' : 'Issue details') : 'Return details'}</h3></header>
+            <header className="pof-sec-head"><h3>{ret ? 'Item details' : pur && !pret ? 'Bill details' : issue ? (recv ? 'Receive details' : 'Issue details') : 'Return details'}</h3></header>
+            {ret ? (() => {
+              const it = rows[cur]?.item ?? null
+              const x = it as unknown as { code?: string; hsn_sac?: string | null; gst_percent?: string; available_qty?: string; is_stocked?: boolean; uom?: string; sale_price?: string; standard_cost?: string } | null
+              return it && x ? (
+                <dl className="sdt-dl">
+                  <dt>Item</dt><dd title={it.name}>{it.name}{x.code && <small> ({x.code})</small>}</dd>
+                  <dt>HSN / GST</dt><dd>{x.hsn_sac || '—'} · {Number(x.gst_percent || 0)}%</dd>
+                  <dt>Stock</dt><dd>{x.is_stocked ? `${Number(x.available_qty || 0)} ${x.uom ?? ''}` : 'Not stocked'}</dd>
+                  <dt>Rates</dt><dd>Sale {rupees(Number(x.sale_price || 0))} · Purchase {rupees(Number(x.standard_cost || 0))}</dd>
+                </dl>
+              ) : <p className="muted-sm" style={{ margin: 0 }}>Move to an item row to see its stock and rates.</p>
+            })() : null}
+            {!ret && (<>
             {issue
               ? <p className="muted-sm" style={{ margin: 0 }}>{recv ? `Received from ${recvFrom.trim() || '—'}` : `Issued to ${storeList.find((w) => w.id === storeId)?.name ?? '—'}`}. Items are valued at their cost, with no GST. This records the {recv ? 'receipt' : 'issue'}; stock levels and ledgers are not changed by it yet.</p>
               : pur && !pret
               ? <p className="muted-sm" style={{ margin: 0 }}>{supInv ? `Supplier invoice ${supInv}.` : 'Add the supplier\u2019s own invoice number when you have it.'} {type === 'credit' ? 'A credit bill falls due after the supplier\u2019s credit days.' : 'A cash bill has no due date.'} Stock and the supplier's balance are not changed by a purchase bill yet.</p>
               : <p className="muted-sm" style={{ margin: 0 }}>{against ? `Against bill ${against}.` : 'Not linked to a bill — pick one with Against bill when you can.'} {pret ? 'Saving takes the returned quantity out of the chosen store, so it cannot be more than the good stock there.' : `Stock and the party's balance are not changed by a sale return yet.`}</p>}
+            </>)}
           </section>
           <section className="pof-sec sof-p-sum">
             <header className="pof-sec-head"><h3>Charges &amp; tax summary</h3></header>

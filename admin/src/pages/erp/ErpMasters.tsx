@@ -332,7 +332,7 @@ const ITEM_SECTIONS: FieldSection[] = [
 // Code and name are what the server requires of an item. The tax rates, unit and
 // warranty always hold a value, so they can be moved or hidden but never "mandatory".
 const ITEM_FIELDS: FieldDef[] = [
-  { key: 'code', label: 'Reference / SKU', section: 'basic', fixed: true },
+  { key: 'code', label: 'Reference / SKU', section: 'basic', initial: 'mandatory' },
   { key: 'name', label: 'Item name', section: 'basic', fixed: true },
   { key: 'category', label: 'Category', section: 'basic' },
   { key: 'uom', label: 'Unit', section: 'basic', optionalOnly: true },
@@ -395,13 +395,13 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
   const cost = Number(form.standard_cost || 0)
   const price = Number(form.sale_price || 0)
   const margin = cost > 0 && price > 0 ? ((price - cost) / price) * 100 : null
-  const ready = Boolean(String(form.code).trim() && String(form.name).trim())
 
   const incl = price * (1 + Number(gst) / 100)
 
   const fields = useFieldModes('erp-item-form', ITEM_FIELDS)
   const fm = fields.mode
   const rq = (key: string) => fm(key) === 'mandatory'
+  const ready = Boolean((fm('code') !== 'mandatory' || String(form.code).trim()) && String(form.name).trim())
   const emptyField: Record<string, boolean> = {
     category: !category.trim(),
     barcode: goods && !value('barcode').trim(),
@@ -418,10 +418,10 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
   }
   const missing = Object.keys(emptyField).some((k) => fm(k) === 'mandatory' && emptyField[k])
   const fieldNodes: Record<string, ReactNode> = {
-    code: (
-      <Field icon={<IconGrid size={13} />} label="Reference / SKU *">
+    code: fm('code') !== 'hide' && (
+      <Field icon={<IconGrid size={13} />} label={`Reference / SKU${rq('code') ? ' *' : ''}`}>
         <input value={value('code')} onChange={(e) => set('code', e.target.value.toUpperCase())}
-          placeholder="e.g. CAM-4MP-01" maxLength={40} autoFocus={!item} className="itx-mono" />
+          placeholder={rq('code') ? 'e.g. CAM-4MP-01' : 'Made automatically if left blank'} maxLength={40} autoFocus={!item} className="itx-mono" />
       </Field>
     ),
     name: (

@@ -12,7 +12,7 @@ import ImportExport, { type IoColumn } from '../../components/ImportExport'
 import { IconSliders } from '../../components/Icons'
 import { crm } from '../crm/api'
 import TreeSelect from '../../components/TreeSelect'
-import { Dialog, Field, newestFirst, useAccess, useRun } from './parts'
+import { Dialog, Field, SearchSelect, newestFirst, useAccess, useRun } from './parts'
 
 import { erp, rupees, type AccountGroup, type Ledger, type Salesman } from './api'
 import { SalesmanForm } from './ErpSalesmen'
@@ -514,12 +514,13 @@ export function LedgerForm({ ledger, known, initialGroup, onClose, onSaved }: { 
     station: (
       <Field label="Station" required hint="Town or city, from the geography master">
         <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
-          <select value={f.station} onChange={(e) => pickTown(e.target.value)} aria-label="Station">
-            <option value="">{towns.loading ? 'Loading…' : 'Choose station'}</option>
-            {/* A station already on the ledger that is not on the list still has to show. */}
-            {f.station && !(towns.data ?? []).some((x) => x.name === f.station) && <option value={f.station}>{f.station}</option>}
-            {(towns.data ?? []).filter((x) => x.is_active !== false).map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
-          </select>
+          <SearchSelect label="Station" value={f.station} onChange={pickTown}
+            placeholder={towns.loading ? 'Loading…' : 'Choose station'}
+            options={[
+              // A station already on the ledger that is not on the list still has to show.
+              ...(f.station && !(towns.data ?? []).some((x) => x.name === f.station) ? [{ value: f.station, label: f.station }] : []),
+              ...(towns.data ?? []).filter((x) => x.is_active !== false).map((x) => ({ value: x.name, label: x.name })),
+            ]} />
           <button type="button" className="btn vw-refresh" title="Add a town" aria-label="Add a town" onClick={() => setAddingTown(true)}>
             <IconPlus size={14} />
           </button>

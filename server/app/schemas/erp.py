@@ -52,7 +52,8 @@ class WarehouseIn(_In):
 
 
 class ItemIn(_In):
-    code: str = Field(min_length=1, max_length=40)
+    #: Left blank, the item is given the next generated code when it is saved.
+    code: str = Field(default="", max_length=40)
     name: str = Field(min_length=1, max_length=200)
     description: str | None = None
     item_type: Literal["goods", "service"] = "goods"

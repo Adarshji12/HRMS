@@ -282,6 +282,9 @@ def save_item(
             )
     if payload.purchase_gst_percent is None:
         payload.purchase_gst_percent = payload.gst_percent
+    if not payload.code.strip():
+        # No code given: an existing item keeps its own, a new one gets the next in the series.
+        payload.code = row.code if row_id and row.code else next_number(db, viewer.org_id, "ITM", date.today()).replace("/", "-")
     for field, value in payload.model_dump().items():
         setattr(row, field, value.strip().upper() if field == "code" else value)
     db.add(row)

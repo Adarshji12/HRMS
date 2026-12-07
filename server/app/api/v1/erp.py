@@ -1039,6 +1039,11 @@ def cancel_invoice(invoice_id: uuid.UUID, payload: S.ReasonIn, viewer: CurrentUs
     return billing.cancel_invoice(db, viewer, invoice_id, payload.reason, request=request)
 
 
+@router.post("/invoices/{invoice_id}/uncancel")
+def uncancel_invoice(invoice_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return billing.uncancel_invoice(db, viewer, invoice_id, request=request)
+
+
 @router.delete("/invoices/{invoice_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 def delete_invoice(invoice_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Request) -> Response:
     billing.delete_draft(db, viewer, invoice_id, request=request)

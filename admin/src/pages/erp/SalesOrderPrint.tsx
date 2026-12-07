@@ -36,7 +36,7 @@ function orderFacts(so: SalesOrder): Array<[string, string]> {
   const named = (list: [string, string][], key?: string | null) => list.find(([k]) => k === key)?.[1] ?? null
   const facts: Array<[string, string | null | undefined]> = [
     ['Order no.', so.number], ['Order date', longDate(so.order_date)], ['Delivery date', longDate(so.required_by)],
-    ['Place of supply', so.place_of_supply], ['Payment terms', so.payment_terms], ['Customer PO', so.customer_po_number],
+    ['Place of supply', so.place_of_supply], ['Payment terms', so.payment_terms], ['Party Order', so.customer_po_number],
     ['PO date', longDate(so.customer_po_date)], ['Reference', so.reference], ['Salesperson', so.salesperson_name],
     ['Delivery mode', named(DELIVERY_MODES, so.delivery_mode)], ['Delivery terms', so.delivery_terms],
     ['Freight terms', named(FREIGHT_TERMS, so.freight_terms)], ['Transporter', so.transporter_name],

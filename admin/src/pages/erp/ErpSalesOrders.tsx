@@ -88,11 +88,9 @@ const SO_COLUMNS: SoColumn[] = [
   { key: 'grand_total', label: 'Order value', sort: 'grand_total', num: true, className: 'crm-num', td: (so) => <b className="pol-amt">{rupees(so.grand_total)}</b> },
   { key: 'invoiced', label: 'Invoiced', sort: 'invoiced', num: true, className: 'crm-num', td: (so) => <>{rupees(so.invoiced_total)}</> },
   { key: 'pending', label: 'Pending', sort: 'pending', num: true, td: (so) => <>{Number(so.pending_amount) > 0 ? rupees(so.pending_amount) : '—'}</> },
-  { key: 'approval', label: 'Approval', sort: 'approval',
-    td: (so) => <span className={`crm-state crm-state-${APPROVAL[so.approval_status][1]}`}>{approvalText(so)}</span> },
   { key: 'delivery', label: 'Delivery status', sort: 'delivery',
     td: (so) => <span className={`crm-state crm-state-${DELIVERY[so.delivery_status][1]}`}>{DELIVERY[so.delivery_status][0]}</span> },
-  { key: 'customer_po', label: 'Customer PO', initial: false, td: (so) => <>{so.customer_po_number || muted}</> },
+  { key: 'customer_po', label: 'Party Order', initial: false, td: (so) => <>{so.customer_po_number || muted}</> },
   { key: 'quotation', label: 'Quotation', initial: false, td: (so) => <>{so.quotation_number || muted}</> },
   { key: 'salesperson', label: 'Salesperson', initial: false, td: (so) => <>{so.salesperson_name || muted}</> },
   { key: 'status', label: 'Status', initial: false, td: (so) => <>{label(so.status)}</> },
@@ -106,7 +104,7 @@ const SO_SECTIONS: FieldSection[] = [
 // Only the header; the item grid, milestones and attachments stay as they are. The
 // customer is the one thing the server insists on.
 const SO_FIELDS: FieldDef[] = [
-  { key: 'customer', label: 'Customer', section: 'head', fixed: true },
+  { key: 'customer', label: 'Customer', section: 'head', initial: 'mandatory' },
   { key: 'site_id', label: 'Site', section: 'head', initial: 'hide' },
   { key: 'so_number', label: 'SO no. (assigned automatically)', section: 'head', optionalOnly: true },
   { key: 'order_date', label: 'Date', section: 'head', initial: 'mandatory' },
@@ -115,7 +113,7 @@ const SO_FIELDS: FieldDef[] = [
   { key: 'place_of_supply', label: 'Supply (place of supply)', section: 'head', initial: 'hide' },
   { key: 'payment', label: 'Payment terms', section: 'head', initial: 'hide' },
   { key: 'required_by', label: 'Delivery date', section: 'head' },
-  { key: 'customer_po_number', label: 'Customer PO', section: 'head' },
+  { key: 'customer_po_number', label: 'Party Order', section: 'head' },
   { key: 'customer_po_date', label: 'PO date', section: 'head', initial: 'hide' },
   { key: 'customer_po_value', label: 'PO value', section: 'head', initial: 'hide' },
   { key: 'reference', label: 'Reference', section: 'head', initial: 'hide' },
@@ -147,7 +145,7 @@ const approvalText = (so: SalesOrder) =>
 /** Every column, the amounts as numbers, for whoever takes the list to Excel. */
 function orderSheet(rows: SalesOrder[]) {
   const n = (v: string | null | undefined) => Number(v ?? 0)
-  const header = ['Sales order no.', 'Order date', 'Delivery date', 'Customer', 'GSTIN', 'Customer PO', 'Quotation', 'Order type', 'Priority',
+  const header = ['Sales order no.', 'Order date', 'Delivery date', 'Customer', 'GSTIN', 'Party Order', 'Quotation', 'Order type', 'Priority',
     'Salesperson', 'Order value', 'Invoiced amount', 'Pending amount', 'Approval status', 'Delivery status', 'Status']
   const data = rows.map((o) => [
     o.number, o.order_date, o.required_by ?? '', o.customer_name, o.customer_gstin ?? '', o.customer_po_number ?? '', o.quotation_number ?? '',
@@ -193,6 +191,7 @@ export default function ErpSalesOrders() {
   const seller = can('can_manage_sales_orders')
   const [view, setView] = useState<'new' | 'list' | null>(params.get('open') ? 'list' : null)
   const [editing, setEditing] = useState<SalesOrder | null>(null)
+  const [viewing, setViewing] = useState<SalesOrder | null>(null)
   const [fresh, setFresh] = useState(0)
   const [saved, setSaved] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ so: SalesOrder; top: number; left: number } | null>(null)
@@ -218,14 +217,15 @@ export default function ErpSalesOrders() {
     const t = setTimeout(() => setSaved(null), 6000)
     return () => clearTimeout(t)
   }, [saved])
-  const shown = editing ? 'edit' : view ?? 'list'
+  const shown = editing || viewing ? 'edit' : view ?? 'list'
 
   if (!loaded) return <CrmPage><Loading /></CrmPage>
   const orderForm = (shown === 'new' || shown === 'edit') && seller ? (
     <ErpFormPage>
-      <SalesOrderPage key={editing?.id ?? `new-${fresh}`} so={editing}
-        onClose={() => { if (editing) setEditing(null); setView('list') }}
-        onShowAll={() => { setEditing(null); setView('list') }}
+      <SalesOrderPage key={`${viewing ? 'v-' : ''}${(viewing ?? editing)?.id ?? `new-${fresh}`}`} so={viewing ?? editing} readOnly={Boolean(viewing)}
+        onEdit={viewing && viewing.status === 'draft' ? () => { setEditing(viewing); setViewing(null) } : undefined}
+        onClose={() => { setViewing(null); if (editing) setEditing(null); setView('list') }}
+        onShowAll={() => { setViewing(null); setEditing(null); setView('list') }}
         onSaved={(order, submitted) => {
           setEditing(null); setView('list'); list.reload()
           setSaved(submitted ? `${order.number} was submitted for approval.` : `${order.number} was saved as a draft. Open it any time from the Draft tab to edit or submit it.`)
@@ -329,7 +329,7 @@ export default function ErpSalesOrders() {
   }
   function openMenu(so: SalesOrder, button: HTMLElement) {
     const box = button.getBoundingClientRect()
-    const tall = 222
+    const tall = 262
     setMenu({ so, left: Math.max(8, box.right - 200), top: box.bottom + tall + 8 > window.innerHeight ? box.top - tall - 4 : box.bottom + 4 })
   }
 
@@ -478,6 +478,7 @@ export default function ErpSalesOrders() {
         <>
           <div className="ivl-filter-scrim" onClick={() => setMenu(null)} />
           <div className="ivl-export-menu sol-menu" role="menu" style={{ top: menu.top, left: menu.left }}>
+            <button type="button" role="menuitem" disabled={menu.so.status !== 'draft' || !seller} title={editBlock(menu.so, seller) ?? undefined} onClick={() => { setEditing(menu.so); setMenu(null) }}><IconEdit size={14} /> Edit</button>
             <button type="button" role="menuitem" onClick={() => { setPrinting(menu.so); setMenu(null) }}><IconPrinter size={14} /> Print</button>
             <button type="button" role="menuitem" onClick={() => { void download(menu.so); setMenu(null) }}><IconDownload size={14} /> Download PDF</button>
             {(() => {
@@ -506,7 +507,7 @@ export default function ErpSalesOrders() {
             before={<>
               <button className="btn" disabled={so.status !== 'draft' || !seller} title={editBlock(so, seller) ?? undefined}
                 onClick={() => { setPrinting(null); setEditing(so) }}><IconEdit size={15} /> Edit</button>
-              <button className="btn" onClick={() => { setPrinting(null); setOpenId(so.id) }}><IconSheet size={15} /> Details</button>
+              <button className="btn" onClick={() => { setPrinting(null); setViewing(so) }}><IconSheet size={15} /> Details</button>
             </>}
             after={<>
               <button className="btn ip-danger" disabled={Boolean(cancelBlk)} title={cancelBlk ?? undefined}
@@ -745,8 +746,10 @@ function SoItems({ lines, onChange, items }: {
 /** The sales order, as a full page: order details, items, the tax summary,
  *  delivery & terms, milestones, notes and attachments — then Save draft or
  *  Submit for approval. Editing a draft opens the same page. */
-function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
+function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
   so: SalesOrder | null; onClose: () => void; onSaved: (so: SalesOrder, submitted: boolean) => void; onShowAll: () => void
+  /** Details: the same page, nothing editable; Edit (drafts) opens it for changes. */
+  readOnly?: boolean; onEdit?: () => void
 }) {
   const { user } = useAuth()
   const items = useItems()
@@ -776,7 +779,6 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
      submit) must not make the next click create a second order. */
   const [stored, setStored] = useState<SalesOrder | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const [confirming, setConfirming] = useState<null | 'draft' | 'submit'>(null)
   const [askNext, setAskNext] = useState<{ order: SalesOrder; submitted: boolean } | null>(null)
   const next = useQuery(`erp-so-next-${head.order_date}`, () => erp.nextSoNumber(head.order_date || todayISO()))
@@ -951,15 +953,11 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
   const headNodes: Record<string, ReactNode> = {
     customer: (
         <div className={`sb-f ${sites.length > 0 && fm('site_id') !== 'hide' ? 'c4' : 'c6'} sof-cust`}>
-          <span>Customer <b className="pof-req">*</b></span>
+          <span>Customer{star('customer')}</span>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flex: 1, minWidth: 0 }}>
             <button type="button" onClick={() => setPickerOpen(true)}
               style={{ flex: 1, minWidth: 0, textAlign: 'left', border: 0, background: 'transparent', boxShadow: 'none', padding: 0, height: 'auto', font: 'inherit', fontSize: 13.5, fontWeight: 600, cursor: 'pointer', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {customer ? customer.customer_name : <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>Select party… (F3)</span>}
-            </button>
-            <button type="button" disabled={!customer} onClick={() => setDetailsOpen(true)}
-              style={{ border: 0, borderLeft: '1px solid var(--border)', background: 'transparent', boxShadow: 'none', padding: '0 0 0 10px', height: 'auto', font: 'inherit', fontSize: 12.5, fontWeight: 600, color: customer ? 'var(--brand)' : 'var(--text-muted)', cursor: customer ? 'pointer' : 'default' }}>
-              Bill details
             </button>
           </div>
         </div>
@@ -1031,8 +1029,8 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
     ),
     customer_po_number: fm('customer_po_number') !== 'hide' && (
         <label className="sb-f c3">
-          <span>Customer PO{star('customer_po_number')}</span>
-          <input value={head.customer_po_number} maxLength={60} aria-label="Customer PO no." onChange={(e) => set('customer_po_number', e.target.value)} placeholder="e.g. PO-4501-778" />
+          <span>Party Order{star('customer_po_number')}</span>
+          <input value={head.customer_po_number} maxLength={60} aria-label="Party Order no." onChange={(e) => set('customer_po_number', e.target.value)} placeholder="e.g. PO-4501-778" />
         </label>
     ),
     customer_po_date: fm('customer_po_date') !== 'hide' && (
@@ -1170,22 +1168,22 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
     fields.orderOf(section).map((key) => <Fragment key={key}>{panelNodes[key]}</Fragment>)
 
   return (
-    <div className="sb sb-themed sof" onKeyDown={(e) => { if (e.key === 'F3') { e.preventDefault(); setPickerOpen(true) } }}>
+    <div className={`sb sb-themed sof${readOnly ? ' sb-viewonly' : ''}`} onKeyDown={(e) => { if (e.key === 'F3') { e.preventDefault(); setPickerOpen(true) } }}>
       <div className="sb-bar">
         <span className="sb-bar-icon" aria-hidden><IconSheet size={17} /></span>
         <div className="sb-bar-text">
-          <h2 className="sb-title">{so ? `Edit ${so.number}` : stored ? `Edit ${stored.number}` : 'New sales order'}</h2>
+          <h2 className="sb-title">{so && readOnly ? so.number : so ? `Edit ${so.number}` : stored ? `Edit ${stored.number}` : 'New sales order'}</h2>
           <span className="sb-bar-status">
             <i className={so || stored ? 'is-draft' : 'is-new'} />
-            {so || stored ? 'Draft' : 'New · not saved yet'}
+            {so && readOnly ? (so.status === 'draft' ? 'Draft' : titleCase(so.status.replace(/_/g, ' '))) : so || stored ? 'Draft' : 'New · not saved yet'}
             {so?.quotation_number && <> · From quotation {so.quotation_number}</>}
             {filled.length > 0 && <> · {filled.length} line{filled.length === 1 ? '' : 's'}</>}
           </span>
         </div>
         <span className="sb-bar-gap" />
-        <small className="sof-req-note">Fields marked <b className="pof-req">*</b> are required</small>
-        <FieldSettings defs={SO_FIELDS} sections={SO_SECTIONS} modes={fields.modes} order={fields.order}
-          onSave={fields.save} onReset={fields.reset} />
+        {!readOnly && <small className="sof-req-note">Fields marked <b className="pof-req">*</b> are required</small>}
+        {!readOnly && <FieldSettings defs={SO_FIELDS} sections={SO_SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} />}
         <button type="button" className="btn btn-sm" onClick={onShowAll}><IconSheet size={14} /> All sales orders</button>
       </div>
 
@@ -1306,7 +1304,7 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
               onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files) }}>
               <IconPlus size={16} />
               <b>Drag &amp; drop files here, or click to upload</b>
-              <small>Customer PO copy, drawings, BOQ — PDF, JPG, PNG · max 5 MB each</small>
+              <small>Party Order copy, drawings, BOQ — PDF, JPG, PNG · max 5 MB each</small>
             </button>
             <input ref={fileInput} type="file" multiple accept="image/*,application/pdf" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
             {fileError && <small className="pof-err">{fileError}</small>}
@@ -1338,26 +1336,20 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll }: {
 
       <footer className="pof-page-foot">
         <span className="pof-page-total">Order total <b>{rupees(Math.round(total * 100) / 100)}</b></span>
-        {error && <span className="error">{error}</span>}
-        {problem ? <span className="sof-hint">{problem}</span> : <span className="sof-ok">Ready to save</span>}
+        {!readOnly && error && <span className="error">{error}</span>}
+        {!readOnly && (problem ? <span className="sof-hint">{problem}</span> : <span className="sof-ok">Ready to save</span>)}
         <span className="crm-push" />
-        <button className="btn" disabled={busy} onClick={onClose}>{so ? 'Cancel' : 'Clear'}</button>
-        <button className="btn" disabled={!ready} onClick={() => setConfirming('draft')}>{busy ? 'Saving…' : 'Save as draft'}</button>
-        <button className="btn btn-primary" disabled={!ready} onClick={() => setConfirming('submit')}><IconCheck size={14} /> Save Sale Order</button>
+        {readOnly ? <>
+          <button className="btn" onClick={onClose}>Close</button>
+          {onEdit && <button className="btn btn-primary" onClick={onEdit}><IconEdit size={14} /> Edit</button>}
+        </> : <>
+          <button className="btn" disabled={busy} onClick={onClose}>{so ? 'Cancel' : 'Clear'}</button>
+          <button className="btn" disabled={!ready} onClick={() => setConfirming('draft')}>{busy ? 'Saving…' : 'Save as draft'}</button>
+          <button className="btn btn-primary" disabled={!ready} onClick={() => setConfirming('submit')}><IconCheck size={14} /> Save Sale Order</button>
+        </>}
       </footer>
       {pickerOpen && <PartyPicker noWalkin customers={all} onClose={() => setPickerOpen(false)}
         onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer') { setFresh((f) => [...f, p.customer]); pickCustomer(p.customer.customer_id, p.customer) } }} />}
-      {detailsOpen && (
-        <Dialog title="Bill Details" subtitle={customer?.customer_name} onClose={() => setDetailsOpen(false)}
-                footer={<button className="btn btn-primary" onClick={() => setDetailsOpen(false)}>Done</button>}>
-          <div style={{ display: 'grid', gap: 10, padding: '4px 2px' }}>
-            <Field label="Party order no."><input value={head.customer_po_number} placeholder="The customer's order number" onChange={(e) => set('customer_po_number', e.target.value)} /></Field>
-            <Field label="Order date"><input type="date" value={head.customer_po_date} onChange={(e) => set('customer_po_date', e.target.value)} /></Field>
-            <Field label="Delivery date"><input type="date" value={head.required_by} min={head.order_date} onChange={(e) => set('required_by', e.target.value)} /></Field>
-            <Field label="Bill remark"><input value={head.notes} placeholder="Optional" onChange={(e) => set('notes', e.target.value)} /></Field>
-          </div>
-        </Dialog>
-      )}
       {confirming && (
         <AskBox title="Save this sale order?" sub={`Total ${rupees(Math.round(total * 100) / 100)}`} yes="Yes" busy={busy} error={error}
           onYes={() => { const submit = confirming === 'submit'; setConfirming(null); save(submit) }} onNo={() => setConfirming(null)} />
@@ -1835,7 +1827,7 @@ function OrderDrawer({ id, flash, onClose, onEdit, onChanged }: { id: string; fl
               <Detail label="Order date"><FullDate iso={so.order_date} /></Detail>
               <Detail label="Required by"><FullDate iso={so.required_by} /></Detail>
               <Detail label="Order type">{typeLabel}</Detail>
-              <Detail label="Customer PO">{so.customer_po_number ? `${so.customer_po_number}${so.customer_po_date ? ` · ${fullDate(so.customer_po_date)}` : ''}` : null}</Detail>
+              <Detail label="Party Order">{so.customer_po_number ? `${so.customer_po_number}${so.customer_po_date ? ` · ${fullDate(so.customer_po_date)}` : ''}` : null}</Detail>
               <Detail label="PO value">{so.customer_po_value ? rupees(so.customer_po_value) : null}</Detail>
               <Detail label="Reference">{so.reference}</Detail>
               <Detail label="Place of supply">{so.place_of_supply ? `${so.place_of_supply}${so.is_interstate ? ' (IGST)' : ''}` : null}</Detail>

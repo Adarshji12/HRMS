@@ -281,3 +281,17 @@
 .sb-viewonly :is(.sb-head, .sb-grid, .sb-more, .sb-lines-bar, .sb-foot, .pof-page-foot) :is(input, select, textarea, .sb-del, button) { pointer-events: none; }
 .sb-viewonly .pof-page-foot button, .sb-viewonly .sb-foot .btn { pointer-events: auto; }
 .sb-viewonly .sb-del { display: none; }
+
+/* Sales order Details: the order page with nothing editable. */
+.sof.sb-viewonly :is(.sof-p-sum, .sof-p-ms, .sof-p-notes, .sof-p-files, .sof-fields, .sof-stack, .sof-ms, .sof-notes, .sof-drop) :is(input, select, textarea, button) { pointer-events: none; }
+.sof.sb-viewonly .sof-file-name { pointer-events: auto; }
+.sof.sb-viewonly .sof-drop { display: none; }
+
+/* Stock issue / receive: all the header fields, Value included, on one row. */
+.sb-themed.sbe.stk .sb-head { flex-wrap: nowrap; }
+.sb-themed.sbe.stk .sb-head > .sb-f, .sb-themed.sbe.stk .sb-head > .sb-f:first-child { flex: 1 1 0; min-width: 0; }
+.sb-themed.sbe.stk .sb-head > .sb-f:first-child, .sb-themed.sbe.stk .sb-head > .sb-f:nth-child(4) { flex: 1.4 1 0; }
+@media (max-width: 1000px) { .sb-themed.sbe.stk .sb-head { flex-wrap: wrap; } .sb-themed.sbe.stk .sb-head > .sb-f { flex: 1 1 170px; } }
+
+/* Purchase order Details: the same page, nothing editable. */
+.sb-viewonly :is(.pof-sec, .poi, .pos) :is(input, select, textarea, button):not(.sof-file-name) { pointer-events: none; }

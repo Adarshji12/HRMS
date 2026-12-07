@@ -10,7 +10,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconCard, IconCheck, IconClose, IconDownload, IconFilter, IconEdit, IconFolder, IconPlus, IconPrinter, IconSearch, IconSheet, IconSliders, IconTrash, IconUser } from '../../components/Icons'
+import { IconCard, IconCheck, IconClose, IconDownload, IconFilter, IconEdit, IconFolder, IconPlus, IconPrinter, IconReturn, IconSearch, IconSheet, IconSliders, IconTrash, IconUser } from '../../components/Icons'
 import { erp, erpError, qtyText, rupees, type CustomerAccount, type Invoice, type InvoiceReceipt, type Item, type SalesOrder, type Walkin } from './api'
 import { PartyPicker, PendingOrders, WalkinDetails, type PendingLine } from './ErpSaleBill'
 import AskBox from './AskBox'
@@ -183,7 +183,7 @@ export function rangeDates(r: DateRange): [string, string] {
 function invoiceSheet(rows: Invoice[]) {
   const n = (v: string | null | undefined) => Number(v ?? 0)
   const header = ['Number', 'Type', 'Status', 'Payment status', 'Invoice date', 'Due date', 'Days overdue', 'Customer', 'GSTIN',
-    'Place of supply', 'Customer PO', 'Sales order', 'Salesperson', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Cess', 'Round off',
+    'Place of supply', 'Party Order', 'Sales order', 'Salesperson', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Cess', 'Round off',
     'Grand total', 'Received', 'Credited', 'Balance due', 'Payment reference', 'E-way bill', 'Vehicle', 'Credit against', 'Reason']
   const tax = (i: Invoice) => i.status === 'posted' && i.kind !== 'proforma' && i.kind !== 'credit_note'
   const data = rows.map((i) => [
@@ -217,7 +217,7 @@ const BILL_FIELDS: FieldDef[] = [
   { key: 'delivery_date', label: 'Delivery date', section: 'more' },
   { key: 'recipient_bank', label: 'Recipient bank', section: 'more' },
   { key: 'payment_reference', label: 'Payment reference', section: 'more' },
-  { key: 'customer_po_number', label: 'Customer PO number', section: 'order' },
+  { key: 'customer_po_number', label: 'Party Order number', section: 'order' },
   { key: 'reverse_charge', label: 'Reverse charge', section: 'order', optionalOnly: true },
   { key: 'dispatch_doc_number', label: 'Dispatch doc. no.', section: 'transport' },
   { key: 'transporter_name', label: 'Transporter name', section: 'transport' },
@@ -281,7 +281,7 @@ const INVOICE_COLUMNS: InvoiceColumn[] = [
   { key: 'kind', label: 'Type', initial: false, td: (i) => <>{INV_TITLE[i.kind] ?? i.kind}</> },
   { key: 'gstin', label: 'Party GSTIN', initial: false, td: (i) => <>{i.gstin ?? INV_DASH}</> },
   { key: 'order', label: 'Sales order', initial: false, td: (i) => <>{i.order_number ?? INV_DASH}</> },
-  { key: 'po', label: 'Customer PO', initial: false, td: (i) => <>{i.customer_po_number ?? INV_DASH}</> },
+  { key: 'po', label: 'Party Order', initial: false, td: (i) => <>{i.customer_po_number ?? INV_DASH}</> },
   { key: 'salesperson', label: 'Salesperson', initial: false, td: (i) => <>{i.salesperson_name ?? INV_DASH}</> },
   { key: 'place', label: 'Place of supply', initial: false, td: (i) => <>{i.place_of_supply ?? INV_DASH}</> },
   { key: 'created_by', label: 'Created by', initial: false, td: (i) => <>{i.created_by_name ?? INV_DASH}</> },
@@ -533,7 +533,7 @@ function InvoiceList({ kind, onOpen, onNew }: {
             </tr></thead>
             <tbody>{rows.map((i) => {
               const st = payState(i)
-              const canEdit = biller && i.status === 'draft' && editableKinds.includes(i.kind)
+              const canEdit = biller && (i.status === 'draft' || (i.status === 'posted' && Number(i.amount_received) + Number(i.amount_credited) === 0)) && editableKinds.includes(i.kind)
               return (
                 <tr key={i.id} onClick={() => onOpen(i.id)} className={`is-${st}`}>
                   {columns.visible.map((c) => {
@@ -661,7 +661,7 @@ function addDays(iso: string, days: number): string {
  *  and the company when there is one — two customers of one company stay
  *  two names, not the same company twice. */
 const partyLabel = (c: CustomerAccount) =>
-  [c.contact_name || c.customer_name, c.customer_code, c.customer_name !== c.contact_name ? c.customer_name : null]
+  [c.contact_name || c.customer_name, c.customer_name !== c.contact_name ? c.customer_name : null]
     .filter(Boolean).join(' · ')
 
 const GST_RATES = ['0', '5', '12', '18', '28']
@@ -1096,7 +1096,8 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
     const saved = await erp.saveInvoice(payload(), target)
     setConfirming(false)
     try {
-      setSavedBill(await erp.postInvoice(saved.id))
+      // An already-posted invoice keeps its number and stays posted when it is edited.
+      setSavedBill(saved.status === 'posted' ? saved : await erp.postInvoice(saved.id))
     } catch (err) {
       // Refused at posting (stock, credit hold…): do not leave a draft behind that nobody asked for.
       if (!editing) await erp.deleteInvoice(saved.id).catch(() => undefined)
@@ -1226,7 +1227,6 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
         <div className="sb-f sb-f-billno">
           <span>Bill no.</span>
           <em title="The next number in the series — issued when the bill is saved">{nextNo.data?.number ?? '—'}</em>
-          <small className="sb-next">next</small>
         </div>
     ),
     bill_type: fm('bill_type') !== 'hide' && (
@@ -1292,7 +1292,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
           </label>
     ),
     customer_po_number: fm('customer_po_number') !== 'hide' && (
-              <label><span>Customer PO number{star('customer_po_number')}</span>
+              <label><span>Party Order number{star('customer_po_number')}</span>
                 <input value={transport.customer_po_number} maxLength={60} placeholder="e.g. PO-4501-778"
                   onChange={(e) => setT('customer_po_number', e.target.value)} /></label>
     ),
@@ -1350,11 +1350,11 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
         <span className="sb-bar-icon" aria-hidden><IconSheet size={17} /></span>
         <div className="sb-bar-text">
           <h2 className="sb-title">
-            {editing ? 'Edit draft bill' : copy ? 'New bill (copy)' : kind === 'proforma' ? 'Proforma bill' : 'Sale bill'}
+            {editing ? (invoice?.status === 'posted' ? 'Edit bill' : 'Edit draft bill') : copy ? 'New bill (copy)' : kind === 'proforma' ? 'Proforma bill' : 'Sale bill'}
           </h2>
           <span className="sb-bar-status">
             <i className={editing ? 'is-draft' : 'is-new'} />
-            {editing ? 'Draft · not posted' : copy && invoice?.number ? `Copy of ${invoice.number}` : 'New · not saved yet'}
+            {editing ? (invoice?.status === 'posted' ? `Posted · ${invoice.number}` : 'Draft · not posted') : copy && invoice?.number ? `Copy of ${invoice.number}` : 'New · not saved yet'}
             {filled.length > 0 && <> · {filled.length} line{filled.length === 1 ? '' : 's'}</>}
           </span>
         </div>
@@ -1713,7 +1713,7 @@ function InvoiceDocument({ inv }: { inv: Invoice }) {
           <div><dt>Place of supply</dt><dd>{inv.place_of_supply || '—'}</dd></div>
           {inv.order_number && <div><dt>Sales order</dt><dd>{inv.order_number}</dd></div>}
           {inv.delivery_date && <div><dt>Delivery date</dt><dd><DateText iso={inv.delivery_date} /></dd></div>}
-          {inv.customer_po_number && <div><dt>Customer PO</dt><dd>{inv.customer_po_number}</dd></div>}
+          {inv.customer_po_number && <div><dt>Party Order</dt><dd>{inv.customer_po_number}</dd></div>}
           {inv.reverse_charge && <div><dt>Reverse charge</dt><dd>Yes</dd></div>}
           {inv.salesperson_name && <div><dt>Salesperson</dt><dd>{inv.salesperson_name}</dd></div>}
         </dl>
@@ -1891,13 +1891,19 @@ export function InvoiceDrawer({ id, onOpen, onClose, onChanged }: { id: string; 
           <IconDownload size={14} /> PDF
         </button>
         {biller && inv.kind !== 'credit_note' && <button className="btn btn-sm" onClick={() => setEditing('copy')}><IconPlus size={14} /> Duplicate</button>}
-        {biller && draft && editableKinds.includes(inv.kind) && <button className="btn btn-sm" onClick={() => setEditing('edit')}><IconEdit size={14} /> Edit</button>}
+        {biller && editableKinds.includes(inv.kind) && (draft || (inv.status === 'posted' && paidIn === 0)) && <button className="btn btn-sm" onClick={() => setEditing('edit')}><IconEdit size={14} /> Edit</button>}
 
         {cancellable && (
           <button className="btn btn-sm ivv-danger" disabled={paidIn > 0}
             title={paidIn > 0 ? 'Money is received against it — raise a credit note instead' : 'A posted invoice is cancelled, not deleted — its number stays in the series'}
             onClick={() => setPrompt({ title: `Cancel ${inv.number}`, hint: 'The invoice stays on record marked Cancelled, and stops counting as owed.', act: (r) => erp.cancelInvoice(inv.id, r) })}>
             <IconClose size={14} /> Cancel invoice
+          </button>
+        )}
+        {inv.status === 'cancelled' && isTax && approver && (
+          <button className="btn btn-sm" disabled={busy} title="Put this invoice back as posted, with its number"
+            onClick={() => void run(async () => { await erp.uncancelInvoice(inv.id); q.reload(); onChanged() }, 'The invoice could not be brought back')}>
+            <IconReturn size={14} /> Uncancel
           </button>
         )}
         {inv.kind !== 'credit_note' && (() => {
@@ -1918,10 +1924,6 @@ export function InvoiceDrawer({ id, onOpen, onClose, onChanged }: { id: string; 
         {inv.status === 'submitted' && inv.kind === 'credit_note' && inv.created_by !== user?.id && (
           <DecideBar onDecide={async (a, n) => { await erp.decideCreditNote(inv.id, a, n); q.reload(); onChanged() }} />
         )}
-        {inv.status === 'posted' && isTax && Number(inv.outstanding) > 0 && biller && <>
-          <button className="btn btn-sm" onClick={() => setCrediting(true)}>Credit note</button>
-          <button className="btn btn-sm btn-primary" onClick={() => setPaying(true)}><IconCard size={14} /> Record payment</button>
-        </>}
         {draft && biller && (
           <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void run(() => erp.postInvoice(inv.id))}><IconCheck size={14} /> Post &amp; number</button>
         )}
@@ -1958,9 +1960,6 @@ export function InvoiceDrawer({ id, onOpen, onClose, onChanged }: { id: string; 
                   {Number(inv.amount_credited) > 0 && <><dt>Credited</dt><dd>{rupees(inv.amount_credited)}</dd></>}
                   <dt>Due date</dt><dd><DateText iso={inv.due_date} /></dd>
                 </dl>
-                {Number(inv.outstanding) > 0 && biller && (
-                  <button className="btn btn-primary ivv-wide" onClick={() => setPaying(true)}><IconCard size={14} /> Record payment</button>
-                )}
               </section>
             )}
             <section className="ivv-card">

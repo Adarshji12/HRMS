@@ -256,7 +256,7 @@ export default function InvoicePrint({ inv, onClose }: { inv: Invoice; onClose: 
               {inv.original_number && <div><dt>Against invoice</dt><dd>{inv.original_number}</dd></div>}
               {inv.delivery_date && <div><dt>Delivery date</dt><dd>{longDate(inv.delivery_date)}</dd></div>}
               {inv.salesperson_name && <div><dt>Salesperson</dt><dd>{inv.salesperson_name}</dd></div>}
-              {inv.customer_po_number && <div><dt>Customer PO</dt><dd>{inv.customer_po_number}</dd></div>}
+              {inv.customer_po_number && <div><dt>Party Order</dt><dd>{inv.customer_po_number}</dd></div>}
               {inv.payment_reference && <div><dt>Payment ref.</dt><dd>{inv.payment_reference}</dd></div>}
               <div><dt>Reverse charge</dt><dd>{inv.reverse_charge ? 'Yes' : 'No'}</dd></div>
             </dl>

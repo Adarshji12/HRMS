@@ -44,7 +44,7 @@ export default function DispatchChallan({ so, dispatch, onClose }: { so: SalesOr
     ['Challan no.', dispatch.number],
     ['Date', day(dispatch.dispatch_date)],
     ['Sales order', so.number],
-    ...(so.customer_po_number ? [['Customer PO', so.customer_po_number] as [string, string]] : []),
+    ...(so.customer_po_number ? [['Party Order', so.customer_po_number] as [string, string]] : []),
     ['From warehouse', dispatch.warehouse ?? '—'],
     ['Transporter', dispatch.transporter ?? '—'],
     ['Vehicle no.', dispatch.vehicle_no ?? '—'],

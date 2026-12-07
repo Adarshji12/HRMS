@@ -109,6 +109,7 @@ export default function ErpPurchaseOrders() {
   const [params, setParams] = useSearchParams()
   const [openId, setOpenId] = useState<string | null>(params.get('open'))
   const [editing, setEditing] = useState<PurchaseOrder | 'new' | null>(null)
+  const [viewing, setViewing] = useState<PurchaseOrder | null>(null)
   const [exporting, setExporting] = useState(false)
   const [filtering, setFiltering] = useState(false)
   const submitting = useRun(() => list.reload())
@@ -123,14 +124,15 @@ export default function ErpPurchaseOrders() {
   const buyer = can('can_manage_procurement')
   const [view, setView] = useState<'new' | 'list' | null>(params.get('open') ? 'list' : null)
   const [fresh, setFresh] = useState(0)
-  const shown = editing ? 'edit' : view ?? 'list'
+  const shown = editing || viewing ? 'edit' : view ?? 'list'
 
   if (!loaded) return <CrmPage><Loading /></CrmPage>
-  const orderForm = (shown === 'new' || shown === 'edit') && buyer ? (
+  const orderForm = (shown === 'new' || shown === 'edit') && (buyer || viewing) ? (
     <ErpFormPage>
-      <PoForm key={editing && editing !== 'new' ? editing.id : `new-${fresh}`} po={editing && editing !== 'new' ? editing : null}
-        onClose={() => { setEditing(null); setView('list') }}
-        onShowAll={() => { setEditing(null); setView('list') }}
+      <PoForm key={`${viewing ? 'v-' : ''}${viewing ? viewing.id : editing && editing !== 'new' ? editing.id : `new-${fresh}`}`} po={viewing ?? (editing && editing !== 'new' ? editing : null)}
+        readOnly={Boolean(viewing)} onEdit={viewing && viewing.status === 'draft' && buyer ? () => { setEditing(viewing); setViewing(null) } : undefined}
+        onClose={() => { setViewing(null); setEditing(null); setView('list') }}
+        onShowAll={() => { setViewing(null); setEditing(null); setView('list') }}
         onSaved={(saved) => { setEditing(null); setView('list'); list.reload(); setNotice(saved.status === 'submitted' ? `${saved.number} was saved and sent for approval.` : `${saved.number} was saved as a draft.`) }} />
     </ErpFormPage>
   ) : null
@@ -265,11 +267,13 @@ export default function ErpPurchaseOrders() {
                   <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                     <div className="crm-row-actions itl-actions">
                       {po.status === 'draft' && buyer && <>
-                        <button className="crm-icon-btn" title="Edit draft" aria-label={`Edit ${po.number}`} onClick={() => setEditing(po)}><IconEdit size={14} /></button>
                         <button className="crm-icon-btn pol-send" title="Submit for approval" aria-label={`Submit ${po.number}`} disabled={submitting.busy}
                           onClick={() => void submitting.run(() => erp.submitPurchaseOrder(po.id), 'Could not submit')}><IconCheck size={14} /></button>
                       </>}
                       <RowMenu label={`More actions for ${po.number}`} items={[
+                        { label: 'Edit', icon: <IconEdit size={14} />, disabled: !buyer || po.status !== 'draft',
+                          hint: !buyer ? 'You cannot edit orders' : po.status === 'draft' ? undefined : 'An approved order changes by amendment, not by editing',
+                          onClick: () => setEditing(po) },
                         { label: 'Print', icon: <IconPrinter size={14} />, onClick: () => setPrinting(po) },
                         { label: 'Download PDF', icon: <IconDownload size={14} />, onClick: () => {
                           setPdfError(null)
@@ -298,7 +302,7 @@ export default function ErpPurchaseOrders() {
             before={<>
               <button className="btn" disabled={po.status !== 'draft' || !buyer} title={po.status !== 'draft' ? 'Only a draft is edited' : undefined}
                 onClick={() => { setPrinting(null); setEditing(po) }}><IconEdit size={15} /> Edit</button>
-              <button className="btn" onClick={() => { setPrinting(null); setOpenId(po.id) }}><IconSheet size={15} /> Details</button>
+              <button className="btn" onClick={() => { setPrinting(null); setViewing(po) }}><IconSheet size={15} /> Details</button>
             </>}
             after={<>
               <button className="btn ip-danger" disabled={!canCancel} title={canCancel ? undefined : 'This order cannot be cancelled'}
@@ -726,8 +730,10 @@ const PO_FIELDS: FieldDef[] = [
 /** The purchase order, as a full page in the family of the sale bill and the
  *  sales order: a top bar, boxed header fields, the items, then panels. Editing
  *  a draft opens the same page. */
-function PoForm({ po, onClose, onSaved, onShowAll }: {
+function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
   po: PurchaseOrder | null; onClose: () => void; onSaved: (po: PurchaseOrder) => void; onShowAll: () => void
+  /** Details: the same page, nothing editable; Edit (drafts) opens it for changes. */
+  readOnly?: boolean; onEdit?: () => void
 }) {
   const { user } = useAuth()
   const defaults = useQuery('crm-quotation-defaults', () => crm.quotationDefaults())
@@ -961,21 +967,21 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
 
   const total = lines.reduce((t, l) => t + priceLine(l).amount, 0) + Number(head.freight || 0) + Number(head.other_charges || 0)
   return (
-    <div className="sb sb-themed sof">
+    <div className={`sb sb-themed sof${readOnly ? ' sb-viewonly' : ''}`}>
       <div className="sb-bar">
         <span className="sb-bar-icon" aria-hidden><IconSheet size={17} /></span>
         <div className="sb-bar-text">
-          <h2 className="sb-title">{po ? `Edit ${po.number}` : stored ? `Edit ${stored.number}` : 'New purchase order'}</h2>
+          <h2 className="sb-title">{po && readOnly ? po.number : po ? `Edit ${po.number}` : stored ? `Edit ${stored.number}` : 'New purchase order'}</h2>
           <span className="sb-bar-status">
             <i className={po || stored ? 'is-draft' : 'is-new'} />
-            {po ? `Draft · revision ${po.revision}` : stored ? 'Draft' : 'New · not saved yet'}
+            {po && readOnly ? `${po.status.charAt(0).toUpperCase()}${po.status.slice(1).replace(/_/g, ' ')} · revision ${po.revision}` : po ? `Draft · revision ${po.revision}` : stored ? 'Draft' : 'New · not saved yet'}
             {filled.length > 0 && <> · {filled.length} line{filled.length === 1 ? '' : 's'}</>}
           </span>
         </div>
         <span className="sb-bar-gap" />
-        <small className="sof-req-note">Fields marked <b className="pof-req">*</b> are required</small>
-        <FieldSettings defs={PO_FIELDS} sections={PO_SECTIONS} modes={fields.modes} order={fields.order}
-          onSave={fields.save} onReset={fields.reset} />
+        {!readOnly && <small className="sof-req-note">Fields marked <b className="pof-req">*</b> are required</small>}
+        {!readOnly && <FieldSettings defs={PO_FIELDS} sections={PO_SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} />}
         <button type="button" className="btn btn-sm" onClick={onShowAll}><IconSheet size={14} /> All purchase orders</button>
       </div>
 
@@ -1062,14 +1068,19 @@ function PoForm({ po, onClose, onSaved, onShowAll }: {
 
       <footer className="pof-page-foot">
         <span className="pof-page-total">PO total <b>{rupees(r2(total))}</b></span>
-        {error && <span className="error">{error}</span>}
-        {problem ? <span className="sof-hint">{problem}</span> : <span className="sof-ok">Ready to save</span>}
+        {!readOnly && error && <span className="error">{error}</span>}
+        {!readOnly && (problem ? <span className="sof-hint">{problem}</span> : <span className="sof-ok">Ready to save</span>)}
         <span className="crm-push" />
-        <button className="btn" disabled={busy} onClick={onClose}>{po ? 'Cancel' : 'Clear'}</button>
-        <button className="btn" disabled={!ready} onClick={() => save()}>{busy ? 'Saving…' : 'Save as draft'}</button>
-        <button className="btn btn-primary" disabled={!ready} onClick={() => save(true)} title="Saves the order and sends it to an approver">
-          <IconCheck size={14} /> Save Purchase Order
-        </button>
+        {readOnly ? <>
+          <button className="btn" onClick={onClose}>Close</button>
+          {onEdit && <button className="btn btn-primary" onClick={onEdit}><IconEdit size={14} /> Edit</button>}
+        </> : <>
+          <button className="btn" disabled={busy} onClick={onClose}>{po ? 'Cancel' : 'Clear'}</button>
+          <button className="btn" disabled={!ready} onClick={() => save()}>{busy ? 'Saving…' : 'Save as draft'}</button>
+          <button className="btn btn-primary" disabled={!ready} onClick={() => save(true)} title="Saves the order and sends it to an approver">
+            <IconCheck size={14} /> Save Purchase Order
+          </button>
+        </>}
       </footer>
       {pickerOpen && <PartyPicker supplier onClose={() => setPickerOpen(false)}
         onPick={(p) => { setPickerOpen(false); if (p.kind === 'ledger') setHead((h) => ({ ...h, ledger_id: p.ledger.id, vendor_id: '' })) }} />}

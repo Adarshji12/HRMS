@@ -357,10 +357,23 @@ def save_manual(db: Session, viewer: User, payload: S.InvoiceIn, invoice_id: uui
         customer_id = walkins.billing_customer(db, viewer.org_id).id
     if so is not None and so.customer_id != customer_id:
         raise ErpError("wrong_customer", "That order belongs to a different customer.")
+    kept = None
     if invoice_id:
         inv = get_owned(db, ErpInvoice, viewer.org_id, invoice_id, "invoice")
-        if inv.status != InvoiceStatus.DRAFT.value or inv.kind not in ("service", "proforma"):
-            raise ErpError("not_editable", "Only a draft service or proforma invoice is edited.", 409)
+        if inv.kind not in ("service", "proforma"):
+            raise ErpError("not_editable", "Only a service or proforma invoice is edited.", 409)
+        if inv.status == InvoiceStatus.POSTED.value:
+            # A posted invoice nobody has paid yet can still be corrected. It keeps its number and its posting; its
+            # stock is taken back and re-taken for the new lines. Money received or credited stops it: that is a credit note.
+            if inv.amount_received > 0 or inv.amount_credited > 0:
+                raise ErpError("settled", "Money is received or credited against this invoice, so it cannot be edited — raise a credit note.", 409)
+            if db.scalar(select(func.count()).select_from(ErpInvoice).where(
+                    ErpInvoice.original_invoice_id == inv.id, ErpInvoice.status.in_(_LIVE_CREDIT))):
+                raise ErpError("settled", "A credit note is issued against this invoice, so it cannot be edited.", 409)
+            kept = (inv.number, inv.posted_by, inv.posted_at, inv.created_by, inv.id, inv.number)
+            doc_stock.reverse(db, viewer, ref_type="invoice", ref_id=inv.id, ref_number=inv.number, reason=f"Invoice {inv.number} edited")
+        elif inv.status != InvoiceStatus.DRAFT.value:
+            raise ErpError("not_editable", f"A {inv.status} invoice is not edited.", 409)
         _unclaim(db, inv)
         db.delete(inv)
         db.flush()
@@ -437,7 +450,16 @@ def save_manual(db: Session, viewer: User, payload: S.InvoiceIn, invoice_id: uui
     db.flush()
     if so is not None and payload.kind != "proforma":
         _within_order(db, so)
-    record_audit(db, viewer, "invoice.drafted", inv, request=request, detail={"kind": inv.kind})
+    if kept is not None:
+        inv.number, inv.posted_by, inv.posted_at, inv.created_by = kept[0], kept[1], kept[2], kept[3]
+        inv.status = InvoiceStatus.POSTED.value
+        if inv.payment_ref_standard:
+            inv.payment_reference = inv.number
+        db.flush()
+        _take_stock(db, viewer, inv)
+        record_audit(db, viewer, "invoice.edited", inv, request=request, detail={"number": inv.number, "grand_total": str(inv.grand_total)})
+    else:
+        record_audit(db, viewer, "invoice.drafted", inv, request=request, detail={"kind": inv.kind})
     db.commit()
     return get_invoice(db, viewer, inv.id)
 
@@ -665,6 +687,36 @@ def cancel_invoice(db: Session, viewer: User, invoice_id: uuid.UUID, reason: str
     _unclaim(db, inv)
     doc_stock.reverse(db, viewer, ref_type="invoice", ref_id=inv.id, ref_number=inv.number, reason=f"Invoice {inv.number} cancelled")
     record_audit(db, viewer, "invoice.cancelled", inv, request=request, detail={"reason": inv.cancel_reason})
+    db.commit()
+    return get_invoice(db, viewer, inv.id)
+
+
+def uncancel_invoice(db: Session, viewer: User, invoice_id: uuid.UUID, request: Request | None = None) -> dict:
+    """Put a cancelled invoice back as posted, with its number: its order claims and stock are taken again."""
+    require(viewer, "can_approve_billing")
+    inv = get_owned(db, ErpInvoice, viewer.org_id, invoice_id, "invoice")
+    if inv.status != InvoiceStatus.CANCELLED.value or inv.kind == InvoiceKind.CREDIT_NOTE.value:
+        raise ErpError("not_cancelled", "Only a cancelled invoice is brought back.", 409)
+    from app.models.erp import ErpDispatchLine
+
+    for line in inv.lines:
+        if line.dispatch_line_id:
+            dl = db.get(ErpDispatchLine, line.dispatch_line_id)
+            if dl is not None:
+                dl.invoiced_qty = qty(dl.invoiced_qty + line.quantity)
+        if line.order_line_id and inv.kind != InvoiceKind.PROFORMA.value:
+            ol = db.get(ErpSalesOrderLine, line.order_line_id)
+            if ol is not None:
+                ol.invoiced_qty = qty(ol.invoiced_qty + line.quantity)
+    if inv.milestone_id:
+        ms = db.get(ErpBillingMilestone, inv.milestone_id)
+        if ms is not None and ms.invoice_id is None:
+            ms.status = MilestoneStatus.INVOICED.value
+            ms.invoice_id = inv.id
+    inv.status = InvoiceStatus.POSTED.value
+    inv.cancel_reason = None
+    _take_stock(db, viewer, inv)
+    record_audit(db, viewer, "invoice.uncancelled", inv, request=request, detail={"number": inv.number})
     db.commit()
     return get_invoice(db, viewer, inv.id)
 
