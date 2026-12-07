@@ -788,7 +788,23 @@ def save_purchase_order(
     if po_id:
         po = _get_po(db, viewer, po_id)
         if po.status != PoStatus.DRAFT.value:
-            raise ErpError("not_draft", "An approved order changes by amendment, not by editing.", 409)
+            # Editing a sent order reopens it: back to draft, one revision on, and it
+            # goes for approval again when saved. Nothing may be received against it.
+            if po.status not in (PoStatus.SUBMITTED.value, PoStatus.APPROVED.value,
+                                 PoStatus.ACKNOWLEDGED.value, PoStatus.REJECTED.value):
+                raise ErpError("not_editable", f"A {po.status.replace('_', ' ')} order is not edited.", 409)
+            if any(line.received_qty > 0 for line in po.lines):
+                raise ErpError("received", "Goods are already received against this order — short-close it and raise another.", 409)
+            if po.status in (PoStatus.APPROVED.value, PoStatus.ACKNOWLEDGED.value):
+                _release_requisition(db, po, only_pending=False)
+            if po.status != PoStatus.REJECTED.value:
+                po.revision += 1
+            reset_chain(db, po.id)
+            po.status = PoStatus.DRAFT.value
+            po.reviewed_by = po.reviewed_at = None
+            po.review_note = None
+            po.acknowledged_at = None
+            po.submitted_at = None
     else:
         po = ErpPurchaseOrder(
             org_id=viewer.org_id, created_by=viewer.id,

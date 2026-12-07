@@ -40,7 +40,7 @@ export interface ChainStep {
 export interface SaleBillLine {
   id: string; line_no: number; item_id: string | null; description: string; lot_no: string | null; quantity: string; free_qty: string
   uom: string | null; mrp: string; rate: string; discount_percent: string; discount_amount: string; gst_percent: string
-  taxable: string; tax: string; amount: string
+  taxable: string; tax: string; amount: string; po_line_id?: string | null
 }
 export interface Overview {
   month: string

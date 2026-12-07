@@ -30,6 +30,9 @@ def store_for(db: Session, org_id: uuid.UUID, preferred: uuid.UUID | None) -> Er
     return rows[0]
 
 
+ZERO_Q = Decimal("0")
+
+
 def move_lines(
     db: Session, viewer: User, *, lines: list[tuple[uuid.UUID | None, Decimal, Decimal | None]], direction: int,
     kind: MovementKind, ref_type: str, ref_id: uuid.UUID, ref_number: str | None, warehouse_id: uuid.UUID | None,
@@ -53,11 +56,23 @@ def move_lines(
 
 def reverse(db: Session, viewer: User, *, ref_type: str, ref_id: uuid.UUID, ref_number: str | None, reason: str) -> int:
     """Undo what a document moved, line for line."""
+    # What is still out there: every movement of the document, earlier reversals
+    # included, so a document edited or un-cancelled and then reversed again is not
+    # taken back twice.
     rows = list(db.scalars(select(ErpStockMovement).where(
-        ErpStockMovement.org_id == viewer.org_id, ErpStockMovement.ref_type == ref_type, ErpStockMovement.ref_id == ref_id,
-        ErpStockMovement.kind != MovementKind.REVERSAL.value)))
+        ErpStockMovement.org_id == viewer.org_id, ErpStockMovement.ref_type == ref_type, ErpStockMovement.ref_id == ref_id)))
+    net: dict[tuple, list] = {}
     for m in rows:
-        item = get_owned(db, ErpItem, viewer.org_id, m.item_id, "item")
-        stock.move(db, viewer, item=item, warehouse_id=m.warehouse_id, quantity=-m.quantity, kind=MovementKind.REVERSAL,
-                   ref_type=ref_type, ref_id=ref_id, ref_number=ref_number, unit_cost=m.unit_cost, reason=reason)
-    return len(rows)
+        entry = net.setdefault((m.item_id, m.warehouse_id), [ZERO_Q, m.unit_cost])
+        entry[0] += m.quantity
+        if m.kind != MovementKind.REVERSAL.value:
+            entry[1] = m.unit_cost
+    done = 0
+    for (item_id, warehouse_id), (quantity, unit_cost) in net.items():
+        if quantity == 0:
+            continue
+        item = get_owned(db, ErpItem, viewer.org_id, item_id, "item")
+        stock.move(db, viewer, item=item, warehouse_id=warehouse_id, quantity=-quantity, kind=MovementKind.REVERSAL,
+                   ref_type=ref_type, ref_id=ref_id, ref_number=ref_number, unit_cost=unit_cost, reason=reason)
+        done += 1
+    return done

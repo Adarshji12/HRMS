@@ -216,7 +216,7 @@ export default function ErpSale() {
     return (
       <CrmPage>
         <ManualInvoice inline invoice={editingBill} onClose={() => setEditingBill(null)} onShowAll={() => setEditingBill(null)}
-          onSaved={(inv) => { setReload((n) => n + 1); setEditingBill(null); setOpenId(inv.id) }} />
+          onSaved={(inv) => { setReload((n) => n + 1); setEditingBill(null); if (inv.status !== 'draft') setOpenId(inv.id) }} />
       </CrmPage>
     )
   }
@@ -224,7 +224,7 @@ export default function ErpSale() {
     return (
       <CrmPage>
         <ManualInvoice inline onClose={() => setBillOpen(false)} onShowAll={() => setBillOpen(false)}
-          onSaved={(inv) => { setReload((n) => n + 1); setBillOpen(false); setOpenId(inv.id) }} />
+          onSaved={(inv) => { setReload((n) => n + 1); setBillOpen(false); if (inv.status !== 'draft') setOpenId(inv.id) }} />
       </CrmPage>
     )
   }

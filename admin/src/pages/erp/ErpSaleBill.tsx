@@ -60,6 +60,7 @@ export default function ErpSaleBill({ kind = 'bill' }: { kind?: 'bill' | 'quotat
   const [view, setView] = useState<'new' | 'list' | null>(null)
   const [q, setQ] = useState('')
   const [shown, setShown] = useState<SaleBill | null>(null)
+  const [editBill, setEditBill] = useState<SaleBill | null>(null)
   const list = useQuery<SaleBill[]>(`erp-sale-bills-${kind}-${q}`, () => erp.saleBills({ q: q.trim() || undefined, doc_type: kind }))
   const rows = list.data ?? []
   const shownView = view ?? (!slim && loaded && can('can_manage_billing') ? 'new' : 'list')
@@ -83,6 +84,10 @@ export default function ErpSaleBill({ kind = 'bill' }: { kind?: 'bill' | 'quotat
       </CrmPage>
     )
   }
+  if (kind === 'purchase' && editBill) {
+    const done = () => { setEditBill(null); list.reload() }
+    return <CrmPage><ErpFormPage><SaleBillEntry popup kind="purchase" viewBill={editBill} editNow backLabel="All purchase bills" onClose={() => setEditBill(null)} onSaved={done} /></ErpFormPage></CrmPage>
+  }
   if (quote && shown) {
     return <CrmPage><ErpFormPage><SaleBillEntry popup kind="quotation" viewBill={shown} backLabel="All quotations" onClose={() => setShown(null)} onSaved={() => setShown(null)} /></ErpFormPage></CrmPage>
   }
@@ -91,7 +96,7 @@ export default function ErpSaleBill({ kind = 'bill' }: { kind?: 'bill' | 'quotat
       <CrmPage>
         {quote && <QuotationSwitch active="erp" />}
         <ErpDocList kind={kind as 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive'} word={word} rows={rows} loading={!list.data} error={list.error}
-          canNew={can('can_manage_billing')} onNew={() => setView('new')} onOpen={(b) => erp.saleBill(b.id).then(setShown)} />
+          canNew={can('can_manage_billing')} onNew={() => setView('new')} onOpen={(b) => erp.saleBill(b.id).then(setShown)} onEdit={can('can_manage_billing') ? (b) => void erp.saleBill(b.id).then(setEditBill) : undefined} />
         {shown && <BillView bill={shown} word={word} onClose={() => setShown(null)} />}
       </CrmPage>
     )
@@ -193,7 +198,7 @@ function rowAmount(r: Row, mode: '%' | '₹') {
 const cell: React.CSSProperties = { border: 0, background: 'transparent', width: '100%', padding: '6px 8px', font: 'inherit', outline: 'none' }
 const right: React.CSSProperties = { ...cell, textAlign: 'right' }
 
-export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false, popup = false, backLabel, viewBill }: { /** A saved document shown as the form, filled in and read-only. */ viewBill?: SaleBill; onClose: () => void; /** On a page of its own: the way back to the list, in the top bar. */ backLabel?: string; onSaved: (again: boolean) => void; kind?: 'bill' | 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive'; inline?: boolean; /** In a popup: no page chrome, themed cards. */ popup?: boolean }) {
+export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false, popup = false, backLabel, viewBill, editNow }: { /** A saved document shown as the form, filled in and read-only. */ viewBill?: SaleBill; /** Open it ready for changes. */ editNow?: boolean; onClose: () => void; /** On a page of its own: the way back to the list, in the top bar. */ backLabel?: string; onSaved: (again: boolean) => void; kind?: 'bill' | 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive'; inline?: boolean; /** In a popup: no page chrome, themed cards. */ popup?: boolean }) {
   const quote = kind === 'quotation'
   const ret = kind === 'return' || kind === 'purchase_return'
   const recv = kind === 'receive'
@@ -203,13 +208,13 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const rp = ret || pur
   const slim = quote || ret || issue || pur
   const word = quote ? 'Quotation' : pret ? 'Purchase Return' : ret ? 'Sale Return' : recv ? 'Stock Receive' : issue ? 'Stock Issue' : pur ? 'Purchase Bill' : 'Sale Bill'
-  const [supInv, setSupInv] = useState('')
+  const [supInv, setSupInv] = useState(viewBill?.supplier_inv_no ?? '')
   const [recvFrom, setRecvFrom] = useState('')
   const pl = pur || issue
   const defs = useMemo(() => headerFields(kind), [kind])
   const fields = useFieldModes(`erp-doc-${kind}`, defs)
   const cardy = rp || (issue && popup)
-  const [supInvDate, setSupInvDate] = useState(todayISO())
+  const [supInvDate, setSupInvDate] = useState(viewBill?.supplier_inv_date ?? todayISO())
   const [against, setAgainst] = useState('')
   const [cur, setCur] = useState(0)
   // The number this document will be given when it is saved: generated, not typed.
@@ -227,7 +232,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const [validTill, setValidTill] = useState(() => viewBill?.valid_till ?? daysFromTodayISO(15))
   const [confirming, setConfirming] = useState(false)
   /** A saved quotation opens read-only; Edit unlocks it. */
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(Boolean(editNow))
   const [viewStatus, setViewStatus] = useState(viewBill?.status ?? 'open')
   const readOnly = Boolean(viewBill) && !editing
   const [askNext, setAskNext] = useState<SaleBill | null>(null)
@@ -241,11 +246,11 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const [againstOrders, setAgainstOrders] = useState<string[]>([])
   const [walkinOpen, setWalkinOpen] = useState(false)
   const [date, setDate] = useState(viewBill?.bill_date ?? todayISO())
-  const [type, setType] = useState<'credit' | 'cash'>('credit')
-  const [store, setStore] = useState('')
+  const [type, setType] = useState<'credit' | 'cash'>(viewBill?.bill_type ?? 'credit')
+  const [store, setStore] = useState(viewBill?.warehouse_id ?? '')
   const [mode, setMode] = useState<'%' | '₹'>('%')
   const [rows, setRows] = useState<Row[]>(() => viewBill
-    ? (viewBill.lines ?? []).map((l) => ({ ...blankRow(), text: l.description, qty: String(num(l.quantity)), free: num(l.free_qty) ? String(num(l.free_qty)) : '', uom: l.uom ?? '', mrp: l.mrp, rate: String(num(l.rate)), dis: num(l.discount_percent) ? String(num(l.discount_percent)) : '', gst: String(num(l.gst_percent)) }))
+    ? (viewBill.lines ?? []).map((l) => ({ ...blankRow(), poLine: l.po_line_id ?? undefined, text: l.description, qty: String(num(l.quantity)), free: num(l.free_qty) ? String(num(l.free_qty)) : '', uom: l.uom ?? '', mrp: l.mrp, rate: String(num(l.rate)), dis: num(l.discount_percent) ? String(num(l.discount_percent)) : '', gst: String(num(l.gst_percent)) }))
     : Array.from({ length: rp ? 5 : MIN_ROWS }, blankRow))
   const [focus, setFocus] = useState<number | null>(null)       // the row whose item box is open
   const [hot, setHot] = useState(0)
@@ -265,6 +270,14 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   }, [stockHere.data])
   const goods = useMemo(() => (itemsQ.data ?? []).filter((i) => i.is_active && (pur || recv ? i.can_be_purchased !== false : i.can_be_sold !== false)
     && (!outflow || !stockHere.data || !i.is_stocked || (heldHere.get(i.id) ?? 0) > 0)), [itemsQ.data, pur, recv, outflow, stockHere.data, heldHere])
+  // A saved document's lines carry the item's id; once the item list is in, the item picker shows each one.
+  useEffect(() => {
+    if (!viewBill || !itemsQ.data) return
+    const byId = new Map(itemsQ.data.map((i) => [i.id, i]))
+    setRows((cur) => cur.some((r, i) => !r.item && viewBill.lines?.[i]?.item_id && byId.has(viewBill.lines[i].item_id!))
+      ? cur.map((r, i) => { const it = r.item ? null : byId.get(viewBill.lines?.[i]?.item_id ?? ''); return it ? { ...r, item: it } : r })
+      : cur)
+  }, [viewBill, itemsQ.data])
   const itemOptions: PickOption[] = useMemo(() => goods.map((g) => ({ value: g.id, label: `${g.code} · ${g.name}`,
     hint: [g.hsn_sac && `HSN ${g.hsn_sac}`, `₹${num(g.standard_cost || g.sale_price).toLocaleString('en-IN')} / ${g.uom}`].filter(Boolean).join(' · ') })), [goods])
   const partyName = viewBill ? viewBill.party_name : !party ? '' : party.kind === 'ledger' ? party.ledger.name : party.walkin?.name ?? 'Walk-in Customer'
@@ -364,13 +377,13 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
 
   function ask() { if (!blocked && !readOnly) setConfirming(true) }
 
-  function save(after?: 'send' | 'preview') {
+  function save(after?: 'send' | 'preview', draft = false) {
     if (blocked) return
     setConfirming(false)
     void run(async () => {
       const lineItemIds = new Map((viewBill?.lines ?? []).map((l) => [l.description, l.item_id]))
       const made = await (viewBill ? (b: Record<string, unknown>) => erp.updateQuotation(viewBill.id, b) : erp.createSaleBill)({
-        doc_type: kind, valid_till: quote ? validTill || undefined : undefined,
+        doc_type: kind, ...(draft ? { draft: true } : {}), valid_till: quote ? validTill || undefined : undefined,
         bill_date: date, bill_type: type, against_number: ret ? against || undefined : undefined,
         ...(kind === 'purchase' ? { supplier_inv_no: supInv.trim() || undefined, supplier_inv_date: supInvDate || undefined } : {}),
         warehouse_id: issue && !recv ? undefined : storeId || undefined, notes: notes || undefined,
@@ -396,8 +409,8 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const star = (k: string) => (fields.mode(k) === 'mandatory' && !defs.find((d) => d.key === k)?.fixed ? <b style={{ color: 'var(--danger-text, #c0392b)' }}> *</b> : null)
   const headNodes: Record<string, ReactNode> = {
     party: recv ? (
-      <label className="sb-f" style={{ gridColumn: 'span 6' }}><span>Received from <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
-        <input value={recvFrom} maxLength={160} onChange={(e) => setRecvFrom(e.target.value)} placeholder="Name, department or place" aria-label="Received from" /></label>
+      <label className="sb-f" style={{ gridColumn: 'span 6', cursor: 'pointer' }} onClick={() => setPickerOpen(true)}><span>Received from <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
+        <input readOnly value={recvFrom} placeholder="Select party… (F3)" style={{ cursor: 'pointer' }} onFocus={() => !recvFrom && setPickerOpen(true)} aria-label="Received from" /></label>
     ) : issue ? (
       <label className="sb-f" style={{ gridColumn: 'span 6' }}><span>Issued to</span>
         <select value={storeId} onChange={(e) => setStore(e.target.value)} aria-label="Issued to">{storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
@@ -439,15 +452,15 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         <span className="sb-bar-icon" aria-hidden><IconSheet size={17} /></span>
         <div className="sb-bar-text">
           <h2 className="sb-title">{word}</h2>
-          <span className="sb-bar-status">{viewBill ? <><i />{viewBill.number} · {({ sent: 'Sent', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', failed: 'Failed to send' } as Record<string, string>)[viewStatus] ?? 'Open'}{editing ? ' · editing' : ''}</> : <><i className="is-new" />New · not saved yet</>}</span>
+          <span className="sb-bar-status">{viewBill ? <><i />{viewBill.number} · {!quote ? (viewBill.status === 'draft' ? 'Draft' : 'Saved') : (({ sent: 'Sent', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', failed: 'Failed to send' } as Record<string, string>)[viewStatus] ?? 'Open')}{editing ? ' · editing' : ''}</> : <><i className="is-new" />New · not saved yet</>}</span>
         </div>
         <span className="sb-bar-gap" />
         <FieldSettings defs={defs} sections={[{ id: 'header', label: 'Details' }]} modes={fields.modes} order={fields.order} onSave={fields.save} onReset={fields.reset} />
         {popup && backLabel && <button type="button" className="btn btn-sm" onClick={onClose}><IconArrowLeft size={14} /> {backLabel}</button>}
         {viewBill && can('can_manage_billing') && (editing
-          ? <SaveMenu busy={busy || !!blocked} decided={false} label="Save changes" onSave={ask} onSend={() => save('send')} onPreview={() => save('preview')} />
+          ? !quote ? <button type="button" className="btn btn-sm btn-primary" disabled={busy || !!blocked} onClick={ask}>{busy ? 'Saving…' : 'Save changes'}</button> : <SaveMenu busy={busy || !!blocked} decided={false} label="Save changes" onSave={ask} onSend={() => save('send')} onPreview={() => save('preview')} />
           : <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}><IconEdit size={14} /> Edit</button>)}
-        {viewBill && can('can_manage_billing') && (
+        {viewBill && quote && can('can_manage_billing') && (
           <select className="btn btn-sm" aria-label="Mark as" value="" disabled={busy}
                   onChange={(e) => { const v = e.target.value; if (v) void run(async () => { await erp.setQuotationStatus(viewBill.id, v); setViewStatus(v) }, 'The status could not be changed') }}>
             <option value="">Mark as…</option><option value="sent">Sent</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option>
@@ -600,6 +613,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
           {cardy
             ? <button className="btn" onClick={() => { setRows(Array.from({ length: MIN_ROWS }, blankRow)); setParty(null); setAgainst(''); setAgainstOrders([]); setNotes(''); setSupInv(''); setRecvFrom('') }}>Clear</button>
             : <button className="btn" onClick={onClose}>{viewBill ? 'Close' : 'Cancel'}</button>}
+          {kind === 'purchase' && (!viewBill || (editing && viewBill.status === 'draft')) && <button className="btn" disabled={busy || !!blocked} onClick={() => save(undefined, true)} title="Keeps the bill without receiving the stock">Save as draft</button>}
           {(!viewBill || editing) && <button className="btn btn-primary" disabled={busy || !!blocked} onClick={ask}>{busy ? 'Saving…' : viewBill ? 'Save changes' : `Save ${word} (Ctrl+S)`}</button>}
         </div>
       )}
@@ -654,7 +668,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         onClose={() => setBillPick(false)} onPick={(b) => { setBillPick(false); void bringIn(b) }} />}
       {confirming && <AskBox title={`Save this ${quote ? 'quotation' : pret ? 'purchase return' : ret ? 'sale return' : pur ? 'purchase bill' : 'bill'}?`} sub={`Total ${rupees(totals.amount)}`} yes="Yes" onYes={() => save()} onNo={() => setConfirming(false)} />}
       {askNext && <AskBox title={`${word} ${askNext.number} saved`} sub={`${rupees(askNext.grand_total)} · Enter the next one? (N opens this one)`} yes="Yes" onYes={() => onSaved(true)} onNo={() => onSaved(false)} />}
-      {pickerOpen && <PartyPicker supplier={pur} onClose={() => setPickerOpen(false)} onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer' || p.kind === 'row') return; setParty(p); if (p.kind === 'walkin') setWalkinOpen(true); if (pur && p.kind === 'ledger') void offerPending(p.ledger.id) }} />}
+      {pickerOpen && <PartyPicker supplier={pur} onClose={() => setPickerOpen(false)} onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer' || p.kind === 'row') return; if (recv) { if (p.kind === 'ledger') setRecvFrom(p.ledger.name); else if (p.kind === 'walkin') setRecvFrom(p.walkin?.name ?? 'Walk-in Customer'); return } setParty(p); if (p.kind === 'walkin') setWalkinOpen(true); if (pur && p.kind === 'ledger') void offerPending(p.ledger.id) }} />}
       {pending && <PendingOrders party={party?.kind === 'ledger' ? party.ledger.name : ''} orders={pending} onClose={() => setPending(null)} onBring={(os) => { setPending(null); bringOrders(os) }} />}
       {walkinOpen && <WalkinDetails current={party?.kind === 'walkin' ? party.walkin : null} onClose={() => setWalkinOpen(false)} onDone={(w) => { setWalkinOpen(false); setParty({ kind: 'walkin', walkin: w }) }} />}
     </div>

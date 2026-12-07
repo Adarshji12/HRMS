@@ -23,7 +23,7 @@ const dash = <span className="sl-dim">—</span>
 
 type Col = ColumnDef & { td: (b: SaleBill, index: number) => React.ReactNode; className?: string; thClass?: string }
 
-export default function ErpDocList({ kind, word, rows, loading, error, canNew, onNew, onOpen }: {
+export default function ErpDocList({ kind, word, rows, loading, error, canNew, onNew, onOpen, onEdit }: {
   kind: 'quotation' | 'return' | 'issue' | 'purchase' | 'purchase_return' | 'receive'
   word: string
   rows: SaleBill[]
@@ -32,6 +32,8 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
   canNew: boolean
   onNew: () => void
   onOpen: (b: SaleBill) => void
+  /** Opens the document for changes; left out when this person cannot edit. */
+  onEdit?: (b: SaleBill) => void
 }) {
   const pret = kind === 'purchase_return'
   const ret = kind === 'return' || pret
@@ -72,11 +74,11 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
       { key: 'balance', label: 'Balance', thClass: 'sl-r', className: 'sl-r', td: (b: SaleBill) => <>{rupees(b.balance ?? b.grand_total)}</> },
       { key: 'due', label: 'Due Date', td: (b: SaleBill) => <>{b.due_date ? <DateText iso={b.due_date} /> : dash}</> },
     ] : []),
-    { key: 'status', label: 'Status', td: (b) => <span className={`sl-pill ${pur ? 'sl-pill-good' : 'sl-pill-warn'}`}>{pur ? 'Saved' : b.status === 'open' ? 'Open' : b.status}</span> },
+    { key: 'status', label: 'Status', td: (b) => <span className={`sl-pill ${pur ? (b.status === 'draft' ? 'sl-pill-idle' : 'sl-pill-good') : 'sl-pill-warn'}`}>{pur ? (b.status === 'draft' ? 'Draft' : 'Saved') : b.status === 'open' ? 'Open' : b.status}</span> },
     ...(pur ? [{ key: 'actions', label: 'Action', thClass: 'sl-c', className: 'sl-c', td: (b: SaleBill) => (
       <span onClick={(e) => e.stopPropagation()}>
         <RowMenu vertical label={`More actions for ${b.number}`} items={[
-          { label: 'Edit', icon: <IconEdit size={14} />, disabled: true, hint: 'A saved purchase bill cannot be edited yet', onClick: () => undefined },
+          { label: 'Edit', icon: <IconEdit size={14} />, disabled: !onEdit, hint: onEdit ? undefined : 'You cannot edit bills', onClick: () => onEdit?.(b) },
         ]} />
       </span>
     ) }] : []),

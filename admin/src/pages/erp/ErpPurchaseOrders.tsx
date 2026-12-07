@@ -44,6 +44,15 @@ const PO_STATUS: [string, string][] = [
 const poInitials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 
 /** Ordered vs received across the lines, as a share. */
+/** Why an order cannot be edited, or null when it can: a sent order is edited by reopening it,
+ *  which sends it for approval again; once goods are received against it, it is not. */
+function editBlock(po: PurchaseOrder, buyer: boolean): string | null {
+  if (!buyer) return 'You cannot edit orders'
+  if (!['draft', 'submitted', 'approved', 'acknowledged', 'rejected'].includes(po.status)) return `A ${po.status.replace(/_/g, ' ')} order is not edited`
+  if (po.lines.some((l) => Number(l.received_qty) > 0)) return 'Goods are already received against it — short-close it and raise another'
+  return null
+}
+
 function receivedShare(po: PurchaseOrder) {
   const ordered = po.lines.reduce((t, l) => t + Number(l.quantity || 0), 0)
   const got = po.lines.reduce((t, l) => t + Number(l.received_qty || 0), 0)
@@ -130,7 +139,7 @@ export default function ErpPurchaseOrders() {
   const orderForm = (shown === 'new' || shown === 'edit') && (buyer || viewing) ? (
     <ErpFormPage>
       <PoForm key={`${viewing ? 'v-' : ''}${viewing ? viewing.id : editing && editing !== 'new' ? editing.id : `new-${fresh}`}`} po={viewing ?? (editing && editing !== 'new' ? editing : null)}
-        readOnly={Boolean(viewing)} onEdit={viewing && viewing.status === 'draft' && buyer ? () => { setEditing(viewing); setViewing(null) } : undefined}
+        readOnly={Boolean(viewing)} onEdit={viewing && !editBlock(viewing, buyer) ? () => { setEditing(viewing); setViewing(null) } : undefined}
         onClose={() => { setViewing(null); setEditing(null); setView('list') }}
         onShowAll={() => { setViewing(null); setEditing(null); setView('list') }}
         onSaved={(saved) => { setEditing(null); setView('list'); list.reload(); setNotice(saved.status === 'submitted' ? `${saved.number} was saved and sent for approval.` : `${saved.number} was saved as a draft.`) }} />
@@ -271,8 +280,8 @@ export default function ErpPurchaseOrders() {
                           onClick={() => void submitting.run(() => erp.submitPurchaseOrder(po.id), 'Could not submit')}><IconCheck size={14} /></button>
                       </>}
                       <RowMenu label={`More actions for ${po.number}`} items={[
-                        { label: 'Edit', icon: <IconEdit size={14} />, disabled: !buyer || po.status !== 'draft',
-                          hint: !buyer ? 'You cannot edit orders' : po.status === 'draft' ? undefined : 'An approved order changes by amendment, not by editing',
+                        { label: 'Edit', icon: <IconEdit size={14} />, disabled: Boolean(editBlock(po, buyer)),
+                          hint: editBlock(po, buyer) ?? undefined,
                           onClick: () => setEditing(po) },
                         { label: 'Print', icon: <IconPrinter size={14} />, onClick: () => setPrinting(po) },
                         { label: 'Download PDF', icon: <IconDownload size={14} />, onClick: () => {
@@ -300,7 +309,7 @@ export default function ErpPurchaseOrders() {
         return (
           <PurchaseOrderPrint po={po} onClose={() => setPrinting(null)}
             before={<>
-              <button className="btn" disabled={po.status !== 'draft' || !buyer} title={po.status !== 'draft' ? 'Only a draft is edited' : undefined}
+              <button className="btn" disabled={Boolean(editBlock(po, buyer))} title={editBlock(po, buyer) ?? undefined}
                 onClick={() => { setPrinting(null); setEditing(po) }}><IconEdit size={15} /> Edit</button>
               <button className="btn" onClick={() => { setPrinting(null); setViewing(po) }}><IconSheet size={15} /> Details</button>
             </>}

@@ -1037,6 +1037,8 @@ class SaleBillIn(_In):
     walkin_bill: bool = False
     warehouse_id: uuid.UUID | None = None
     notes: str | None = Field(default=None, max_length=2000)
+    #: A purchase bill kept as a draft: nothing is received into stock and no order is touched until it is saved for real.
+    draft: bool = False
     lines: list[SaleBillLineIn] = Field(min_length=1, max_length=200)
 
 

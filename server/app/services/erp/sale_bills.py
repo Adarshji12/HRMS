@@ -32,6 +32,7 @@ def _line_out(line: ErpSaleBillLine) -> dict:
         "uom": line.uom, "mrp": str(line.mrp), "rate": str(line.rate), "discount_percent": str(line.discount_percent),
         "discount_amount": str(line.discount_amount), "gst_percent": str(line.gst_percent),
         "taxable": str(line.taxable), "tax": str(line.tax), "amount": str(line.amount),
+        "po_line_id": str(line.po_line_id) if line.po_line_id else None,
     }
 
 
@@ -87,6 +88,24 @@ def _receive_against_orders(db: Session, viewer: User, payload: S.SaleBillIn) ->
     for po in touched.values():
         db.refresh(po)
         # An order still being approved only has its quantities updated; its status is the approval's to move.
+        if PoStatus(po.status).is_receivable:
+            _refresh_po_status(po)
+
+
+def _unreceive_orders(db: Session, lines: list[ErpSaleBillLine]) -> None:
+    """The opposite of `_receive_against_orders`: the order quantities a purchase bill received are given back."""
+    from app.services.erp.purchase import _refresh_po_status
+
+    touched: dict[uuid.UUID, ErpPurchaseOrder] = {}
+    for ln in lines:
+        po_line = db.get(ErpPurchaseOrderLine, ln.po_line_id) if ln.po_line_id else None
+        if po_line is None:
+            continue
+        po_line.received_qty = max(ZERO, qty(po_line.received_qty - ln.quantity - ln.free_qty))
+        touched[po_line.order_id] = db.get(ErpPurchaseOrder, po_line.order_id)
+    db.flush()
+    for po in touched.values():
+        db.refresh(po)
         if PoStatus(po.status).is_receivable:
             _refresh_po_status(po)
 
@@ -165,6 +184,7 @@ def create_bill(db: Session, viewer: User, payload: S.SaleBillIn, request: Reque
         ledger_id=ledger.id if ledger else None, walkin_id=walkin.id if walkin else None,
         party_name=(payload.issued_to or "").strip() if issue else ledger.name if ledger else (walkin.name if walkin else WALKIN_NAME),
         warehouse_id=payload.warehouse_id, notes=(payload.notes or "").strip() or None, created_by=viewer.id,
+        status="draft" if purchase and payload.draft else "open",
     )
     db.add(bill)
     db.flush()
@@ -187,9 +207,10 @@ def create_bill(db: Session, viewer: User, payload: S.SaleBillIn, request: Reque
         grand += priced["amount"]
     bill.sub_total, bill.discount_total, bill.tax_total, bill.grand_total = money(sub), money(disc), money(tax), money(grand)
     db.flush()
-    if purchase:
-        _receive_against_orders(db, viewer, payload)
-    _move_stock(db, viewer, bill, payload)
+    if not (purchase and payload.draft):
+        if purchase:
+            _receive_against_orders(db, viewer, payload)
+        _move_stock(db, viewer, bill, payload)
     record_audit(db, viewer, "sale_bill.create", bill, request=request, detail={"number": number, "total": str(bill.grand_total)})
     db.commit()
     return _out(db, bill, lines=True)
@@ -209,13 +230,31 @@ def update_quotation(db: Session, viewer: User, bill_id: uuid.UUID, payload: S.S
     """Save changes to a quotation: its date, validity, narration and lines. The party and the number stay as they were,
     and nothing moves in stock, so the lines are simply replaced."""
     require(viewer, "can_manage_billing")
-    bill = _quotation(db, viewer, bill_id)
+    bill = get_owned(db, ErpSaleBill, viewer.org_id, bill_id, "bill")
+    if bill.doc_type not in ("quotation", "purchase"):
+        raise ErpError("not_editable", "Only a quotation or a purchase bill can be changed this way.", 422)
+    purchase = bill.doc_type == "purchase"
     if not payload.lines:
         raise ErpError("lines_required", "Add at least one item.", 422)
+    olds = list(db.scalars(select(ErpSaleBillLine).where(ErpSaleBillLine.bill_id == bill.id)))
+    was_draft = bill.status == "draft"
+    if purchase and not was_draft:
+        # Take back what the bill did (its stock and the order quantities it received), then do it again with the new lines.
+        doc_stock.reverse(db, viewer, ref_type="sale_bill", ref_id=bill.id, ref_number=bill.number, reason=f"Purchase {bill.number} edited")
+        _unreceive_orders(db, olds)
+    if purchase:
+        bill.status = "draft" if payload.draft else "open"
+        bill.bill_type = payload.bill_type
+        bill.warehouse_id = payload.warehouse_id or bill.warehouse_id
+        bill.supplier_inv_no = (payload.supplier_inv_no or "").strip() or None
+        bill.supplier_inv_date = payload.supplier_inv_date or payload.bill_date or bill.bill_date
+        ledger = db.get(ErpLedger, bill.ledger_id) if bill.ledger_id else None
+        bill.due_date = (bill.supplier_inv_date + timedelta(days=ledger.credit_days or 0)) if ledger and bill.bill_type == "credit" and bill.supplier_inv_date else None
     bill.bill_date = payload.bill_date or bill.bill_date
-    bill.valid_till = payload.valid_till
+    if not purchase:
+        bill.valid_till = payload.valid_till
     bill.notes = (payload.notes or "").strip() or None
-    for old in list(db.scalars(select(ErpSaleBillLine).where(ErpSaleBillLine.bill_id == bill.id))):
+    for old in olds:
         db.delete(old)
     db.flush()
     sub, disc, tax, grand = ZERO, ZERO, ZERO, ZERO
@@ -229,12 +268,17 @@ def update_quotation(db: Session, viewer: User, bill_id: uuid.UUID, payload: S.S
             uom=line.uom or (item.uom if item else None), mrp=money(line.mrp), rate=money(line.rate),
             discount_percent=line.discount_percent, discount_amount=money(line.discount_amount), gst_percent=line.gst_percent,
             taxable=priced["taxable_value"], tax=priced["tax_amount"], amount=priced["amount"],
+            po_line_id=line.po_line_id if purchase else None,
         ))
         sub += priced["taxable_value"]
         disc += gross - priced["taxable_value"]
         tax += priced["tax_amount"]
         grand += priced["amount"]
     bill.sub_total, bill.discount_total, bill.tax_total, bill.grand_total = money(sub), money(disc), money(tax), money(grand)
+    if purchase and not payload.draft:
+        db.flush()
+        _receive_against_orders(db, viewer, payload)
+        _move_stock(db, viewer, bill, payload)
     record_audit(db, viewer, "sale_bill.update", bill, request=request, detail={"number": bill.number, "total": str(bill.grand_total)})
     db.commit()
     return _out(db, bill, lines=True)
