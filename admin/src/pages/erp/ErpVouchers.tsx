@@ -246,7 +246,9 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
   useEffect(() => {
     if (cashDone.current || !ledgers.data) return
     cashDone.current = true
-    const cash = ledgers.data.find((l) => /^cash(\s+in\s+hands?)?$/i.test(l.name.trim()) && l.is_active !== false)
+    // The ledger named for cash, or failing that the first one under the Cash-in-hand group.
+    const open = ledgers.data.filter((l) => l.is_active !== false)
+    const cash = open.find((l) => /^cash/i.test(l.name.trim())) ?? open.find((l) => /cash[\s-]*in[\s-]*hand/i.test(l.account_group ?? '')) ?? open.find((l) => /cash/i.test(l.name))
     const at = lines.findIndex((l) => l.entry === (type === 'receipt' ? 'dr' : 'cr'))
     if (cash && at >= 0 && !lines[at].ledger) void choose(at, cash.id).then(() => setFocus(0))
   }) // eslint-disable-line react-hooks/exhaustive-deps
