@@ -10,7 +10,8 @@ import { useQuery } from '../../lib/useQuery'
 import { useAuth } from '../../lib/auth'
 import { downloadCsv, downloadXlsx } from '../../lib/sheet'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconClose, IconDownload, IconEdit, IconMore, IconPlus, IconSearch, IconSheet, IconFilter } from '../../components/Icons'
+import { IconClose, IconDownload, IconEdit, IconPlus, IconSearch, IconSheet, IconFilter } from '../../components/Icons'
+import { RowMenu } from '../../components/RowMenu'
 import { CrmPage } from '../crm/parts'
 import { todayISO } from '../crm/api'
 import { erp, erpError, qtyText, rupees, type Requisition } from './api'
@@ -129,7 +130,6 @@ export default function ErpRequisitions() {
   const [pageSize, setPageSize] = useState(25)
   const [open, setOpen] = useState<Requisition | null>(null)
   const [editing, setEditing] = useState<Requisition | 'new' | null>(null)
-  const [menu, setMenu] = useState<{ r: Requisition; top: number; left: number } | null>(null)
   const [cancelling, setCancelling] = useState<Requisition | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -146,14 +146,6 @@ export default function ErpRequisitions() {
     const t = setTimeout(() => setNotice(null), 6000)
     return () => clearTimeout(t)
   }, [notice])
-  useEffect(() => {
-    if (!menu) return
-    const close = () => setMenu(null)
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
-    const arm = setTimeout(() => window.addEventListener('scroll', close, true), 200)
-    window.addEventListener('keydown', onKey)
-    return () => { clearTimeout(arm); window.removeEventListener('scroll', close, true); window.removeEventListener('keydown', onKey) }
-  }, [menu])
 
   const today = todayISO()
   const all = list.data ?? []
@@ -223,7 +215,6 @@ export default function ErpRequisitions() {
     else downloadXlsx(`${name}.xlsx`, 'Requisitions', header, data, [8])
   }
   async function act(r: Requisition, fn: () => Promise<Requisition>, done: string) {
-    setMenu(null)
     setFailure(null)
     try {
       await fn()
@@ -232,11 +223,6 @@ export default function ErpRequisitions() {
     } catch (err) {
       setFailure(erpError(err, `${r.number} could not be changed`))
     }
-  }
-  function openMenu(r: Requisition, button: HTMLElement) {
-    const box = button.getBoundingClientRect()
-    const tall = 150
-    setMenu({ r, left: Math.max(8, box.right - 200), top: box.bottom + tall + 8 > window.innerHeight ? box.top - tall - 4 : box.bottom + 4 })
   }
   const mine = (r: Requisition) => r.requested_by === user?.id
 
@@ -334,12 +320,23 @@ export default function ErpRequisitions() {
                   {cells<Requisition, ReqCtx>(columns.visible, r, { house })}
                   <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                     <div className="crm-row-actions itl-actions">
-                      <button className="crm-icon-btn" title="View" aria-label={`View ${r.number}`} onClick={() => setOpen(r)}><IconSheet size={14} /></button>
-                      <button className="crm-icon-btn" disabled={r.status !== 'draft' || !mine(r)} aria-label={`Edit ${r.number}`}
-                        title={r.status !== 'draft' ? 'Only a draft is edited' : !mine(r) ? 'Only the requester edits it' : 'Edit draft'}
-                        onClick={() => setEditing(r)}><IconEdit size={14} /></button>
-                      <button className="crm-icon-btn" title="More actions" aria-label={`More actions for ${r.number}`} aria-haspopup="menu"
-                        onClick={(e) => openMenu(r, e.currentTarget)}><IconMore size={14} /></button>
+                      <RowMenu vertical label={`More actions for ${r.number}`} items={[
+                        { label: 'View', icon: <IconSheet size={14} />, onClick: () => setOpen(r) },
+                        { label: 'Edit', icon: <IconEdit size={14} />, disabled: r.status !== 'draft' || !mine(r),
+                          hint: r.status !== 'draft' ? 'Only a draft is edited' : !mine(r) ? 'Only the requester edits it' : undefined, onClick: () => setEditing(r) },
+                        { label: 'Submit for approval', icon: <IconPlus size={14} />,
+                          disabled: r.status !== 'draft' || !mine(r),
+                          hint: r.status !== 'draft' ? 'Only a draft is submitted' : !mine(r) ? 'Only the requester submits it' : undefined,
+                          onClick: () => void act(r, () => erp.requisitionAction(r.id, 'submit'), `${r.number} was sent for approval.`) },
+                        { label: 'Order this', icon: <IconSheet size={14} />,
+                          disabled: r.status !== 'approved' || !procurement,
+                          hint: r.status !== 'approved' ? 'Only an approved requisition is ordered' : !procurement ? 'You cannot raise purchase orders' : undefined,
+                          onClick: () => setOpen(r) },
+                        { label: 'Cancel requisition', icon: <IconClose size={14} />, danger: true,
+                          disabled: ['cancelled', 'closed'].includes(r.status),
+                          hint: ['cancelled', 'closed'].includes(r.status) ? `A ${STATUS_TEXT[r.status].toLowerCase()} requisition cannot be cancelled` : undefined,
+                          onClick: () => setCancelling(r) },
+                      ]} />
                     </div>
                   </td>
                 </tr>
@@ -370,32 +367,6 @@ export default function ErpRequisitions() {
         )}
       </section>
 
-      {menu && (
-        <>
-          <div className="ivl-filter-scrim" onClick={() => setMenu(null)} />
-          <div className="ivl-export-menu sol-menu" role="menu" style={{ top: menu.top, left: menu.left }}>
-            <button type="button" role="menuitem" onClick={() => { setOpen(menu.r); setMenu(null) }}><IconSheet size={14} /> View</button>
-            {(() => {
-              const r = menu.r
-              const block = r.status !== 'draft' ? 'Only a draft is submitted' : !mine(r) ? 'Only the requester submits it' : null
-              return <button type="button" role="menuitem" disabled={Boolean(block)} title={block ?? undefined}
-                onClick={() => void act(r, () => erp.requisitionAction(r.id, 'submit'), `${r.number} was sent for approval.`)}><IconPlus size={14} /> Submit for approval</button>
-            })()}
-            {(() => {
-              const r = menu.r
-              const block = r.status !== 'approved' ? 'Only an approved requisition is ordered' : !procurement ? 'You cannot raise purchase orders' : null
-              return <button type="button" role="menuitem" disabled={Boolean(block)} title={block ?? undefined}
-                onClick={() => { setOpen(r); setMenu(null) }}><IconSheet size={14} /> Order this</button>
-            })()}
-            {(() => {
-              const r = menu.r
-              const block = ['cancelled', 'closed'].includes(r.status) ? `A ${STATUS_TEXT[r.status].toLowerCase()} requisition cannot be cancelled` : null
-              return <button type="button" role="menuitem" className="is-danger" disabled={Boolean(block)} title={block ?? undefined}
-                onClick={() => { setCancelling(r); setMenu(null) }}><IconClose size={14} /> Cancel requisition</button>
-            })()}
-          </div>
-        </>
-      )}
       {cancelling && <ReasonDialog title={`Cancel ${cancelling.number}`} danger confirm="Cancel requisition" onClose={() => setCancelling(null)}
         onSubmit={async (reason) => { await erp.cancelRequisition(cancelling.id, reason); setNotice(`${cancelling.number} was cancelled.`); list.reload() }} />}
       {editing && <RequisitionForm req={editing === 'new' ? null : editing} onClose={() => setEditing(null)}

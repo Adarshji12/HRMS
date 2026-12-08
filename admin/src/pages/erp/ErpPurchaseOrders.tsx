@@ -92,7 +92,7 @@ const PO_COLUMNS: PoColumn[] = [
   } },
   { key: 'value', label: 'Value', thClass: 'crm-num', className: 'crm-num',
     td: (po) => <><b className="pol-amt">{rupees(po.grand_total)}</b><small className="pol-sub">Taxable {rupees(po.sub_total)}</small></> },
-  { key: 'status', label: 'Status', td: (po) => <ErpState value={po.status} /> },
+  { key: 'status', label: 'Status', td: (po) => <ErpState value={po.billed ? 'converted' : po.status} /> },
   { key: 'company', label: 'Company', initial: false, td: (po) => po.company || '—' },
   { key: 'warehouse', label: 'Deliver to', initial: false, td: (po) => po.warehouse_name || '—' },
   { key: 'vendor_quote', label: 'Supplier quote', initial: false, td: (po) => po.vendor_quote_ref || '—' },
@@ -275,11 +275,9 @@ export default function ErpPurchaseOrders() {
                   {cells<PurchaseOrder>(columns.visible, po)}
                   <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                     <div className="crm-row-actions itl-actions">
-                      {po.status === 'draft' && buyer && <>
-                        <button className="crm-icon-btn pol-send" title="Submit for approval" aria-label={`Submit ${po.number}`} disabled={submitting.busy}
-                          onClick={() => void submitting.run(() => erp.submitPurchaseOrder(po.id), 'Could not submit')}><IconCheck size={14} /></button>
-                      </>}
-                      <RowMenu label={`More actions for ${po.number}`} items={[
+                      <RowMenu vertical label={`More actions for ${po.number}`} items={[
+                        ...(po.status === 'draft' && buyer ? [{ label: 'Submit for approval', icon: <IconCheck size={14} />, disabled: submitting.busy,
+                          onClick: () => void submitting.run(() => erp.submitPurchaseOrder(po.id), 'Could not submit') }] : []),
                         { label: 'Edit', icon: <IconEdit size={14} />, disabled: Boolean(editBlock(po, buyer)),
                           hint: editBlock(po, buyer) ?? undefined,
                           onClick: () => setEditing(po) },
@@ -706,7 +704,6 @@ const PAY_TERMS = ['Advance', '15 days', '30 days', '45 days', '60 days', 'Again
 
 const PO_SECTIONS: FieldSection[] = [
   { id: 'header', label: 'Order details' },
-  { id: 'charges', label: 'Charges & late-delivery penalty' },
   { id: 'notes', label: 'Notes & terms' },
   { id: 'bill', label: 'Bill to' },
 ]
@@ -725,10 +722,6 @@ const PO_FIELDS: FieldDef[] = [
   { key: 'delivery_terms', label: 'Delivery', section: 'header' },
   { key: 'vendor_quote_date', label: 'Quote date', section: 'header' },
   { key: 'contact_person', label: 'Contact', section: 'header' },
-  { key: 'freight', label: 'Freight charges', section: 'charges', optionalOnly: true },
-  { key: 'other_charges', label: 'Other charges', section: 'charges', optionalOnly: true },
-  { key: 'ld_percent_per_week', label: 'LD % per week late', section: 'charges', optionalOnly: true },
-  { key: 'ld_cap_percent', label: 'LD cap', section: 'charges', optionalOnly: true },
   { key: 'notes', label: 'Notes to supplier', section: 'notes' },
   { key: 'terms', label: 'Terms & conditions', section: 'notes' },
   { key: 'billing_address', label: 'Billing address', section: 'bill' },
@@ -887,23 +880,6 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
         <input value={head.contact_person} maxLength={120} aria-label="Contact person" onChange={(e) => set('contact_person', e.target.value)} placeholder="Who the supplier should talk to" />
       </label>
     ),
-    freight: fm('freight') !== 'hide' && (
-      <label className="pof-f"><span className="pof-l">Freight charges</span>
-        <span className="pof-affix"><i>₹</i><input placeholder="0" type="number" data-spin min={0} step="any" value={head.freight} onChange={(e) => set('freight', e.target.value)} /></span></label>
-    ),
-    other_charges: fm('other_charges') !== 'hide' && (
-      <label className="pof-f"><span className="pof-l">Other charges</span>
-        <span className="pof-affix"><i>₹</i><input type="number" data-spin min={0} step="any" value={head.other_charges} placeholder="Packing, loading…"
-          onChange={(e) => set('other_charges', e.target.value)} /></span></label>
-    ),
-    ld_percent_per_week: fm('ld_percent_per_week') !== 'hide' && (
-      <label className="pof-f"><span className="pof-l">LD % per week late</span>
-        <span className="pof-affix"><input placeholder="0.5" type="number" data-spin min={0} step="any" value={head.ld_percent_per_week} onChange={(e) => set('ld_percent_per_week', e.target.value)} /><i>%</i></span></label>
-    ),
-    ld_cap_percent: fm('ld_cap_percent') !== 'hide' && (
-      <label className="pof-f"><span className="pof-l">LD cap</span>
-        <span className="pof-affix"><input placeholder="5" type="number" data-spin min={0} step="any" value={head.ld_cap_percent} onChange={(e) => set('ld_cap_percent', e.target.value)} /><i>%</i></span></label>
-    ),
     notes: fm('notes') !== 'hide' && (
       <label className="pof-f"><span className="pof-l">Notes to supplier{star('notes')}</span>
         <textarea rows={2} value={head.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Anything the supplier should know" /></label>
@@ -1014,14 +990,6 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
       <PoItems grid lines={lines} onChange={setLines} items={itemList} company={head.company} minDate={head.order_date} />
 
       <div className="sof-panels is-po">
-        <section className="pof-sec sof-p-a">
-          <header className="pof-sec-head"><h3>Charges &amp; late-delivery penalty</h3></header>
-          <div className="sof-fields">
-            {fieldsOf('charges')}
-          </div>
-          <p className="pof-note">Liquidated damages are charged on the value received late, up to the cap.</p>
-        </section>
-
         <section className="pof-sec sof-p-b">
           <header className="pof-sec-head"><h3>Notes &amp; terms</h3></header>
           <div className="sof-stack">
@@ -1233,7 +1201,7 @@ function PoDrawer({ id, onClose, onEdit, onChanged }: { id: string; onClose: () 
     head = (
       <div className="pov-ident">
         <span className="pov-kicker">Purchase order{po.company ? ` · ${po.company}` : ''}</span>
-        <h2>{po.number}{po.revision > 0 && <em>rev {po.revision}</em>}<ErpState value={po.status} /></h2>
+        <h2>{po.number}{po.revision > 0 && <em>rev {po.revision}</em>}<ErpState value={po.billed ? 'converted' : po.status} /></h2>
         <span className="pov-sub">{po.vendor_name} · {rupees(po.grand_total)} · <DateText iso={po.order_date} /></span>
       </div>
     )

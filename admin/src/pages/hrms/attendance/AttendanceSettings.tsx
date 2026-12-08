@@ -10,6 +10,7 @@ import type { User } from '../../../lib/types'
 import { Empty, EmptyState, ErrorNote, Loading } from '../../../components/ui'
 import { IconCheck, IconClock, IconEdit, IconGauge, IconPin, IconPlus, IconTrash, IconUser } from '../../../components/Icons'
 import { Dialog, Field } from '../../crm/parts'
+import { RowMenu } from '../../../components/RowMenu'
 import {
   addDays,
   hm,
@@ -575,8 +576,10 @@ function DeviceRegister({ kind, locations }: { kind: 'face' | 'biometric'; locat
                   <td>{d.is_active ? 'Active' : 'Inactive'}</td>
                   <td>
                     <div className="crm-row-actions" style={{ justifyContent: 'flex-end' }}>
-                      <button className="crm-icon-btn" onClick={() => setEditing(d)} aria-label={`Edit ${d.name}`} title="Edit"><IconEdit size={16} /></button>
-                      <button className="crm-icon-btn dm-delete" onClick={() => remove(d)} aria-label={`Remove ${d.name}`} title="Remove"><IconTrash size={16} /></button>
+                      <RowMenu vertical label={`More actions for ${d.name}`} items={[
+                        { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(d) },
+                        { label: 'Remove', icon: <IconTrash size={14} />, onClick: () => remove(d), danger: true },
+                      ]} />
                     </div>
                   </td>
                 </tr>

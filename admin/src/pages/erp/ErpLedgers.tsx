@@ -271,7 +271,7 @@ export default function Ledgers() {
             <Fact k="Bill at" v={BILL_AT.find(([k]) => k === current.bill_at)?.[1]} />
           </Panel>
           <Panel title="Current status">
-            <Fact k="Opening" v={balanceText(current)} />
+            <Fact k="Opening" v={balanceText({ ...current, balance: current.opening_balance, balance_type: current.opening_type })} />
             <Fact k="Balance" v={balanceText(current)} />
           </Panel>
         </div>

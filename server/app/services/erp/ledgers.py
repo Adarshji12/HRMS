@@ -127,7 +127,7 @@ def save_ledger(
         db.rollback()
         raise ErpError("duplicate", "That ledger code is already used.", 409) from None
     db.refresh(row)
-    return _out(row)
+    return _out(row, _movements(db, viewer.org_id).get(row.id, Decimal(0)))
 
 
 def delete_ledger(db: Session, viewer: User, ledger_id: uuid.UUID, request: Request | None = None) -> None:
@@ -271,10 +271,11 @@ def account_tree(db: Session, viewer: User, *, archived: bool = False) -> dict:
     rows = list(db.scalars(select(ErpLedger).where(ErpLedger.org_id == viewer.org_id).order_by(func.lower(ErpLedger.name))))
     own: dict[uuid.UUID, int] = {}
     own_balance: dict[uuid.UUID, Decimal] = {}
+    moved = _movements(db, viewer.org_id)
     ledgers: list[dict] = []
     for l in rows:
         grp = by_name.get((l.account_group or "").lower())
-        signed = (l.opening_balance or Decimal(0)) * (1 if l.opening_type == "dr" else -1)
+        signed = (l.opening_balance or Decimal(0)) * (1 if l.opening_type == "dr" else -1) + moved.get(l.id, Decimal(0))
         if grp is not None and (archived or l.is_active):
             own[grp.id] = own.get(grp.id, 0) + 1
             own_balance[grp.id] = own_balance.get(grp.id, Decimal(0)) + (signed if l.is_active else Decimal(0))

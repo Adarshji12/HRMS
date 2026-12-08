@@ -25,7 +25,8 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { money, toPaise } from '../../../lib/format'
 import { ErrorNote, Loading } from '../../../components/ui'
-import { IconBuilding, IconCalendar, IconCard, IconCheck, IconGauge, IconUsers } from '../../../components/Icons'
+import { IconBuilding, IconCalendar, IconCard, IconCheck, IconGauge, IconTrash, IconUsers } from '../../../components/Icons'
+import { RowMenu } from '../../../components/RowMenu'
 import type { PtSlab, StatutoryConfig, StatutoryPreview } from '../../../lib/types'
 import '../../../styles/payroll.css'
 import '../../../styles/statutory.css'
@@ -548,8 +549,10 @@ function Slabs({
                   <td>{slab.applies_in_month ? MONTHS[slab.applies_in_month - 1] : 'Every month'}</td>
                   <td><b>{money(slab.amount)}</b></td>
                   <td className="r">
-                    <button type="button" className="st-remove" disabled={busy}
-                            onClick={() => run(() => api.del(`/statutory/slabs/${slab.id}`))}>Remove</button>
+                    <RowMenu vertical label="More actions for this salary band" items={[
+                      { label: 'Remove', icon: <IconTrash size={14} />, danger: true, disabled: busy,
+                        onClick: () => run(() => api.del(`/statutory/slabs/${slab.id}`)) },
+                    ]} />
                   </td>
                 </tr>
               ))}

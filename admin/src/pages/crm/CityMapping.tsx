@@ -10,6 +10,7 @@ import '../../styles/crm.css'
 import { api } from '../../lib/api'
 import { useQuery } from '../../lib/useQuery'
 import { ErrorNote, Loading } from '../../components/ui'
+import { RowMenu } from '../../components/RowMenu'
 import { IconBuilding, IconDownload, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { crm, crmError } from './api'
 import { Dialog, Field } from './parts'
@@ -197,13 +198,11 @@ export default function CityMapping() {
                     </td>
                     <td>
                       <div className="crm-row-actions">
-                        <button className="crm-icon-btn" title="Edit" aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)}>
-                          <IconEdit size={15} />
-                        </button>
-                        <button className="crm-icon-btn dmap-del" title="Delete" aria-label={`Delete ${c.name}`} onClick={() => void remove(c)}>
-                          <IconTrash size={15} />
-                        </button>
-                      </div>
+<RowMenu vertical label={`More actions for ${c.name}`} items={[
+{ label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(c) },
+{ label: 'Delete', icon: <IconTrash size={14} />, onClick: () => void remove(c), danger: true },
+]} />
+</div>
                     </td>
                   </tr>
                 ))}

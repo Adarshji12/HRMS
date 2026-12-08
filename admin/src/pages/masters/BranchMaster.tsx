@@ -14,6 +14,7 @@ import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconBuilding, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
+import { RowMenu } from '../../components/RowMenu'
 import { Dialog, Field } from '../crm/parts'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import { NameSelect, placeOptions, useGeoMasters, type Place } from './orgKit'
@@ -141,12 +142,10 @@ export default function BranchMaster({ readOnly = false }: { readOnly?: boolean 
                     {isAdmin && (
                       <td>
                         <div className="crm-row-actions">
-                          <button className="crm-icon-btn" onClick={() => setEditing(b)} aria-label={`Edit ${b.name}`} title="Edit">
-                            <IconEdit size={16} />
-                          </button>
-                          <button className="crm-icon-btn dm-delete" onClick={() => remove(b)} aria-label={`Delete ${b.name}`} title="Delete">
-                            <IconTrash size={16} />
-                          </button>
+                          <RowMenu vertical label={`More actions for ${b.name}`} items={[
+                            { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(b) },
+                            { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(b), danger: true },
+                          ]} />
                         </div>
                       </td>
                     )}

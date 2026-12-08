@@ -27,6 +27,8 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { money, toPaise } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconTrash } from '../../../components/Icons'
 import type {
   EmployeeDocument,
   TaxDeclaration as Declaration,
@@ -412,10 +414,10 @@ function ItemRow({
       </td>
       <td className="row-actions">
         {declaration.can_edit && (
-          <button className="btn small danger" disabled={busy}
-                  onClick={() => act(() => api.del(`/tax/items/${item.id}`))}>
-            Remove
-          </button>
+          <RowMenu vertical label={`More actions for ${item.section}`} items={[
+            { label: 'Remove', icon: <IconTrash size={14} />, danger: true, disabled: busy,
+              onClick: () => act(() => api.del(`/tax/items/${item.id}`)) },
+          ]} />
         )}
       </td>
     </tr>

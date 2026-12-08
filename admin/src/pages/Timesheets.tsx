@@ -7,6 +7,8 @@ import { useAuth } from '../lib/auth'
 import { todayISO } from '../lib/format'
 import type { Project } from '../lib/types'
 import { Loading, ErrorNote, StatTile } from '../components/ui'
+import { RowMenu } from '../components/RowMenu'
+import { IconTrash } from '../components/Icons'
 import { ExportButton } from '../components/ExportButton'
 import {
   ColumnSettings, FieldSettings, useColumns, useFieldModes,
@@ -570,17 +572,9 @@ function PersonView({
                     <td>{entry.is_billable ? <span className="badge">Billable</span> : ''}</td>
                     <td className="num">
                       {data.can_edit && (
-                        <button
-                          className="btn btn-sm"
-                          onClick={() =>
-                            act(
-                              () => api.del(`/timesheets/entries/${entry.id}`),
-                              'Entry removed.',
-                            )
-                          }
-                        >
-                          Remove
-                        </button>
+                        <RowMenu vertical label={`More actions for ${entry.entry_date}`} items={[
+                          { label: 'Remove', icon: <IconTrash size={14} />, danger: true, onClick: () => act(() => api.del(`/timesheets/entries/${entry.id}`), 'Entry removed.') },
+                        ]} />
                       )}
                     </td>
                   </tr>

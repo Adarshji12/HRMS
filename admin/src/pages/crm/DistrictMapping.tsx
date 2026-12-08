@@ -11,6 +11,7 @@ import '../../styles/crm.css'
 import { api } from '../../lib/api'
 import { useQuery } from '../../lib/useQuery'
 import { ErrorNote, Loading } from '../../components/ui'
+import { RowMenu } from '../../components/RowMenu'
 import { IconBuilding, IconDownload, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { crm, crmError } from './api'
 import { Dialog, Field } from './parts'
@@ -186,13 +187,11 @@ export default function DistrictMapping() {
                       </td>
                       <td>
                         <div className="crm-row-actions">
-                          <button className="crm-icon-btn" title="Edit" aria-label={`Edit ${d.name}`} onClick={() => setEditing(d)}>
-                            <IconEdit size={15} />
-                          </button>
-                          <button className="crm-icon-btn dmap-del" title="Delete" aria-label={`Delete ${d.name}`} onClick={() => void remove(d)}>
-                            <IconTrash size={15} />
-                          </button>
-                        </div>
+<RowMenu vertical label={`More actions for ${d.name}`} items={[
+{ label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(d) },
+{ label: 'Delete', icon: <IconTrash size={14} />, onClick: () => void remove(d), danger: true },
+]} />
+</div>
                       </td>
                     </tr>
                   )

@@ -112,10 +112,11 @@ export default function Stations() {
                   {manage && (
                     <td className="itl-c-act">
                       <div className="crm-row-actions itl-actions">
-                        <RowShare name="station" title={s.name} columns={IO} row={s} />
-                        <button className="crm-icon-btn" onClick={() => setEditing(s)} title="Edit" aria-label={`Edit ${s.name}`}><IconEdit size={14} /></button>
-                        <button className="crm-icon-btn crm-icon-danger" onClick={() => remove(s)} disabled={removing.busy || s.ledgers > 0}
-                                title={s.ledgers > 0 ? `${s.ledgers} ledger${s.ledgers === 1 ? '' : 's'} at this station` : 'Delete'} aria-label={`Delete ${s.name}`}><IconTrash size={14} /></button>
+                        <RowShare name="station" title={s.name} columns={IO} row={s} extra={[
+                          { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(s) },
+                          { label: s.ledgers > 0 ? `Delete (${s.ledgers} ledger${s.ledgers === 1 ? '' : 's'} here)` : 'Delete', icon: <IconTrash size={14} />, danger: true,
+                            disabled: removing.busy || s.ledgers > 0, onClick: () => remove(s) },
+                        ]} />
                       </div>
                     </td>
                   )}

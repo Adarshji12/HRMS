@@ -22,6 +22,8 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { shortDate } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconChart, IconCheck, IconClose, IconFolder, IconUsers } from '../../../components/Icons'
 import type {
   AnnouncementPost,
   AnnouncementReach,
@@ -173,25 +175,23 @@ function Posts({ onError }: { onError: (m: string | null) => void }) {
                     <td key={col.key} className={col.className}>{col.td(post)}</td>
                   ))}
                   <td className="row-actions">
-                    {post.status === 'draft' && (
-                      <button className="btn small primary" disabled={busy}
-                              onClick={() => act(() =>
-                                api.post(`/engagement/announcements/${post.id}/publish`, {}))}>
-                        Publish
-                      </button>
-                    )}
-                    {post.status === 'published' && (
-                      <>
-                        <button className="btn small"
-                                onClick={() => setOpen(open === post.id ? null : post.id)}>
-                          {open === post.id ? 'Hide' : 'Reach'}
-                        </button>
-                        <button className="btn small" disabled={busy}
-                                onClick={() => act(() =>
-                                  api.post(`/engagement/announcements/${post.id}/archive`, {}))}>
-                          Archive
-                        </button>
-                      </>
+                    {(post.status === 'draft' || post.status === 'published') && (
+                      <RowMenu vertical label={`More actions for ${post.title}`} items={[
+                        ...(post.status === 'draft' ? [{
+                          label: 'Publish', icon: <IconCheck size={14} />, disabled: busy,
+                          onClick: () => act(() => api.post(`/engagement/announcements/${post.id}/publish`, {})),
+                        }] : []),
+                        ...(post.status === 'published' ? [
+                          {
+                            label: open === post.id ? 'Hide' : 'Reach', icon: <IconUsers size={14} />,
+                            onClick: () => setOpen(open === post.id ? null : post.id),
+                          },
+                          {
+                            label: 'Archive', icon: <IconFolder size={14} />, disabled: busy,
+                            onClick: () => act(() => api.post(`/engagement/announcements/${post.id}/archive`, {})),
+                          },
+                        ] : []),
+                      ]} />
                     )}
                   </td>
                 </tr>
@@ -399,26 +399,19 @@ function Surveys({ onError }: { onError: (m: string | null) => void }) {
                     <td key={col.key} className={col.className}>{col.td(survey)}</td>
                   ))}
                   <td className="row-actions">
-                    {survey.status === 'draft' && (
-                      <button className="btn small primary" disabled={busy}
-                              onClick={() => act(() =>
-                                api.post(`/engagement/surveys/${survey.id}/open`, {}))}>
-                        Open
-                      </button>
-                    )}
-                    {survey.status !== 'draft' && (
-                      <button className="btn small"
-                              onClick={() => setOpen(open === survey.id ? null : survey.id)}>
-                        {open === survey.id ? 'Hide' : 'Results'}
-                      </button>
-                    )}
-                    {survey.status === 'open' && (
-                      <button className="btn small" disabled={busy}
-                              onClick={() => act(() =>
-                                api.post(`/engagement/surveys/${survey.id}/close`, {}))}>
-                        Close
-                      </button>
-                    )}
+                    <RowMenu vertical label={`More actions for ${survey.title}`} items={[
+                      ...(survey.status === 'draft' ? [{
+                        label: 'Open', icon: <IconCheck size={14} />, disabled: busy,
+                        onClick: () => act(() => api.post(`/engagement/surveys/${survey.id}/open`, {})),
+                      }] : [{
+                        label: open === survey.id ? 'Hide' : 'Results', icon: <IconChart size={14} />,
+                        onClick: () => setOpen(open === survey.id ? null : survey.id),
+                      }]),
+                      ...(survey.status === 'open' ? [{
+                        label: 'Close', icon: <IconClose size={14} />, disabled: busy,
+                        onClick: () => act(() => api.post(`/engagement/surveys/${survey.id}/close`, {})),
+                      }] : []),
+                    ]} />
                   </td>
                 </tr>
               ))}

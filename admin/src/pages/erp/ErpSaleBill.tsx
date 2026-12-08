@@ -402,6 +402,8 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         onSaved(false)
         return
       }
+      // A stock issue or receipt goes straight back to its list; bills ask whether to enter the next one.
+      if (issue) { onSaved(false); return }
       setAskNext(made)
     }, quote ? 'The quotation could not be saved' : ret ? 'The sale return could not be saved' : pret ? 'The purchase return could not be saved' : pur ? 'The purchase bill could not be saved' : 'The bill could not be saved')
   }

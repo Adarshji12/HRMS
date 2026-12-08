@@ -4,6 +4,8 @@ import { useQuery } from '../../../lib/useQuery'
 import { useAuth } from '../../../lib/auth'
 import { dateTime, shortDate, todayISO } from '../../../lib/format'
 import { Empty, EmptyState, ErrorNote, Loading, Meter, StatTile } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconReturn } from '../../../components/Icons'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../../components/ViewSettings'
 import ApplyDialog from './ApplyLeaveDialog'
 import '../../../styles/leave.css'
@@ -610,12 +612,12 @@ function History({
                     ))}
                     <td className="num">
                       {cancellable && (
-                        <button
-                          className="btn btn-sm btn-ghost"
-                          onClick={() => setOpenId(open ? null : row.id)}
-                        >
-                          {open ? 'Keep it' : 'Withdraw'}
-                        </button>
+                        <RowMenu vertical label="More actions for this application" items={[
+                          {
+                            label: open ? 'Keep it' : 'Withdraw', icon: <IconReturn size={14} />,
+                            onClick: () => setOpenId(open ? null : row.id),
+                          },
+                        ]} />
                       )}
                     </td>
                   </tr>,

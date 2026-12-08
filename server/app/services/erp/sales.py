@@ -93,6 +93,9 @@ def _approval_status(so: ErpSalesOrder) -> str:
 def _delivery_status(so: ErpSalesOrder, dispatches: list[ErpDispatch]) -> str:
     """How far the goods have got. An order with nothing to ship has no such status."""
     goods = [line for line in so.lines if line.fulfilment != "service"]
+    # Every line billed on a sale bill: the order has been converted into a bill.
+    if so.lines and so.status != SalesOrderStatus.CANCELLED.value and all(l.invoiced_qty >= l.quantity for l in so.lines):
+        return "converted"
     if not goods:
         return "not_applicable"
     if not any(line.dispatched_qty > 0 for line in goods):

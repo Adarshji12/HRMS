@@ -22,6 +22,7 @@ import {
 } from '../../components/ViewSettings'
 import { cells, heads, type Col } from './listColumns'
 import RowShare from '../../components/RowShare'
+import { RowMenu } from '../../components/RowMenu'
 import ImportExport, { type IoColumn } from '../../components/ImportExport'
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
 import { LISTS, MasterForm } from '../masters/masterKit'
@@ -229,6 +230,7 @@ const ITEM_COLUMNS: ItemColumn[] = [
     className: (i) => `crm-num${i.below_reorder ? ' itl-low' : ''}`,
     title: (i) => (i.below_reorder ? 'At or below the reorder level' : undefined),
     td: (i) => (i.item_type === 'goods' ? qtyText(i.available_qty) : '—') },
+  { key: 'store', label: 'Store', title: (i) => i.stores || undefined, td: (i) => i.stores || '—' },
   { key: 'status', label: 'Status', td: (i) => <ErpState value={i.is_active ? 'active' : 'inactive'} /> },
   { key: 'category', label: 'Category', initial: false, td: (i) => i.category || '—' },
   { key: 'part_number', label: 'Part number', initial: false, className: 'itl-mono', td: (i) => i.part_number || '—' },
@@ -299,14 +301,10 @@ function Items() {
                   {manage && (
                     <td className="itl-c-act">
                       <div className="crm-row-actions itl-actions">
-                        <RowShare name="item" title={i.name} columns={ITEM_IO} row={i} />
-                        <button className="crm-icon-btn" onClick={() => setEditing(i)} title="Edit" aria-label={`Edit ${i.name}`}>
-                          <IconEdit size={14} />
-                        </button>
-                        <button className="crm-icon-btn crm-icon-danger" onClick={() => remove(i)} disabled={removing.busy}
-                          title="Delete" aria-label={`Delete ${i.name}`}>
-                          <IconTrash size={14} />
-                        </button>
+                        <RowShare name="item" title={i.name} columns={ITEM_IO} row={i} extra={[
+                          { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(i) },
+                          { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(i), danger: true, disabled: removing.busy },
+                        ]} />
                       </div>
                     </td>
                   )}
@@ -678,12 +676,6 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
                     {storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                   </select>
                 </Field>
-                <Field icon={<IconGrid size={13} />} label="Opening quantity" hint={item ? (held.length > 1 ? `${held.length} lots here. Change them under Update Master.` : 'Stock held in this store. Changing it sets the opening stock.') : 'Leave empty to add stock later with a Purchase or Stock Receive.'}>
-                  <span className="itf-affix is-suffix">
-                    <input placeholder="0" type="number" data-spin min={0} step="any" value={openQty} disabled={Boolean(item) && held.length > 1} onChange={(e) => setOpenQty(e.target.value)} />
-                    <i>{value('uom') || 'Nos'}</i>
-                  </span>
-                </Field>
               </div>
             </section>
           )}
@@ -902,10 +894,11 @@ function Warehouses() {
  {manage && (
                   <td className="itl-c-act">
                     <div className="crm-row-actions itl-actions">
-                      <button className="crm-icon-btn" onClick={() => setViewing(w)} title="Stock in this store" aria-label={`Stock in ${w.name}`}><IconBriefcase size={15} /></button>
-                      <RowShare name="store" title={w.name} columns={WAREHOUSE_IO} row={w} />
-                        <button className="crm-icon-btn" onClick={() => setEditing(w)} title="Edit" aria-label={`Edit ${w.name}`}><IconEdit size={15} /></button>
-                      <button className="crm-icon-btn crm-icon-danger" onClick={() => remove(w)} disabled={removing.busy} title="Delete" aria-label={`Delete ${w.name}`}><IconTrash size={15} /></button>
+                      <RowShare name="store" title={w.name} columns={WAREHOUSE_IO} row={w} extra={[
+                        { label: 'Stock in this store', icon: <IconBriefcase size={14} />, onClick: () => setViewing(w) },
+                        { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(w) },
+                        { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(w), danger: true, disabled: removing.busy },
+                      ]} />
                     </div>
                   </td>
                 )}
@@ -1164,11 +1157,10 @@ function Vendors() {
                 {cells<Vendor>(columns.visible, v)}
                 <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                   <div className="crm-row-actions itl-actions">
-                    <button className="crm-icon-btn" onClick={() => setOpen(v)} title="Open" aria-label={`Open ${v.legal_name}`}><IconSheet size={14} /></button>
-                    {manage && (
-                      <button className="crm-icon-btn crm-icon-danger" onClick={() => remove(v)} disabled={removing.busy}
-                        title="Delete" aria-label={`Delete ${v.legal_name}`}><IconTrash size={14} /></button>
-                    )}
+                    <RowMenu vertical label={`More actions for ${v.legal_name}`} items={[
+                      { label: 'Open', icon: <IconSheet size={14} />, onClick: () => setOpen(v) },
+                      ...(manage ? [{ label: 'Delete', icon: <IconTrash size={14} />, danger: true, disabled: removing.busy, onClick: () => remove(v) }] : []),
+                    ]} />
                   </div>
                 </td>
               </tr>

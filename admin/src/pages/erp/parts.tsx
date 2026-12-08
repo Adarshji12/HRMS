@@ -45,7 +45,7 @@ export function useAccess(): { can: (flag: Capability) => boolean; loaded: boole
 /* ----------------------------------------------------------------- states --- */
 
 const TONE: Record<string, string> = {
-  active: 'good', approved: 'good', posted: 'good', received: 'good', delivered: 'good',
+  active: 'good', approved: 'good', posted: 'good', received: 'good', converted: 'good', delivered: 'good',
   verified: 'good', awarded: 'good', dispatched: 'good', invoiced: 'good', ready: 'good', in_stock: 'good',
   submitted: 'warn', pending: 'warn', partially_received: 'warn', partially_dispatched: 'warn',
   in_transit: 'warn', on_hold: 'warn', acknowledged: 'warn', issued: 'warn',

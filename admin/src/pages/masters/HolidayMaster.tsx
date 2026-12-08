@@ -15,6 +15,7 @@ import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconCopy, IconEdit, IconPlus, IconSearch, IconSheet, IconTrash } from '../../components/Icons'
+import { RowMenu } from '../../components/RowMenu'
 import { Dialog, Field } from '../crm/parts'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import type { Holiday } from '../hrms/leave/MyLeave'
@@ -150,12 +151,10 @@ export default function HolidayMaster({ readOnly = false }: { readOnly?: boolean
                     {isAdmin && (
                       <td>
                         <div className="crm-row-actions">
-                          <button className="crm-icon-btn" onClick={() => setEditing(h)} aria-label={`Edit ${h.name}`} title="Edit">
-                            <IconEdit size={16} />
-                          </button>
-                          <button className="crm-icon-btn dm-delete" onClick={() => remove(h)} aria-label={`Delete ${h.name}`} title="Delete">
-                            <IconTrash size={16} />
-                          </button>
+                          <RowMenu vertical label={`More actions for ${h.name}`} items={[
+                            { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(h) },
+                            { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(h), danger: true },
+                          ]} />
                         </div>
                       </td>
                     )}

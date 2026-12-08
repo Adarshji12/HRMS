@@ -25,7 +25,8 @@ import { useQuery } from '../../../lib/useQuery'
 import { money, toPaise } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { Dialog } from '../../crm/parts'
-import { IconPlus } from '../../../components/Icons'
+import { IconPaperclip, IconPlus, IconTrash } from '../../../components/Icons'
+import { RowMenu } from '../../../components/RowMenu'
 import type {
   ExpenseCategory,
   ExpenseClaimDetail,
@@ -520,15 +521,17 @@ function LineTable({
                 <td className="num">{money(line.amount, claim.currency)}</td>
                 <td className="row-actions">
                   {claim.can_edit && (
-                    <>
-                      <ReceiptButton lineId={line.id} busy={busy} act={act}
-                                     hasReceipt={line.has_receipt} />
-                      <button className="btn small danger" disabled={busy}
-                              onClick={() => act(() =>
-                                api.del(`/expenses/lines/${line.id}`))}>
-                        Remove
-                      </button>
-                    </>
+                    <RowMenu vertical label={`More actions for ${line.description}`} items={[
+                      {
+                        label: line.has_receipt ? 'Replace receipt' : 'Attach receipt',
+                        icon: <IconPaperclip size={14} />, disabled: busy,
+                        onClick: () => pickReceipt(line.id, act),
+                      },
+                      {
+                        label: 'Remove', icon: <IconTrash size={14} />, danger: true, disabled: busy,
+                        onClick: () => act(() => api.del(`/expenses/lines/${line.id}`)),
+                      },
+                    ]} />
                   )}
                 </td>
               </tr>
@@ -540,37 +543,18 @@ function LineTable({
   )
 }
 
-function ReceiptButton({
-  lineId,
-  busy,
-  act,
-  hasReceipt,
-}: {
-  lineId: string
-  busy: boolean
-  act: (run: () => Promise<unknown>) => Promise<void>
-  hasReceipt: boolean
-}) {
-  return (
-    <label className={`btn small${busy ? ' is-disabled' : ''}`}>
-      {hasReceipt ? 'Replace' : 'Receipt'}
-      <input
-        type="file"
-        hidden
-        disabled={busy}
-        onChange={(event) => {
-          const file = event.target.files?.[0]
-          if (!file) return
-          const form = new FormData()
-          form.append('file', file)
-          // Cleared so choosing the same file twice fires again — a replace
-          // after a failed upload is the common case.
-          event.target.value = ''
-          void act(() => api.upload(`/expenses/lines/${lineId}/receipt`, form))
-        }}
-      />
-    </label>
-  )
+/** Opens the file picker for a line's receipt and uploads the choice. */
+function pickReceipt(lineId: string, act: (run: () => Promise<unknown>) => Promise<void>) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.onchange = () => {
+    const file = input.files?.[0]
+    if (!file) return
+    const form = new FormData()
+    form.append('file', file)
+    void act(() => api.upload(`/expenses/lines/${lineId}/receipt`, form))
+  }
+  input.click()
 }
 
 function AddLine({
@@ -732,7 +716,9 @@ function ConveyanceTable({
               <td className="muted">{l.remarks || ''}</td>
               <td className="row-actions">
                 {claim.can_edit && (
-                  <button className="btn small danger" disabled={busy} onClick={() => act(() => api.del(`/expenses/lines/${l.id}`))}>Remove</button>
+                  <RowMenu vertical label="More actions for this line" items={[
+                    { label: 'Remove', icon: <IconTrash size={14} />, danger: true, disabled: busy, onClick: () => act(() => api.del(`/expenses/lines/${l.id}`)) },
+                  ]} />
                 )}
               </td>
             </tr>

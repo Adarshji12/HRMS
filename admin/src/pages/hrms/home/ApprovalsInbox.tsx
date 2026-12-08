@@ -24,6 +24,7 @@ import {
 } from '../attendance/regularization'
 import { dayLabel, days as leaveDays, errorText, rangeLabel, type LeaveApplication } from '../leave/MyLeave'
 import { permits } from '../helpdesk/Helpdesk'
+import { RowMenu } from '../../../components/RowMenu'
 import type { ExpenseClaimDetail } from '../../../lib/types'
 import { CostsheetApprovalsPanel, costsheetsWaiting, useCostsheetQueue } from '../../crm/CostsheetApprovals'
 import { approvalTabOpen, mayApproveCostsheets } from '../../../lib/nav'
@@ -1296,34 +1297,32 @@ function QueueRow({
             <span className="badge badge-neutral" title="Your own request waits for somebody above you.">
               Your request
             </span>
-          ) : (
-            <>
-              <button
-                className="btn btn-sm btn-primary ai-act"
-                disabled={disabled}
-                onClick={() => void act(true)}
-              >
-                <IconCheck size={13} /> {busy === 'approve' ? 'Approving…' : 'Approve'}
-              </button>
-              <button
-                className={`btn btn-sm ai-act${rejecting ? ' ai-act-on' : ''}`}
-                disabled={disabled}
-                onClick={() => setRejecting((v) => !v)}
-                title="Reject with a reason"
-              >
-                <IconClose size={13} /> Reject
-              </button>
-            </>
-          )}
-          <button
-            className={`btn btn-sm btn-ghost ai-more${expanded ? ' ai-more-open' : ''}`}
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={expanded}
-            aria-label="Details"
-            title="Details"
-          >
-            <IconChevronDown size={13} />
-          </button>
+          ) : null}
+          <RowMenu
+            vertical
+            label={`More actions for ${item.personName}`}
+            items={[
+              ...(!settled && canDecide
+                ? [
+                    {
+                      label: busy === 'approve' ? 'Approving…' : 'Approve',
+                      icon: <IconCheck size={14} />,
+                      onClick: () => void act(true),
+                      disabled,
+                    },
+                    {
+                      label: 'Reject',
+                      icon: <IconClose size={14} />,
+                      onClick: () => setRejecting((v) => !v),
+                      disabled,
+                      danger: true,
+                      hint: 'Reject with a reason',
+                    },
+                  ]
+                : []),
+              { label: 'Details', icon: <IconChevronDown size={14} />, onClick: () => setOpen((v) => !v) },
+            ]}
+          />
         </td>
       </tr>
       {expanded && (

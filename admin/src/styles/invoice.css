@@ -688,3 +688,7 @@ table.ivl tbody tr.bil-total td, table.ivl tbody tr.bil-total:hover td { backgro
 @media (max-width: 700px) {
   .ivl-kpis.bil-kpis-3, .ivl-kpis.bil-kpis-4, .ivl-kpis.bil-kpis-age { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
+
+/* Row menus size to their longest label instead of cutting it. */
+.ivl-menu { width: max-content; max-width: min(320px, 94vw); }
+.ivl-menu button span { white-space: nowrap; }

@@ -17,6 +17,7 @@ import '../../styles/crm.css'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconCheck, IconEdit, IconPlus, IconTrash } from '../../components/Icons'
+import { RowMenu } from '../../components/RowMenu'
 import { crm, crmError } from '../crm/api'
 import {
   ColumnSettings, FieldSettings, useColumns, useFieldModes,
@@ -529,12 +530,10 @@ export function MasterTable({ list }: { list: ListDef }) {
                   </td>
                   <td>
                     <div className="crm-row-actions">
-                      <button className="crm-icon-btn" onClick={() => setEditing(row)} title="Edit" aria-label={`Edit ${String(row.name ?? '')}`}>
-                        <IconEdit size={14} />
-                      </button>
-                      <button className="crm-icon-btn crm-icon-danger" onClick={() => remove(row)} title="Delete" aria-label={`Delete ${String(row.name ?? '')}`}>
-                        <IconTrash size={14} />
-                      </button>
+                      <RowMenu vertical label={`More actions for ${String(row.name ?? '')}`} items={[
+                        { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(row) },
+                        { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(row), danger: true },
+                      ]} />
                     </div>
                   </td>
                 </tr>

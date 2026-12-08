@@ -182,3 +182,12 @@
 /* The unit box is the last column: its list opens under it, right-aligned and as narrow as a unit needs, instead of running off the page. */
 .sb-themed.sof .sb-c-unit .ss-pop, .sof .sb-c-unit .ss-pop { left: auto; right: 0; width: 170px; min-width: 0; max-width: 90vw; }
 .sof .sb-c-unit .ss-pop .ss-list { max-height: 220px; }
+
+/* Sales order: the charges & tax summary runs the full width under the lines. */
+.sof-panels.is-so, .sof-panels.is-so.no-ab { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'a b' 'sum sum'; grid-template-rows: none; }
+.sof-panels.is-so .sof-p-sum { position: static; }
+@media (max-width: 760px) { .sof-panels.is-so, .sof-panels.is-so.no-ab { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'a' 'b' 'sum'; } }
+.sof-panels.is-so .sof-p-sum .pos-body { flex-direction: row; align-items: flex-start; gap: 36px; }
+.sof-panels.is-so .sof-p-sum .pos-left { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.sof-panels.is-so .sof-p-sum .pos-sum { flex: 0 0 min(400px, 46%); }
+@media (max-width: 900px) { .sof-panels.is-so .sof-p-sum .pos-body { flex-direction: column-reverse; } .sof-panels.is-so .sof-p-sum .pos-sum { flex: none; } }

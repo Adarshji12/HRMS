@@ -14,7 +14,8 @@ import { useEffect, useState } from 'react'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { ErrorNote, Loading } from '../../../components/ui'
-import { IconPlus } from '../../../components/Icons'
+import { IconPlus, IconTrash } from '../../../components/Icons'
+import { RowMenu } from '../../../components/RowMenu'
 
 interface LevelRow {
   id?: string
@@ -231,9 +232,11 @@ function KindCard({
                     <td className="c"><input type="checkbox" checked={l.is_final} onChange={(e) => patch(i, { is_final: e.target.checked })} aria-label={`Level ${i + 1} final`} /></td>
                     <td className="c"><input type="checkbox" checked={l.is_active} onChange={(e) => patch(i, { is_active: e.target.checked })} aria-label={`Level ${i + 1} active`} /></td>
                     <td className="ar-actions">
-                      <button type="button" className="ar-icon" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up" title="Move up">↑</button>
-                      <button type="button" className="ar-icon" disabled={i === levels.length - 1} onClick={() => move(i, 1)} aria-label="Move down" title="Move down">↓</button>
-                      <button type="button" className="ar-icon ar-del" onClick={() => setLevels(levels.filter((_, j) => j !== i))} aria-label="Delete level" title="Delete level">🗑</button>
+                      <RowMenu vertical label={`More actions for level ${i + 1}`} items={[
+                        { label: 'Move up', icon: <span aria-hidden>↑</span>, disabled: i === 0, onClick: () => move(i, -1) },
+                        { label: 'Move down', icon: <span aria-hidden>↓</span>, disabled: i === levels.length - 1, onClick: () => move(i, 1) },
+                        { label: 'Delete level', icon: <IconTrash size={14} />, danger: true, onClick: () => setLevels(levels.filter((_, j) => j !== i)) },
+                      ]} />
                     </td>
                   </tr>
                 ))}

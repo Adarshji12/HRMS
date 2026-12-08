@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Loading, ErrorNote } from '../../components/ui'
-import { IconDownload, IconEdit, IconFilter, IconPlus, IconSearch } from '../../components/Icons'
+import { IconDownload, IconEdit, IconFilter, IconPlus, IconSearch, IconSheet } from '../../components/Icons'
 import { downloadCsv } from '../../lib/sheet'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import { Dialog } from '../crm/parts'
@@ -51,7 +51,7 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
   const COLUMNS: Col[] = useMemo(() => [
     { key: 'no', label: '#', thClass: 'sl-c', className: 'sl-c sl-dim', td: (_b, i) => <>{i}</> },
     { key: 'number', label: pur ? 'Bill No.' : 'No.', locked: true, td: (b) => <button type="button" className="sl-link" onClick={(e) => { e.stopPropagation(); onOpen(b) }}>{b.number}</button> },
-    { key: 'date', label: 'Date', td: (b) => <DateText iso={b.bill_date} /> },
+    { key: 'date', label: 'Date', td: (b) => issue ? <span className="crm-nowrap">{b.bill_date.split('-').reverse().join('/')}</span> : <DateText iso={b.bill_date} /> },
     ...(pur ? [{ key: 'supinv', label: 'Supplier Inv.', td: (b: SaleBill) => <>{b.supplier_inv_no ?? dash}</> }] : []),
     { key: 'party', label: recv ? 'Received from' : issue ? 'Issued to' : pur || pret ? 'Supplier' : 'Party', className: 'sl-party', td: (b) => <>{b.party_name}</> },
     ...(issue ? [
@@ -75,13 +75,14 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
       { key: 'due', label: 'Due Date', td: (b: SaleBill) => <>{b.due_date ? <DateText iso={b.due_date} /> : dash}</> },
     ] : []),
     { key: 'status', label: 'Status', td: (b) => <span className={`sl-pill ${pur ? (b.status === 'draft' ? 'sl-pill-idle' : 'sl-pill-good') : 'sl-pill-warn'}`}>{pur ? (b.status === 'draft' ? 'Draft' : 'Saved') : b.status === 'open' ? 'Open' : b.status}</span> },
-    ...(pur ? [{ key: 'actions', label: 'Action', thClass: 'sl-c', className: 'sl-c', td: (b: SaleBill) => (
+    { key: 'actions', label: 'Action', thClass: 'sl-c', className: 'sl-c', td: (b: SaleBill) => (
       <span onClick={(e) => e.stopPropagation()}>
         <RowMenu vertical label={`More actions for ${b.number}`} items={[
-          { label: 'Edit', icon: <IconEdit size={14} />, disabled: !onEdit, hint: onEdit ? undefined : 'You cannot edit bills', onClick: () => onEdit?.(b) },
+          { label: 'Open', icon: <IconSheet size={14} />, onClick: () => onOpen(b) },
+          ...(pur ? [{ label: 'Edit', icon: <IconEdit size={14} />, disabled: !onEdit, hint: onEdit ? undefined : 'You cannot edit bills', onClick: () => onEdit?.(b) }] : []),
         ]} />
       </span>
-    ) }] : []),
+    ) },
   ] as Col[], [ret, issue, pur])
   const columns = useColumns(`erp-${kind}-list`, COLUMNS)
 

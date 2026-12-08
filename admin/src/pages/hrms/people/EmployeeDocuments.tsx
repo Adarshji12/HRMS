@@ -21,7 +21,8 @@ import { useCallback, useRef, useState } from 'react'
 import { api, download } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
-import { IconFolder } from '../../../components/Icons'
+import { IconCheck, IconDownload, IconFolder, IconTrash } from '../../../components/Icons'
+import { RowMenu } from '../../../components/RowMenu'
 import type { EmployeeDocument } from '../../../lib/types'
 import '../../../styles/people.css'
 
@@ -145,26 +146,21 @@ export default function EmployeeDocuments({
                     </td>
                     <td className="num">{size(doc.file_size)}</td>
                     <td className="row-actions">
-                      <button className="btn small" onClick={() => fetchFile(doc)}>Download</button>
-                      {canManage && (
-                        <>
-                          <button
-                            className="btn small"
-                            onClick={() => act(() =>
-                              api.post(`/people/documents/${doc.id}/verify`, {
-                                is_verified: !doc.is_verified,
-                              }))}
-                          >
-                            {doc.is_verified ? 'Unverify' : 'Verify'}
-                          </button>
-                          <button
-                            className="btn small danger"
-                            onClick={() => act(() => api.del(`/people/documents/${doc.id}`))}
-                          >
-                            Delete
-                          </button>
-                        </>
-                      )}
+                      <RowMenu vertical label={`More actions for ${doc.title}`} items={[
+                        { label: 'Download', icon: <IconDownload size={14} />, onClick: () => fetchFile(doc) },
+                        ...(canManage ? [
+                          {
+                            label: doc.is_verified ? 'Unverify' : 'Verify', icon: <IconCheck size={14} />,
+                            onClick: () => act(() => api.post(`/people/documents/${doc.id}/verify`, {
+                              is_verified: !doc.is_verified,
+                            })),
+                          },
+                          {
+                            label: 'Delete', icon: <IconTrash size={14} />, danger: true,
+                            onClick: () => act(() => api.del(`/people/documents/${doc.id}`)),
+                          },
+                        ] : []),
+                      ]} />
                     </td>
                   </tr>
                 )

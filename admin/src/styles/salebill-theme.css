@@ -143,6 +143,7 @@
 .sb-themed.sof .sb-grid td.sb-c-x { grid-column: span 1 !important; }
 .sb-themed.sof .sb-grid td.sof-c-desc input, .sb-themed.sof .sb-grid td.sof-c-disc input { width: 100% !important; height: 38px !important; padding: 0 10px !important; border: 1px solid var(--border) !important; border-radius: 8px !important; background: var(--surface-1) !important; }
 .sb-themed.sof .sb-grid td.sof-c-disc input { text-align: right; }
+.sb-themed.sof .sb-grid td.sb-c-item .ss-btn { width: 100%; height: 38px !important; min-height: 38px !important; padding: 0 10px !important; border: 1px solid var(--border) !important; border-radius: 8px !important; background: var(--surface-1) !important; }
 .sb-themed.sof .sb-grid td.sof-c-disc::before, .sb-themed.sof .sb-grid td.sof-c-desc::before { content: attr(data-label); }
 
 /* Sale return, quotation and stock issue entry, in a popup: a wrapping row of fields, then each line as a card. */

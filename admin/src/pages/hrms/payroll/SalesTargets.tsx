@@ -7,6 +7,8 @@ import { useState } from 'react'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconEdit, IconTrash } from '../../../components/Icons'
 import { Dialog } from '../../crm/parts'
 import '../../../styles/payroll.css'
 
@@ -96,8 +98,10 @@ export default function SalesTargets() {
                     <td className="num">{sales ? `₹${inr(r.achieved)}` : r.achieved}</td>
                     <td className="num">{r.earned ? `₹${inr(r.earned / 100)}` : '—'}</td>
                     <td className="row-actions">
-                      <button className="btn small" onClick={() => setDlg(r)}>Edit</button>{' '}
-                      <button className="btn small danger" onClick={() => void setTarget(r.user_id, null).catch((c) => setError((c as Error).message))}>Remove</button>
+                      <RowMenu vertical label={`More actions for ${r.name}`} items={[
+                        { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setDlg(r) },
+                        { label: 'Remove', icon: <IconTrash size={14} />, danger: true, onClick: () => void setTarget(r.user_id, null).catch((c) => setError((c as Error).message)) },
+                      ]} />
                     </td>
                   </tr>
                 ))}

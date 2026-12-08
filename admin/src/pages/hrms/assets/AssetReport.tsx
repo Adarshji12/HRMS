@@ -6,7 +6,8 @@ import { canAdminister, useAuth } from '../../../lib/auth'
 import { dateTime } from '../../../lib/format'
 import type { User } from '../../../lib/types'
 import { EmptyState, ErrorNote, Loading } from '../../../components/ui'
-import { IconCard, IconDownload } from '../../../components/Icons'
+import { IconCard, IconDownload, IconUser } from '../../../components/Icons'
+import { RowMenu } from '../../../components/RowMenu'
 import {
   AssetStatusPill,
   RenewalPill,
@@ -211,14 +212,14 @@ export default function AssetReport() {
                 <tbody>
                   {groups.map((g) => {
                     const assign = (
-                      <button
-                        className="btn btn-sm"
-                        disabled={available.length === 0}
-                        title={available.length === 0 ? 'No available asset to assign' : undefined}
-                        onClick={() => setAssignFor(g.userId)}
-                      >
-                        + Assign asset
-                      </button>
+                      <RowMenu vertical label={`More actions for ${g.name}`} items={[
+                        {
+                          label: 'Assign asset', icon: <IconUser size={14} />,
+                          disabled: available.length === 0,
+                          hint: available.length === 0 ? 'No available asset to assign' : undefined,
+                          onClick: () => setAssignFor(g.userId),
+                        },
+                      ]} />
                     )
                     const who = (
                       <td data-label="Employee">

@@ -10,7 +10,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconCard, IconCheck, IconClose, IconDownload, IconFilter, IconEdit, IconFolder, IconPlus, IconPrinter, IconReturn, IconSearch, IconSheet, IconSliders, IconTrash, IconUser } from '../../components/Icons'
+import { IconCard, IconCheck, IconClose, IconDownload, IconFilter, IconEdit, IconFolder, IconPlus, IconPrinter, IconReturn, IconSearch, IconSheet, IconTrash, IconUser } from '../../components/Icons'
 import { erp, erpError, qtyText, rupees, type CustomerAccount, type Invoice, type InvoiceReceipt, type Item, type SalesOrder, type Walkin } from './api'
 import { PartyPicker, PendingOrders, WalkinDetails, type PendingLine } from './ErpSaleBill'
 import AskBox from './AskBox'
@@ -198,8 +198,7 @@ function invoiceSheet(rows: Invoice[]) {
 }
 
 const BILL_SECTIONS: FieldSection[] = [
-  { id: 'head', label: 'Bill header' }, { id: 'more', label: 'More details' },
-  { id: 'order', label: 'Order & tax' }, { id: 'transport', label: 'Transport' }, { id: 'notes', label: 'Notes & terms' },
+  { id: 'head', label: 'Bill header' },
 ]
 // Header and the More details panel only; the item grid and totals are untouched.
 // The party is the one thing the server requires.
@@ -212,20 +211,6 @@ const BILL_FIELDS: FieldDef[] = [
   { key: 'salesperson_id', label: 'Salesman', section: 'head', initial: 'hide' },
   { key: 'place_of_supply', label: 'Supply (place of supply)', section: 'head', initial: 'hide' },
   { key: 'due_date', label: 'Due', section: 'head', initial: 'hide' },
-  { key: 'billing_address', label: 'Billing address', section: 'more' },
-  { key: 'shipping_address', label: 'Shipping address', section: 'more', optionalOnly: true },
-  { key: 'delivery_date', label: 'Delivery date', section: 'more' },
-  { key: 'recipient_bank', label: 'Recipient bank', section: 'more' },
-  { key: 'payment_reference', label: 'Payment reference', section: 'more' },
-  { key: 'customer_po_number', label: 'Party Order number', section: 'order' },
-  { key: 'reverse_charge', label: 'Reverse charge', section: 'order', optionalOnly: true },
-  { key: 'dispatch_doc_number', label: 'Dispatch doc. no.', section: 'transport' },
-  { key: 'transporter_name', label: 'Transporter name', section: 'transport' },
-  { key: 'vehicle_number', label: 'Vehicle no.', section: 'transport' },
-  { key: 'eway_bill_number', label: 'E-way bill no.', section: 'transport' },
-  { key: 'lr_number', label: 'LR / receipt no.', section: 'transport' },
-  { key: 'notes', label: 'Notes', section: 'notes' },
-  { key: 'terms', label: 'Terms & conditions', section: 'notes' },
 ]
 
 /* The invoice list's columns. The ones from Invoice to Status are what the list has always
@@ -542,27 +527,23 @@ function InvoiceList({ kind, onOpen, onNew }: {
                   })}
                   <td className="ivl-c-act" onClick={(e) => e.stopPropagation()}>
                     <div className="ivl-actions">
-                      <button className="crm-icon-btn" title="Open" aria-label={`Open ${i.number ?? 'draft'}`} onClick={() => onOpen(i.id)}><IconSheet size={14} /></button>
-                      <RowShare name="invoice" title={i.number ?? 'Draft invoice'} row={i} columns={SHARE_COLUMNS} />
-                      <button className="crm-icon-btn" disabled={!canEdit}
-                        title={canEdit ? 'Edit draft' : 'Only a draft can be edited'} aria-label="Edit draft"
-                        onClick={() => setEditing({ inv: i, copy: false })}><IconEdit size={14} /></button>
                       {(() => {
                         const paid = Number(i.amount_received) + Number(i.amount_credited) > 0
                         const cancellable = approver && i.status === 'posted' && i.kind !== 'credit_note' && i.kind !== 'proforma'
                         const block = deleteBlock(i, biller, admin)
                         return (
-                          <RowMenu label={`More actions for ${i.number ?? 'draft'}`} items={[
-                            { label: 'Print', icon: <IconPrinter size={14} />, onClick: () => setPrintId(i.id) },
+                          <RowShare name="invoice" title={i.number ?? 'Draft invoice'} row={i} columns={SHARE_COLUMNS} extra={[
+                            { label: 'Open', icon: <IconSheet size={14} />, onClick: () => onOpen(i.id) },
+                            { label: 'Edit draft', icon: <IconEdit size={14} />, disabled: !canEdit, onClick: () => setEditing({ inv: i, copy: false }) },
+                            { label: 'Print invoice', icon: <IconPrinter size={14} />, onClick: () => setPrintId(i.id) },
                             { label: downloading === i.id ? 'Downloading…' : 'Download PDF', icon: <IconDownload size={14} />,
                               disabled: downloading === i.id, onClick: () => void download(i) },
                             ...(cancellable ? [{
                               label: 'Cancel invoice', icon: <IconClose size={14} />, danger: true, disabled: paid,
-                              hint: paid ? 'Money is received against it — raise a credit note instead' : undefined,
                               onClick: () => setCancelling(i),
                             }] : []),
                             { label: i.status === 'draft' ? 'Delete draft' : 'Delete invoice', icon: <IconTrash size={14} />, danger: true,
-                              disabled: Boolean(block) || removing.busy, hint: block ?? undefined, onClick: () => remove(i) },
+                              disabled: Boolean(block) || removing.busy, onClick: () => remove(i) },
                           ]} />
                         )
                       })()}
@@ -873,16 +854,15 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   const [salespersonId, setSalespersonId] = useState(seed ? seed.salespersonId : user?.id ?? '')
   const [place, setPlace] = useState<string | null>(seed ? seed.place : null)
   const [dueOverride, setDueOverride] = useState(seed?.dueOverride ?? '')
-  const [more, setMore] = useState(false)
   const [billing, setBilling] = useState<string | null>(seed ? seed.billing : null)
   const [shipTo, setShipTo] = useState(seed?.shipTo ?? 'same')
-  const [shipOther, setShipOther] = useState(seed?.shipOther ?? '')
-  const [deliveryDate, setDeliveryDate] = useState(seed?.deliveryDate ?? '')
-  const [bankId, setBankId] = useState<string | null>(seed ? seed.bankId : null)
-  const [payRef, setPayRef] = useState(seed?.payRef ?? '')
-  const [payRefStandard, setPayRefStandard] = useState(seed?.payRefStandard ?? true)
-  const [notes, setNotes] = useState(seed?.notes ?? '')
-  const [terms, setTerms] = useState<string | null>(seed ? seed.terms : null)
+  const [shipOther] = useState(seed?.shipOther ?? '')
+  const [deliveryDate] = useState(seed?.deliveryDate ?? '')
+  const [bankId] = useState<string | null>(seed ? seed.bankId : null)
+  const [payRef] = useState(seed?.payRef ?? '')
+  const [payRefStandard] = useState(seed?.payRefStandard ?? true)
+  const [notes] = useState(seed?.notes ?? '')
+  const [terms] = useState<string | null>(seed ? seed.terms : null)
   const [lines, setLines] = useState<BillLine[]>(seed?.lines ?? [blankBillLine()])
   /** The customer's sales orders still waiting to be billed, offered once the customer is chosen. */
   const [pendingOrders, setPendingOrders] = useState<SalesOrder[] | null>(null)
@@ -900,12 +880,11 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   const [discReason] = useState(seed?.discReason ?? '')
   const [chargeList] = useState<Charge[]>(seed?.charges ?? [])
   const [roundOff, setRoundOff] = useState(seed?.roundOff ?? true)
-  const [transport, setTransport] = useState<Transport>(seed?.transport ?? NO_TRANSPORT)
+  const [transport] = useState<Transport>(seed?.transport ?? NO_TRANSPORT)
   const fields = useFieldModes('sale-bill-form', BILL_FIELDS)
   const fm = fields.mode
   const rq = (key: string) => fm(key) === 'mandatory'
   const star = (key: string) => rq(key) ? <b className="pof-req"> *</b> : null
-  const setT = <K extends keyof Transport>(k: K, v: Transport[K]) => setTransport((t) => ({ ...t, [k]: v }))
   const transportOk = (fm('vehicle_number') === 'hide' || vehicleOk(transport.vehicle_number)) && (fm('eway_bill_number') === 'hide' || ewayOk(transport.eway_bill_number))
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const [previewing, setPreviewing] = useState(false)
@@ -983,12 +962,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   // A field the person made mandatory must be filled in, unless they hid it. The place
   // of supply has its own rule above.
   const emptyField: Record<string, boolean> = {
-    invoice_date: !invoiceDate, salesperson_id: !salespersonId, due_date: !due, billing_address: !billingAddress.trim(),
-    delivery_date: !deliveryDate, recipient_bank: !chosenBankId, payment_reference: !payRefStandard && !payRef.trim(),
-    customer_po_number: !transport.customer_po_number.trim(), dispatch_doc_number: !transport.dispatch_doc_number.trim(),
-    transporter_name: !transport.transporter_name.trim(), vehicle_number: !transport.vehicle_number.trim(),
-    eway_bill_number: !transport.eway_bill_number.trim(), lr_number: !transport.lr_number.trim(),
-    notes: !notes.trim(), terms: !termsText.trim(),
+    invoice_date: !invoiceDate, salesperson_id: !salespersonId, due_date: !due,
   }
   const missing = Object.keys(emptyField).some((k) => fm(k) === 'mandatory' && emptyField[k])
   const dueBad = fm('due_date') !== 'hide' && due < invoiceDate
@@ -1257,92 +1231,6 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
         </label>
     ),
   }
-  const showOrder = ['customer_po_number', 'reverse_charge'].some((k) => fm(k) !== 'hide')
-  const moreNodes: Record<string, ReactNode> = {
-    billing_address: fm('billing_address') !== 'hide' && (
-          <label><span>Billing address{star('billing_address')}</span>
-            <textarea rows={2} value={billingAddress} onChange={(e) => setBilling(e.target.value)} placeholder={customer ? 'Billing address' : 'Select a party'} /></label>
-    ),
-    shipping_address: fm('shipping_address') !== 'hide' && (
-          <label><span>Shipping address</span>
-            <select value={shipTo} onChange={(e) => setShipTo(e.target.value)}>
-              <option value="same">Same as billing address</option>
-              {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              <option value="other">Other address…</option>
-            </select>
-            {shipTo === 'other' && <textarea rows={1} value={shipOther} onChange={(e) => setShipOther(e.target.value)} placeholder="Delivery address" />}
-          </label>
-    ),
-    delivery_date: fm('delivery_date') !== 'hide' && (
-          <label><span>Delivery date{star('delivery_date')}</span>
-            <input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} /></label>
-    ),
-    recipient_bank: fm('recipient_bank') !== 'hide' && (
-          <label><span>Recipient bank{star('recipient_bank')}</span>
-            <select value={chosenBankId} onChange={(e) => setBankId(e.target.value)}>
-              <option value="">{banks.length ? 'None' : 'None — add in ERP settings'}</option>
-              {banks.map((b) => <option key={b.id} value={b.id}>{b.label || b.bank_name} · ••{b.account_number.slice(-4)}</option>)}
-            </select></label>
-    ),
-    payment_reference: fm('payment_reference') !== 'hide' && (
-          <label><span>Payment reference{star('payment_reference')}</span>
-            <input value={payRefStandard ? (nextNo.data?.number ?? '') : payRef} disabled={payRefStandard}
-              onChange={(e) => setPayRef(e.target.value)} placeholder="e.g. customer PO number" maxLength={60} />
-            <span className="sb-check"><input type="checkbox" checked={payRefStandard} onChange={(e) => setPayRefStandard(e.target.checked)} /> Standard communication</span>
-          </label>
-    ),
-    customer_po_number: fm('customer_po_number') !== 'hide' && (
-              <label><span>Party Order number{star('customer_po_number')}</span>
-                <input value={transport.customer_po_number} maxLength={60} placeholder="e.g. PO-4501-778"
-                  onChange={(e) => setT('customer_po_number', e.target.value)} /></label>
-    ),
-    reverse_charge: fm('reverse_charge') !== 'hide' && (
-              <div className="sb-more-field">
-                <span>Reverse charge</span>
-                <div className="sb-yn" role="radiogroup" aria-label="Reverse charge">
-                  {([[false, 'No'], [true, 'Yes']] as const).map(([v, label]) => (
-                    <button key={label} type="button" role="radio" aria-checked={transport.reverse_charge === v}
-                      className={transport.reverse_charge === v ? 'is-on' : ''} onClick={() => setT('reverse_charge', v)}>{label}</button>
-                  ))}
-                </div>
-              </div>
-    ),
-    dispatch_doc_number: fm('dispatch_doc_number') !== 'hide' && (
-              <label><span>Dispatch doc. no.{star('dispatch_doc_number')}</span>
-                <input value={transport.dispatch_doc_number} maxLength={40} placeholder="Delivery challan no."
-                  onChange={(e) => setT('dispatch_doc_number', e.target.value)} /></label>
-    ),
-    transporter_name: fm('transporter_name') !== 'hide' && (
-              <label><span>Transporter name{star('transporter_name')}</span>
-                <input value={transport.transporter_name} maxLength={120} placeholder="e.g. VRL Logistics"
-                  onChange={(e) => setT('transporter_name', e.target.value)} /></label>
-    ),
-    vehicle_number: fm('vehicle_number') !== 'hide' && (
-              <label className={vehicleOk(transport.vehicle_number) ? '' : 'is-bad'}><span>Vehicle no.{star('vehicle_number')}</span>
-                <input value={transport.vehicle_number} maxLength={20} placeholder="MH12AB1234" className="sb-mono-in"
-                  onChange={(e) => setT('vehicle_number', e.target.value.toUpperCase())} />
-                {!vehicleOk(transport.vehicle_number) && <small>Like MH12AB1234</small>}</label>
-    ),
-    eway_bill_number: fm('eway_bill_number') !== 'hide' && (
-              <label className={ewayOk(transport.eway_bill_number) ? '' : 'is-bad'}><span>E-way bill no.{star('eway_bill_number')}</span>
-                <input value={transport.eway_bill_number} maxLength={14} placeholder="12 digits" inputMode="numeric" className="sb-mono-in"
-                  onChange={(e) => setT('eway_bill_number', e.target.value.replace(/[^\d\s]/g, ''))} />
-                {!ewayOk(transport.eway_bill_number) && <small>Must be 12 digits</small>}</label>
-    ),
-    lr_number: fm('lr_number') !== 'hide' && (
-              <label title="LR / transport receipt number"><span>LR / receipt no.{star('lr_number')}</span>
-                <input value={transport.lr_number} maxLength={40} placeholder="LR / docket no."
-                  onChange={(e) => setT('lr_number', e.target.value)} /></label>
-    ),
-    notes: fm('notes') !== 'hide' && (
-          <label className="sb-more-wide"><span>Notes{star('notes')}</span>
-            <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Shown on the invoice — PO reference, delivery note…" /></label>
-    ),
-    terms: fm('terms') !== 'hide' && (
-          <label className="sb-more-wide"><span>Terms &amp; conditions{star('terms')}</span>
-            <textarea rows={2} value={termsText} onChange={(e) => setTerms(e.target.value)} placeholder="Payment terms, jurisdiction…" /></label>
-    ),
-  }
 
   const bill = (
     <div className={`sb sb-themed${inline ? ' sb-page' : ''}`} onKeyDown={onNavKey}>
@@ -1361,9 +1249,6 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
         <span className="sb-bar-gap" />
         <FieldSettings defs={BILL_FIELDS} sections={BILL_SECTIONS} modes={fields.modes} order={fields.order}
           onSave={fields.save} onReset={fields.reset} />
-        <button type="button" className={`btn btn-sm${more ? ' is-on' : ''}`} onClick={() => setMore((m) => !m)}>
-          <IconSliders size={14} /> More details
-        </button>
         <button type="button" className="btn btn-sm" disabled={!filled.length} onClick={() => setPreviewing(true)}>
           <IconSheet size={14} /> Preview
         </button>
@@ -1373,21 +1258,6 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
       <div className="sb-head">
         {fields.orderOf('head').map((key) => <Fragment key={key}>{headNodes[key]}</Fragment>)}
       </div>
-
-      {more && (
-        <div className="sb-more">
-          {fields.orderOf('more').map((key) => <Fragment key={key}>{moreNodes[key]}</Fragment>)}
-          <div className={`sb-more-row sb-more-row-notes${showOrder ? '' : ' no-order'}`}>
-            {showOrder && (
-              <fieldset className="sb-more-set sb-more-order">
-                <legend>Order &amp; tax</legend>
-                {fields.orderOf('order').map((key) => <Fragment key={key}>{moreNodes[key]}</Fragment>)}
-              </fieldset>
-            )}
-            {fields.orderOf('notes').map((key) => <Fragment key={key}>{moreNodes[key]}</Fragment>)}
-          </div>
-        </div>
-      )}
 
       {againstOrders.length > 0 && (
         <div style={{ padding: '4px 0 8px' }}>
@@ -2685,55 +2555,4 @@ function AgeingTab() {
 }
 
 
-export type RowAction = { label: string; icon: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean; hint?: string }
-
-/** The ⋯ button on a list row and the menu it opens. Placed with fixed
- *  coordinates so a table that scrolls or clips cannot cut it off. */
-export function RowMenu({ label, items, vertical }: { label: string; items: RowAction[]; vertical?: boolean }) {
-  const [at, setAt] = useState<{ top: number; right: number; up: boolean } | null>(null)
-  const btn = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!at) return
-    const close = () => setAt(null)
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
-    document.addEventListener('mousedown', close)
-    window.addEventListener('scroll', close, true)
-    window.addEventListener('resize', close)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', close)
-      window.removeEventListener('scroll', close, true)
-      window.removeEventListener('resize', close)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [at])
-  function toggle() {
-    if (at) { setAt(null); return }
-    const r = btn.current!.getBoundingClientRect()
-    const up = window.innerHeight - r.bottom < 220
-    setAt({ top: up ? r.top - 6 : r.bottom + 6, right: window.innerWidth - r.right, up })
-  }
-  return (
-    <>
-      <button ref={btn} className={`crm-icon-btn${at ? ' is-open' : ''}`} title="More" aria-label={label}
-        aria-haspopup="menu" aria-expanded={Boolean(at)} onClick={toggle}>
-        {vertical ? (
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-            <circle cx="8" cy="3" r="1.6" /><circle cx="8" cy="8" r="1.6" /><circle cx="8" cy="13" r="1.6" />
-          </svg>
-        ) : <span className="ivl-dots" aria-hidden>⋯</span>}
-      </button>
-      {at && (
-        <div className={`ivl-menu${at.up ? ' is-up' : ''}`} role="menu" style={{ top: at.top, right: at.right }}
-          onMouseDown={(e) => e.stopPropagation()}>
-          {items.map((it) => (
-            <button key={it.label} role="menuitem" className={it.danger ? 'is-danger' : ''} disabled={it.disabled}
-              title={it.hint} onClick={() => { setAt(null); it.onClick() }}>
-              {it.icon}<span>{it.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </>
-  )
-}
+export { RowMenu, type RowAction } from '../../components/RowMenu'

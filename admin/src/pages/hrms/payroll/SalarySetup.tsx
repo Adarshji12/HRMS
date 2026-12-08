@@ -5,6 +5,8 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { money } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconEdit, IconTrash } from '../../../components/Icons'
 import type { PayComponent, StructurePreview } from '../../../lib/types'
 import { Dialog } from '../../crm/parts'
 import PayComponents from './PayComponents'
@@ -62,8 +64,10 @@ function Structures() {
                     <td>{t.component_ids.length}</td>
                     <td><span className={`pr-status ${t.is_active ? 'pr-status-ok' : 'pr-status-muted'}`}>{t.is_active ? 'Active' : 'Inactive'}</span></td>
                     <td className="row-actions">
-                      <button className="btn small" onClick={() => setDlg(t)}>Edit</button>{' '}
-                      <button className="btn small danger" onClick={() => remove(t)}>Delete</button>
+                      <RowMenu vertical label={`More actions for ${t.name}`} items={[
+                        { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setDlg(t) },
+                        { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(t), danger: true },
+                      ]} />
                     </td>
                   </tr>
                 ))}

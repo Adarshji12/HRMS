@@ -311,6 +311,8 @@ export interface Item {
   track_inventory: boolean
   is_active: boolean
   available_qty: string
+  /** Names of the stores holding stock of this item, comma separated. */
+  stores?: string
   below_reorder: boolean
   is_stocked: boolean
 }
@@ -529,6 +531,8 @@ export interface Comparison {
 
 export interface PurchaseOrder {
   id: string
+  /** Fully received through a purchase bill — shown as Converted. */
+  billed?: boolean
   number: string
   revision: number
   ledger_id?: string | null
@@ -804,7 +808,7 @@ export interface SalesOrder {
   approval_status: 'not_submitted' | 'pending' | 'approved' | 'rejected' | 'cancelled'
   approval_level: number | null
   submitted_at: string | null
-  delivery_status: 'not_applicable' | 'pending' | 'partial' | 'in_transit' | 'delivered'
+  delivery_status: 'not_applicable' | 'pending' | 'partial' | 'in_transit' | 'delivered' | 'converted'
   customer_email: string | null
   customer_mobile: string | null
   customer_gstin: string | null

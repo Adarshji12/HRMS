@@ -9,7 +9,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { downloadCsv, downloadXlsx } from '../../lib/sheet'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconClose, IconDownload, IconEdit, IconMore, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash, IconFilter } from '../../components/Icons'
+import { IconClose, IconDownload, IconEdit, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash, IconFilter } from '../../components/Icons'
+import { RowMenu } from '../../components/RowMenu'
 import { CrmPage } from '../crm/parts'
 import { todayISO } from '../crm/api'
 import { erp, erpError, qtyText, rupees, type Comparison, type Rfq, type Vendor } from './api'
@@ -134,7 +135,6 @@ export default function ErpRfqs() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const [editing, setEditing] = useState<Rfq | 'new' | null>(null)
-  const [menu, setMenu] = useState<{ r: Rfq; top: number; left: number } | null>(null)
   const [printing, setPrinting] = useState<Rfq | null>(null)
   const [cancelling, setCancelling] = useState<Rfq | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -145,14 +145,6 @@ export default function ErpRfqs() {
     const t = setTimeout(() => setNotice(null), 6000)
     return () => clearTimeout(t)
   }, [notice])
-  useEffect(() => {
-    if (!menu) return
-    const close = () => setMenu(null)
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
-    const arm = setTimeout(() => window.addEventListener('scroll', close, true), 200)
-    window.addEventListener('keydown', onKey)
-    return () => { clearTimeout(arm); window.removeEventListener('scroll', close, true); window.removeEventListener('keydown', onKey) }
-  }, [menu])
 
   const today = todayISO()
   const all = list.data ?? []
@@ -226,7 +218,6 @@ export default function ErpRfqs() {
     else downloadXlsx(`${name}.xlsx`, 'RFQs', header, data, [10, 12])
   }
   async function act(r: Rfq, fn: () => Promise<unknown>, done: string) {
-    setMenu(null)
     setFailure(null)
     try {
       await fn()
@@ -237,7 +228,6 @@ export default function ErpRfqs() {
     }
   }
   async function raisePo(r: Rfq) {
-    setMenu(null)
     setFailure(null)
     try {
       const po = await erp.rfqToPo(r.id)
@@ -245,11 +235,6 @@ export default function ErpRfqs() {
     } catch (err) {
       setFailure(erpError(err, 'The purchase order could not be raised'))
     }
-  }
-  function openMenu(r: Rfq, button: HTMLElement) {
-    const box = button.getBoundingClientRect()
-    const tall = 190
-    setMenu({ r, left: Math.max(8, box.right - 210), top: box.bottom + tall + 8 > window.innerHeight ? box.top - tall - 4 : box.bottom + 4 })
   }
 
   return (
@@ -345,12 +330,21 @@ export default function ErpRfqs() {
                   {cells<Rfq>(columns.visible, r)}
                   <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                     <div className="crm-row-actions itl-actions">
-                      <button className="crm-icon-btn" title="View" aria-label={`View ${r.number}`} onClick={() => setOpenId(r.id)}><IconSheet size={14} /></button>
-                      <button className="crm-icon-btn" disabled={r.status !== 'draft' || !buyer} aria-label={`Edit ${r.number}`}
-                        title={r.status !== 'draft' ? 'Only a draft is edited' : !buyer ? 'You cannot change RFQs' : 'Edit draft'}
-                        onClick={() => setEditing(r)}><IconEdit size={14} /></button>
-                      <button className="crm-icon-btn" title="More actions" aria-label={`More actions for ${r.number}`} aria-haspopup="menu"
-                        onClick={(e) => openMenu(r, e.currentTarget)}><IconMore size={14} /></button>
+                      <RowMenu vertical label={`More actions for ${r.number}`} items={[
+                        { label: 'View & compare', icon: <IconSheet size={14} />, onClick: () => setOpenId(r.id) },
+                        { label: 'Edit', icon: <IconEdit size={14} />, disabled: r.status !== 'draft' || !buyer,
+                          hint: r.status !== 'draft' ? 'Only a draft is edited' : !buyer ? 'You cannot change RFQs' : undefined, onClick: () => setEditing(r) },
+                        { label: 'Print RFQ', icon: <IconPrinter size={14} />, onClick: () => setPrinting(r) },
+                        { label: 'Issue to vendors', icon: <IconPlus size={14} />, disabled: !buyer || r.status !== 'draft',
+                          hint: !buyer ? 'You cannot issue RFQs' : r.status !== 'draft' ? 'Only a draft is issued' : undefined,
+                          onClick: () => void act(r, () => erp.issueRfq(r.id), `${r.number} was issued to ${r.vendors.length} vendors.`) },
+                        { label: 'Raise purchase order', icon: <IconSheet size={14} />, disabled: !buyer || r.status !== 'awarded' || Boolean(r.purchase_order_number),
+                          hint: !buyer ? 'You cannot raise purchase orders' : r.status !== 'awarded' ? 'Award the RFQ first' : r.purchase_order_number ? `Already ordered on ${r.purchase_order_number}` : undefined,
+                          onClick: () => void raisePo(r) },
+                        { label: 'Cancel RFQ', icon: <IconClose size={14} />, danger: true, disabled: !buyer || !['draft', 'issued'].includes(r.status),
+                          hint: !buyer ? 'You cannot cancel RFQs' : !['draft', 'issued'].includes(r.status) ? `An ${STATUS_TEXT[r.status].toLowerCase()} RFQ cannot be cancelled` : undefined,
+                          onClick: () => setCancelling(r) },
+                      ]} />
                     </div>
                   </td>
                 </tr>
@@ -381,32 +375,6 @@ export default function ErpRfqs() {
         )}
       </section>
 
-      {menu && (
-        <>
-          <div className="ivl-filter-scrim" onClick={() => setMenu(null)} />
-          <div className="ivl-export-menu sol-menu" role="menu" style={{ top: menu.top, left: menu.left, width: 210 }}>
-            <button type="button" role="menuitem" onClick={() => { setOpenId(menu.r.id); setMenu(null) }}><IconSheet size={14} /> View &amp; compare</button>
-            <button type="button" role="menuitem" onClick={() => { setPrinting(menu.r); setMenu(null) }}><IconPrinter size={14} /> Print RFQ</button>
-            {(() => {
-              const r = menu.r
-              const block = !buyer ? 'You cannot issue RFQs' : r.status !== 'draft' ? 'Only a draft is issued' : null
-              return <button type="button" role="menuitem" disabled={Boolean(block)} title={block ?? undefined}
-                onClick={() => void act(r, () => erp.issueRfq(r.id), `${r.number} was issued to ${r.vendors.length} vendors.`)}><IconPlus size={14} /> Issue to vendors</button>
-            })()}
-            {(() => {
-              const r = menu.r
-              const block = !buyer ? 'You cannot raise purchase orders' : r.status !== 'awarded' ? 'Award the RFQ first' : r.purchase_order_number ? `Already ordered on ${r.purchase_order_number}` : null
-              return <button type="button" role="menuitem" disabled={Boolean(block)} title={block ?? undefined} onClick={() => void raisePo(r)}><IconSheet size={14} /> Raise purchase order</button>
-            })()}
-            {(() => {
-              const r = menu.r
-              const block = !buyer ? 'You cannot cancel RFQs' : !['draft', 'issued'].includes(r.status) ? `An ${STATUS_TEXT[r.status].toLowerCase()} RFQ cannot be cancelled` : null
-              return <button type="button" role="menuitem" className="is-danger" disabled={Boolean(block)} title={block ?? undefined}
-                onClick={() => { setCancelling(r); setMenu(null) }}><IconClose size={14} /> Cancel RFQ</button>
-            })()}
-          </div>
-        </>
-      )}
       {printing && <RfqPrint rfq={printing} onClose={() => setPrinting(null)} />}
       {cancelling && <ReasonDialog title={`Cancel ${cancelling.number}`} danger confirm="Cancel RFQ" onClose={() => setCancelling(null)}
         hint="Vendors who were asked to quote should be told it is off."

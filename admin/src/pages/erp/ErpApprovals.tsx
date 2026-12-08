@@ -6,13 +6,14 @@
  * chain — so an Approve button that appears is one that will be accepted. */
 
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconAlert, IconCheck, IconClock, IconClose, IconSearch, IconFilter } from '../../components/Icons'
 import { CrmPage } from '../crm/parts'
 import { erp, erpError, FLOW_LABEL, rupees, type ApprovalRow, type PendingApproval } from './api'
 import { ReasonDialog, useRun } from './parts'
+import { RowMenu } from '../../components/RowMenu'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import '../../styles/approvals.css'
 
@@ -78,6 +79,7 @@ function inRange(iso: string | null, range: Range) {
 }
 
 export default function ErpApprovals() {
+  const nav = useNavigate()
   const columns = useColumns('erp-approvals', APPROVAL_COLUMNS)
   const q = useQuery('erp-approval-register', () => erp.approvalRegister())
   const [tab, setTab] = useState<TabKey>('pending')
@@ -203,12 +205,13 @@ export default function ErpApprovals() {
                   })}
                   <td className="apl-act">
                     <div className="apl-btns">
-                      <Link className="btn btn-sm" to={linkTo(r)}>View</Link>
-                      {r.can_decide && <>
-                        <button type="button" className="btn btn-sm apl-yes" disabled={busy}
-                          onClick={() => void run(() => decide(r, true) as Promise<unknown>, 'That could not be approved')}>Approve</button>
-                        <button type="button" className="btn btn-sm apl-reject" disabled={busy} onClick={() => setRejecting(r)}>Reject</button>
-                      </>}
+                      <RowMenu vertical label={`More actions for ${r.number ?? FLOW_LABEL[r.kind]}`} items={[
+                        { label: 'View', icon: <IconSearch size={14} />, onClick: () => nav(linkTo(r)) },
+                        ...(r.can_decide ? [
+                          { label: 'Approve', icon: <IconCheck size={14} />, disabled: busy, onClick: () => void run(() => decide(r, true) as Promise<unknown>, 'That could not be approved') },
+                          { label: 'Reject', icon: <IconClose size={14} />, danger: true, disabled: busy, onClick: () => setRejecting(r) },
+                        ] : []),
+                      ]} />
                       {r.state === 'pending' && !r.can_decide && <small className="apl-sub">{r.own ? 'Your request: needs another approver' : 'With another approver'}</small>}
                     </div>
                   </td>

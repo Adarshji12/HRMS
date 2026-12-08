@@ -228,11 +228,21 @@ def list_items(
         .where(ErpStockBalance.org_id == viewer.org_id, ErpStockBalance.condition == "good")
         .group_by(ErpStockBalance.item_id)
     ).all())
+    store_names: dict[uuid.UUID, list[str]] = {}
+    for item_id, store_name in db.execute(
+        select(ErpStockBalance.item_id, ErpWarehouse.name)
+        .join(ErpWarehouse, ErpWarehouse.id == ErpStockBalance.warehouse_id)
+        .where(ErpStockBalance.org_id == viewer.org_id, ErpStockBalance.quantity > 0)
+        .group_by(ErpStockBalance.item_id, ErpWarehouse.name)
+        .order_by(ErpWarehouse.name)
+    ).all():
+        store_names.setdefault(item_id, []).append(store_name)
     out = []
     for row in rows:
         available = on_hand.get(row.id) or 0
         out.append({
             **row_dict(row),
+            "stores": ", ".join(store_names.get(row.id, [])),
             "available_qty": str(available),
             "is_stocked": row.is_stocked,
             "below_reorder": bool(row.is_stocked and row.reorder_level and available <= row.reorder_level),

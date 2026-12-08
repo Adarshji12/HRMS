@@ -19,6 +19,7 @@ import { download } from '../../lib/api'
 import { useQuery } from '../../lib/useQuery'
 import { dateTime, relativeTime } from '../../lib/format'
 import { ErrorNote, Loading } from '../../components/ui'
+import { RowMenu } from '../../components/RowMenu'
 import {
   IconArrowLeft,
   IconBriefcase,
@@ -370,22 +371,16 @@ function FollowUpHistory({ rows, onChanged }: { rows: FollowUp[]; onChanged: () 
                     <td>
                       <div className="crm-row-actions">
                         {f.status === 'pending' && (
-                          <>
-                            <button className="crm-icon-btn ldp-done" disabled={busy === f.id} title="Mark done"
-                                    aria-label="Mark this follow-up done"
-                                    onClick={() => void act(f.id, () => crm.completeFollowUp(f.id, {}), 'That follow-up could not be closed')}>
-                              <IconCheck size={15} />
-                            </button>
-                            <button className="crm-icon-btn ldp-cancel" disabled={busy === f.id} title="Cancel"
-                                    aria-label="Cancel this follow-up"
-                                    onClick={() => {
-                                      if (window.confirm('Cancel this follow-up?')) {
-                                        void act(f.id, () => crm.cancelFollowUp(f.id), 'That follow-up could not be cancelled')
-                                      }
-                                    }}>
-                              <IconTrash size={15} />
-                            </button>
-                          </>
+                          <RowMenu vertical label="More actions for this follow-up" items={[
+                            { label: 'Mark done', icon: <IconCheck size={14} />, disabled: busy === f.id,
+                              onClick: () => void act(f.id, () => crm.completeFollowUp(f.id, {}), 'That follow-up could not be closed') },
+                            { label: 'Cancel', icon: <IconTrash size={14} />, danger: true, disabled: busy === f.id,
+                              onClick: () => {
+                                if (window.confirm('Cancel this follow-up?')) {
+                                  void act(f.id, () => crm.cancelFollowUp(f.id), 'That follow-up could not be cancelled')
+                                }
+                              } },
+                          ]} />
                         )}
                       </div>
                     </td>

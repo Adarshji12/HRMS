@@ -18,6 +18,8 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { money, toPaise } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconClose, IconPaperclip, IconReturn } from '../../../components/Icons'
 import type { ExpenseCategory } from '../../../lib/types'
 import {
   ColumnSettings, FieldSettings, useColumns, useFieldModes,
@@ -121,20 +123,23 @@ export default function ExpenseSettings() {
                     </td>
                   ))}
                   <td className="row-actions">
-                    <button className="btn small" disabled={busy}
-                            onClick={() => run(() =>
-                              api.patch(`/expenses/categories/${category.id}`, {
-                                requires_receipt: !category.requires_receipt,
-                              }))}>
-                      {category.requires_receipt ? 'Receipt optional' : 'Require receipt'}
-                    </button>
-                    <button className="btn small" disabled={busy}
-                            onClick={() => run(() =>
-                              api.patch(`/expenses/categories/${category.id}`, {
-                                is_active: !category.is_active,
-                              }))}>
-                      {category.is_active ? 'Deactivate' : 'Reactivate'}
-                    </button>
+                    <RowMenu vertical label={`More actions for ${category.name}`} items={[
+                      {
+                        label: category.requires_receipt ? 'Receipt optional' : 'Require receipt',
+                        icon: <IconPaperclip size={14} />, disabled: busy,
+                        onClick: () => run(() => api.patch(`/expenses/categories/${category.id}`, {
+                          requires_receipt: !category.requires_receipt,
+                        })),
+                      },
+                      {
+                        label: category.is_active ? 'Deactivate' : 'Reactivate',
+                        icon: category.is_active ? <IconClose size={14} /> : <IconReturn size={14} />,
+                        danger: category.is_active, disabled: busy,
+                        onClick: () => run(() => api.patch(`/expenses/categories/${category.id}`, {
+                          is_active: !category.is_active,
+                        })),
+                      },
+                    ]} />
                   </td>
                 </tr>
               ))}

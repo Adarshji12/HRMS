@@ -14,6 +14,7 @@ import { useState, type ReactNode } from 'react'
 import QuotationSwitch from '../../components/QuotationSwitch'
 import { useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { RowMenu } from '../../components/RowMenu'
 import '../../styles/crm.css'
 import '../../styles/hrdash.css'
 import '../../styles/leads.css'
@@ -282,17 +283,11 @@ function QuotationList() {
                         ))}
                         <td>
                           <div className="crm-row-actions">
-                            <Link className="crm-icon-btn" to={`/crm/quotations/${row.id}`} title="Open" aria-label={`Open ${row.number}`}>
-                              <IconEdit size={14} />
-                            </Link>
-                            <button className="crm-icon-btn" onClick={() => duplicate(row)} title="Copy" aria-label={`Copy ${row.number}`}>
-                              <IconCopy size={14} />
-                            </button>
-                            {row.status === 'draft' && (
-                              <button className="crm-icon-btn crm-icon-danger" onClick={() => remove(row)} title="Delete" aria-label={`Delete ${row.number}`}>
-                                <IconTrash size={15} />
-                              </button>
-                            )}
+                            <RowMenu vertical label={`More actions for ${row.number}`} items={[
+                              { label: 'Open', icon: <IconEdit size={14} />, onClick: () => navigate(`/crm/quotations/${row.id}`) },
+                              { label: 'Copy', icon: <IconCopy size={14} />, onClick: () => duplicate(row) },
+                              row.status === 'draft' && { label: 'Delete', icon: <IconTrash size={14} />, danger: true, onClick: () => remove(row) },
+                            ].filter((x): x is Exclude<typeof x, false | null | undefined> => Boolean(x))} />
                           </div>
                         </td>
                       </tr>

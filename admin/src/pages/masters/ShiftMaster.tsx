@@ -14,6 +14,7 @@ import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconClock, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
+import { RowMenu } from '../../components/RowMenu'
 import { Dialog, Field } from '../crm/parts'
 
 export interface ShiftRow {
@@ -147,8 +148,10 @@ export default function ShiftMaster({ onChanged }: { onChanged?: () => void }) {
                     {isAdmin && (
                       <td>
                         <div className="crm-row-actions">
-                          <button className="crm-icon-btn" onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`} title="Edit"><IconEdit size={16} /></button>
-                          <button className="crm-icon-btn dm-delete" onClick={() => remove(s)} aria-label={`Delete ${s.name}`} title="Delete"><IconTrash size={16} /></button>
+                          <RowMenu vertical label={`More actions for ${s.name}`} items={[
+                            { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(s) },
+                            { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(s), danger: true },
+                          ]} />
                         </div>
                       </td>
                     )}

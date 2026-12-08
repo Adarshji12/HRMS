@@ -14,6 +14,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { RowMenu } from '../../components/RowMenu'
 import '../../styles/crm.css'
 import '../../styles/visits.css'
 import '../../styles/hrdash.css'
@@ -484,53 +485,28 @@ export default function MyVisits() {
                         ))}
                         <td>
                           <div className="crm-row-actions">
-                            {visit.status === 'scheduled' && (
-                              <>
-                                {visit.otp_required && (
-                                  <button
-                                    className="btn btn-sm"
-                                    onClick={async () => {
-                                      setRowError(null)
-                                      try {
-                                        const { otp } = await crm.issueOtp(visit.id)
-                                        setBanner(
-                                          `Arrival code for ${visit.visit_no}: ${otp}. Send it to the customer — the product has no SMS channel, so nothing was sent for you.`,
-                                        )
-                                        visits.reload()
-                                      } catch (err) {
-                                        setRowError(crmError(err, 'A code could not be issued'))
-                                      }
-                                    }}
-                                  >
-                                    Get code
-                                  </button>
-                                )}
-                                <button className="btn btn-sm btn-primary" onClick={() => start(visit)}>
-                                  Start visit
-                                </button>
-                              </>
-                            )}
-                            {visit.status === 'in_progress' && (
-                              <button className="btn btn-sm btn-primary" onClick={() => setClosing(visit)}>
-                                Close
-                              </button>
-                            )}
-                            {(visit.status === 'scheduled' || visit.status === 'in_progress') && (
-                              <button className="crm-icon-btn" onClick={() => cancel(visit)} title="Cancel visit" aria-label={`Cancel ${visit.visit_no}`}>
-                                <IconClose size={15} />
-                              </button>
-                            )}
-                            <button className="crm-icon-btn" onClick={() => setEditing(visit)} title="Edit" aria-label={`Edit ${visit.visit_no}`}>
-                              <IconEdit size={15} />
-                            </button>
-                            <button
-                              className="crm-icon-btn crm-icon-danger"
-                              onClick={() => remove(visit)}
-                              title="Delete"
-                              aria-label={`Delete ${visit.visit_no}`}
-                            >
-                              <IconTrash size={15} />
-                            </button>
+                            <RowMenu vertical label={`More actions for ${visit.visit_no}`} items={[
+                              visit.status === 'scheduled' && visit.otp_required && {
+                                label: 'Get code', icon: <IconCheck size={14} />,
+                                onClick: async () => {
+                                  setRowError(null)
+                                  try {
+                                    const { otp } = await crm.issueOtp(visit.id)
+                                    setBanner(
+                                      `Arrival code for ${visit.visit_no}: ${otp}. Send it to the customer — the product has no SMS channel, so nothing was sent for you.`,
+                                    )
+                                    visits.reload()
+                                  } catch (err) {
+                                    setRowError(crmError(err, 'A code could not be issued'))
+                                  }
+                                },
+                              },
+                              visit.status === 'scheduled' && { label: 'Start visit', icon: <IconPin size={14} />, onClick: () => start(visit) },
+                              visit.status === 'in_progress' && { label: 'Close', icon: <IconCheck size={14} />, onClick: () => setClosing(visit) },
+                              (visit.status === 'scheduled' || visit.status === 'in_progress') && { label: 'Cancel visit', icon: <IconClose size={14} />, onClick: () => cancel(visit) },
+                              { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(visit) },
+                              { label: 'Delete', icon: <IconTrash size={14} />, danger: true, onClick: () => remove(visit) },
+                            ].filter((x): x is Exclude<typeof x, false | null | undefined> => Boolean(x))} />
                           </div>
                         </td>
                       </tr>

@@ -293,6 +293,7 @@ export default function Helpdesk() {
     api.get<{ avg_first_response_minutes: number | null }>('/helpdesk/stats').catch(() => null),
   )
 
+  const { user: me } = useAuth()
   const counts = useMemo(() => {
     const all = tickets.data ?? []
     return {
@@ -334,7 +335,8 @@ export default function Helpdesk() {
         </div>
         <span className="hd-pill-open">{counts.open} Open</span>
         {stats.data?.avg_first_response_minutes != null && <span className="hd-pill-avg">Avg response: {minutesText(stats.data.avg_first_response_minutes)}</span>}
-        <button className="btn btn-primary" onClick={() => navigate('/helpdesk/new')}>New incident</button>
+        {/* Staff log incidents from here; an employee raises a ticket from the empty list or their own flow. */}
+        {me?.role !== 'employee' && <button className="btn btn-primary" onClick={() => navigate('/helpdesk/new')}>New incident</button>}
       </div>
 
       <div className="filter-row">

@@ -24,6 +24,8 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { dateTime } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconCheck, IconMail, IconSheet } from '../../../components/Icons'
 import type {
   Competency,
   PerformanceReview,
@@ -388,25 +390,20 @@ function CycleBody({
                     </td>
                   ))}
                   <td className="row-actions">
-                    <button className="btn small"
-                            onClick={() => setOpen(open === review.id ? null : review.id)}>
-                      {open === review.id ? 'Hide' : 'Open'}
-                    </button>
-                    {review.status === 'manager_submitted' && (
-                      <button className="btn small" disabled={busy}
-                              onClick={() => act(() =>
-                                api.post(`/performance/reviews/${review.id}/finalise`,
-                                         { share: false }))}>
-                        Finalise
-                      </button>
-                    )}
-                    {review.status === 'finalised' && !review.shared_at && (
-                      <button className="btn small" disabled={busy}
-                              onClick={() => act(() =>
-                                api.post(`/performance/reviews/${review.id}/share`, {}))}>
-                        Release
-                      </button>
-                    )}
+                    <RowMenu vertical label="More actions for this review" items={[
+                      {
+                        label: open === review.id ? 'Hide' : 'Open', icon: <IconSheet size={14} />,
+                        onClick: () => setOpen(open === review.id ? null : review.id),
+                      },
+                      ...(review.status === 'manager_submitted' ? [{
+                        label: 'Finalise', icon: <IconCheck size={14} />, disabled: busy,
+                        onClick: () => act(() => api.post(`/performance/reviews/${review.id}/finalise`, { share: false })),
+                      }] : []),
+                      ...(review.status === 'finalised' && !review.shared_at ? [{
+                        label: 'Release', icon: <IconMail size={14} />, disabled: busy,
+                        onClick: () => act(() => api.post(`/performance/reviews/${review.id}/share`, {})),
+                      }] : []),
+                    ]} />
                   </td>
                 </tr>
               ))}

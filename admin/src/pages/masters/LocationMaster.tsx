@@ -15,6 +15,7 @@ import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconEdit, IconPin, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
+import { RowMenu } from '../../components/RowMenu'
 import { Dialog, Field } from '../crm/parts'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import type { OfficeLocation } from '../hrms/attendance/MyAttendance'
@@ -127,12 +128,10 @@ export default function LocationMaster({ readOnly = false }: { readOnly?: boolea
                     {isAdmin && (
                       <td>
                         <div className="crm-row-actions">
-                          <button className="crm-icon-btn" onClick={() => setEditing(l)} aria-label={`Edit ${l.name}`} title="Edit">
-                            <IconEdit size={16} />
-                          </button>
-                          <button className="crm-icon-btn dm-delete" onClick={() => remove(l)} aria-label={`Delete ${l.name}`} title="Delete">
-                            <IconTrash size={16} />
-                          </button>
+                          <RowMenu vertical label={`More actions for ${l.name}`} items={[
+                            { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(l) },
+                            { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(l), danger: true },
+                          ]} />
                         </div>
                       </td>
                     )}

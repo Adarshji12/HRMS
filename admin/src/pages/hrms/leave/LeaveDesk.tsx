@@ -10,6 +10,7 @@ import { canAdminister, useAuth } from '../../../lib/auth'
 import { todayISO } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { IconCalendar, IconCheck, IconClose, IconClock, IconPlus, IconReturn } from '../../../components/Icons'
+import { RowMenu } from '../../../components/RowMenu'
 import { Dialog } from '../../crm/parts'
 import { errorText } from './MyLeave'
 import ApplyDialog from './ApplyLeaveDialog'
@@ -161,12 +162,14 @@ function Row({ r, onDone, mine }: { r: Item; onDone: (message: string) => void; 
       <td className="muted-sm" style={{ whiteSpace: 'nowrap' }}>{r.contact_phone ? `+91 ${r.contact_phone}` : '—'}</td>
       <td><span className={`ld-status ld-s-${r.status}`}>{r.status === 'pending' ? 'Awaiting' : r.status[0].toUpperCase() + r.status.slice(1)}</span>{error && <div className="muted-sm" style={{ color: 'var(--unprod)' }}>{error}</div>}</td>
       <td className="ld-act">
-        {canWithdraw && <button className="btn btn-sm" disabled={busy} onClick={() => void withdraw()}>Withdraw</button>}
-        {r.waiting_on_me && (
-          <>
-            <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void decide(true)}>Approve</button>{' '}
-            <button className="btn btn-sm" disabled={busy} onClick={() => void decide(false)}>Reject</button>
-          </>
+        {(canWithdraw || r.waiting_on_me) && (
+          <RowMenu vertical label={`More actions for ${r.name}`} items={[
+            ...(canWithdraw ? [{ label: 'Withdraw', icon: <IconReturn size={14} />, disabled: busy, onClick: () => void withdraw() }] : []),
+            ...(r.waiting_on_me ? [
+              { label: 'Approve', icon: <IconCheck size={14} />, disabled: busy, onClick: () => void decide(true) },
+              { label: 'Reject', icon: <IconClose size={14} />, disabled: busy, danger: true, onClick: () => void decide(false) },
+            ] : []),
+          ]} />
         )}
       </td>
     </tr>

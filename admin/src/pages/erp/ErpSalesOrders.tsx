@@ -12,7 +12,7 @@ import { useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { downloadCsv, downloadXlsx } from '../../lib/sheet'
 import {
-  IconCard, IconCheck, IconChevronDown, IconClose, IconDownload, IconFilter, IconEdit, IconMail, IconMore, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash,
+  IconCard, IconCheck, IconChevronDown, IconClose, IconDownload, IconFilter, IconEdit, IconMail, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash,
 } from '../../components/Icons'
 import { crm, todayISO } from '../crm/api'
 import { CrmPage, OwnerSelect } from '../crm/parts'
@@ -44,7 +44,7 @@ const APPROVAL: Record<SalesOrder['approval_status'], [string, string]> = {
 }
 const DELIVERY: Record<SalesOrder['delivery_status'], [string, string]> = {
   not_applicable: ['N/A', 'idle'], pending: ['Pending', 'idle'], partial: ['Partial', 'warn'],
-  in_transit: ['In transit', 'warn'], delivered: ['Delivered', 'good'],
+  in_transit: ['In transit', 'warn'], delivered: ['Delivered', 'good'], converted: ['Converted', 'good'],
 }
 const PAGE_SIZES = [10, 25, 50, 100]
 /** Text reads best A to Z first; dates and money, newest and largest first. */
@@ -329,7 +329,7 @@ export default function ErpSalesOrders() {
   }
   function openMenu(so: SalesOrder, button: HTMLElement) {
     const box = button.getBoundingClientRect()
-    const tall = 262
+    const tall = 340
     setMenu({ so, left: Math.max(8, box.right - 200), top: box.bottom + tall + 8 > window.innerHeight ? box.top - tall - 4 : box.bottom + 4 })
   }
 
@@ -443,7 +443,7 @@ export default function ErpSalesOrders() {
                     <div className="crm-row-actions itl-actions">
                       <button className="crm-icon-btn" title="More actions" aria-label={`More actions for ${so.number}`} aria-haspopup="menu"
                         onClick={(e) => openMenu(so, e.currentTarget)}>
-                        {downloading === so.id ? <span className="ivl-spin" aria-hidden /> : <IconMore size={14} />}
+                        {downloading === so.id ? <span className="ivl-spin" aria-hidden /> : <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden><circle cx="8" cy="3" r="1.6" /><circle cx="8" cy="8" r="1.6" /><circle cx="8" cy="13" r="1.6" /></svg>}
                       </button>
                     </div>
                   </td>
@@ -478,6 +478,7 @@ export default function ErpSalesOrders() {
         <>
           <div className="ivl-filter-scrim" onClick={() => setMenu(null)} />
           <div className="ivl-export-menu sol-menu" role="menu" style={{ top: menu.top, left: menu.left }}>
+            <button type="button" role="menuitem" onClick={() => { setViewing(menu.so); setMenu(null) }}><IconSheet size={14} /> Details</button>
             <button type="button" role="menuitem" disabled={menu.so.status !== 'draft' || !seller} title={editBlock(menu.so, seller) ?? undefined} onClick={() => { setEditing(menu.so); setMenu(null) }}><IconEdit size={14} /> Edit</button>
             <button type="button" role="menuitem" onClick={() => { setPrinting(menu.so); setMenu(null) }}><IconPrinter size={14} /> Print</button>
             <button type="button" role="menuitem" onClick={() => { void download(menu.so); setMenu(null) }}><IconDownload size={14} /> Download PDF</button>
@@ -493,6 +494,10 @@ export default function ErpSalesOrders() {
             {(() => {
               const block = cancelBlock(menu.so, seller)
               return <button type="button" role="menuitem" className="is-danger" disabled={Boolean(block)} title={block ?? undefined} onClick={() => { setCancelling(menu.so); setMenu(null) }}><IconClose size={14} /> Cancel order</button>
+            })()}
+            {(() => {
+              const block = deleteBlock(menu.so, deleter)
+              return <button type="button" role="menuitem" className="is-danger" disabled={Boolean(block)} title={block ?? undefined} onClick={() => { void remove(menu.so); setMenu(null) }}><IconTrash size={14} /> Delete order</button>
             })()}
           </div>
         </>
@@ -571,7 +576,6 @@ function payText(p: Pay, creditDays?: number): string {
   return p.custom.trim()
 }
 const DELIVERY_TERMS = ['Door delivery', 'FOR destination', 'Ex-works', 'Freight extra', 'Delivery & installation']
-const MILESTONE_KINDS = ['advance', 'dispatch', 'delivery', 'installation', 'uat', 'monthly', 'custom']
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase())
 
 /** Why this order cannot be deleted, if it cannot. The server asks the same
@@ -771,10 +775,9 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
     quantity: String(Number(l.quantity)), rate: String(Number(l.rate ?? 0)), discount_percent: String(Number(l.discount_percent ?? 0)),
     gst_percent: String(Number(l.gst_percent ?? 18)), requisition_line_id: null,
   })) : [blankPoLine()])
-  const [milestones, setMilestones] = useState(so?.milestones.map((m) => ({ name: m.name, kind: m.kind, taxable_amount: String(Number(m.taxable_amount)), gst_percent: String(Number(m.gst_percent)), due_date: m.due_date ?? '' })) ?? [])
+  const [milestones] = useState(so?.milestones.map((m) => ({ name: m.name, kind: m.kind, taxable_amount: String(Number(m.taxable_amount)), gst_percent: String(Number(m.gst_percent)), due_date: m.due_date ?? '' })) ?? [])
   const [pending, setPending] = useState<{ name: string; data: string }[]>([])
-  const [kept, setKept] = useState(so?.attachments ?? [])
-  const [fileError, setFileError] = useState<string | null>(null)
+  const [, setKept] = useState(so?.attachments ?? [])
   /* Set once the server has the order. A later step failing (an attachment, the
      submit) must not make the next click create a second order. */
   const [stored, setStored] = useState<SalesOrder | null>(null)
@@ -788,7 +791,6 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
   const fm = fields.mode
   const rq = (key: string) => fm(key) === 'mandatory'
   const star = (key: string) => rq(key) ? <b className="pof-req"> *</b> : null
-  const fileInput = useRef<HTMLInputElement>(null)
 
   // A customer account made from a ledger a moment ago is not in the loaded list yet.
   const [fresh, setFresh] = useState<CustomerAccount[]>([])
@@ -892,17 +894,6 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
   const overdue = customer && Number(customer.overdue) > 0
   const creditLimit = Number(account?.credit_limit ?? 0)
   const overLimit = creditLimit > 0 && Number(customer?.outstanding ?? 0) + total > creditLimit
-
-  function addFiles(files: FileList | null) {
-    setFileError(null)
-    for (const f of Array.from(files ?? [])) {
-      if (!/^image\/|^application\/pdf$/.test(f.type)) { setFileError('Attach pictures or PDFs only.'); continue }
-      if (f.size > 5 * 1024 * 1024) { setFileError(`${f.name} is larger than 5 MB.`); continue }
-      const reader = new FileReader()
-      reader.onload = () => setPending((p) => [...p, { name: f.name, data: String(reader.result) }])
-      reader.readAsDataURL(f)
-    }
-  }
 
   function save(submit = false) {
     void run(async () => {
@@ -1225,7 +1216,7 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
 
       <SoItems lines={lines} onChange={setLines} items={items.data ?? []} />
 
-      <div className={`sof-panels${!hasFields('dispatch') && !hasFields('address') ? ' no-ab' : ''}`}>
+      <div className={`sof-panels is-so${!hasFields('dispatch') && !hasFields('address') ? ' no-ab' : ''}`}>
         {hasFields('dispatch') && (
           <section className="pof-sec sdt sof-p-a">
             <header className="pof-sec-head"><h3>Dispatch &amp; charges</h3></header>
@@ -1248,89 +1239,6 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
         <PoSummary lines={lines} freight={Number(head.freight || 0)} other={Number(head.other_charges || 0)}
           companyState={next.data?.company_state ?? null} vendorState={head.place_of_supply || null} vendorChosen={Boolean(head.place_of_supply)} party="place of supply"
           chargesGst={effRate} />
-        </div>
-
-        <div className="sof-p-ms">
-        <section className="pof-sec">
-          <header className="pof-sec-head">
-            <h3>Billing milestones</h3>
-            <span>optional — advance, delivery, installation, UAT…</span>
-          </header>
-          {milestones.length > 0 && (
-            <div className="sof-ms">
-              <div className="sof-ms-head"><span>Milestone</span><span>Kind</span><span>Taxable ₹</span><span>GST %</span><span>Due</span><span /></div>
-              {milestones.map((m, i) => {
-                const upd = (patch: Partial<typeof m>) => setMilestones(milestones.map((x, j) => (j === i ? { ...x, ...patch } : x)))
-                return (
-                  <div key={i} className="sof-ms-row">
-                    <input value={m.name} placeholder="e.g. 30% advance" maxLength={160} className={msBad(m) && !m.name.trim() ? 'is-bad' : ''}
-                      onChange={(e) => upd({ name: e.target.value })} />
-                    <select value={m.kind} onChange={(e) => upd({ kind: e.target.value })}>{MILESTONE_KINDS.map((k) => <option key={k} value={k}>{titleCase(k)}</option>)}</select>
-                    <input placeholder="0" type="number" data-spin min={0} step="any" value={m.taxable_amount} className={msBad(m) && !(Number(m.taxable_amount) > 0 && moneyOk(m.taxable_amount)) ? 'is-bad' : ''}
-                      onChange={(e) => upd({ taxable_amount: e.target.value })} />
-                    <input placeholder="18" type="number" data-spin min={0} step="any" value={m.gst_percent} className={msBad(m) && !(Number(m.gst_percent) >= 0 && Number(m.gst_percent) <= 28 && m.gst_percent.trim() !== '') ? 'is-bad' : ''}
-                      onChange={(e) => upd({ gst_percent: e.target.value })} />
-                    <input type="date" value={m.due_date} onChange={(e) => upd({ due_date: e.target.value })} />
-                    <button type="button" className="crm-icon-btn crm-icon-danger" aria-label="Remove milestone" onClick={() => setMilestones(milestones.filter((_, j) => j !== i))}><IconTrash size={13} /></button>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-          {milestonesBad && <small className="pof-err">Each milestone needs a name, an amount above 0 and GST of 0–28 %.</small>}
-          {!milestonesBad && msOver && <small className="pof-err">Milestones add up to {rupees(msTotal)}, more than the order's taxable value of {rupees(msSub)}.</small>}
-          <div className={milestones.length === 0 ? 'sof-ms-empty' : undefined}>
-            <button type="button" className="btn btn-sm sof-add" onClick={() => setMilestones([...milestones, { name: '', kind: 'custom', taxable_amount: '', gst_percent: '18', due_date: '' }])}>
-              <IconPlus size={13} /> Add milestone
-            </button>
-            {milestones.length === 0 && <small>Split the order into stages that are billed separately.</small>}
-          </div>
-        </section>
-        </div>
-
-        <div className="sof-p-notes">
-          <section className="pof-sec">
-            <header className="pof-sec-head"><h3>Notes &amp; terms</h3></header>
-            <div className="sof-notes">
-              {fieldsOf('notes')}
-            </div>
-          </section>
-        </div>
-
-        <div className="sof-p-files">
-          <section className="pof-sec">
-            <header className="pof-sec-head"><h3>Attachments</h3><span>{kept.length + pending.length} / 10</span></header>
-            <button type="button" className="sof-drop" onClick={() => fileInput.current?.click()}
-              onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files) }}>
-              <IconPlus size={16} />
-              <b>Drag &amp; drop files here, or click to upload</b>
-              <small>Party Order copy, drawings, BOQ — PDF, JPG, PNG · max 5 MB each</small>
-            </button>
-            <input ref={fileInput} type="file" multiple accept="image/*,application/pdf" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
-            {fileError && <small className="pof-err">{fileError}</small>}
-            {(kept.length > 0 || pending.length > 0) && (
-              <ul className="sof-files">
-                {kept.map((f) => (
-                  <li key={f.id}>
-                    <span className="sof-file-ic"><IconSheet size={13} /></span>
-                    <button type="button" className="sof-file-name" onClick={() => so && void erp.soAttachment(so.id, f.id).then((x) => openData(x.data))}>{f.name}</button>
-                    <small>{f.by_name}</small>
-                    <button type="button" className="crm-icon-btn crm-icon-danger" aria-label={`Remove ${f.name}`}
-                      onClick={() => so && void run(async () => { const out = await erp.removeSoAttachment(so.id, f.id); setKept(out.attachments ?? []) })}><IconTrash size={12} /></button>
-                  </li>
-                ))}
-                {pending.map((f, i) => (
-                  <li key={`p${i}`} className="is-new">
-                    <span className="sof-file-ic"><IconSheet size={13} /></span>
-                    <button type="button" className="sof-file-name" onClick={() => void openData(f.data)}>{f.name}</button>
-                    <small>Uploads on save</small>
-                    <button type="button" className="crm-icon-btn crm-icon-danger" aria-label={`Remove ${f.name}`}
-                      onClick={() => setPending((p) => p.filter((_, j) => j !== i))}><IconTrash size={12} /></button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
         </div>
       </div>
 

@@ -3,6 +3,8 @@ import { api } from '../lib/api'
 import { useQuery } from '../lib/useQuery'
 import type { OrgSettings, Rule } from '../lib/types'
 import { Loading, ErrorNote, ProductivityBadge } from '../components/ui'
+import { RowMenu } from '../components/RowMenu'
+import { IconTrash } from '../components/Icons'
 import Tabs from '../components/Tabs'
 
 const INTERVAL_PRESETS = [
@@ -677,15 +679,9 @@ function RulesSection({ query }: { query: ReturnType<typeof useQuery<Rule[]>> })
                       <ProductivityBadge value={rule.productivity} />
                     </td>
                     <td className="num">
-                      <button
-                        className="btn btn-sm"
-                        onClick={async () => {
-                          await api.del(`/admin/rules/${rule.id}`)
-                          reload()
-                        }}
-                      >
-                        Remove
-                      </button>
+                      <RowMenu vertical label={`More actions for ${rule.pattern}`} items={[
+                        { label: 'Remove', icon: <IconTrash size={14} />, danger: true, onClick: async () => { await api.del(`/admin/rules/${rule.id}`); reload() } },
+                      ]} />
                     </td>
                   </tr>
                 ))}

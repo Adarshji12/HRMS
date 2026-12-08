@@ -13,9 +13,10 @@ import { todayISO } from '../../lib/format'
 import { downloadCsv } from '../../lib/sheet'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconDownload, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
+import { RowMenu } from '../../components/RowMenu'
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
 import { CrmPage } from '../crm/parts'
-import { DateText, ReasonDialog, useAccess, useRun } from './parts'
+import { DateText, Dialog, ReasonDialog, useAccess, useRun } from './parts'
 import { PartyPicker } from './ErpSaleBill'
 import { erp, rupees, type Ledger, type Voucher, type VoucherPending, type VoucherType } from './api'
 
@@ -40,6 +41,7 @@ export function VoucherBook({ type }: { type: VoucherType }) {
   const [q, setQ] = useState('')
   const list = useQuery(`vouchers-${type}-${start}-${end}`, () => erp.vouchers(type, { start, end }))
   const [picked, setPicked] = useState<string | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<Voucher | null>(null)
   const act = useRun(() => list.reload())
 
@@ -49,6 +51,7 @@ export function VoucherBook({ type }: { type: VoucherType }) {
     [list.data, needle],
   )
   const current = rows.find((r) => r.id === picked) ?? rows[0] ?? null
+  const viewing = rows.find((r) => r.id === opened) ?? null
   const posted = rows.filter((r) => r.status === 'posted')
   const debit = posted.reduce((n, r) => n + Number(r.debit), 0)
   const credit = posted.reduce((n, r) => n + Number(r.credit), 0)
@@ -101,8 +104,8 @@ export function VoucherBook({ type }: { type: VoucherType }) {
                     <tbody>
                       {rows.map((r) => (
                         <tr key={r.id} className={`${current?.id === r.id ? 'is-on' : ''}${r.status === 'cancelled' ? ' is-void' : ''}`}
-                            onClick={() => setPicked(r.id)}>
-                          <td><DateText iso={r.voucher_date} /></td>
+                            onClick={() => { setPicked(r.id); setOpened(r.id) }}>
+                          <td><span className="crm-nowrap">{r.voucher_date.split('-').reverse().join('/')}</span></td>
                           <td className="vc-num">{r.number}</td>
                           <td><b>{r.party}</b>{r.status === 'cancelled' && <span className="vc-tag">Cancelled</span>}</td>
                           <td className="vc-remark">{r.narration ?? '—'}</td>
@@ -110,8 +113,11 @@ export function VoucherBook({ type }: { type: VoucherType }) {
                           <td className="num">{Number(r.credit) ? money(Number(r.credit)) : ''}</td>
                           <td className="vc-act">
                             {r.status === 'posted' && manage && (
-                              <button type="button" className="vc-icon-btn" title="Cancel voucher" aria-label={`Cancel ${r.number}`}
-                                      onClick={(e) => { e.stopPropagation(); setCancelling(r) }}><IconTrash size={14} /></button>
+                              <span onClick={(e) => e.stopPropagation()}>
+                                <RowMenu vertical label={`More actions for ${r.number}`} items={[
+                                  { label: 'Cancel voucher', icon: <IconTrash size={14} />, danger: true, onClick: () => setCancelling(r) },
+                                ]} />
+                              </span>
                             )}
                           </td>
                         </tr>
@@ -126,23 +132,26 @@ export function VoucherBook({ type }: { type: VoucherType }) {
               </footer>
             </section>
 
-            <div className="vc-cards">
+            {viewing && (
+              <Dialog wide title={`${t.noun} ${viewing.number}`} subtitle={viewing.party} onClose={() => setOpened(null)}
+                footer={<button type="button" className="btn" onClick={() => setOpened(null)}>Close</button>}>
+            <div className="vc-cards vc-cards-pop">
               <section className="card vc-info">
                 <h2>{t.noun} details</h2>
                 <dl>
-                  <dt>Number</dt><dd>{current?.number ?? '—'}</dd>
-                  <dt>Date</dt><dd>{current ? <DateText iso={current.voucher_date} /> : '—'}</dd>
-                  <dt>Party</dt><dd>{current?.party ?? '—'}</dd>
-                  <dt>Amount</dt><dd>{current ? `${rupees(current.amount)} ${sideText(type === 'receipt' ? 'cr' : 'dr')}` : '—'}</dd>
+                  <dt>Number</dt><dd>{viewing?.number ?? '—'}</dd>
+                  <dt>Date</dt><dd>{viewing ? <span className="crm-nowrap">{viewing.voucher_date.split('-').reverse().join('/')}</span> : '—'}</dd>
+                  <dt>Party</dt><dd>{viewing?.party ?? '—'}</dd>
+                  <dt>Amount</dt><dd>{viewing ? `${rupees(viewing.amount)} ${sideText(type === 'receipt' ? 'cr' : 'dr')}` : '—'}</dd>
                 </dl>
               </section>
               <section className="card vc-info">
                 <h2>Ledger postings</h2>
-                {current ? (
+                {viewing ? (
                   <table className="vc-post">
                     <thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
                     <tbody>
-                      {current.postings.map((p, i) => (
+                      {viewing.postings.map((p, i) => (
                         <tr key={i}>
                           <td>{p.ledger}{p.station && <small>{p.station}</small>}</td>
                           <td className="num">{Number(p.debit) ? money(Number(p.debit)) : ''}</td>
@@ -152,12 +161,12 @@ export function VoucherBook({ type }: { type: VoucherType }) {
                     </tbody>
                   </table>
                 ) : <p className="vc-none">—</p>}
-                {current?.allocations && current.allocations.length > 0 && (
+                {viewing?.allocations && viewing.allocations.length > 0 && (
                   <>
                     <h2 style={{ marginTop: 12 }}>Settled bills</h2>
                     <table className="vc-post">
                       <thead><tr><th>Bill</th><th className="num">Amount</th></tr></thead>
-                      <tbody>{current.allocations.map((a, i) => <tr key={i}><td>{a.doc_number ?? '—'}</td><td className="num">{money(Number(a.amount))}</td></tr>)}</tbody>
+                      <tbody>{viewing.allocations.map((a, i) => <tr key={i}><td>{a.doc_number ?? '—'}</td><td className="num">{money(Number(a.amount))}</td></tr>)}</tbody>
                     </table>
                   </>
                 )}
@@ -165,15 +174,17 @@ export function VoucherBook({ type }: { type: VoucherType }) {
               <section className="card vc-info">
                 <h2>Entry &amp; narration</h2>
                 <dl>
-                  <dt>Entered by</dt><dd>{current?.entered_by ?? '—'}</dd>
+                  <dt>Entered by</dt><dd>{viewing?.entered_by ?? '—'}</dd>
                   <dt>Entered at</dt>
-                  <dd>{current?.entered_at ? new Date(current.entered_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—'}</dd>
-                  <dt>Status</dt><dd>{current ? (current.status === 'posted' ? 'Posted' : 'Cancelled') : '—'}</dd>
-                  <dt>Narration</dt><dd className="vc-wrap">{current?.narration ?? '—'}</dd>
+                  <dd>{viewing?.entered_at ? new Date(viewing.entered_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—'}</dd>
+                  <dt>Status</dt><dd>{viewing ? (viewing.status === 'posted' ? 'Posted' : 'Cancelled') : '—'}</dd>
+                  <dt>Narration</dt><dd className="vc-wrap">{viewing?.narration ?? '—'}</dd>
                 </dl>
-                {current?.status === 'cancelled' && <p className="vc-void-note">Cancelled: {current.cancel_reason}</p>}
+                {viewing?.status === 'cancelled' && <p className="vc-void-note">Cancelled: {viewing.cancel_reason}</p>}
               </section>
             </div>
+              </Dialog>
+            )}
           </>
         )}
       </div>

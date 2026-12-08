@@ -24,6 +24,8 @@ import { DatePresets, resolvePreset, type Range } from '../components/DatePreset
 import { ExportButton } from '../components/ExportButton'
 import { BreakdownTable } from './Dashboard'
 import { Loading, ErrorNote, ProductivityBadge, StatTile } from '../components/ui'
+import { RowMenu } from '../components/RowMenu'
+import { IconCalendar } from '../components/Icons'
 
 interface RangeData {
   start: string
@@ -395,13 +397,9 @@ function DailyTable({
               <td className="num">{idle ? '—' : `${row.productivity_pct}%`}</td>
               <td className="num">
                 {!idle && (
-                  <button
-                    className="btn btn-sm"
-                    onClick={() => onPick({ start: row.date, end: row.date, preset: 'custom' })}
-                    title={`Open ${row.date} in full`}
-                  >
-                    Open day
-                  </button>
+                  <RowMenu vertical label={`More actions for ${row.date}`} items={[
+                    { label: 'Open day', icon: <IconCalendar size={14} />, hint: `Open ${row.date} in full`, onClick: () => onPick({ start: row.date, end: row.date, preset: 'custom' }) },
+                  ]} />
                 )}
               </td>
             </tr>

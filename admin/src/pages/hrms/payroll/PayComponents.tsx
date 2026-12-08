@@ -14,6 +14,8 @@ import { useQuery } from '../../../lib/useQuery'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import type { Calculation, PayComponent } from '../../../lib/types'
 import { Dialog } from '../../crm/parts'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconEdit, IconReturn, IconTrash } from '../../../components/Icons'
 import { pct, ruleOf } from './SalaryStructures'
 import '../../../styles/payroll.css'
 
@@ -76,8 +78,10 @@ export default function PayComponents() {
                     <td className="muted">{how(c)}</td>
                     <td className="muted-sm">{[c.is_pf_wage && 'PF', c.is_esi_wage && 'ESIC'].filter(Boolean).join(' · ') || '–'}</td>
                     <td className="row-actions">
-                      <button className="btn small" onClick={() => setDlg(c)}>Edit</button>{' '}
-                      <button className="btn small" onClick={() => remove(c)}>{c.is_active ? 'Deactivate' : 'Reactivate'}</button>
+                      <RowMenu vertical label={`More actions for ${c.name}`} items={[
+                        { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setDlg(c) },
+                        { label: c.is_active ? 'Deactivate' : 'Reactivate', icon: c.is_active ? <IconTrash size={14} /> : <IconReturn size={14} />, danger: c.is_active, onClick: () => remove(c) },
+                      ]} />
                     </td>
                   </tr>
                 ))}

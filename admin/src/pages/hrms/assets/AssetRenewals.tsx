@@ -5,7 +5,8 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { canAdminister, useAuth } from '../../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../../components/ui'
-import { IconCard, IconDownload } from '../../../components/Icons'
+import { IconCard, IconClock, IconDownload } from '../../../components/Icons'
+import { RowMenu } from '../../../components/RowMenu'
 import {
   CYCLE_LABEL,
   RENEWAL_STATE_LABEL,
@@ -237,15 +238,15 @@ export default function AssetRenewals() {
                         ))}
                         <td>
                           <div className="as-actions">
-                            <button
-                              className={`btn btn-sm${a.renewal_state === 'overdue' || a.renewal_state === 'due' ? ' btn-primary' : ''}`}
-                              onClick={() => {
-                                setRenewing(a)
-                                window.scrollTo({ top: 0, behavior: 'smooth' })
-                              }}
-                            >
-                              Renew
-                            </button>
+                            <RowMenu vertical label={`More actions for ${a.asset_tag}`} items={[
+                              {
+                                label: 'Renew', icon: <IconClock size={14} />,
+                                onClick: () => {
+                                  setRenewing(a)
+                                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                                },
+                              },
+                            ]} />
                           </div>
                         </td>
                       </tr>

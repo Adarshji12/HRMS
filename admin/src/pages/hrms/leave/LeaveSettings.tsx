@@ -4,6 +4,8 @@ import { useQuery } from '../../../lib/useQuery'
 import { canAdminister, useAuth } from '../../../lib/auth'
 import { shortDate, todayISO } from '../../../lib/format'
 import { Empty, EmptyState, ErrorNote, Loading } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconEdit } from '../../../components/Icons'
 import Tabs, { TabPanel } from '../../../components/Tabs'
 import {
   MILLI_DAYS_PER_DAY,
@@ -520,12 +522,12 @@ function TypesPanel({
                     <td key={col.key} className={(col as TypeColumn).className}>{(col as TypeColumn).td(leaveType)}</td>
                   ))}
                   <td className="num">
-                    <button
-                      className="btn btn-sm btn-ghost"
-                      onClick={() => setEditing(editing === leaveType.id ? null : leaveType.id)}
-                    >
-                      {editing === leaveType.id ? 'Close' : 'Edit'}
-                    </button>
+                    <RowMenu vertical label={`More actions for ${leaveType.name}`} items={[
+                      {
+                        label: editing === leaveType.id ? 'Close' : 'Edit', icon: <IconEdit size={14} />,
+                        onClick: () => setEditing(editing === leaveType.id ? null : leaveType.id),
+                      },
+                    ]} />
                   </td>
                 </tr>,
                 editing === leaveType.id ? (
@@ -1015,12 +1017,12 @@ function HolidaysPanel({
                     <td key={col.key} className={(col as HolidayColumn).className}>{(col as HolidayColumn).td(holiday)}</td>
                   ))}
                   <td className="num">
-                    <button
-                      className="btn btn-sm btn-ghost"
-                      onClick={() => setEditing(editing === holiday.id ? null : holiday.id)}
-                    >
-                      {editing === holiday.id ? 'Close' : 'Edit'}
-                    </button>
+                    <RowMenu vertical label={`More actions for ${holiday.name}`} items={[
+                      {
+                        label: editing === holiday.id ? 'Close' : 'Edit', icon: <IconEdit size={14} />,
+                        onClick: () => setEditing(editing === holiday.id ? null : holiday.id),
+                      },
+                    ]} />
                   </td>
                 </tr>,
                 editing === holiday.id ? (

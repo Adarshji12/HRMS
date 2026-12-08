@@ -5,6 +5,8 @@ import { api, openPrintable } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import '../../../styles/payroll.css'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconCheck, IconClose, IconPrinter } from '../../../components/Icons'
 import IssueLetterDialog from './IssueLetterDialog'
 
 export interface LetterTemplate {
@@ -104,9 +106,11 @@ export default function Letters() {
                     <td>{l.issued_on ?? '—'}</td>
                     <td><span className={`pr-status ${l.status === 'issued' ? 'pr-status-ok' : l.status === 'revoked' ? 'pr-status-bad' : 'pr-status-muted'}`}>{l.status.replace(/^./, (c) => c.toUpperCase())}</span></td>
                     <td className="row-actions">
-                      <button className="btn small" onClick={() => void openPrintable(`/letters/${l.id}/print`).catch((c) => setError((c as Error).message))}>View</button>{' '}
-                      {l.status === 'draft' && <button className="btn small btn-primary" onClick={() => void act(l, 'issue')}>Issue</button>}
-                      {l.status === 'issued' && <button className="btn small danger" onClick={() => void act(l, 'revoke')}>Revoke</button>}
+                      <RowMenu vertical label={`More actions for ${l.reference_no ?? l.user_name ?? 'letter'}`} items={[
+                        { label: 'View', icon: <IconPrinter size={14} />, onClick: () => void openPrintable(`/letters/${l.id}/print`).catch((c) => setError((c as Error).message)) },
+                        ...(l.status === 'draft' ? [{ label: 'Issue', icon: <IconCheck size={14} />, onClick: () => void act(l, 'issue') }] : []),
+                        ...(l.status === 'issued' ? [{ label: 'Revoke', icon: <IconClose size={14} />, onClick: () => void act(l, 'revoke'), danger: true }] : []),
+                      ]} />
                     </td>
                   </tr>
                 ))}

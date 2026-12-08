@@ -9,6 +9,8 @@ import { api, download, downloadPost, fetchPrintableHtml, openPrintable } from '
 import { useQuery } from '../../../lib/useQuery'
 import { money } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconPrinter, IconSheet } from '../../../components/Icons'
 import type { PayRun, PayRunDetail, PayrollRegister, Payslip } from '../../../lib/types'
 import { FieldSettings, useFieldModes, type FieldDef, type FieldSection } from '../../../components/ViewSettings'
 import { Dialog } from '../../crm/parts'
@@ -611,16 +613,17 @@ function RunBody({
                   <td className="num">{money(slip.total_deductions)}</td>
                   <td className="num"><strong>{money(slip.net)}</strong></td>
                   <td className="row-actions">
-                    <button className="btn small" onClick={() =>
-                      setOpenSlip(openSlip === slip.id ? null : slip.id)}>
-                      {openSlip === slip.id ? 'Hide' : 'Payslip'}
-                    </button>
-                    <button className="btn small"
-                            onClick={() =>
-                              openPrintable(`/payruns/payslips/${slip.id}/print`)
-                                .catch((caught) => onError((caught as Error).message))}>
-                      Print
-                    </button>
+                    <RowMenu vertical label={`More actions for ${slip.user_name}`} items={[
+                      {
+                        label: openSlip === slip.id ? 'Hide' : 'Payslip', icon: <IconSheet size={14} />,
+                        onClick: () => setOpenSlip(openSlip === slip.id ? null : slip.id),
+                      },
+                      {
+                        label: 'Print', icon: <IconPrinter size={14} />,
+                        onClick: () => void openPrintable(`/payruns/payslips/${slip.id}/print`)
+                          .catch((caught) => onError((caught as Error).message)),
+                      },
+                    ]} />
                     {/* Read from the payslip, not from the run's status: filing
                         is a separate step after approval, so "approved" does
                         not mean the employee has a copy. */}
@@ -1354,13 +1357,13 @@ export function MyPayslips() {
                     <td className="num">{money(slip.total_deductions)}</td>
                     <td className="num"><strong>{money(slip.net)}</strong></td>
                     <td className="row-actions">
-                      <button className="btn small" onClick={() => void view(slip.id)}>View</button>
-                      <button className="btn small"
-                              onClick={() =>
-                                openPrintable(`/payruns/payslips/${slip.id}/print`)
-                                  .catch(() => undefined)}>
-                        Print
-                      </button>
+                      <RowMenu vertical label={`More actions for ${slip.period_label}`} items={[
+                        { label: 'View', icon: <IconSheet size={14} />, onClick: () => void view(slip.id) },
+                        {
+                          label: 'Print', icon: <IconPrinter size={14} />,
+                          onClick: () => void openPrintable(`/payruns/payslips/${slip.id}/print`).catch(() => undefined),
+                        },
+                      ]} />
                     </td>
                   </tr>
                 ))}

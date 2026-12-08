@@ -5,6 +5,8 @@ import { api, openPrintable } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { money } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconSheet } from '../../../components/Icons'
 import type { PayRun, PayRunDetail, Payslip, User } from '../../../lib/types'
 
 type Mode = 'month' | 'employee'
@@ -67,7 +69,11 @@ function SlipRow({ slip, showEmployee, showPeriod }: { slip: Payslip; showEmploy
         <td className="num">{money(slip.total_deductions)}</td>
         <td className="num"><strong>{money(slip.net)}</strong></td>
         <td className="muted-sm">{slip.run_status ?? ''}</td>
-        <td className="row-actions"><button className="btn small" disabled={busy} onClick={() => void view()}>{busy ? 'Opening…' : 'View'}</button></td>
+        <td className="row-actions">
+          <RowMenu vertical label={`More actions for ${slip.period_label}`} items={[
+            { label: busy ? 'Opening…' : 'View', icon: <IconSheet size={14} />, disabled: busy, onClick: () => void view() },
+          ]} />
+        </td>
       </tr>
       {error && <tr><td colSpan={7}><ErrorNote>{error}</ErrorNote></td></tr>}
     </>

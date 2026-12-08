@@ -20,7 +20,8 @@ import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { shortDate } from '../../lib/format'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconBell, IconCheck, IconClock, IconPlus, IconUsers } from '../../components/Icons'
+import { RowMenu } from '../../components/RowMenu'
+import { IconBell, IconCheck, IconClock, IconEdit, IconPlus, IconTrash, IconUsers } from '../../components/Icons'
 import {
   crm,
   crmError,
@@ -224,13 +225,11 @@ export default function DailyReminders() {
                       </td>
                       <td>
                         <div className="crm-row-actions">
-                          <button className="link-btn" onClick={() => setEditing(reminder)}>
-                            Edit
-                          </button>
-                          <button className="link-btn" onClick={() => remove(reminder)}>
-                            Delete
-                          </button>
-                        </div>
+<RowMenu vertical label={`More actions for ${reminder.name}`} items={[
+{ label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(reminder) },
+{ label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(reminder), danger: true },
+]} />
+</div>
                       </td>
                     </tr>
                   ))}

@@ -148,9 +148,10 @@ export default function Walkins() {
                   {manage && (
                     <td className="itl-c-act">
                       <div className="crm-row-actions itl-actions">
-                        <RowShare name="walk-in customer" title={w.name} columns={IO} row={w} />
-                        <button className="crm-icon-btn" onClick={() => setEditing(w)} title="Edit" aria-label={`Edit ${w.name}`}><IconEdit size={14} /></button>
-                        <button className="crm-icon-btn crm-icon-danger" onClick={() => remove(w)} disabled={removing.busy} title="Delete" aria-label={`Delete ${w.name}`}><IconTrash size={14} /></button>
+                        <RowShare name="walk-in customer" title={w.name} columns={IO} row={w} extra={[
+                          { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(w) },
+                          { label: 'Delete', icon: <IconTrash size={14} />, danger: true, disabled: removing.busy, onClick: () => remove(w) },
+                        ]} />
                       </div>
                     </td>
                   )}

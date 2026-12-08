@@ -54,6 +54,7 @@ import {
   rupees,
   rupeesShort,
   todayISO,
+  whatsappLink,
   type Country,
   type Lead,
   type LeadDetail,
@@ -81,7 +82,8 @@ import {
   onlyDigits,
   withDialCode,
 } from './parts'
-import LeadWhatsApp from './LeadWhatsApp'
+import { leadDetailsText } from './LeadWhatsApp'
+import { RowMenu } from '../../components/RowMenu'
 import { LeadEmailDialog } from './LeadEmail'
 import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 
@@ -564,39 +566,17 @@ export default function MyLeads() {
                         ))}
                         <td>
                           <div className="crm-row-actions">
-                            <Link
-                              className="crm-icon-btn"
-                              to={`/crm/leads/${lead.id}`}
-                              title="Edit this lead"
-                              aria-label={`Edit ${lead.name}`}
-                            >
-                              <IconEdit size={15} />
-                            </Link>
-                            <Link
-                              className="crm-icon-btn"
-                              to={`/crm/quotations/new?lead=${lead.id}`}
-                              title="Create quotation"
-                              aria-label={`Create a quotation for ${lead.name}`}
-                            >
-                              <IconSheet size={15} />
-                            </Link>
-                            <LeadWhatsApp lead={lead} />
-                            <button
-                              className="crm-icon-btn"
-                              onClick={() => setEmailing(lead)}
-                              title={lead.email ? `Email ${lead.email}` : 'Email'}
-                              aria-label={`Email ${lead.name}`}
-                            >
-                              <IconMail size={15} />
-                            </button>
-                            <button
-                              className="crm-icon-btn crm-icon-danger"
-                              onClick={() => remove(lead)}
-                              title="Delete"
-                              aria-label={`Delete ${lead.name}`}
-                            >
-                              <IconTrash size={15} />
-                            </button>
+                            <RowMenu vertical label={`More actions for ${lead.name}`} items={[
+                              { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => navigate(`/crm/leads/${lead.id}`) },
+                              { label: 'Create quotation', icon: <IconSheet size={14} />, onClick: () => navigate(`/crm/quotations/new?lead=${lead.id}`) },
+                              { label: 'WhatsApp: share details', icon: <IconUser size={14} />,
+                                onClick: () => { window.open(`https://wa.me/?text=${encodeURIComponent(leadDetailsText(lead))}`, '_blank', 'noopener') } },
+                              { label: 'WhatsApp: message lead', icon: <IconUser size={14} />, disabled: !whatsappLink(lead.whatsapp ?? lead.mobile),
+                                hint: whatsappLink(lead.whatsapp ?? lead.mobile) ? undefined : 'No valid WhatsApp number',
+                                onClick: () => { const href = whatsappLink(lead.whatsapp ?? lead.mobile); if (href) window.open(href, '_blank', 'noopener') } },
+                              { label: 'Email', icon: <IconMail size={14} />, hint: lead.email ? `Email ${lead.email}` : undefined, onClick: () => setEmailing(lead) },
+                              { label: 'Delete', icon: <IconTrash size={14} />, danger: true, onClick: () => remove(lead) },
+                            ]} />
                           </div>
                         </td>
                       </tr>

@@ -137,9 +137,10 @@ export default function Companies() {
                   {manage && (
                     <td className="itl-c-act">
                       <div className="crm-row-actions itl-actions">
-                        <RowShare name="company" title={c.name} columns={IO} row={c} />
-                        <button className="crm-icon-btn" onClick={() => setEditing(c)} title="Edit" aria-label={`Edit ${c.name}`}><IconEdit size={14} /></button>
-                        <button className="crm-icon-btn crm-icon-danger" onClick={() => remove(c)} disabled={removing.busy} title="Delete" aria-label={`Delete ${c.name}`}><IconTrash size={14} /></button>
+                        <RowShare name="company" title={c.name} columns={IO} row={c} extra={[
+                          { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(c) },
+                          { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(c), danger: true, disabled: removing.busy },
+                        ]} />
                       </div>
                     </td>
                   )}

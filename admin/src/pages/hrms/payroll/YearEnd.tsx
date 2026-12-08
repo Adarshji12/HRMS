@@ -25,6 +25,8 @@ import { api, openPrintable } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { money } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconSheet } from '../../../components/Icons'
 import type { Form16, Reconciliation } from '../../../lib/types'
 import '../../../styles/payroll.css'
 
@@ -283,12 +285,11 @@ export function MyForm16() {
                   <td className="num">{money(cert.total_tax)}</td>
                   <td className="num">{money(cert.tds_deducted)}</td>
                   <td className="row-actions">
-                    <button className="btn small"
-                            onClick={() =>
-                              openPrintable(`/form16/${cert.id}/print`)
-                                .catch((caught) => setError((caught as Error).message))}>
-                      Open
-                    </button>
+                    <RowMenu vertical label={`More actions for ${cert.reference_no}`} items={[
+                      { label: 'Open', icon: <IconSheet size={14} />,
+                        onClick: () => void openPrintable(`/form16/${cert.id}/print`)
+                          .catch((caught) => setError((caught as Error).message)) },
+                    ]} />
                   </td>
                 </tr>
               ))}

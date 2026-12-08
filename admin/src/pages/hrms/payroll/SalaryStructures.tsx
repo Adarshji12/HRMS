@@ -23,6 +23,8 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { money, toPaise } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
+import { RowMenu } from '../../../components/RowMenu'
+import { IconClock, IconEdit } from '../../../components/Icons'
 import type {
   PayComponent,
   SalaryStructure,
@@ -120,8 +122,10 @@ export default function SalaryStructures() {
                     <td className="num">{r.gross_monthly != null ? money(r.gross_monthly * 12) : '—'}</td>
                     <td>{r.effective_from ?? '—'}</td>
                     <td className="row-actions">
-                      {r.gross_monthly != null && <button className="btn small" onClick={() => setHistory(r)}>History</button>}{' '}
-                      <button className="btn small" onClick={() => setSetting(r)}>{r.gross_monthly != null ? 'Revise' : 'Set'}</button>
+                      <RowMenu vertical label={`More actions for ${r.full_name}`} items={[
+                        ...(r.gross_monthly != null ? [{ label: 'History', icon: <IconClock size={14} />, onClick: () => setHistory(r) }] : []),
+                        { label: r.gross_monthly != null ? 'Revise' : 'Set', icon: <IconEdit size={14} />, onClick: () => setSetting(r) },
+                      ]} />
                     </td>
                   </tr>
                 ))}

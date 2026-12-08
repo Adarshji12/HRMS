@@ -18,6 +18,7 @@ import { canAdminister, useAuth } from '../../lib/auth'
 import type { Department, User } from '../../lib/types'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconBuilding, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
+import { RowMenu } from '../../components/RowMenu'
 import { Dialog, Field } from '../crm/parts'
 import { MasterTrail } from './MasterBack'
 import {
@@ -186,22 +187,10 @@ export default function DepartmentMaster({ readOnly = false }: { readOnly?: bool
                     {isAdmin && (
                       <td>
                         <div className="crm-row-actions">
-                          <button
-                            className="crm-icon-btn"
-                            onClick={() => setEditing(d)}
-                            aria-label={`Edit ${d.name}`}
-                            title="Edit"
-                          >
-                            <IconEdit size={16} />
-                          </button>
-                          <button
-                            className="crm-icon-btn dm-delete"
-                            onClick={() => remove(d)}
-                            aria-label={`Delete ${d.name}`}
-                            title="Delete"
-                          >
-                            <IconTrash size={16} />
-                          </button>
+                          <RowMenu vertical label={`More actions for ${d.name}`} items={[
+                            { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(d) },
+                            { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(d), danger: true },
+                          ]} />
                         </div>
                       </td>
                     )}

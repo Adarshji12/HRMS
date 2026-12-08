@@ -171,9 +171,10 @@ export default function Lookups({ kind }: { kind: LookupKind }) {
                   {manage && (
                     <td className="itl-c-act">
                       <div className="crm-row-actions itl-actions">
-                        <RowShare name="entry" title={l.name} columns={io} row={l} />
-                        <button className="crm-icon-btn" onClick={() => setEditing(l)} title="Edit" aria-label={`Edit ${l.name}`}><IconEdit size={14} /></button>
-                        <button className="crm-icon-btn crm-icon-danger" onClick={() => remove(l)} disabled={removing.busy} title="Delete" aria-label={`Delete ${l.name}`}><IconTrash size={14} /></button>
+                        <RowShare name="entry" title={l.name} columns={io} row={l} extra={[
+                          { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(l) },
+                          { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(l), danger: true, disabled: removing.busy },
+                        ]} />
                       </div>
                     </td>
                   )}

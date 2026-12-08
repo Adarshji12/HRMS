@@ -15,6 +15,7 @@ import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconCalendar, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
+import { RowMenu } from '../../components/RowMenu'
 import { Dialog, Field } from '../crm/parts'
 import type { LeaveSettingsOut, LeaveType } from '../hrms/leave/MyLeave'
 
@@ -127,10 +128,10 @@ export default function LeaveTypeMaster() {
                       {isAdmin && (
                         <td>
                           <div className="crm-row-actions">
-                            <button className="crm-icon-btn" onClick={() => setEditing(t)} aria-label={`Edit ${t.name}`} title="Edit"><IconEdit size={16} /></button>
-                            {t.is_active && (
-                              <button className="crm-icon-btn dm-delete" onClick={() => remove(t)} aria-label={`Deactivate ${t.name}`} title="Deactivate"><IconTrash size={16} /></button>
-                            )}
+                            <RowMenu vertical label={`More actions for ${t.name}`} items={[
+                              { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(t) },
+                              ...(t.is_active ? [{ label: 'Deactivate', icon: <IconTrash size={14} />, onClick: () => remove(t), danger: true }] : []),
+                            ]} />
                           </div>
                         </td>
                       )}

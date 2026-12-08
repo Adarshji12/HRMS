@@ -43,6 +43,8 @@ from app.models.erp import (
     ErpRfq,
     ErpRfqLine,
     ErpRfqVendor,
+    ErpSaleBill,
+    ErpSaleBillLine,
     ErpVendor,
     ErpVendorQuote,
     ErpVendorQuoteLine,
@@ -628,8 +630,14 @@ def _po_out(db: Session, po: ErpPurchaseOrder) -> dict:
     today = date.today()
     due = po.committed_date or po.expected_date
     chain = _chain(db, po.id)
+    # Fully received through a purchase bill: the order has been converted into that bill.
+    billed = po.status == PoStatus.RECEIVED.value and bool(db.scalar(
+        select(ErpSaleBillLine.id).join(ErpSaleBill, ErpSaleBill.id == ErpSaleBillLine.bill_id)
+        .where(ErpSaleBillLine.po_line_id.in_([line.id for line in po.lines]),
+               ErpSaleBill.status.not_in(["cancelled", "draft"])).limit(1)))
     return {
         **row_dict(po),
+        "billed": billed,
         "vendor_name": vendor.legal_name if vendor else None,
         "vendor_code": vendor.code if vendor else None,
         "ledger_id": str(vendor.ledger_id) if vendor and vendor.ledger_id else None,

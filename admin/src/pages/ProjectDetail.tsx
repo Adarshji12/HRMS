@@ -7,6 +7,8 @@ import { canAdminister, useAuth } from '../lib/auth'
 import { duration } from '../lib/format'
 import type { Project, ProjectMember, ProjectRule, Task, User } from '../lib/types'
 import { Loading, ErrorNote, StatTile } from '../components/ui'
+import { RowMenu } from '../components/RowMenu'
+import { IconTrash } from '../components/Icons'
 import Tabs, { TabPanel } from '../components/Tabs'
 import { ProjectStatusPill, rupees } from './Projects'
 import { FieldSettings, useFieldModes, type FieldDef, type FieldSection } from '../components/ViewSettings'
@@ -447,19 +449,21 @@ function MembersPanel({
                   <td className="num">{duration(m.tracked_seconds)}</td>
                   <td className="num">
                     {isAdmin && (
-                      <button
-                        className="btn btn-sm"
-                        onClick={async () => {
-                          // Removing a member does not unassign their recorded
-                          // time — the hours stay on the project, which is what
-                          // any invoice already raised depends on.
-                          if (!window.confirm(`Remove ${m.full_name} from this project?\n\nTheir tracked hours stay on the project.`)) return
-                          await api.del(`/projects/${projectId}/members/${m.user_id}`)
-                          onChanged()
-                        }}
-                      >
-                        Remove
-                      </button>
+                      <RowMenu vertical label={`More actions for ${m.full_name}`} items={[
+                        {
+                          label: 'Remove', icon: <IconTrash size={14} />, danger: true,
+                          onClick: async () => {
+                            // Removing a member does not unassign their recorded
+                            // time — the hours stay on the project, which is what
+                            // any invoice already raised depends on.
+                            if (!window.confirm(`Remove ${m.full_name} from this project?
+
+Their tracked hours stay on the project.`)) return
+                            await api.del(`/projects/${projectId}/members/${m.user_id}`)
+                            onChanged()
+                          },
+                        },
+                      ]} />
                     )}
                   </td>
                 </tr>
@@ -600,15 +604,9 @@ function RulesPanel({
                   <td className="num">{rule.priority}</td>
                   <td className="num">
                     {isAdmin && (
-                      <button
-                        className="btn btn-sm"
-                        onClick={async () => {
-                          await api.del(`/projects/rules/${rule.id}`)
-                          onChanged()
-                        }}
-                      >
-                        Delete
-                      </button>
+                      <RowMenu vertical label={`More actions for ${rule.pattern}`} items={[
+                          { label: 'Delete', icon: <IconTrash size={14} />, danger: true, onClick: async () => { await api.del(`/projects/rules/${rule.id}`); onChanged() } },
+                        ]} />
                     )}
                   </td>
                 </tr>
