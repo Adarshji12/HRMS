@@ -241,6 +241,16 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
   }
   const byId = useMemo(() => new Map((ledgers.data ?? []).map((l) => [l.id, l])), [ledgers.data])
 
+  /* The cash / bank line starts on Cash in hand: Dr for a receipt, Cr for a payment. It can be changed. */
+  const cashDone = useRef(false)
+  useEffect(() => {
+    if (cashDone.current || !ledgers.data) return
+    cashDone.current = true
+    const cash = ledgers.data.find((l) => /^cash(\s+in\s+hands?)?$/i.test(l.name.trim()) && l.is_active !== false)
+    const at = lines.findIndex((l) => l.entry === (type === 'receipt' ? 'dr' : 'cr'))
+    if (cash && at >= 0 && !lines[at].ledger) void choose(at, cash.id).then(() => setFocus(0))
+  }) // eslint-disable-line react-hooks/exhaustive-deps
+
   const set = (at: number, patch: Partial<Line>) => setLines((rows) => rows.map((r, i) => (i === at ? { ...r, ...patch } : r)))
 
   async function choose(at: number, ledger: string) {
