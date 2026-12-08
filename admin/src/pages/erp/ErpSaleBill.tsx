@@ -386,7 +386,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         doc_type: kind, ...(draft ? { draft: true } : {}), valid_till: quote ? validTill || undefined : undefined,
         bill_date: date, bill_type: type, against_number: ret ? against || undefined : undefined,
         ...(kind === 'purchase' ? { supplier_inv_no: supInv.trim() || undefined, supplier_inv_date: supInvDate || undefined } : {}),
-        warehouse_id: issue && !recv ? undefined : storeId || undefined, notes: notes || undefined,
+        warehouse_id: storeId || undefined, notes: notes || undefined,
         ...(issue ? { issued_to: recv ? recvFrom.trim() : storeList.find((w) => w.id === storeId)?.name ?? '' } : viewBill ? { ledger_id: viewBill.ledger_id ?? undefined, walkin_id: viewBill.walkin_id ?? undefined } : party!.kind === 'ledger' ? { ledger_id: party!.ledger.id } : party!.walkin ? { walkin_id: party!.walkin.id } : { walkin_bill: true }),
         lines: used.map((r) => ({
           item_id: r.item?.id ?? lineItemIds.get(r.text.trim()) ?? undefined, description: r.item?.name ?? r.text.trim(), lot_no: r.lot || undefined, quantity: r.qty, free_qty: r.free || '0', uom: r.uom || undefined,

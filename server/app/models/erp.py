@@ -1849,7 +1849,7 @@ class ErpSaleBill(UUIDMixin, TimestampMixin, Base):
     walkin_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("erp_walkin_customers.id", ondelete="SET NULL"), nullable=True, index=True)
     party_name: Mapped[str] = mapped_column(String(160), nullable=False)
     #: bill | quotation. A quotation is an estimate: nothing moves from it.
-    doc_type: Mapped[str] = mapped_column(String(12), default="bill", nullable=False, index=True)
+    doc_type: Mapped[str] = mapped_column(String(24), default="bill", nullable=False, index=True)
     valid_till: Mapped[date | None] = mapped_column(Date, nullable=True)
     against_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
     #: A purchase bill: the supplier's own invoice number and date, and when it falls due.
