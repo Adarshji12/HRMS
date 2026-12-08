@@ -179,7 +179,7 @@ function headerFields(kind: string): FieldDef[] {
   const narration = h('narration', 'Narration')
   switch (kind) {
     case 'receive': return [h('party', 'Received from', { fixed: true }), number, date, h('store', 'Store'), narration, h('value', 'Value (shown only)', { optionalOnly: true })]
-    case 'issue': return [h('party', 'Issued to', { fixed: true }), number, date, narration, h('value', 'Value (shown only)', { optionalOnly: true })]
+    case 'issue': return [h('party', 'Issued to', { fixed: true }), number, date, h('store', 'Store'), narration, h('value', 'Value (shown only)', { optionalOnly: true })]
     case 'return': case 'purchase_return': return [h('party', kind === 'return' ? 'Party' : 'Supplier', { fixed: true }), number, date, h('store', 'Store'), h('against', 'Against bill'), h('outstanding', 'Outstanding'), narration]
     case 'purchase': return [h('party', 'Supplier', { fixed: true }), number, date, h('store', 'Store'), h('supinv', 'Supplier invoice no.'), h('supdate', 'Invoice date'), h('type', 'Type (Credit / Cash)'), narration]
     case 'quotation': return [h('party', 'Party', { fixed: true }), number, date, h('validtill', 'Valid till'), narration]
@@ -371,7 +371,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const bad = used.some((r) => !(num(r.qty) > 0))
   const emptyField: Record<string, boolean> = { narration: !notes.trim(), against: !against.trim(), supinv: !supInv.trim(), supdate: !supInvDate, validtill: !validTill, store: !storeId, date: !date }
   const missing = Object.keys(emptyField).some((k) => fields.mode(k) === 'mandatory' && emptyField[k] && defs.some((d) => d.key === k))
-  const blockedBase = issue ? (recv && !recvFrom.trim() ? 'Say who it is received from' : null) ?? (!storeId ? (recv ? 'Choose the store it is received into' : 'Choose the store it is issued to') : null) ?? (used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null) : !party && !viewBill ? (pur ? 'Choose the supplier (F3)' : 'Choose the party (F3)') : used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null
+  const blockedBase = issue ? (!recvFrom.trim() ? (recv ? 'Say who it is received from' : 'Choose who it is issued to (F3)') : null) ?? (!storeId ? (recv ? 'Choose the store it is received into' : 'Choose the store the stock comes from') : null) ?? (used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null) : !party && !viewBill ? (pur ? 'Choose the supplier (F3)' : 'Choose the party (F3)') : used.length === 0 ? 'Add at least one item' : bad ? 'Enter the quantity on every line' : null
 
   const blocked = blockedBase ?? (missing ? 'Fill in the fields marked *' : null)
 
@@ -387,7 +387,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         bill_date: date, bill_type: type, against_number: ret ? against || undefined : undefined,
         ...(kind === 'purchase' ? { supplier_inv_no: supInv.trim() || undefined, supplier_inv_date: supInvDate || undefined } : {}),
         warehouse_id: storeId || undefined, notes: notes || undefined,
-        ...(issue ? { issued_to: recv ? recvFrom.trim() : storeList.find((w) => w.id === storeId)?.name ?? '' } : viewBill ? { ledger_id: viewBill.ledger_id ?? undefined, walkin_id: viewBill.walkin_id ?? undefined } : party!.kind === 'ledger' ? { ledger_id: party!.ledger.id } : party!.walkin ? { walkin_id: party!.walkin.id } : { walkin_bill: true }),
+        ...(issue ? { issued_to: recvFrom.trim() } : viewBill ? { ledger_id: viewBill.ledger_id ?? undefined, walkin_id: viewBill.walkin_id ?? undefined } : party!.kind === 'ledger' ? { ledger_id: party!.ledger.id } : party!.walkin ? { walkin_id: party!.walkin.id } : { walkin_bill: true }),
         lines: used.map((r) => ({
           item_id: r.item?.id ?? lineItemIds.get(r.text.trim()) ?? undefined, description: r.item?.name ?? r.text.trim(), lot_no: r.lot || undefined, quantity: r.qty, free_qty: r.free || '0', uom: r.uom || undefined,
           mrp: r.mrp || '0', rate: r.rate || '0', gst_percent: r.gst || '0', po_line_id: r.poLine,
@@ -412,8 +412,8 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
       <label className="sb-f" style={{ gridColumn: 'span 6', cursor: 'pointer' }} onClick={() => setPickerOpen(true)}><span>Received from <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
         <input readOnly value={recvFrom} placeholder="Select party… (F3)" style={{ cursor: 'pointer' }} onFocus={() => !recvFrom && setPickerOpen(true)} aria-label="Received from" /></label>
     ) : issue ? (
-      <label className="sb-f" style={{ gridColumn: 'span 6' }}><span>Issued to</span>
-        <select value={storeId} onChange={(e) => setStore(e.target.value)} aria-label="Issued to">{storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+      <label className="sb-f" style={{ gridColumn: 'span 4', cursor: 'pointer' }} onClick={() => setPickerOpen(true)}><span>Issued to <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
+        <input readOnly value={recvFrom} placeholder="Select ledger… (F3)" style={{ cursor: 'pointer' }} onFocus={() => !recvFrom && setPickerOpen(true)} aria-label="Issued to" /></label>
     ) : (
       <label className="sb-f" style={{ gridColumn: 'span 6', cursor: 'pointer' }} onClick={() => setPickerOpen(true)}>
         <span>{pur ? 'Supplier' : 'Name'} <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
@@ -582,7 +582,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
             })() : null}
             {!ret && (<>
             {issue
-              ? <p className="muted-sm" style={{ margin: 0 }}>{recv ? `Received from ${recvFrom.trim() || '—'}` : `Issued to ${storeList.find((w) => w.id === storeId)?.name ?? '—'}`}. Items are valued at their cost, with no GST. This records the {recv ? 'receipt' : 'issue'}; stock levels and ledgers are not changed by it yet.</p>
+              ? <p className="muted-sm" style={{ margin: 0 }}>{recv ? `Received from ${recvFrom.trim() || '—'}` : `Issued to ${recvFrom.trim() || '—'}`}. Items are valued at their cost, with no GST. This records the {recv ? 'receipt' : 'issue'}; stock levels and ledgers are not changed by it yet.</p>
               : pur && !pret
               ? <p className="muted-sm" style={{ margin: 0 }}>{supInv ? `Supplier invoice ${supInv}.` : 'Add the supplier\u2019s own invoice number when you have it.'} {type === 'credit' ? 'A credit bill falls due after the supplier\u2019s credit days.' : 'A cash bill has no due date.'} Stock and the supplier's balance are not changed by a purchase bill yet.</p>
               : <p className="muted-sm" style={{ margin: 0 }}>{against ? `Against bill ${against}.` : 'Not linked to a bill — pick one with Against bill when you can.'} {pret ? 'Saving takes the returned quantity out of the chosen store, so it cannot be more than the good stock there.' : `Stock and the party's balance are not changed by a sale return yet.`}</p>}
@@ -639,7 +639,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
               <h4>Stock issue</h4>
               <dl>
                 <dt>Effect</dt><dd style={{ whiteSpace: 'normal' }}>Stock goes out (qty −) at running cost: Stock Variance Dr, Stock in Hand Cr.</dd>
-                <dt>Issued To</dt><dd>{storeList.find((w) => w.id === storeId)?.name ?? '—'}</dd>
+                <dt>Issued To</dt><dd>{recvFrom.trim() || '—'}</dd>
               </dl>
             </section>
             <section className="sb-panel">
@@ -668,7 +668,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         onClose={() => setBillPick(false)} onPick={(b) => { setBillPick(false); void bringIn(b) }} />}
       {confirming && <AskBox title={`Save this ${quote ? 'quotation' : pret ? 'purchase return' : ret ? 'sale return' : pur ? 'purchase bill' : 'bill'}?`} sub={`Total ${rupees(totals.amount)}`} yes="Yes" onYes={() => save()} onNo={() => setConfirming(false)} />}
       {askNext && <AskBox title={`${word} ${askNext.number} saved`} sub={`${rupees(askNext.grand_total)} · Enter the next one? (N opens this one)`} yes="Yes" onYes={() => onSaved(true)} onNo={() => onSaved(false)} />}
-      {pickerOpen && <PartyPicker supplier={pur} onClose={() => setPickerOpen(false)} onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer' || p.kind === 'row') return; if (recv) { if (p.kind === 'ledger') setRecvFrom(p.ledger.name); else if (p.kind === 'walkin') setRecvFrom(p.walkin?.name ?? 'Walk-in Customer'); return } setParty(p); if (p.kind === 'walkin') setWalkinOpen(true); if (pur && p.kind === 'ledger') void offerPending(p.ledger.id) }} />}
+      {pickerOpen && <PartyPicker supplier={pur} firstTab={issue ? 'all' : undefined} accounts={issue && !recv} onClose={() => setPickerOpen(false)} onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer' || p.kind === 'row') return; if (recv || issue) { if (p.kind === 'ledger') setRecvFrom(p.ledger.name); else if (p.kind === 'walkin') setRecvFrom(p.walkin?.name ?? 'Walk-in Customer'); return } setParty(p); if (p.kind === 'walkin') setWalkinOpen(true); if (pur && p.kind === 'ledger') void offerPending(p.ledger.id) }} />}
       {pending && <PendingOrders party={party?.kind === 'ledger' ? party.ledger.name : ''} orders={pending} onClose={() => setPending(null)} onBring={(os) => { setPending(null); bringOrders(os) }} />}
       {walkinOpen && <WalkinDetails current={party?.kind === 'walkin' ? party.walkin : null} onClose={() => setWalkinOpen(false)} onDone={(w) => { setWalkinOpen(false); setParty({ kind: 'walkin', walkin: w }) }} />}
     </div>
@@ -698,10 +698,10 @@ const fromLedger = (l: Ledger): PickRow => ({
 })
 /** The Select Party list. With `customers` it lists those (the invoice form bills customer
  *  records); without, it lists ledgers. Either way a walk-in row sits on top. */
-export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin = true, supplier = false, firstTab }: { onClose: () => void; onPick: (p: PickResult) => void; customers?: CustomerAccount[]; rows?: PickRow[]; noWalkin?: boolean; /** A purchase: suppliers first, titled Select Supplier. */ supplier?: boolean; /** The tab it opens on (a voucher's cash line starts on All Ledgers). */ firstTab?: Tab }) {
+export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin = true, supplier = false, firstTab, accounts = false }: { onClose: () => void; onPick: (p: PickResult) => void; customers?: CustomerAccount[]; rows?: PickRow[]; noWalkin?: boolean; /** A purchase: suppliers first, titled Select Supplier. */ supplier?: boolean; /** The tab it opens on (a voucher's cash line starts on All Ledgers). */ firstTab?: Tab; /** Every account, with its group and balance: a stock issue goes to any ledger, not just a party. */ accounts?: boolean }) {
   const fixed = Boolean(given)
   const ledgers = useQuery<Ledger[]>('erp-sb-ledgers', () => erp.ledgers(), { enabled: !fixed })
-  const [tab, setTab] = useState<Tab>(firstTab ?? (supplier ? 'suppliers' : 'customers'))
+  const [tab, setTab] = useState<Tab>(accounts ? 'all' : firstTab ?? (supplier ? 'suppliers' : 'customers'))
   const [msg, setMsg] = useState('')
   const [q, setQ] = useState('')
   const [hot, setHot] = useState(0)
@@ -710,7 +710,7 @@ export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin 
   const needle = q.trim().toLowerCase()
   const loaded = given ?? ledgers.data
   const list: Array<PickRow | typeof WALKIN_ROW> = useMemo(() => {
-    const match = (r: PickRow) => !needle || [r.name, r.city, r.phone, r.gstin].some((x) => x && x.toLowerCase().includes(needle))
+    const match = (r: PickRow) => !needle || [r.name, r.city, r.phone, r.gstin, accounts ? r.tags[0] : ''].some((x) => x && x.toLowerCase().includes(needle))
     const rows = given
       ? given.filter(match)
       : (ledgers.data ?? []).filter((l) => l.is_active && (tab === 'all' || (tab === 'customers' ? /debtor/i.test(l.account_group) : /creditor/i.test(l.account_group)))).map(fromLedger).filter(match)
@@ -738,47 +738,54 @@ export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin 
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHot(Math.max(at - 1, 0)) }
     else if (e.key === 'Enter') { e.preventDefault(); pick(current) }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() }
-    else if (e.key === 'F4' && !fixed) { e.preventDefault(); setTab(next(tab)); setHot(0) }
+    else if (e.key === 'F4' && !fixed && !accounts) { e.preventDefault(); setTab(next(tab)); setHot(0) }
   }
   const led = current && current !== WALKIN_ROW ? current : null
   const tabBtn = (t: Tab, label: string) => <button type="button" className={`btn btn-sm${tab === t ? ' btn-primary' : ''}`} onClick={() => { setTab(t); setHot(0); setMsg(''); inputRef.current?.focus() }}>{label}</button>
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(15,23,42,.45)', display: 'grid', placeItems: 'center' }} onKeyDown={key} onClick={onClose}>
-      <div className="card" style={{ width: 'min(900px, 94vw)', height: 'min(560px, 90vh)', padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+      <div className={`card${accounts ? ' pp-ledgers' : ''}`} style={{ width: accounts ? 'min(900px, 94vw)' : 'min(900px, 94vw)', height: accounts ? 'min(520px, 84vh)' : 'min(560px, 90vh)', padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', borderBottom: '1px solid var(--border)' }}>
-          <b>{supplier ? 'Select Supplier' : 'Select Party'}</b>{!fixed && <>{tabBtn('all', 'All Ledgers')}{tabBtn('customers', 'Customers')}{tabBtn('suppliers', 'Suppliers')}</>}
+          <b>{accounts ? 'Ledgers' : supplier ? 'Select Supplier' : 'Select Party'}</b>{!fixed && !accounts && <>{tabBtn('all', 'All Ledgers')}{tabBtn('customers', 'Customers')}{tabBtn('suppliers', 'Suppliers')}</>}
           <span className="crm-push muted-sm">{list.length} found</span>
           <button type="button" className="crm-icon-btn" style={{ marginLeft: 'auto' }} aria-label="Close" title="Close (Esc)" onClick={onClose}><IconClose size={16} /></button>
         </div>
-        <div style={{ padding: '8px 16px' }}><input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); setHot(0) }} placeholder="Search by name, city or mobile" aria-label="Search the party list" style={{ width: '100%' }} /></div>
+        <div style={{ padding: '8px 16px' }}><input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); setHot(0) }} placeholder={accounts ? 'Type to search' : 'Search by name, city or mobile'} aria-label="Search the party list" style={{ width: '100%' }} /></div>
         {msg && <div className="note-warn" role="status" style={{ margin: '0 16px 8px', padding: '8px 12px', borderRadius: 8, background: 'var(--warn-soft, #fbf0d6)', fontSize: 13 }}>{msg}</div>}
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {!loaded ? <Loading /> : (
-            <table className="itl"><thead style={{ position: 'sticky', top: 0 }}><tr><th>Party name</th><th>City</th><th>GSTIN</th><th style={{ textAlign: 'right' }}>Outstanding</th></tr></thead>
+            <table className="itl"><thead style={{ position: 'sticky', top: 0 }}>{accounts ? <tr><th>Ledger name</th><th>Group</th><th style={{ textAlign: 'right' }}>Balance</th></tr> : <tr><th>Party name</th><th>City</th><th>GSTIN</th><th style={{ textAlign: 'right' }}>Outstanding</th></tr>}</thead>
               <tbody>
                 {list.map((row, n) => {
                   const r = row === WALKIN_ROW ? null : row
                   return (
                     <tr key={r?.id ?? 'walkin'} ref={(el) => { if (el && n === at) el.scrollIntoView({ block: 'nearest' }) }} onClick={() => pick(row)} onMouseEnter={() => setHot(n)}
                         style={{ cursor: 'pointer', background: n === at ? 'var(--brand-soft)' : undefined }}>
-                      <td><b>{r ? r.name : 'Walk-in Customer'}</b></td><td>{r?.city ?? ''}</td><td className="itl-mono">{r?.gstin ?? ''}</td>
+                      <td><b>{r ? r.name : 'Walk-in Customer'}</b></td>{accounts ? <td>{r?.tags[0] ?? ''}</td> : <><td>{r?.city ?? ''}</td><td className="itl-mono">{r?.gstin ?? ''}</td></>}
                       <td style={{ textAlign: 'right' }}>{r ? r.balance : rupees(0)}</td>
                     </tr>
                   )
                 })}
-                {list.length === 0 && <tr><td colSpan={4} className="muted-sm" style={{ padding: 18 }}>No party matches.</td></tr>}
+                {list.length === 0 && <tr><td colSpan={4} className="muted-sm" style={{ padding: 18 }}>{accounts ? 'No ledger matches.' : 'No party matches.'}</td></tr>}
               </tbody></table>
           )}
         </div>
         <div style={{ padding: '10px 16px', borderTop: '1px solid var(--border)', background: 'var(--surface-2, #fffbea)', minHeight: 84, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 13 }}>
-          {led ? (<>
+          {led && accounts ? (<>
+            <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', rowGap: 6 }}>
+              <span className="muted-sm">Ledger :</span><span><b style={{ textTransform: 'uppercase', color: '#1b2a66' }}>{led.name}</b>{led.source.kind === 'ledger' && <div className="muted-sm">{led.source.ledger.code}</div>}</span>
+              <span className="muted-sm">Group :</span><span>{led.tags[0] ?? '—'}</span>
+            </div>
+            <div><span className="mh-card-badge">{/debtor|creditor/i.test(led.tags[0] ?? '') ? 'Party ledger' : 'General ledger'}</span>
+              <div style={{ marginTop: 10 }}><span className="muted-sm">Balance : </span><b>{led.balance || rupees(0)}</b></div></div>
+          </>) : led ? (<>
             <div><div className="muted-sm">Address</div><b>{led.name}</b>{led.address.map((a, i) => a ? <div key={i}>{a}</div> : null)}<div className="muted-sm">Phone: {led.phone || '—'}</div></div>
             <div><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{led.tags.map((t) => <span key={t} className="mh-card-badge">{t}</span>)}</div>
               <div className="muted-sm" style={{ marginTop: 6 }}>Outstanding: <b>{led.balance}</b></div></div>
           </>) : <div className="muted-sm">{current === WALKIN_ROW ? 'A cash sale to a customer who has no account. You can take their details on the next screen.' : ''}</div>}
         </div>
         <div className="muted-sm" style={{ display: 'flex', gap: 18, padding: '8px 16px', borderTop: '1px solid var(--border)' }}>
-          <span><kbd>↑</kbd> <kbd>↓</kbd> Move</span><span><kbd>Enter</kbd> Select</span><span><kbd>Esc</kbd> Back</span>{!fixed && <span><kbd>F4</kbd> Customers → Suppliers</span>}
+          <span><kbd>↑</kbd> <kbd>↓</kbd> Move</span><span><kbd>Enter</kbd> Select</span><span><kbd>Esc</kbd> Back</span>{!fixed && !accounts && <span><kbd>F4</kbd> Customers → Suppliers</span>}
         </div>
       </div>
     </div>
