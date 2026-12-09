@@ -704,8 +704,6 @@ const PAY_TERMS = ['Advance', '15 days', '30 days', '45 days', '60 days', 'Again
 
 const PO_SECTIONS: FieldSection[] = [
   { id: 'header', label: 'Order details' },
-  { id: 'notes', label: 'Notes & terms' },
-  { id: 'bill', label: 'Bill to' },
 ]
 // The vendor is what the server requires of an order, and the number is assigned,
 // so both stay. The charges and penalty always hold a value (0), so they can be
@@ -722,9 +720,6 @@ const PO_FIELDS: FieldDef[] = [
   { key: 'delivery_terms', label: 'Delivery', section: 'header' },
   { key: 'vendor_quote_date', label: 'Quote date', section: 'header' },
   { key: 'contact_person', label: 'Contact', section: 'header' },
-  { key: 'notes', label: 'Notes to supplier', section: 'notes' },
-  { key: 'terms', label: 'Terms & conditions', section: 'notes' },
-  { key: 'billing_address', label: 'Billing address', section: 'bill' },
 ]
 
 /** A purchase order: who from, where to, when, on what terms — then the lines.
@@ -762,14 +757,10 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
     requisition_line_id: (l as { requisition_line_id?: string | null }).requisition_line_id ?? null,
     expected_date: l.expected_date ?? '',
   })) : [blankPoLine()])
-  const [pending, setPending] = useState<{ name: string; data: string }[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [kept, setKept] = useState(po?.attachments ?? [])
-  const [fileError, setFileError] = useState<string | null>(null)
   /* Set once the server has the order. A later step failing (an attachment, the
      submit) must not make the next click create a second order. */
   const [stored, setStored] = useState<PurchaseOrder | null>(null)
-  const fileInput = useRef<HTMLInputElement>(null)
   const orderId = po?.id ?? stored?.id
   // A new order is billed to the company's own address, until somebody changes it.
   const companyAddress = defaults.data?.setup?.address ?? ''
@@ -808,8 +799,7 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
     order_date: !head.order_date, company: !head.company, warehouse_id: !head.warehouse_id, expected_date: !head.expected_date,
     payment_terms: !head.payment_terms.trim(), delivery_terms: !head.delivery_terms.trim(),
     vendor_quote_ref: !head.vendor_quote_ref.trim(), vendor_quote_date: !head.vendor_quote_date,
-    contact_person: !head.contact_person.trim(), notes: !head.notes.trim(), terms: !head.terms.trim(),
-    billing_address: !head.billing_address.trim(),
+    contact_person: !head.contact_person.trim(),
   }
   const missing = Object.keys(emptyField).some((k) => fm(k) === 'mandatory' && emptyField[k])
   const fieldNodes: Record<string, ReactNode> = {
@@ -880,19 +870,6 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
         <input value={head.contact_person} maxLength={120} aria-label="Contact person" onChange={(e) => set('contact_person', e.target.value)} placeholder="Who the supplier should talk to" />
       </label>
     ),
-    notes: fm('notes') !== 'hide' && (
-      <label className="pof-f"><span className="pof-l">Notes to supplier{star('notes')}</span>
-        <textarea rows={2} value={head.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Anything the supplier should know" /></label>
-    ),
-    terms: fm('terms') !== 'hide' && (
-      <label className="pof-f"><span className="pof-l">Terms &amp; conditions{star('terms')}</span>
-        <textarea rows={2} value={head.terms} onChange={(e) => set('terms', e.target.value)} placeholder="Left blank, the terms from ERP settings are used" /></label>
-    ),
-    billing_address: fm('billing_address') !== 'hide' && (
-      <label className="pof-f"><span className="pof-l">Billing address{star('billing_address')}</span>
-        <textarea rows={3} maxLength={1000} value={head.billing_address} onChange={(e) => set('billing_address', e.target.value)}
-          placeholder="Where the supplier sends the invoice. Left blank, the address in Quotation setup is used." /></label>
-    ),
   }
   const fieldsOf = (section: string) =>
     fields.orderOf(section).map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)
@@ -919,13 +896,6 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
       })),
       }, orderId)
       setStored(saved)
-      // One at a time, so a file that fails leaves the ones before it uploaded.
-      for (const f of pending) {
-        saved = await erp.addPoAttachment(saved.id, f)
-        setStored(saved)
-        setKept(saved.attachments ?? [])
-        setPending((p) => p.filter((x) => x !== f))
-      }
       if (submit) {
         const draft = saved
         try {
@@ -937,17 +907,6 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
       }
       onSaved(saved)
     }, submit ? 'The order could not be submitted' : 'The order could not be saved')
-  }
-
-  function addFiles(files: FileList | null) {
-    setFileError(null)
-    for (const f of Array.from(files ?? [])) {
-      if (!/^image\/(?!svg)|^application\/pdf$/.test(f.type)) { setFileError('Attach pictures or PDFs only.'); continue }
-      if (f.size > 5 * 1024 * 1024) { setFileError(`${f.name} is larger than 5 MB.`); continue }
-      const reader = new FileReader()
-      reader.onload = () => setPending((p) => [...p, { name: f.name, data: String(reader.result) }])
-      reader.readAsDataURL(f)
-    }
   }
 
   const total = lines.reduce((t, l) => t + priceLine(l).amount, 0) + Number(head.freight || 0) + Number(head.other_charges || 0)
@@ -989,54 +948,7 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
 
       <PoItems grid lines={lines} onChange={setLines} items={itemList} company={head.company} minDate={head.order_date} />
 
-      <div className="sof-panels is-po">
-        <section className="pof-sec sof-p-b">
-          <header className="pof-sec-head"><h3>Notes &amp; terms</h3></header>
-          <div className="sof-stack">
-            {fieldsOf('notes')}
-          </div>
-        </section>
-
-        <section className="pof-sec sof-p-notes">
-          <header className="pof-sec-head"><h3>Bill to</h3></header>
-          {fieldsOf('bill')}
-          <small className="sdt-note">The goods ship to the store chosen above.</small>
-        </section>
-
-        <section className="pof-sec sof-p-files">
-          <header className="pof-sec-head"><h3>Attachments</h3><span>{kept.length + pending.length} / 10</span></header>
-          <button type="button" className="sof-drop" onClick={() => fileInput.current?.click()}
-            onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files) }}>
-            <IconPlus size={16} />
-            <b>Drag &amp; drop files here, or click to upload</b>
-            <small>Supplier quotation, drawings, specs — PDF, JPG, PNG · max 5 MB each</small>
-          </button>
-          <input ref={fileInput} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
-          {fileError && <small className="pof-err">{fileError}</small>}
-          {(kept.length > 0 || pending.length > 0) && (
-            <ul className="sof-files">
-              {kept.map((f) => (
-                <li key={f.id}>
-                  <span className="sof-file-ic"><IconSheet size={13} /></span>
-                  <button type="button" className="sof-file-name" onClick={() => orderId && void erp.poAttachment(orderId, f.id).then((x) => openData(x.data))}>{f.name}</button>
-                  <small>{f.by_name}</small>
-                  <button type="button" className="crm-icon-btn crm-icon-danger" aria-label={`Remove ${f.name}`}
-                    onClick={() => orderId && void run(async () => { const out = await erp.removePoAttachment(orderId, f.id); setKept(out.attachments ?? []) })}><IconTrash size={12} /></button>
-                </li>
-              ))}
-              {pending.map((f, i) => (
-                <li key={`p${i}`} className="is-new">
-                  <span className="sof-file-ic"><IconSheet size={13} /></span>
-                  <button type="button" className="sof-file-name" onClick={() => void openData(f.data)}>{f.name}</button>
-                  <small>Uploads on save</small>
-                  <button type="button" className="crm-icon-btn crm-icon-danger" aria-label={`Remove ${f.name}`}
-                    onClick={() => setPending((p) => p.filter((_, j) => j !== i))}><IconTrash size={12} /></button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
+      <div className="sof-panels is-po is-so">
         <div className="sof-p-sum">
           <PoSummary lines={lines} freight={Number(head.freight || 0)} other={Number(head.other_charges || 0)}
             companyState={next.data?.company_state ?? null} vendorState={vendor?.state ?? null} vendorChosen={Boolean(vendor)} party="party" />

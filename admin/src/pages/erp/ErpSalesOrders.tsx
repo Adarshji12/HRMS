@@ -15,10 +15,11 @@ import {
   IconCard, IconCheck, IconChevronDown, IconClose, IconDownload, IconFilter, IconEdit, IconMail, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash,
 } from '../../components/Icons'
 import { crm, todayISO } from '../crm/api'
-import { CrmPage, OwnerSelect } from '../crm/parts'
+import { CrmPage, Dialog as CrmDialog, OwnerSelect } from '../crm/parts'
 import { DATE_RANGES, rangeDates, type DateRange } from './ErpBilling'
 import { PartyPicker } from './ErpSaleBill'
 import AskBox from './AskBox'
+import { Field as FormField } from './parts'
 import ErpFormPage from './ErpFormPage'
 import { blankPoLine, PO_UNITS, PoSummary, priceLine, type PoLine } from './ErpPurchaseOrders'
 import DispatchChallan from './DispatchChallan'
@@ -787,6 +788,7 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
   const next = useQuery(`erp-so-next-${head.order_date}`, () => erp.nextSoNumber(head.order_date || todayISO()))
   const { busy, error, run } = useRun()
   const set = (k: keyof typeof head, v: string) => setHead((h) => ({ ...h, [k]: v }))
+  const [partyOrderOpen, setPartyOrderOpen] = useState(false)
   const fields = useFieldModes('sales-order-form', SO_FIELDS)
   const fm = fields.mode
   const rq = (key: string) => fm(key) === 'mandatory'
@@ -1019,9 +1021,10 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
         </label>
     ),
     customer_po_number: fm('customer_po_number') !== 'hide' && (
-        <label className="sb-f c3">
+        <label className="sb-f c3" style={{ cursor: 'pointer' }} onClick={() => setPartyOrderOpen(true)}>
           <span>Party Order{star('customer_po_number')}</span>
-          <input value={head.customer_po_number} maxLength={60} aria-label="Party Order no." onChange={(e) => set('customer_po_number', e.target.value)} placeholder="e.g. PO-4501-778" />
+          <input readOnly value={head.customer_po_number} aria-label="Party Order no." style={{ cursor: 'pointer' }} placeholder="e.g. PO-4501-778"
+            onFocus={() => setPartyOrderOpen(true)} />
         </label>
     ),
     customer_po_date: fm('customer_po_date') !== 'hide' && (
@@ -1258,6 +1261,10 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
       </footer>
       {pickerOpen && <PartyPicker noWalkin customers={all} onClose={() => setPickerOpen(false)}
         onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer') { setFresh((f) => [...f, p.customer]); pickCustomer(p.customer.customer_id, p.customer) } }} />}
+      {partyOrderOpen && (
+        <PartyOrderDialog head={head} onClose={() => setPartyOrderOpen(false)}
+          onDone={(v) => { setHead((h) => ({ ...h, ...v })); setPartyOrderOpen(false) }} />
+      )}
       {confirming && (
         <AskBox title="Save this sale order?" sub={`Total ${rupees(Math.round(total * 100) / 100)}`} yes="Yes" busy={busy} error={error}
           onYes={() => { const submit = confirming === 'submit'; setConfirming(null); save(submit) }} onNo={() => setConfirming(null)} />
@@ -2270,5 +2277,30 @@ function SerialPicker({ itemId, warehouseId, value, onChange }: { itemId: string
         <label key={s} className="crm-check" style={{ fontSize: 12 }}><input type="checkbox" checked={chosen.includes(s)} onChange={() => toggle(s)} />{s}</label>
       ))}
     </div>
+  )
+}
+
+/** The customer's order details, kept off the main form until asked for. */
+function PartyOrderDialog({ head, onClose, onDone }: {
+  head: { customer_po_number: string; customer_po_date: string; required_by: string; reference: string }
+  onClose: () => void
+  onDone: (v: { customer_po_number: string; customer_po_date: string; required_by: string; reference: string }) => void
+}) {
+  const [f, setF] = useState({ customer_po_number: head.customer_po_number, customer_po_date: head.customer_po_date, required_by: head.required_by, reference: head.reference })
+  const first = useRef<HTMLInputElement>(null)
+  useEffect(() => first.current?.focus(), [])
+  const done = () => onDone({ ...f, customer_po_number: f.customer_po_number.trim(), reference: f.reference.trim() })
+  const key = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); done() } }
+  return (
+    <CrmDialog medium title="Party order details" onClose={onClose}
+      footer={<button className="btn btn-primary" onClick={done}>Done</button>}>
+      <div onKeyDown={key} style={{ display: 'grid', gap: 12, padding: '14px 30px 18px' }}>
+        <FormField label="Party order no."><input ref={first} value={f.customer_po_number} maxLength={60} placeholder="The customer's order number" onChange={(e) => setF({ ...f, customer_po_number: e.target.value })} /></FormField>
+        <FormField label="Order date"><input type="date" value={f.customer_po_date} max={todayISO()} onChange={(e) => setF({ ...f, customer_po_date: e.target.value })} /></FormField>
+        <FormField label="Delivery date"><input type="date" value={f.required_by} onChange={(e) => setF({ ...f, required_by: e.target.value })} /></FormField>
+        <FormField label="Remark"><input value={f.reference} maxLength={80} placeholder="Optional" onChange={(e) => setF({ ...f, reference: e.target.value })} /></FormField>
+        <FormField label="Order from"><input readOnly value="M — Manual" /></FormField>
+      </div>
+    </CrmDialog>
   )
 }
