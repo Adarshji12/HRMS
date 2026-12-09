@@ -75,7 +75,7 @@ from app.schemas.leave import (
     OptionalHolidayOptInIn,
     OptionalHolidayOptInOut,
 )
-from app.services import leave as svc
+from app.services import chains, leave as svc
 
 router = APIRouter(prefix="/leave", tags=["leave"])
 
@@ -813,14 +813,18 @@ def apply(
 def decide(
     application_id: uuid.UUID,
     payload: LeaveDecisionIn,
-    viewer: LeaveApprover,
+    viewer: CurrentUser,
     request: Request,
     background: BackgroundTasks,
     db: DbSession,
 ) -> LeaveApplicationOut:
     """Approve or reject. Approval is the atomic balance debit (§3.2)."""
     application = _application(db, viewer.org_id, application_id)
-    _target_user(db, viewer, application.user_id)
+    # The level the request is waiting on may be somebody outside the requester's reporting line (HR,
+    # finance, a named person): the chain, not the line, decides who is asked.
+    if not chains.is_current_reviewer(db, application.id, viewer):
+        deny_unless(viewer, "can_approve_leave", "approve leave")
+        _target_user(db, viewer, application.user_id)
 
     # Self-review, already-decided and the audit row are the service's now, via
     # ``services.workflow``. This handler used to hold the self-review check

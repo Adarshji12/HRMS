@@ -247,7 +247,8 @@ def decide_requisition(
     row = _get_req(db, viewer, req_id)
     kernel_decide(db, viewer, workflow.ERP_REQUISITION, row, payload, request=request)
     db.commit()
-    return get_requisition(db, viewer, row.id)
+    # Not through the scope check: a reviewer who has just passed it on is no longer the open level.
+    return _req_out(db, row)
 
 
 def revise_requisition(db: Session, viewer: User, req_id: uuid.UUID, request: Request | None = None) -> dict:
@@ -631,7 +632,8 @@ def _po_out(db: Session, po: ErpPurchaseOrder) -> dict:
     due = po.committed_date or po.expected_date
     chain = _chain(db, po.id)
     # Fully received through a purchase bill: the order has been converted into that bill.
-    billed = po.status == PoStatus.RECEIVED.value and bool(db.scalar(
+    billed = bool(po.lines) and po.status not in (PoStatus.CANCELLED.value, PoStatus.REJECTED.value) \
+        and all(line.received_qty >= line.quantity for line in po.lines) and bool(db.scalar(
         select(ErpSaleBillLine.id).join(ErpSaleBill, ErpSaleBill.id == ErpSaleBillLine.bill_id)
         .where(ErpSaleBillLine.po_line_id.in_([line.id for line in po.lines]),
                ErpSaleBill.status.not_in(["cancelled", "draft"])).limit(1)))
@@ -994,7 +996,9 @@ def decide_purchase_order(db: Session, viewer: User, po_id: uuid.UUID, payload: 
     kernel_decide(db, viewer, workflow.ERP_PURCHASE_ORDER, po, payload, on_approve=on_approve,
                   request=request)
     db.commit()
-    return get_purchase_order(db, viewer, po.id)
+    # Not through the scope check: a reviewer who has just passed it to the next level is no longer
+    # the open one, and would be told the order does not exist after their approval had been saved.
+    return _po_out(db, po)
 
 
 def acknowledge(db: Session, viewer: User, po_id: uuid.UUID, payload: S.AcknowledgeIn,

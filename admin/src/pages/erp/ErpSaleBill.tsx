@@ -235,7 +235,6 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const [editing, setEditing] = useState(Boolean(editNow))
   const [viewStatus, setViewStatus] = useState(viewBill?.status ?? 'open')
   const readOnly = Boolean(viewBill) && !editing
-  const [askNext, setAskNext] = useState<SaleBill | null>(null)
   const stores = useQuery<Warehouse[]>('erp-sb-stores', () => erp.warehouses(true))
   const itemsQ = useQuery<Item[]>('erp-sb-items', () => erp.items({ active_only: true }))
   const [party, setParty] = useState<Party | null>(null)
@@ -289,7 +288,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
 
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (pickerOpen || walkinOpen || confirming || askNext) return
+      if (pickerOpen || walkinOpen || confirming) return
       if (e.key === 'F3') { e.preventDefault(); setPickerOpen(true) }
       else if ((e.key === 's' && (e.ctrlKey || e.metaKey)) || e.key === 'F10') { e.preventDefault(); ask() }
       else if (e.key === 'Escape' && focus === null) onClose()
@@ -403,8 +402,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
         return
       }
       // A stock issue or receipt goes straight back to its list; bills ask whether to enter the next one.
-      if (issue) { onSaved(false); return }
-      setAskNext(made)
+      onSaved(false)
     }, quote ? 'The quotation could not be saved' : ret ? 'The sale return could not be saved' : pret ? 'The purchase return could not be saved' : pur ? 'The purchase bill could not be saved' : 'The bill could not be saved')
   }
 
@@ -669,7 +667,6 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
       {billPick && <BillPicker title={party ? `${partyName} — ${pret ? 'purchase' : 'sale'} bills` : pret ? 'Purchase bills' : 'Sale bills'} bills={(billsList.data ?? []).filter((b) => b.kind !== 'credit_note' && b.number && (!party || b.customer_name === partyName))}
         onClose={() => setBillPick(false)} onPick={(b) => { setBillPick(false); void bringIn(b) }} />}
       {confirming && <AskBox title={`Save this ${quote ? 'quotation' : pret ? 'purchase return' : ret ? 'sale return' : pur ? 'purchase bill' : 'bill'}?`} sub={`Total ${rupees(totals.amount)}`} yes="Yes" onYes={() => save()} onNo={() => setConfirming(false)} />}
-      {askNext && <AskBox title={`${word} ${askNext.number} saved`} sub={`${rupees(askNext.grand_total)} · Enter the next one? (N opens this one)`} yes="Yes" onYes={() => onSaved(true)} onNo={() => onSaved(false)} />}
       {pickerOpen && <PartyPicker supplier={pur} firstTab={issue ? 'all' : undefined} accounts={issue && !recv} onClose={() => setPickerOpen(false)} onPick={(p) => { setPickerOpen(false); if (p.kind === 'customer' || p.kind === 'row') return; if (recv || issue) { if (p.kind === 'ledger') setRecvFrom(p.ledger.name); else if (p.kind === 'walkin') setRecvFrom(p.walkin?.name ?? 'Walk-in Customer'); return } setParty(p); if (p.kind === 'walkin') setWalkinOpen(true); if (pur && p.kind === 'ledger') void offerPending(p.ledger.id) }} />}
       {pending && <PendingOrders party={party?.kind === 'ledger' ? party.ledger.name : ''} orders={pending} onClose={() => setPending(null)} onBring={(os) => { setPending(null); bringOrders(os) }} />}
       {walkinOpen && <WalkinDetails current={party?.kind === 'walkin' ? party.walkin : null} onClose={() => setWalkinOpen(false)} onDone={(w) => { setWalkinOpen(false); setParty({ kind: 'walkin', walkin: w }) }} />}

@@ -59,7 +59,7 @@ from app.schemas.regularization import (
     RegularizationOut,
     RegularizationReviewIn,
 )
-from app.services import regularization as svc
+from app.services import chains, regularization as svc
 
 router = APIRouter(prefix="/regularization", tags=["regularization"])
 
@@ -367,7 +367,7 @@ def review_queue(
 def review(
     request_id: uuid.UUID,
     payload: RegularizationReviewIn,
-    viewer: RegularizationApprover,
+    viewer: CurrentUser,
     request: Request,
     background: BackgroundTasks,
     db: DbSession,
@@ -384,7 +384,10 @@ def review(
         # Scope is checked against the *subject* before the decision, so a
         # manager cannot decide a request belonging to somebody else's subtree
         # merely by knowing its id.
-        svc.ensure_in_scope(db, viewer, row.user_id)
+        # The level a request is waiting on may sit outside the requester's reporting line.
+        if not chains.is_current_reviewer(db, row.id, viewer):
+            deny_unless(viewer, "can_approve_regularization", "approve attendance regularization")
+            svc.ensure_in_scope(db, viewer, row.user_id)
         svc.decide(
             db,
             org=_org(db, viewer.org_id),

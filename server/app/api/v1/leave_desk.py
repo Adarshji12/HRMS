@@ -50,6 +50,16 @@ def requests(
     rows = list(db.scalars(
         select(LeaveApplication).where(LeaveApplication.org_id == viewer.org_id, LeaveApplication.user_id.in_(list(users)))
         .order_by(LeaveApplication.applied_at.desc())))
+    # Requests waiting on this person's level of a chain, whoever they are from.
+    mine = {r.id for r in rows}
+    for r in db.scalars(select(LeaveApplication).where(
+            LeaveApplication.org_id == viewer.org_id, LeaveApplication.status == LeaveStatus.PENDING.value,
+            LeaveApplication.user_id.not_in(list(users)))):
+        if r.id not in mine and chains.is_current_reviewer(db, r.id, viewer):
+            rows.append(r)
+            if r.user_id not in users and (other := db.get(User, r.user_id)) is not None:
+                users[r.user_id] = other
+    rows.sort(key=lambda r: r.applied_at, reverse=True)
     counts = {s.value: 0 for s in LeaveStatus}
     for r in rows:
         counts[r.status] = counts.get(r.status, 0) + 1
