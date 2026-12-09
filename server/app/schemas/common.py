@@ -136,6 +136,11 @@ class UserOut(ORMModel):
         everything, so the console showed them Approvals.
         """
         out = handler(value)
+        # `role` is the level the person acts at. For somebody on a named role that is the role's level,
+        # not the user's own column, which the server never consults for them (see User.role_enum).
+        level = getattr(value, "role_enum", None)
+        if level is not None:
+            out.role = level.value
         has = getattr(value, "has", None)
         if callable(has):
             for name in type(out).model_fields:
