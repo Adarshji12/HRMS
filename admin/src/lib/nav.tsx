@@ -333,7 +333,8 @@ export const NAV: NavGroup[] = [
       { to: '/settings/company', label: 'Company profile', icon: IconBuilding, section: 'Workspace' },
       { to: '/settings/notifications', label: 'Notifications', icon: IconBell, section: 'Workspace' },
       { to: '/settings/email', label: 'Email setup', icon: IconMail, section: 'Workspace', ownerOnly: true },
-      { to: '/billing', label: 'Subscription & Billing', icon: IconCard, section: 'Workspace', adminOnly: true },
+      // Hidden for now; the /billing page itself is untouched. Restore this line to bring the tab back.
+      // { to: '/billing', label: 'Subscription & Billing', icon: IconCard, section: 'Workspace', adminOnly: true },
       { to: '/settings/expenses', label: 'Expenses', icon: IconCard, section: 'Modules', adminOnly: true },
     ],
   },
