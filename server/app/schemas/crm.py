@@ -1354,15 +1354,35 @@ class QuotationSummary(BaseModel):
 
 class ReminderRecipientIn(CrmBase):
     name: str | None = Field(default=None, max_length=200)
-    mobile: str = Field(max_length=24)
+    email: str | None = Field(default=None, max_length=254)
+    mobile: str | None = Field(default=None, max_length=24)
 
-    _mobile_ok = field_validator("mobile", mode="after")(lambda v: check_mobile(v))
+    @field_validator("email", mode="after")
+    @classmethod
+    def _email_ok(cls, v: str | None) -> str | None:
+        v = (v or "").strip().lower() or None
+        if v and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", v):
+            raise ValueError("Enter a valid email address")
+        return v
+
+    @field_validator("mobile", mode="after")
+    @classmethod
+    def _mobile_ok(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        return check_mobile(v) if v else None
+
+    @model_validator(mode="after")
+    def _needs_a_contact(self):
+        if not self.email and not self.mobile:
+            raise ValueError("Each recipient needs an email address")
+        return self
 
 
 class ReminderRecipientOut(ORMModel):
     id: uuid.UUID
     name: str | None = None
-    mobile: str
+    email: str | None = None
+    mobile: str | None = None
 
 
 class ReminderRunOut(ORMModel):

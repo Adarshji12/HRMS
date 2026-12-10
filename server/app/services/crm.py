@@ -3164,9 +3164,11 @@ def delete_quotation(db: Session, viewer: User, quotation_id: uuid.UUID) -> None
 def _reminder_recipient_count(db: Session, org_id: uuid.UUID, row: CrmReminder) -> int:
     """How many people this reminder would reach if it ran now."""
     if row.audience == "list":
-        return len(row.recipients)
+        return len([r for r in row.recipients if r.email])
     model = CrmLead if row.audience == "leads" else CrmCustomer
-    stmt = select(func.count()).select_from(model).where(model.org_id == org_id)
+    stmt = select(func.count()).select_from(model).where(
+        model.org_id == org_id, model.email.is_not(None), model.email != ""
+    )
     status_ids = row.audience_filter.get("status_ids") if row.audience_filter else None
     if status_ids and row.audience == "leads":
         stmt = stmt.where(CrmLead.status_id.in_([uuid.UUID(str(s)) for s in status_ids]))
@@ -3250,12 +3252,13 @@ def save_reminder(
     if payload.audience == "list":
         seen: set[str] = set()
         for recipient in payload.recipients:
-            mobile = recipient.mobile.strip()
-            if mobile in seen:
+            key = recipient.email or recipient.mobile or ""
+            if key in seen:
                 continue
-            seen.add(mobile)
+            seen.add(key)
             db.add(CrmReminderRecipient(
-                org_id=viewer.org_id, reminder_id=row.id, name=recipient.name, mobile=mobile
+                org_id=viewer.org_id, reminder_id=row.id, name=recipient.name,
+                email=recipient.email, mobile=recipient.mobile,
             ))
     db.commit()
     db.refresh(row)
@@ -3493,6 +3496,31 @@ def export_leads_csv(db: Session, viewer: User, **filters: Any) -> str:
     return buffer.getvalue()
 
 
+def _reminder_addresses(db: Session, org_id: uuid.UUID, row: CrmReminder) -> list[tuple[str | None, str]]:
+    """(name, email) for everyone this reminder reaches today, one per address."""
+    people: list[tuple[str | None, str | None]]
+    if row.audience == "list":
+        people = [(r.name, r.email) for r in row.recipients]
+    else:
+        model = CrmLead if row.audience == "leads" else CrmCustomer
+        stmt = select(model.name, model.email).where(model.org_id == org_id)
+        status_ids = (row.audience_filter or {}).get("status_ids")
+        if status_ids and row.audience == "leads":
+            stmt = stmt.where(CrmLead.status_id.in_([uuid.UUID(str(s)) for s in status_ids]))
+        if row.audience == "customers" and (row.audience_filter or {}).get("status"):
+            stmt = stmt.where(CrmCustomer.status == row.audience_filter["status"])
+        people = [(n, e) for n, e in db.execute(stmt).all()]
+    seen: set[str] = set()
+    out: list[tuple[str | None, str]] = []
+    for name, address in people:
+        address = (address or "").strip()
+        if not address or address.lower() in seen:
+            continue
+        seen.add(address.lower())
+        out.append((name, address))
+    return out
+
+
 def run_due_reminders(*, on: date | None = None) -> dict:
     """Fire whichever scheduled reminders are due, across every organisation.
 
@@ -3501,13 +3529,9 @@ def run_due_reminders(*, on: date | None = None) -> dict:
     single nightly pass would send a 10:00 message at whatever hour the job
     happened to run.
 
-    **There is no WhatsApp channel in this product yet, and this function does
-    not pretend otherwise.** It resolves the audience, writes the run row the
-    History tab reads, and records honestly that nothing was delivered. That is
-    deliberate: a scheduler that silently does nothing is indistinguishable from
-    one that is broken, and the run row is what lets an administrator see the
-    difference. When a provider is wired in, the loop below is where the send
-    goes — everything around it already works.
+    Each reminder is emailed to its audience through the workspace's mail
+    connector. When no connector is set up the run is still recorded, with the
+    reason, so an administrator can tell "not configured" from "broken".
 
     Idempotent per day: ``last_run_on`` and the unique ``(reminder, run_on)``
     constraint together mean a restart, a second worker, or an hour that fires
@@ -3516,6 +3540,7 @@ def run_due_reminders(*, on: date | None = None) -> dict:
     from zoneinfo import ZoneInfo
 
     from app.db.session import SessionLocal
+    from app.services import email, mailconfig
 
     fired = 0
     with SessionLocal() as db:
@@ -3551,14 +3576,31 @@ def run_due_reminders(*, on: date | None = None) -> dict:
                 if (local.hour, local.minute) < (int(hour), int(minute)):
                     continue
 
-                recipients = _reminder_recipient_count(db, org.id, reminder)
+                addresses = _reminder_addresses(db, org.id, reminder)
+                sent = failed = 0
+                note = ""
+                if not addresses:
+                    note = "Nobody in this audience has an email address, so nothing was sent."
+                elif not mailconfig.resolve(db, org_id=org.id).configured:
+                    failed = len(addresses)
+                    note = (
+                        "Email is not set up for this workspace, so nothing was sent. "
+                        "The workspace owner can add the SMTP details under Settings > Email."
+                    )
+                else:
+                    subject = reminder.name
+                    for name, address in addresses:
+                        greeting = f"Hello {name},\n\n" if name else ""
+                        body = f"{greeting}{(reminder.message or reminder.name).strip()}\n"
+                        if email.send(address, subject, body, org_id=org.id):
+                            sent += 1
+                        else:
+                            failed += 1
+                    if failed:
+                        note = f"{failed} could not be delivered." + (f" ({email.last_error()})" if email.last_error() else "")
                 db.add(CrmReminderRun(
                     org_id=org.id, reminder_id=reminder.id, run_on=today,
-                    recipients=recipients, sent=0, failed=0,
-                    note=(
-                        "No WhatsApp sender is configured for this workspace, so nothing "
-                        "was delivered. The audience was resolved and is recorded here."
-                    ),
+                    recipients=len(addresses), sent=sent, failed=failed, note=note or None,
                 ))
                 reminder.last_run_on = today
                 fired += 1

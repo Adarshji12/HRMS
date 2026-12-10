@@ -705,10 +705,10 @@ def test_reminder_wizard_saves_recipients_and_counts_sends(client, acme):
             "end_on": (date.today() + timedelta(days=6)).isoformat(),
             "send_time": "10:00",
             "recipients": [
-                {"name": "A", "mobile": "919000000021"},
-                {"name": "B", "mobile": "919000000022"},
-                # A repeated number is one person, not two messages.
-                {"name": "B again", "mobile": "919000000022"},
+                {"name": "A", "email": "a@example.com"},
+                {"name": "B", "email": "b@example.com"},
+                # A repeated address is one person, not two emails.
+                {"name": "B again", "email": "B@example.com"},
             ],
         },
         headers=acme.headers(),
@@ -718,6 +718,15 @@ def test_reminder_wizard_saves_recipients_and_counts_sends(client, acme):
     assert body["recipient_count"] == 2
     assert body["scheduled_sends"] == 7
     assert body["is_active"] is False  # a saved draft never sends
+
+    # A recipient with no email address is refused: reminders go out by email.
+    bad = client.post(
+        "/api/v1/crm/reminders",
+        json={"name": "No address", "audience": "list", "start_on": date.today().isoformat(),
+              "recipients": [{"name": "C"}]},
+        headers=acme.headers(),
+    )
+    assert bad.status_code == 422
 
 
 def test_weekday_filter_rejects_a_javascript_sunday(client, acme):
@@ -1254,3 +1263,28 @@ def test_a_customers_follow_up_follows_customer_access_not_lead_access(client, a
     assert "Renewal call" not in purposes()          # Lead Access alone does not open customers' follow-ups
     _set_access(client, acme, customer_scope="all")
     assert "Renewal call" in purposes()
+
+
+def test_due_reminder_emails_the_list_and_records_the_run(client, acme, monkeypatch):
+    from app.services import crm as crm_service, email, mailconfig
+
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(email, "send", lambda to, subject, body, **kw: sent.append((to, subject)) or True)
+    monkeypatch.setattr(mailconfig, "resolve", lambda *a, **k: type("C", (), {"configured": True})())
+
+    assert client.put("/api/v1/crm/settings", json={"reminders_enabled": True}, headers=acme.headers()).status_code == 200
+    made = client.post(
+        "/api/v1/crm/reminders",
+        json={
+            "name": "Renewal nudge", "message": "Your plan renews soon.", "audience": "list",
+            "start_on": date.today().isoformat(), "send_time": "00:00", "is_active": True,
+            "recipients": [{"name": "A", "email": "a@example.com"}, {"email": "b@example.com"}],
+        },
+        headers=acme.headers(),
+    )
+    assert made.status_code == 201
+
+    assert crm_service.run_due_reminders()["reminders_fired"] >= 1
+    assert sorted(to for to, _ in sent) == ["a@example.com", "b@example.com"]
+    runs = client.get("/api/v1/crm/reminders/history", headers=acme.headers()).json()
+    assert runs[0]["recipients"] == 2 and runs[0]["sent"] == 2 and runs[0]["failed"] == 0

@@ -381,7 +381,8 @@ export interface Quotation extends QuotationRow {
 export interface ReminderRecipient {
   id?: string
   name: string | null
-  mobile: string
+  email: string | null
+  mobile?: string | null
 }
 
 export interface Reminder {

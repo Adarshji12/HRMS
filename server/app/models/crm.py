@@ -1362,7 +1362,7 @@ class CrmQuotationLine(UUIDMixin, Base):
 
 
 class CrmReminder(UUIDMixin, TimestampMixin, Base):
-    """A scheduled WhatsApp message to a list, the leads, or the customers.
+    """A scheduled email to a list, the leads, or the customers.
 
     ``is_active`` is the only thing the scheduler reads to decide whether to
     send. A reminder saved with a schedule but left inactive is a draft, and
@@ -1432,7 +1432,10 @@ class CrmReminderRecipient(UUIDMixin, TimestampMixin, Base):
         Uuid, ForeignKey("crm_reminders.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    mobile: Mapped[str] = mapped_column(String(24), nullable=False)
+    #: Optional since reminders go out by email: an emailed list entry has an
+    #: address and no phone number. Old rows keep the mobile they were saved with.
+    mobile: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True)
 
     reminder: Mapped["CrmReminder"] = relationship(back_populates="recipients")
 

@@ -1,0 +1,14 @@
+.ex-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 16px 12px; }
+.ex-tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.ex-tile b { font-size: 17px; } .ex-tile small { color: var(--muted); font-size: 12px; }
+.ex-line { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+.ex-line:last-child { border-bottom: 0; } .ex-line .top { display: flex; justify-content: space-between; gap: 10px; } .ex-line small { color: var(--muted); font-size: 12.5px; }
+.ex-line .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.ex-jcard { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; background: var(--card); }
+.ex-jcard header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: 700; }
+.ex-ro { background: var(--surface2); }
+.ex-warn { color: #b45309; } .ex-bad { color: var(--red); } .ex-ok { color: var(--green); }
+.ex-pad { padding: 0 16px 10px; }
+.ex-recv { max-width: 100%; max-height: 60vh; display: block; margin: 0 auto 10px; }
+.ex-file { display: inline-flex; align-items: center; }
+.ex-file input { display: none; }

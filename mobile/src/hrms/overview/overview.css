@@ -1,0 +1,15 @@
+.ov-stack { display: flex; flex-direction: column; gap: 10px; padding: 0 2px; }
+.ov-hero { background: linear-gradient(135deg, var(--brand), var(--brand-accent)); color: #fff; }
+.ov-hero h2 { margin: 0 0 4px; font-size: 20px; color: #fff; } .ov-hero h2 span { color: #bdf0ff; } .ov-hero small { opacity: .85; }
+.ov-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; text-align: center; }
+.ov-three b { display: block; font-size: 16px; } .ov-three small { color: var(--muted); }
+.ov-row { padding: 6px 0; border-bottom: 1px solid var(--line); gap: 10px; } .ov-row:last-child { border-bottom: 0; }
+.ov-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ov-chip { background: var(--brand-soft); color: var(--brand); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+.ov-body { white-space: pre-wrap; margin: 8px 0; }
+.ov-bars { display: flex; flex-direction: column; gap: 6px; }
+.ov-bar { display: grid; grid-template-columns: 34px 1fr 36px; align-items: center; gap: 8px; font-size: 13px; }
+.ov-bar i { height: 10px; background: var(--surface2); border-radius: 5px; overflow: hidden; } .ov-bar i b { display: block; height: 100%; background: #4f46e5; border-radius: 5px; }
+.ov-bar.sel span { color: var(--action); font-weight: 700; } .ov-bar em { font-style: normal; text-align: right; }
+.ov-type { margin-top: 10px; } .ov-sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.ov-meter { height: 6px; background: var(--surface2); border-radius: 4px; overflow: hidden; margin-top: 4px; } .ov-meter span { display: block; height: 100%; background: var(--green); }

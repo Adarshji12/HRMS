@@ -1,0 +1,17 @@
+.fu-picked { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface2); }
+.fu-suggest { margin-top: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); max-height: 260px; overflow-y: auto; }
+.fu-sug { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 12px; font: inherit; color: var(--ink); }
+.fu-sug:last-child { border-bottom: 0; } .fu-sug:active { background: var(--surface2); }
+.fu-sug-note { padding: 12px; color: var(--muted); font-size: 13.5px; }
+
+
+.fu-chips { display: flex; flex-direction: column; gap: 2px; } .fu-chips .chips { flex-wrap: wrap; overflow-x: visible; padding-bottom: 6px; }
+.fu-chips .chip { padding: 6px 12px; font-size: 13px; }
+.fu-contact { display: flex; align-items: center; gap: 8px; } .fu-contact i { font-style: normal; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface2); color: var(--muted); } .fu-contact b { font-size: 14px; color: var(--ink); }
+.fu-due { align-self: flex-start; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 8px; background: var(--brand-soft); color: var(--brand-accent); } .fu-due.late { background: #fdeaea; color: var(--red); }
+.fu-purpose { font-size: 14.5px; font-weight: 600; color: var(--ink); }
+.fu-owner { font-size: 12.5px; color: var(--muted); padding-top: 6px; border-top: 1px solid var(--line); } .fu-owner::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--brand-highlight); margin-right: 6px; }
+.fu-owner { display: block; } .fu-purpose { display: block; }
+
+.fu-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 16px 8px; } .fu-sum { font-size: 12.5px; color: var(--muted); font-weight: 600; } .fu-bar .ld-tools { padding: 0; }
+.ld-ico:disabled { opacity: .45; } .fu-chips .muted { padding: 0 2px 4px; display: block; font-weight: 600; }

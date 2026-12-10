@@ -1,0 +1,11 @@
+.vs-pad { width: 100%; height: 160px; border: 1px dashed var(--muted); border-radius: 12px; background: #fff; touch-action: none; }
+.vs-text { white-space: pre-wrap; margin: 6px 0; }
+.vs-code { font-size: 34px; letter-spacing: 8px; text-align: center; font-weight: 700; }
+.vs-step { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.vs-step i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); margin-top: 4px; flex: none; }
+.vs-step.done i { background: var(--green); border-color: var(--green); }
+.vs-step b { display: block; font-size: 13px; color: var(--muted); } .vs-step span { display: block; font-weight: 600; } .vs-step small { color: var(--muted); }
+.vs-late .rcard { border-left: 4px solid var(--red); }
+
+.vs-mob { font-size: 14px; font-weight: 600; color: var(--ink); }
+.vs-late .rcard { border-left: 1px solid var(--line); }

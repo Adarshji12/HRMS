@@ -1,0 +1,37 @@
+.ld-txt { font: 600 14px var(--font); color: inherit; padding: 0 10px; width: auto; }
+.ld-tools { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 10px; }
+.ld-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ld-quick .btn { flex: 1; min-width: 70px; text-decoration: none; text-align: center; justify-content: center; }
+.ld-selbar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--brand-soft); position: sticky; top: 0; z-index: 5; }
+.ld-pad { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+.ld-stack { display: flex; flex-direction: column; gap: 10px; }
+.ld-headcard { margin: 0 16px 10px; display: flex; flex-direction: column; gap: 6px; }
+.ld-note { margin: 0 16px 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; }
+.ld-note.ok { background: color-mix(in srgb, var(--green) 14%, var(--card)); color: var(--green); }
+.ld-note.warn { background: color-mix(in srgb, #d97706 16%, var(--card)); color: #b45309; }
+.ld-pre { white-space: pre-wrap; margin: 6px 0; }
+.ld-timeline { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
+.ld-event { display: flex; gap: 10px; font-size: 14px; }
+.ld-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--muted); }
+.ld-k-status .ld-dot { background: var(--action); } .ld-k-call .ld-dot { background: var(--green); } .ld-k-assignment .ld-dot { background: #d97706; }
+.ld-chiprow { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.ld-tag { background: var(--surface2); border-radius: 999px; padding: 3px 6px 3px 10px; font-size: 13px; display: inline-flex; gap: 4px; align-items: center; }
+.ld-tag button { border: 0; background: none; font-size: 16px; line-height: 1; color: var(--muted); padding: 0 4px; }
+.ld-tags { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.ld-filerow { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 14px; margin-top: 4px; }
+
+/* lead card + toolbar polish */
+.ld-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 16px; } .ld-bar .chips { padding-right: 0; flex: none; }
+.ld-tools { padding: 0 0 8px; gap: 14px; flex-wrap: nowrap; align-items: center; } .ld-link { background: none; border: 0; padding: 4px 0; font: 600 13px var(--font); color: var(--action); }
+.ld-sub { font-size: 12.5px; color: var(--muted); }
+.ld-contact { display: flex; flex-direction: column; gap: 1px; } .ld-contact b { font-size: 14.5px; color: var(--ink); } .ld-contact em { font-style: normal; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.ld-tagrow { display: flex; flex-wrap: wrap; gap: 6px; } .ld-tagrow i { font-style: normal; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--surface2); color: var(--muted); }
+.ld-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ld-own { font-size: 13px; color: var(--muted); } .ld-own::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--brand-highlight); margin-right: 6px; }
+.ld-val { font-size: 15px; color: var(--brand); }
+.ld-fu { align-self: flex-start; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 8px; background: var(--brand-soft); color: var(--brand-accent); } .ld-fu.late { background: #fdeaea; color: var(--red); }
+.ld-quick { flex-wrap: nowrap; gap: 6px; margin-top: 8px; } .ld-quick .btn { min-width: 0; padding: 8px 4px; font-size: 13px; }
+.ld-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+.ld-del { background: none; border: 0; color: var(--red); font: 600 12px var(--font); padding: 2px 0; }
+
+.ld-ico { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--action); display: inline-flex; align-items: center; justify-content: center; padding: 0; } .ld-tools { gap: 8px; }

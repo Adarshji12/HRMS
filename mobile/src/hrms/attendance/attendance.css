@@ -1,0 +1,54 @@
+.at-flags{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.at-flag{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--surface2);color:var(--muted)}
+.at-flag.late{background:color-mix(in srgb,#d97706 16%,var(--card));color:#b45309}
+.at-flag.bad{background:color-mix(in srgb,var(--red) 14%,var(--card));color:var(--red)}
+.at-flag.mode{background:var(--brand-soft);color:var(--brand-accent)}
+.at-flag.geo{background:color-mix(in srgb,#d97706 10%,var(--card));color:#92400e}
+.at-hero{margin:0 16px 12px;gap:8px}
+.at-hero .at-time{font-size:26px;font-weight:700}
+.at-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.at-state{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--surface2)}
+.at-state.in{background:color-mix(in srgb,var(--green) 14%,var(--card));color:var(--green)}
+.at-state.open{background:color-mix(in srgb,#d97706 16%,var(--card));color:#b45309}
+.at-modes{display:grid;gap:6px}
+.at-mode{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--card);text-align:left;font:inherit;color:var(--ink)}
+.at-mode.on{border-color:var(--action);background:var(--brand-soft)}
+.at-mode small{color:var(--muted)}
+.at-verdict{border-radius:10px;padding:10px 12px;font-size:13.5px;background:var(--surface2)}
+.at-verdict.ok{background:color-mix(in srgb,var(--green) 12%,var(--card))}
+.at-verdict.flag{background:color-mix(in srgb,#d97706 12%,var(--card))}
+.at-gl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.at-gl>div{background:var(--surface2);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column}
+.at-gl small{color:var(--muted);font-size:11.5px}
+.at-offices{font-size:13px;color:var(--muted)}
+.at-chip{display:inline-block;background:var(--surface2);border-radius:999px;padding:1px 8px;margin:2px 4px 2px 0;font-size:12px;color:var(--ink)}
+.at-mnav{display:flex;align-items:center;gap:8px;padding:0 16px 8px}
+.at-mnav b{flex:1;text-align:center}
+.at-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 16px 10px}
+.at-kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column}
+.at-kpi b{font-size:18px}.at-kpi small{color:var(--muted);font-size:11.5px}
+.at-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:0 16px}
+.at-dow{font-size:11px;color:var(--muted);text-align:center;font-weight:600}
+.at-cell{min-height:52px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:3px;display:flex;flex-direction:column;align-items:center;gap:1px;font:inherit;color:var(--ink);overflow:hidden}
+.at-cell:disabled{opacity:.4}
+.at-cell.blank{border:0;background:none}
+.at-cell .n{font-size:12px;font-weight:700}.at-cell .l{font-size:9.5px;color:var(--muted)}
+.at-cell.present{background:color-mix(in srgb,var(--green) 16%,var(--card))}
+.at-cell.absent{background:color-mix(in srgb,var(--red) 14%,var(--card))}
+.at-cell.half_day{background:color-mix(in srgb,#d97706 16%,var(--card))}
+.at-cell.on_leave{background:color-mix(in srgb,#2563eb 14%,var(--card))}
+.at-cell.holiday{background:var(--brand-soft)}.at-cell.weekly_off{background:var(--surface2)}
+.at-cell.today{outline:2px solid var(--action)}
+.at-cell .dot{width:6px;height:6px;border-radius:50%;background:#d97706}
+.at-legend{display:flex;flex-wrap:wrap;gap:10px;padding:8px 16px;font-size:11.5px;color:var(--muted)}
+.at-req{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:4px;margin:0 0 8px}
+.at-asked{font-weight:600;color:var(--action)}
+.at-quote{font-style:italic;font-size:13.5px;margin-top:2px}
+.at-out{font-size:13px;display:flex;flex-direction:column;gap:2px}
+.at-form{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.at-preview{background:var(--surface2);border-radius:10px;padding:8px 10px;font-size:13px}
+.at-problems{margin:0;padding-left:18px;color:var(--red);font-size:13px}
+.at-sheetbody{margin:0 -16px;max-height:70vh;overflow:auto}
+.at-sheetbody .sec{margin:0 12px 10px}
+.at-sheet-status{padding:0 16px 8px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.at-list{padding:0 16px}

@@ -1,13 +1,9 @@
-/* Daily Reminders — scheduled WhatsApp messages to a list, the leads, or the
- * customers.
+/* Daily Reminders — scheduled emails to a list, the leads, or the customers.
  *
- * **This product has no WhatsApp sender wired in yet, and the page says so
- * rather than implying otherwise.** The scheduler resolves each reminder's
- * audience on the day it is due and writes a run row saying what would have
- * gone out; the History tab shows those rows verbatim. That is deliberate: a
- * campaign screen that looks like it is sending, and is not, is worse than one
- * that is honest about what is wired up — and every part of this except the
- * final hop is real, so connecting a sender later changes nothing here.
+ * The scheduler resolves each reminder's audience on the day it is due and
+ * emails everyone who has an address, through the workspace's mail connector
+ * (Settings > Email). Each day's result is written as a run row, which the
+ * History tab shows verbatim — including the reason when mail is not set up.
  *
  * The wizard saves as a draft and never activates by itself. A half-built
  * campaign must not go out because somebody closed the dialog, so `is_active`
@@ -102,7 +98,7 @@ export default function DailyReminders() {
   return (
     <CrmPage
       title="Daily Reminders"
-      subtitle="Scheduled WhatsApp reminders to a list, your leads or your customers"
+      subtitle="Scheduled email reminders to a list, your leads or your customers"
       actions={
         <button className="btn btn-primary" onClick={() => setCreating(true)}>
           <IconPlus size={15} /> New reminder
@@ -110,8 +106,8 @@ export default function DailyReminders() {
       }
     >
       <div className="notice notice-warn" style={{ marginBottom: 16 }}>
-        No WhatsApp sender is connected to this workspace yet, so nothing is delivered. Every
-        reminder still runs on schedule and records who it would have reached — see History.
+        Reminders are sent by email through this workspace's email setup (Settings &gt; Email). People
+        without an email address are skipped. Every run is recorded under History.
       </div>
 
       <div className="crm-bar">
@@ -319,8 +315,8 @@ function ReminderWizard({
   const [step, setStep] = useState<Step>('details')
   const [name, setName] = useState(reminder?.name ?? '')
   const [message, setMessage] = useState(reminder?.message ?? '')
-  const [imageUrl, setImageUrl] = useState(reminder?.image_url ?? '')
-  const [templateName, setTemplateName] = useState(reminder?.template_name ?? '')
+  const [imageUrl] = useState(reminder?.image_url ?? '')
+  const [templateName] = useState(reminder?.template_name ?? '')
   const [audience, setAudience] = useState(reminder?.audience ?? 'list')
   const [statusId, setStatusId] = useState<string>(
     ((reminder?.audience_filter?.status_ids as string[] | undefined) ?? [])[0] ?? '',
@@ -356,16 +352,16 @@ function ReminderWizard({
       .map((entry) => entry.trim())
       .filter(Boolean)
       .map((entry) => {
-        const [mobile, ...rest] = entry.split(/\s+/)
-        return { mobile, name: rest.join(' ') || null }
+        const [email, ...rest] = entry.split(/\s+/)
+        return { email: email.toLowerCase(), name: rest.join(' ') || null }
       })
       // Deduplicated here as well as on the server: a person pasting a list
       // twice should see one row, not be told about it after saving.
       .filter(
         (entry, index, all) =>
-          entry.mobile.length >= 8 &&
-          all.findIndex((other) => other.mobile === entry.mobile) === index &&
-          !recipients.some((existing) => existing.mobile === entry.mobile),
+          /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(entry.email) &&
+          all.findIndex((other) => other.email === entry.email) === index &&
+          !recipients.some((existing) => existing.email === entry.email),
       )
     setRecipients((current) => [...current, ...parsed])
     setBulk('')
@@ -395,7 +391,7 @@ function ReminderWizard({
       send_time: sendTime,
       weekdays,
       is_active: isActive,
-      recipients: audience === 'list' ? recipients.map(({ name: who, mobile }) => ({ name: who, mobile })) : [],
+      recipients: audience === 'list' ? recipients.map(({ name: who, email }) => ({ name: who, email })) : [],
     }
     try {
       if (reminder) await crm.updateReminder(reminder.id, body)
@@ -495,24 +491,13 @@ function ReminderWizard({
             <Field
               label="Reminder message"
               wide
-              hint="Bind it to a template variable as Reminder_Message on the Message tab."
+              hint="This is the body of the email. The reminder name is the subject."
             >
               <textarea
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 rows={6}
                 placeholder="e.g. Your session starts at 7:00 am. Please reach 10 minutes early."
-              />
-            </Field>
-            <Field
-              label="Image URL"
-              wide
-              hint="WhatsApp fetches this picture from your site, so it has to stay published for as long as the reminder runs. Optional; used by image-header templates."
-            >
-              <input
-                value={imageUrl}
-                onChange={(event) => setImageUrl(event.target.value)}
-                placeholder="https://example.com/banner.jpg"
               />
             </Field>
           </>
@@ -571,15 +556,15 @@ function ReminderWizard({
             {audience === 'list' && (
               <>
                 <Field
-                  label="Paste numbers"
+                  label="Paste email addresses"
                   wide
-                  hint="One per line, or separated by commas. Add a name after the number to personalise it."
+                  hint="One per line, or separated by commas. Add a name after the address to personalise it."
                 >
                   <textarea
                     value={bulk}
                     onChange={(event) => setBulk(event.target.value)}
                     rows={4}
-                    placeholder={'919000000001 Rohit Sharma\n919000000002 Anita'}
+                    placeholder={'rohit@example.com Rohit Sharma\nanita@example.com Anita'}
                   />
                 </Field>
                 <div className="crm-form-wide">
@@ -592,22 +577,22 @@ function ReminderWizard({
                     <table>
                       <thead>
                         <tr>
-                          <th>Mobile</th>
+                          <th>Email</th>
                           <th>Name</th>
                           <th />
                         </tr>
                       </thead>
                       <tbody>
                         {recipients.map((row) => (
-                          <tr key={row.mobile}>
-                            <td className="crm-code">{row.mobile}</td>
+                          <tr key={row.email ?? row.mobile}>
+                            <td className="crm-code">{row.email ?? row.mobile ?? '—'}</td>
                             <td>{row.name ?? '—'}</td>
                             <td>
                               <button
                                 className="link-btn"
                                 onClick={() =>
                                   setRecipients((current) =>
-                                    current.filter((entry) => entry.mobile !== row.mobile),
+                                    current.filter((entry) => (entry.email ?? entry.mobile) !== (row.email ?? row.mobile)),
                                   )
                                 }
                               >
@@ -627,23 +612,12 @@ function ReminderWizard({
 
         {step === 'message' && (
           <>
-            <Field
-              label="WhatsApp template name"
-              wide
-              hint="The approved template this reminder sends through, once a sender is connected."
-            >
-              <input
-                value={templateName}
-                onChange={(event) => setTemplateName(event.target.value)}
-                placeholder="daily_reminder_v1"
-              />
-            </Field>
             <div className="crm-form-wide card" style={{ padding: 14 }}>
-              <div className="crm-field-label">Preview</div>
+              <div className="crm-field-label">Email preview</div>
+              <p style={{ fontWeight: 600, marginTop: 8 }}>{name || <span className="crm-muted">No subject yet.</span>}</p>
               <p style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
                 {message || <span className="crm-muted">Nothing written yet.</span>}
               </p>
-              {imageUrl && <p className="crm-sub">With the header image at {imageUrl}</p>}
             </div>
           </>
         )}

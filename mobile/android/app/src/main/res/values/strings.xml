@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LRS Workforce</string>
+    <string name="title_activity_main">LRS Workforce</string>
+    <string name="package_name">com.lrsservices.workforce</string>
+    <string name="custom_url_scheme">com.lrsservices.workforce</string>
+</resources>
