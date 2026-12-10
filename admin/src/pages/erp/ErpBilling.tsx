@@ -1037,7 +1037,6 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   }
   // Editing a draft saves over it; anything else is a new bill.
   const target = editing ? invoice!.id : undefined
-  const saveDraft = () => void run(async () => onSaved(await erp.saveInvoice(payload(), target)))
   // Save bill asks first ("Save the Bill?" with the net amount and profit), saves, then
   // asks whether to print before the form closes.
   const [confirming, setConfirming] = useState(false)
@@ -1448,7 +1447,6 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
             : dueBad ? <p className="sb-warn">The due date cannot be before the bill date.</p>
             : !discOk ? <p className="sb-warn">Check the discounts: one is above its limit, or its reason is missing.</p> : null}
           <div className="sb-save">
-            <button type="button" className="btn" disabled={busy || !ready} onClick={saveDraft}>Save draft</button>
             {!inline && <button type="button" className="btn" onClick={onClose}>Cancel</button>}
             <button type="button" className="btn sb-save-btn" disabled={busy || !ready} onClick={saveBill}
               title="Save and post — the bill gets its number now">

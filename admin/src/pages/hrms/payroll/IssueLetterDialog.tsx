@@ -223,7 +223,6 @@ export default function IssueLetterDialog({ onClose, onDone }: { onClose: () => 
 
         <footer className="il-foot">
           <button type="button" className="il-link" onClick={reset}>Reset</button>
-          <button type="button" className="il-link" disabled={busy || !ready} onClick={() => void create(false)}>Save as draft</button>
           <span className="il-status">{userId ? (unknown.length ? `Unknown field: ${unknown.join(', ')}` : (note ?? '')) : 'Pick an employee to issue.'}</span>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={busy || !ready} onClick={() => void create(true)}>{busy ? 'Issuing…' : 'Issue letter'}</button>

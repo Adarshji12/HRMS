@@ -134,7 +134,7 @@ def resolve(db: Session | None = None, org_id: uuid.UUID | None = None) -> MailC
             session.close()
 
 
-def send_test(config: MailConfig, to: str) -> tuple[bool, str | None]:
+def send_test(config: MailConfig, to: str, sender: str | None = None) -> tuple[bool, str | None]:
     """Deliver one message with an explicit config, reporting why if it failed.
 
     Deliberately does NOT go through ``email.send``. That resolves the connector
@@ -145,17 +145,17 @@ def send_test(config: MailConfig, to: str) -> tuple[bool, str | None]:
     from app.services import email  # local: email imports this module
 
     text = (
-        "This is a test from the MyDeskTime platform console.\n\n"
-        "If you are reading it, outbound mail is working.\n"
+        "This is a test email.\n\n"
+        "If you are reading it, outgoing mail is working.\n"
     )
     html = email._WRAPPER.format(
         body=(
-            "<p>This is a test from the MyDeskTime platform console.</p>"
-            "<p>If you are reading it, outbound mail is working.</p>"
+            "<p>This is a test email.</p>"
+            "<p>If you are reading it, outgoing mail is working.</p>"
         ),
-        footer="Sent by the platform console's test button.",
+        footer="Sent from the email setup test button.",
     )
-    message = email._build(to, "MyDeskTime test message", text, config.sender, html)
+    message = email._build(to, f"{settings.app_name} test email", text, sender or config.sender, html)
     try:
         email._deliver(config, message)
     except Exception as exc:  # noqa: BLE001 - the reason is the whole point

@@ -613,7 +613,6 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
           {cardy
             ? <button className="btn" onClick={() => { setRows(Array.from({ length: MIN_ROWS }, blankRow)); setParty(null); setAgainst(''); setAgainstOrders([]); setNotes(''); setSupInv(''); setRecvFrom('') }}>Clear</button>
             : <button className="btn" onClick={onClose}>{viewBill ? 'Close' : 'Cancel'}</button>}
-          {kind === 'purchase' && (!viewBill || (editing && viewBill.status === 'draft')) && <button className="btn" disabled={busy || !!blocked} onClick={() => save(undefined, true)} title="Keeps the bill without receiving the stock">Save as draft</button>}
           {(!viewBill || editing) && <button className="btn btn-primary" disabled={busy || !!blocked} onClick={ask}>{busy ? 'Saving…' : viewBill ? 'Save changes' : `Save ${word} (Ctrl+S)`}</button>}
         </div>
       )}

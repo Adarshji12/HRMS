@@ -28,7 +28,7 @@ class Settings(BaseSettings):
         env_file=SERVER_ROOT / ".env", env_file_encoding="utf-8", extra="ignore"
     )
 
-    app_name: str = "MyDeskTime"
+    app_name: str = "LRS Services"
 
     #: "development" | "staging" | "production". Several guards below are
     #: deliberately fatal in production and merely noisy elsewhere: a local

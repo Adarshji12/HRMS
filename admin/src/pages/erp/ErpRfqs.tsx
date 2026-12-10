@@ -502,7 +502,6 @@ function RfqForm({ rfq, onClose, onSaved }: { rfq: Rfq | null; onClose: () => vo
       <>
         {(error || block) && <span className="error">{error ?? block}</span>}
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn" disabled={busy || Boolean(block)} onClick={() => save(false)}>Save draft</button>
         <button className="btn btn-primary" disabled={busy || Boolean(block)} onClick={() => save(true)}>Save &amp; issue</button>
       </>
     }>

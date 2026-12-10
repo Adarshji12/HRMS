@@ -1255,7 +1255,6 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
           {onEdit && <button className="btn btn-primary" onClick={onEdit}><IconEdit size={14} /> Edit</button>}
         </> : <>
           <button className="btn" disabled={busy} onClick={onClose}>{so ? 'Cancel' : 'Clear'}</button>
-          <button className="btn" disabled={!ready} onClick={() => setConfirming('draft')}>{busy ? 'Saving…' : 'Save as draft'}</button>
           <button className="btn btn-primary" disabled={!ready} onClick={() => setConfirming('submit')}><IconCheck size={14} /> Save Sale Order</button>
         </>}
       </footer>

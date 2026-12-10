@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useAuth } from '../lib/auth'
 import { IconPrinter } from './Icons'
 import type { IoColumn } from './ImportExport'
 
@@ -17,9 +18,7 @@ const svg = { width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke:
 const ShareGlyph = ({ size = 14 }: { size?: number }) => (
   <svg {...svg} width={size} height={size}><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 10.6l6.8-4M8.6 13.4l6.8 4" /></svg>
 )
-const CopyGlyph = () => <svg {...svg}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>
 const MailGlyph = () => <svg {...svg}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>
-const ChatGlyph = () => <svg {...svg}><path d="M21 12a8 8 0 0 1-11.7 7.1L4 20.5l1.5-4.9A8 8 0 1 1 21 12Z" /></svg>
 const MoreGlyph = () => <svg {...svg}><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></svg>
 
 const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -35,6 +34,7 @@ export default function RowShare<T>({ name, title, columns, row, extra }: {
   /** When given, everything folds into one vertical ⋮ menu: Print, the share options, then these. */
   extra?: Array<{ label: string; icon: JSX.Element; onClick: () => void; danger?: boolean; disabled?: boolean }>
 }) {
+  const { organization } = useAuth()
   const [open, setOpen] = useState(false)
   const [at, setAt] = useState<{ top: number; left: number } | null>(null)
   const [done, setDone] = useState('')
@@ -73,10 +73,30 @@ export default function RowShare<T>({ name, title, columns, row, extra }: {
     const w = window.open('', '_blank', 'width=720,height=640')
     if (!w) { setDone('Allow pop-ups to print'); return }
     const rows = facts.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')
+    const stamp = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    // `@page` margin 0 keeps the browser from printing its own date, title and address in the corners.
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
-      <style>body{font:13px 'Segoe UI',Arial,sans-serif;margin:28px;color:#111}small{color:#667;text-transform:uppercase;letter-spacing:.06em}
-      h1{font-size:20px;margin:2px 0 14px}table{border-collapse:collapse;width:100%}th,td{padding:8px 10px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}
-      th{width:34%;color:#556;font-weight:600}</style></head><body><small>${esc(name)}</small><h1>${esc(title)}</h1><table>${rows}</table></body></html>`)
+      <style>
+        @page{size:A4;margin:0}
+        *{box-sizing:border-box}
+        body{margin:0;font:13px/1.45 'Segoe UI',Arial,sans-serif;color:#0f172a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+        .band{background:#0b3a6e;color:#fff;padding:18px 18mm;display:flex;justify-content:space-between;align-items:center}
+        .band b{font-size:15px;letter-spacing:.02em}.band span{font-size:11px;opacity:.8}
+        .page{padding:14mm 18mm}
+        small{color:#0b3a6e;text-transform:uppercase;letter-spacing:.1em;font-weight:700;font-size:10.5px}
+        h1{font-size:24px;margin:4px 0 6px;color:#0f172a}
+        .rule{height:3px;width:52px;background:#0b3a6e;border-radius:2px;margin:0 0 18px}
+        table{border-collapse:collapse;width:100%;border:1px solid #dbe3ee;border-radius:8px}
+        th,td{padding:9px 14px;text-align:left;vertical-align:top;border-bottom:1px solid #e6ecf4}
+        tr:nth-child(even) th,tr:nth-child(even) td{background:#f6f9fc}
+        th{width:34%;color:#475569;font-weight:600}td{font-weight:500}
+        tr:last-child th,tr:last-child td{border-bottom:0}
+        .foot{margin-top:22px;color:#64748b;font-size:11px;display:flex;justify-content:space-between}
+      </style></head><body>
+      <div class="band"><b>${esc(organization?.name ?? '')}</b><span>${esc(name)} details</span></div>
+      <div class="page"><small>${esc(name)}</small><h1>${esc(title)}</h1><div class="rule"></div>
+      <table>${rows}</table>
+      <div class="foot"><span>Printed on ${esc(stamp)}</span><span>${esc(organization?.name ?? '')}</span></div></div></body></html>`)
     w.document.close()
     w.focus()
     setTimeout(() => w.print(), 250)
@@ -96,9 +116,7 @@ export default function RowShare<T>({ name, title, columns, row, extra }: {
   }
 
   const items: Array<['copy' | 'whatsapp' | 'email' | 'device', string, string, JSX.Element]> = [
-    ['whatsapp', 'WhatsApp', 'Send the details in a chat', <ChatGlyph key="w" />],
     ['email', 'Email', 'Open your mail app', <MailGlyph key="e" />],
-    ['copy', 'Copy details', 'Paste them anywhere', <CopyGlyph key="c" />],
     ...(typeof navigator !== 'undefined' && 'share' in navigator ? [['device', 'More apps…', 'Use this device’s share sheet', <MoreGlyph key="m" />] as ['device', string, string, JSX.Element]] : []),
   ]
 

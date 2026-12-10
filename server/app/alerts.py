@@ -184,7 +184,7 @@ def rule_agent_silent(db: Session, org: Organization, now: datetime, dry: bool) 
             continue
         ok = notif.dispatch(
             db, user, Kind.AGENT_SILENT, key,
-            subject="Your MyDeskTime agent stopped reporting",
+            subject=f"Your {settings.app_name} agent stopped reporting",
             send_fn=lambda u=user, d=device, l=local, g=gap: email.send_agent_silent(
                 to=u.email, name=u.full_name, hostname=d.hostname,
                 last_seen_local=l, gap_minutes=g,
@@ -328,7 +328,7 @@ def rule_weekly_summary(db: Session, org: Organization, now: datetime, dry: bool
         worked = _days_worked(db, org.id, user, start, end, tz_name)
         ok = notif.dispatch(
             db, user, Kind.WEEKLY_SUMMARY, key,
-            subject=f"Your week on MyDeskTime - {period}",
+            subject=f"Your week on {settings.app_name} - {period}",
             send_fn=lambda u=user, t=totals, w=worked: email.send_weekly_summary(
                 to=u.email, name=u.full_name, period=period,
                 tracked=_hours(t.tracked_s), active=_hours(t.active_s),

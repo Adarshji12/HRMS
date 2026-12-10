@@ -1537,7 +1537,9 @@ def test_org_mail(payload: MailTestIn, owner: OwnerUser, db: DbSession) -> dict:
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             "Set an SMTP host and save it before sending a test",
         )
-    ok, error = mailconfig.send_test(config, str(payload.to))
+    from app.services import email as mail
+
+    ok, error = mailconfig.send_test(config, str(payload.to), mail.workspace_sender(config, owner.org_id))
     row.last_test_at = datetime.now(timezone.utc)
     row.last_test_to = str(payload.to)
     row.last_test_ok = ok

@@ -64,6 +64,20 @@ def _build(to: str, subject: str, body: str, sender: str, html: str | None = Non
     return message
 
 
+def workspace_sender(config, org_id) -> str:
+    """The From to use. A workspace's own mail server with no name typed sends as the company, which is
+    what the Email setup preview shows; the platform's shared server keeps the product name."""
+    name, address = parseaddr(config.sender)
+    if name or org_id is None or getattr(config, "source", "") != "workspace":
+        return config.sender
+    from app.db.session import SessionLocal
+    from app.models import Organization
+
+    with SessionLocal() as db:
+        org = db.get(Organization, org_id)
+    return formataddr((org.name, address)) if org and address else config.sender
+
+
 def send(
     to: str,
     subject: str,
@@ -84,7 +98,7 @@ def send(
     # every tenant's mail would leave through the platform default, which is
     # exactly the "why does this arrive from someone else's domain" problem.
     config = mailconfig.resolve(org_id=org_id)
-    message = _build(to, subject, body, config.sender, html, attachments, bcc, inline_images)
+    message = _build(to, subject, body, workspace_sender(config, org_id), html, attachments, bcc, inline_images)
 
     if not config.configured:
         log.warning(
@@ -157,14 +171,14 @@ _WRAPPER = """<!doctype html>
               border:1px solid rgba(20,18,31,.09);overflow:hidden">
     <div style="padding:20px 28px;border-bottom:1px solid rgba(20,18,31,.09)">
       <span style="font-size:18px;font-weight:750;letter-spacing:-.035em">
-        <span style="color:#7c56ee">MyDesk</span><span style="color:#3d0fa6">Time</span>
+        <span style="color:#0b3a6e">{brand}</span>
       </span>
     </div>
     <div style="padding:28px;color:#14121f;font-size:14px;line-height:1.65">{body}</div>
     <div style="padding:16px 28px;border-top:1px solid rgba(20,18,31,.09);
                 color:#8c89a3;font-size:12px">{footer}</div>
   </div>
-</body></html>"""
+</body></html>""".replace("{brand}", settings.app_name)
 
 
 def _button(url: str, label: str) -> str:
@@ -274,7 +288,7 @@ def send_payment_receipt(
 
 def _alert_footer(manage_url: str | None) -> str:
     if not manage_url:
-        return "Sent by MyDeskTime."
+        return f"Sent by {settings.app_name}."
     return (
         "You are receiving this because of your notification settings. "
         f'<a href="{manage_url}" style="color:#5b18d9">Change what you receive</a>.'
@@ -289,7 +303,7 @@ def send_agent_silent(
     gap = f"{gap_minutes // 60}h {gap_minutes % 60}m" if gap_minutes >= 60 else f"{gap_minutes}m"
     body = (
         f"Hi {name},\n\n"
-        f"MyDeskTime has not heard from {hostname} for {gap}.\n"
+        f"{settings.app_name} has not heard from {hostname} for {gap}.\n"
         f"Last report: {last_seen_local}\n\n"
         f"Time worked while the agent is down is not recorded and cannot be "
         f"recovered afterwards. If you are working, check that the agent is "
@@ -299,16 +313,16 @@ def send_agent_silent(
     html = _WRAPPER.format(
         body=(
             f"<p>Hi {name},</p>"
-            f"<p>MyDeskTime has not heard from <b>{hostname}</b> for <b>{gap}</b>.</p>"
+            f"<p>{settings.app_name} has not heard from <b>{hostname}</b> for <b>{gap}</b>.</p>"
             f"<p style='color:#55526b'>Last report: {last_seen_local}</p>"
             f"<p>Time worked while the agent is down is <b>not recorded</b>, and "
             f"cannot be recovered afterwards. If you are working, check that the "
             f"agent is running in your system tray and start it again if it is not.</p>"
-            + _button(console_url, "Open MyDeskTime")
+            + _button(console_url, f"Open {settings.app_name}")
         ),
         footer=_alert_footer(manage_url),
     )
-    return send(to, f"Your MyDeskTime agent stopped reporting ({gap})", body, html, org_id=org_id)
+    return send(to, f"Your {settings.app_name} agent stopped reporting ({gap})", body, html, org_id=org_id)
 
 
 def send_timesheet_decided(
@@ -412,7 +426,7 @@ def send_weekly_summary(
         ),
         footer=_alert_footer(manage_url),
     )
-    return send(to, f"Your week on MyDeskTime - {period}", body, html, org_id=org_id)
+    return send(to, f"Your week on {settings.app_name} - {period}", body, html, org_id=org_id)
 
 
 def send_billing_attention(
@@ -439,7 +453,7 @@ def send_capacity_warning(
     html = _WRAPPER.format(
         body=(
             f"<p><b>{headline}</b></p><p>{org_name}: {detail}</p>"
-            + _button(url, "Open MyDeskTime")
+            + _button(url, f"Open {settings.app_name}")
         ),
         footer=_alert_footer(manage_url),
     )
@@ -452,7 +466,7 @@ def send_device_enrolled(
 ) -> bool:
     body = (
         f"Hi {name},\n\n"
-        f"A device was enrolled against your MyDeskTime account.\n\n"
+        f"A device was enrolled against your {settings.app_name} account.\n\n"
         f"  Machine : {hostname}\n  System  : {os_name}\n  When    : {when_local}\n\n"
         f"If this was not you, tell your administrator now — your enrolment key "
         f"should be rotated.\n\n{url}\n"
@@ -460,7 +474,7 @@ def send_device_enrolled(
     html = _WRAPPER.format(
         body=(
             f"<p>Hi {name},</p>"
-            f"<p>A device was enrolled against your MyDeskTime account.</p>"
+            f"<p>A device was enrolled against your {settings.app_name} account.</p>"
             "<table style='border-collapse:collapse;font-size:14px'>"
             f"<tr><td style='padding:4px 20px 4px 0;color:#55526b'>Machine</td>"
             f"<td><b>{hostname}</b></td></tr>"
@@ -470,7 +484,7 @@ def send_device_enrolled(
             f"<td>{when_local}</td></tr></table>"
             f"<p style='color:#b06f00'><b>If this was not you</b>, tell your "
             f"administrator now — your enrolment key should be rotated.</p>"
-            + _button(url, "Open MyDeskTime")
+            + _button(url, f"Open {settings.app_name}")
         ),
         footer="Security notice. This one cannot be switched off.",
     )

@@ -965,7 +965,6 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
           {onEdit && <button className="btn btn-primary" onClick={onEdit}><IconEdit size={14} /> Edit</button>}
         </> : <>
           <button className="btn" disabled={busy} onClick={onClose}>{po ? 'Cancel' : 'Clear'}</button>
-          <button className="btn" disabled={!ready} onClick={() => save()}>{busy ? 'Saving…' : 'Save as draft'}</button>
           <button className="btn btn-primary" disabled={!ready} onClick={() => save(true)} title="Saves the order and sends it to an approver">
             <IconCheck size={14} /> Save Purchase Order
           </button>

@@ -662,7 +662,6 @@ function DocForm({ initialKind, onClose, onSaved }: { initialKind: DocKind; onCl
           : blocker ? <span className="stk-foot-note">{blocker}</span>
             : <span className="stk-foot-sum">{used.length} {used.length === 1 ? 'line' : 'lines'} · {qtyText(units)} {units === 1 ? 'unit' : 'units'}{opening && <> · <b>{rupees(value)}</b></>}</span>}
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn" disabled={busy || Boolean(blocker)} onClick={() => void run(async () => onSaved(await erp.saveStockDoc(body())))}>Save draft</button>
         <button className="btn btn-primary" disabled={busy || Boolean(blocker)} onClick={saveAndGo}>
           {adjusting ? 'Save & submit' : head.kind === 'transfer' ? 'Save & dispatch' : 'Save & post'}
         </button>

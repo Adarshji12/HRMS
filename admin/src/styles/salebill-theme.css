@@ -296,3 +296,7 @@
 
 /* Purchase order Details: the same page, nothing editable. */
 .sb-viewonly :is(.pof-sec, .poi, .pos) :is(input, select, textarea, button):not(.sof-file-name) { pointer-events: none; }
+
+/* The unit list opens right-aligned and narrow: at its default width it ran past the grid's right edge and made the page scroll sideways. */
+.sb-themed .sb-grid td[data-label="Unit"] .ss-pop, .sb-themed .sb-grid td.sb-c-unit .ss-pop { left: auto; right: 0; width: 170px; min-width: 0; max-width: 90vw; }
+.sb-themed .sb-grid td[data-label="Unit"] .ss-list { max-height: 220px; }
