@@ -35,7 +35,7 @@ export default function LeafletMap({ path, markers, height = 460, focus }: {
     group.clearLayers()
     const bounds: L.LatLngTuple[] = []
     if (path && path.length > 1) {
-      L.polyline(path, { color: '#0f9d8a', weight: 4, opacity: 0.85 }).addTo(group)
+      L.polyline(path, { color: '#007392', weight: 4, opacity: 0.85 }).addTo(group)
       bounds.push(...path)
     }
     for (const mk of markers ?? []) {

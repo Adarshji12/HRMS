@@ -26,10 +26,11 @@ function More({ user, onLogout }: { user: User; onLogout: () => void }) {
 }
 
 function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
-  const [view, setView] = useState<{ tab: Tab; n: number }>({ tab: isTeam(user) ? 'dashboard' : 'approvals', n: 0 })
+  const showDash = isTeam(user) || accessFor(user).lanes.size > 0 || user.role !== 'employee'
+  const [view, setView] = useState<{ tab: Tab; n: number }>({ tab: showDash ? 'dashboard' : 'approvals', n: 0 })
   const count = useLoad(async () => { try { const acc = accessFor(user); if (!acc.lanes.size) return 0; return (await loadPending(user, acc)).items.length } catch { return 0 } }, [user.id])
   const go = (tab: Tab) => setView((v) => ({ tab, n: v.n + 1 }))
-  const items: [Tab, string, string][] = [...(isTeam(user) ? [['dashboard', 'home', 'Dashboard'] as [Tab, string, string]] : []), ['approvals', 'approvals', 'Approvals'], ['crm', 'crm', 'CRM'], ['hrms', 'hrms', 'My HR'], ['me', 'user', 'Account']]
+  const items: [Tab, string, string][] = [...(showDash ? [['dashboard', 'home', 'Dashboard'] as [Tab, string, string]] : []), ['approvals', 'approvals', 'Approvals'], ['crm', 'crm', 'CRM'], ['hrms', 'hrms', 'My HR'], ['me', 'user', 'Account']]
   const key = `${view.tab}:${view.n}`
   return (
     <div className="app">
