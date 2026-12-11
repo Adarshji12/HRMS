@@ -38,7 +38,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status as http_status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings as app_settings
@@ -259,6 +259,31 @@ def fences_for(db: Session, org_id: uuid.UUID) -> list[geofence.Fence]:
         )
         for row in active_locations(db, org_id)
     ]
+
+
+def employee_counts_by_place(db: Session, org_id: uuid.UUID) -> dict[str, int]:
+    """Active employees per work-location name (lower-cased).
+
+    An employee's place is the free-text *Work location* on their HR record, so a branch or a
+    site is matched by name. Left-company accounts are not counted.
+    """
+    from sqlalchemy import func, select
+
+    from app.models import EmployeeProfile, User
+
+    rows = db.execute(
+        select(func.lower(func.trim(EmployeeProfile.work_location)), func.count())
+        .join(User, User.id == EmployeeProfile.user_id)
+        .where(EmployeeProfile.org_id == org_id, User.is_active.is_(True),
+               EmployeeProfile.work_location.is_not(None))
+        .group_by(func.lower(func.trim(EmployeeProfile.work_location)))
+    ).all()
+    return {name: n for name, n in rows if name}
+
+
+def place_headcount(counts: dict[str, int], *names: str | None) -> int:
+    """Sum the counts for these names once each, so a site named like its branch is not doubled."""
+    return sum(counts.get(n, 0) for n in {(x or "").strip().lower() for x in names} if n)
 
 
 def update_settings(
@@ -527,6 +552,166 @@ def _geo_for_punch(
     return verdict
 
 
+def require_at_site(
+    db: Session,
+    org: Organization,
+    user: User,
+    *,
+    lat: float | None,
+    lng: float | None,
+    accuracy_m: int | None,
+    source: str,
+) -> None:
+    """Refuse a button punch from somebody restricted to Site / Geofencing who is not at their site.
+
+    Applies when the company has the Site method switched on and this person's HR record lists
+    ``site`` among their allowed methods. Their site is the branch they work from: they must be
+    inside the radius of one of that branch's pinned, active locations. "Punch from anywhere"
+    people are exempt, and so are desktop-agent and device punches, which carry no position.
+    """
+    if source not in ("web", "mobile_web") or user.can_punch_anywhere:
+        return
+    settings_row = db.get(AttendanceSettings, org.id)
+    if settings_row is None or not settings_row.site_enabled:
+        return
+
+    from app.models import Branch, EmployeeProfile
+
+    profile = db.scalar(select(EmployeeProfile).where(EmployeeProfile.user_id == user.id))
+    if profile is None or "site" not in (profile.attendance_methods or "").split(","):
+        return
+
+    place = (profile.work_location or "").strip().lower()
+    if not place:
+        raise _refuse(
+            http_status.HTTP_403_FORBIDDEN, "site_not_assigned",
+            "You are set to punch from a site, but no branch is assigned to you. Ask HR to set your work location.",
+        )
+    branch = db.scalar(select(Branch).where(Branch.org_id == org.id, func.lower(Branch.name) == place))
+    sites = [
+        row for row in active_locations(db, org.id)
+        if (branch is not None and row.branch_id == branch.id) or row.name.strip().lower() == place
+    ]
+    if not sites:
+        raise _refuse(
+            http_status.HTTP_403_FORBIDDEN, "site_not_pinned",
+            f"{profile.work_location} has no pinned location to punch against yet. Ask an administrator to add one.",
+        )
+    if lat is None or lng is None:
+        raise _refuse(
+            http_status.HTTP_403_FORBIDDEN, "location_required",
+            "Your site must confirm where you are. Allow location access in your browser and try again.",
+        )
+    fences = [
+        geofence.Fence(id=row.id, name=row.name, lat=row.lat, lng=row.lng,
+                       radius_m=row.radius_m or app_settings.default_geofence_radius_m)
+        for row in sites
+    ]
+    margin = min(max(0, accuracy_m or 0), MAX_ACCURACY_WIDENING_M)
+    verdict = geofence.resolve(lat, lng, fences, margin)
+    if not verdict.is_verified:
+        raise _refuse(
+            http_status.HTTP_403_FORBIDDEN, "outside_site",
+            f"You are {verdict.distance_m} m from {verdict.office_name}, outside its radius. "
+            "Punching is only allowed at your site.",
+            distance_m=verdict.distance_m, nearest_office_name=verdict.office_name,
+        )
+
+
+def branch_needs_selfie(db: Session, org: Organization, user: User) -> bool:
+    """Whether the branch this person works from asks for a selfie at punch-in."""
+    from app.models import Branch, EmployeeProfile
+
+    profile = db.scalar(select(EmployeeProfile).where(EmployeeProfile.user_id == user.id))
+    place = ((profile.work_location if profile else "") or "").strip().lower()
+    if not place:
+        return False
+    branch = db.scalar(select(Branch).where(Branch.org_id == org.id, func.lower(Branch.name) == place))
+    if branch is None:
+        site = db.scalar(select(OfficeLocation).where(OfficeLocation.org_id == org.id, func.lower(OfficeLocation.name) == place))
+        branch = db.get(Branch, site.branch_id) if site is not None and site.branch_id else None
+    return bool(branch is not None and branch.selfie_required)
+
+
+_SELFIE_MAX_BYTES = 1_500_000
+
+
+def _selfie_bytes(data_url: str) -> bytes:
+    """Decode a JPEG/PNG data URL, refusing anything else or anything oversized."""
+    import base64
+    import binascii
+
+    head, _, body = (data_url or "").partition(",")
+    if not head.startswith("data:image/") or ";base64" not in head or not body:
+        raise _refuse(http_status.HTTP_422_UNPROCESSABLE_ENTITY, "selfie_invalid", "That photo could not be read. Take it again.")
+    try:
+        raw = base64.b64decode(body, validate=False)
+    except (binascii.Error, ValueError):
+        raise _refuse(http_status.HTTP_422_UNPROCESSABLE_ENTITY, "selfie_invalid", "That photo could not be read. Take it again.") from None
+    if not (raw.startswith(b"\xff\xd8\xff") or raw.startswith(b"\x89PNG")) or len(raw) > _SELFIE_MAX_BYTES:
+        raise _refuse(http_status.HTTP_422_UNPROCESSABLE_ENTITY, "selfie_invalid", "The photo must be a JPEG or PNG under 1.5 MB. Take it again.")
+    return raw
+
+
+def selfie_path(org_id: uuid.UUID, record_id: uuid.UUID):
+    return app_settings.storage_dir / "selfies" / str(org_id) / f"{record_id}-in.jpg"
+
+
+def require_selfie(db: Session, org: Organization, user: User, *, selfie: str | None, source: str) -> bytes | None:
+    """The decoded selfie when this punch needs one; refuses a punch that arrives without it."""
+    if source not in ("web", "mobile_web") or not branch_needs_selfie(db, org, user):
+        return None
+    if not selfie:
+        raise _refuse(
+            http_status.HTTP_403_FORBIDDEN, "selfie_required",
+            "Your branch asks for a selfie when you punch in. Take one to continue.",
+        )
+    return _selfie_bytes(selfie)
+
+
+def require_registered_ip(db: Session, org: Organization, user: User, *, ip: str | None, source: str) -> None:
+    """Refuse a manual punch that does not come from the employee's registered Wi-Fi / IP address.
+
+    Applies when the company has the Wi-Fi / IP check on and this person's HR record lists ``manual``
+    among their methods. ``allowed_ips`` holds addresses or CIDR ranges; the caller's address, as
+    the proxy reports it, has to fall inside one of them.
+    """
+    if source not in ("web", "mobile_web"):
+        return
+    settings_row = db.get(AttendanceSettings, org.id)
+    if settings_row is None or not settings_row.manual_ip_enabled:
+        return
+
+    import ipaddress
+
+    from app.models import EmployeeProfile
+
+    profile = db.scalar(select(EmployeeProfile).where(EmployeeProfile.user_id == user.id))
+    if profile is None or "manual" not in (profile.attendance_methods or "").split(","):
+        return
+    entries = [part.strip() for part in (profile.allowed_ips or "").split(",") if part.strip()]
+    if not entries:
+        raise _refuse(
+            http_status.HTTP_403_FORBIDDEN, "ip_not_registered",
+            "Your punch is tied to your office Wi-Fi, but no IP address is registered for you. Ask HR to add one.",
+        )
+    try:
+        caller = ipaddress.ip_address((ip or "").strip())
+    except ValueError:
+        caller = None
+    for entry in entries:
+        try:
+            if caller is not None and caller in ipaddress.ip_network(entry, strict=False):
+                return
+        except ValueError:
+            continue
+    raise _refuse(
+        http_status.HTTP_403_FORBIDDEN, "ip_not_allowed",
+        f"You are not on your office Wi-Fi (your address is {ip or 'unknown'}). Connect to it and try again.",
+        ip=ip,
+    )
+
+
 def record_for(
     db: Session, org_id: uuid.UUID, user_id: uuid.UUID, day: date
 ) -> AttendanceRecord | None:
@@ -551,11 +736,16 @@ def punch_in(
     note: str | None = None,
     work_mode: str | None = None,
     ip: str | None = None,
+    selfie: str | None = None,
     at: datetime | None = None,
 ) -> PunchOutcome:
     """Record a check-in for today, in the organisation's local calendar."""
     now = as_utc(at) or datetime.now(timezone.utc)
     day = local_day(org, now)
+    # The selfie comes first: the camera opens, then the location is checked against the site.
+    photo = require_selfie(db, org, user, selfie=selfie, source=source)
+    require_at_site(db, org, user, lat=lat, lng=lng, accuracy_m=accuracy_m, source=source)
+    require_registered_ip(db, org, user, ip=ip, source=source)
     enforcement = enforcement_for(db, org.id, work_mode=work_mode, user=user)
     verdict = _geo_for_punch(db, org.id, lat, lng, accuracy_m, enforcement)
 
@@ -598,6 +788,12 @@ def punch_in(
     record.is_geo_verified_in = verdict.is_verified
     record.check_in_distance_m = verdict.distance_m
     record.check_in_ip = ip
+    if photo is not None:
+        db.flush()
+        target = selfie_path(org.id, record.id)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(photo)
+        record.check_in_selfie = f"selfies/{org.id}/{record.id}-in.jpg"
     record.check_in_source = source
     if note:
         record.note = note
@@ -765,6 +961,7 @@ def day_out(
         is_geo_verified_out=record.is_geo_verified_out,
         check_in_distance_m=record.check_in_distance_m,
         check_out_distance_m=record.check_out_distance_m,
+        has_selfie=bool(record.check_in_selfie),
         work_mode=record.work_mode,
         note=record.note,
         shift_id=shift.id if shift else None,

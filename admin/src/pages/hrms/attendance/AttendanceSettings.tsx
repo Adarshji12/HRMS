@@ -262,10 +262,6 @@ export default function AttendanceSettings({ embedded = false }: { embedded?: bo
         ))}
       </nav>
 
-      {sub === 'methods' && settings && (
-        <GpsTrackingCard enabled={settings.gps_tracking_enabled ?? true} onSaved={() => settingsQ.reload()} />
-      )}
-
       {sub === 'methods' && (
         <MethodsTab
           settings={settings}
@@ -294,35 +290,9 @@ export default function AttendanceSettings({ embedded = false }: { embedded?: bo
   )
 }
 
-/** The company-wide GPS tracking switch: saved the moment it is flipped, like any other setting row. */
-function GpsTrackingCard({ enabled, onSaved }: { enabled: boolean; onSaved: () => void }) {
-  const action = useAction(onSaved)
-  return (
-    <section className="card hs-gps" style={{ marginBottom: 14 }}>
-      <div className="hs-gps-row">
-        <span className="hs-method-icon" aria-hidden><IconPin size={18} /></span>
-        <div className="hs-method-titles">
-          <h2>GPS tracking</h2>
-          <p>
-            Let employees share their live position with their manager while the app is open. Each person still turns it on from
-            their own My attendance page, and can turn it off again at any moment. With this off, nobody sees that switch and the
-            server keeps no positions.
-          </p>
-        </div>
-        <button type="button" role="switch" aria-checked={enabled} aria-label="GPS tracking" disabled={action.busy}
-                className={`hs-switch${enabled ? ' is-on' : ''}`}
-                onClick={() => void action.run(() => api.put('/attendance/settings', { gps_tracking_enabled: !enabled }), enabled ? 'GPS tracking switched off.' : 'GPS tracking switched on.')}>
-          <span />
-        </button>
-      </div>
-      {action.failure && <ErrorNote>{action.failure.message}</ErrorNote>}
-    </section>
-  )
-}
-
 /* ---------------------------------------------------------------- methods -- */
 
-type MethodKey = 'manual' | 'face' | 'biometric'
+type MethodKey = 'manual' | 'site' | 'biometric'
 
 interface AttendanceDevice {
   id: string
@@ -362,24 +332,24 @@ function MethodsTab({
 }) {
   const [method, setMethod] = useState<MethodKey>('manual')
   const action = useAction(onSaved)
-  const [draft, setDraft] = useState<{ manual: boolean; web: boolean; mobile: boolean; face: boolean; biometric: boolean } | null>(null)
+  const [draft, setDraft] = useState<{ manual: boolean; web: boolean; mobile: boolean; ip: boolean; site: boolean; biometric: boolean } | null>(null)
   if (loading && !settings) return <Loading />
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (!settings) return null
 
   // `?? default`: a page opened against an API that has not caught up still shows the real defaults.
   const saved = {
-    manual: settings.manual_enabled ?? true, web: settings.manual_web_enabled ?? true, mobile: settings.manual_mobile_enabled ?? true,
-    face: settings.face_enabled ?? false, biometric: settings.biometric_enabled ?? false,
+    manual: settings.manual_enabled ?? true, web: settings.manual_web_enabled ?? true, mobile: settings.manual_mobile_enabled ?? true, ip: settings.manual_ip_enabled ?? false,
+    site: settings.site_enabled ?? false, biometric: settings.biometric_enabled ?? false,
   }
   const form = draft ?? saved
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved)
   const set = (patch: Partial<typeof form>) => setDraft({ ...form, ...patch })
-  const nothingOn = !form.manual && !form.face && !form.biometric
+  const nothingOn = !form.manual && !form.site && !form.biometric
 
   const tabs: Array<{ key: MethodKey; label: string }> = [
     { key: 'manual', label: 'Manual Attendance' },
-    { key: 'face', label: 'Face Attendance Device' },
+    { key: 'site', label: 'Site / Geofencing Based' },
     { key: 'biometric', label: 'Biometric Attendance' },
   ]
 
@@ -420,6 +390,16 @@ function MethodsTab({
                 <span className="muted-sm">The same day, the same register — a punch from either shows up in both.</span>
               </span>
             </label>
+            <label className="hs-method-row">
+              <input type="checkbox" checked={form.ip} disabled={!form.manual} onChange={(e) => set({ ip: e.target.checked })} />
+              <span>
+                <b>Only from the registered Wi-Fi / IP address</b>
+                <span className="muted-sm">
+                  An employee on the Manual method can check in only while connected to the Wi-Fi whose IP address is on their record
+                  (add it under Add / Edit Employee → Attendance &amp; shift).
+                </span>
+              </span>
+            </label>
             <p className="hs-method-note">
               The first punch of the day is the <b>Check In</b> and the last is the <b>Check Out</b>; anything between them is
               recorded and shown, but the working hours are measured from the first to the last. Nothing here proves <i>where</i>{' '}
@@ -429,15 +409,16 @@ function MethodsTab({
         </>
       )}
 
-      {method === 'face' && (
+      {method === 'site' && (
         <MethodCard
-          icon={<IconCheck size={18} />}
-          title="Face Attendance Device"
-          body="A tablet at the entrance that recognises faces with no code typed."
-          enabled={form.face}
-          onEnabled={(on) => set({ face: on })}
+          icon={<IconPin size={18} />}
+          title="Site / Geofencing Based"
+          body="Accept a punch only while the employee is inside their own site’s radius."
+          enabled={form.site}
+          onEnabled={(on) => set({ site: on })}
+          offNote="Site / Geofencing Based is switched off for this account. Nobody can mark attendance this way, whatever their individual permissions say — those are kept, so switching it back on restores exactly what was there."
         >
-          <DeviceRegister kind="face" locations={locations} />
+          <SiteGeofence locations={locations} onChanged={onSaved} />
         </MethodCard>
       )}
 
@@ -465,8 +446,8 @@ function MethodsTab({
             void action
               .run(
                 () => api.put('/attendance/settings', {
-                  manual_enabled: form.manual, manual_web_enabled: form.web, manual_mobile_enabled: form.mobile,
-                  face_enabled: form.face, biometric_enabled: form.biometric,
+                  manual_enabled: form.manual, manual_web_enabled: form.web, manual_mobile_enabled: form.mobile, manual_ip_enabled: form.ip,
+                  site_enabled: form.site, biometric_enabled: form.biometric,
                 }),
                 'Attendance methods saved.',
               )
@@ -481,13 +462,15 @@ function MethodsTab({
 }
 
 function MethodCard({
-  icon, title, body, enabled, onEnabled, children,
+  icon, title, body, enabled, onEnabled, offNote, children,
 }: {
   icon: ReactNode
   title: string
   body: string
   enabled: boolean
   onEnabled: (on: boolean) => void
+  /** Shown in place of the body while the method is off. */
+  offNote?: string
   children: ReactNode
 }) {
   return (
@@ -503,8 +486,205 @@ function MethodCard({
           Enabled
         </label>
       </div>
-      <div className="hs-method-body">{children}</div>
+      {!enabled && offNote ? (
+        <div className="hs-method-off">{offNote}</div>
+      ) : (
+        <div className="hs-method-body">{children}</div>
+      )}
     </section>
+  )
+}
+
+/** Site / Geofencing Based: how it works, and the sites (office locations) with their pins.
+ *  Sites are the same records as Master → Location, so one added here shows there too. */
+function SiteGeofence({ locations, onChanged }: { locations: OfficeLocation[]; onChanged: () => void }) {
+  const [editing, setEditing] = useState<OfficeLocation | 'new' | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  const pinned = locations.filter((l) => l.lat !== null && l.lng !== null).length
+
+  async function remove(site: OfficeLocation) {
+    if (!window.confirm(`Remove “${site.name}”?`)) return
+    setFailure(null)
+    try {
+      await api.del(`/attendance/locations/${site.id}`)
+      onChanged()
+    } catch (err) {
+      setFailure(err instanceof Error ? err.message : 'That site could not be removed')
+    }
+  }
+
+  return (
+    <div className="hs-site">
+      <div className="hs-site-info">
+        <section className="hs-site-card">
+          <h3>How it works</h3>
+          <ol className="hs-site-steps">
+            <li>
+              <span className="hs-step">1</span>
+              <div><b>Add the branch and its location</b>
+                <p>Under Master → Branch and Master → Location. A site is a location with a pin.</p></div>
+            </li>
+            <li>
+              <span className="hs-step">2</span>
+              <div><b>Give the site a pin and a radius</b>
+                <p>Add it on the right — latitude, longitude and how many metres around it count as “at the site”.</p></div>
+            </li>
+            <li>
+              <span className="hs-step">3</span>
+              <div><b>Every punch is checked against it</b>
+                <p>Inside the radius it is accepted. Outside it is refused with the distance, and the attempt is still written to the punch log.</p></div>
+            </li>
+          </ol>
+        </section>
+        <section className="hs-site-card">
+          <h3><IconPin size={15} /> The radius belongs to the site</h3>
+          <p>Each site carries its own — the yard is bigger than the shop. A site fenced by a number nobody chose is worse than one that says out loud it is not set up.</p>
+        </section>
+      </div>
+
+      <section className="hs-site-card hs-site-list">
+        <div className="hs-site-listhead">
+          <span className="hs-method-icon" aria-hidden><IconPin size={16} /></span>
+          <div>
+            <h3>Sites</h3>
+            <p className="muted-sm">{locations.length} location{locations.length === 1 ? '' : 's'} · {pinned} pinned</p>
+          </div>
+          <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>
+            <IconPlus size={15} /> Add site
+          </button>
+        </div>
+        {failure && <ErrorNote>{failure}</ErrorNote>}
+        {locations.length === 0 ? (
+          <p className="hs-site-empty">No sites yet. Add the first one.</p>
+        ) : (
+          locations.map((l) => {
+            const mapped = l.lat !== null && l.lng !== null
+            return (
+              <div key={l.id} className="hs-site-row">
+                <span className={`hs-site-pin${mapped ? ' is-on' : ''}`} aria-hidden><IconPin size={15} /></span>
+                <div className="hs-site-main">
+                  <b>{l.name}</b>
+                  <span className="hs-site-meta">
+                    {l.branch_name ?? 'No branch'} ·{' '}
+                    {mapped ? `${l.radius_m} m radius` : <span className="hs-site-warn">No pin — cannot be checked</span>}
+                    {' '}· {l.employee_count ?? 0} employee{(l.employee_count ?? 0) === 1 ? '' : 's'}
+                    {!l.is_active && ' · Inactive'}
+                  </span>
+                </div>
+                <button type="button" className="icon-btn" aria-label={`Edit ${l.name}`} onClick={() => setEditing(l)}><IconEdit size={15} /></button>
+                <button type="button" className="icon-btn" aria-label={`Remove ${l.name}`} onClick={() => void remove(l)}><IconTrash size={15} /></button>
+              </div>
+            )
+          })
+        )}
+      </section>
+
+      {editing && (
+        <SiteDialog
+          site={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); onChanged() }}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Add or edit a site: a location with its pin. The branch list is the Branch master. */
+function SiteDialog({ site, onClose, onSaved }: { site: OfficeLocation | null; onClose: () => void; onSaved: () => void }) {
+  const branchesQ = useQuery<Array<{ id: string; name: string }>>('branches', () => api.get('/org/branches'))
+  const [form, setForm] = useState({
+    name: site?.name ?? '',
+    branch_id: site?.branch_id ?? '',
+    lat: site?.lat != null ? String(site.lat) : '',
+    lng: site?.lng != null ? String(site.lng) : '',
+    radius_m: String(site?.radius_m ?? 200),
+    is_active: site?.is_active ?? true,
+  })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
+
+  function useMyLocation() {
+    if (!navigator.geolocation) return setError('This browser cannot tell where you are.')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => set({ lat: pos.coords.latitude.toFixed(6), lng: pos.coords.longitude.toFixed(6) }),
+      () => setError('Could not read your location — allow location access, or type the coordinates.'),
+      { enableHighAccuracy: true, timeout: 10000 },
+    )
+  }
+
+  async function save() {
+    const lat = form.lat.trim() === '' ? null : Number(form.lat)
+    const lng = form.lng.trim() === '' ? null : Number(form.lng)
+    const radius = Number(form.radius_m)
+    if (!form.name.trim()) return setError('Give the site a name.')
+    if ((lat === null) !== (lng === null)) return setError('Give both latitude and longitude, or neither.')
+    if ((lat !== null && (Number.isNaN(lat) || lat < -90 || lat > 90)) || (lng !== null && (Number.isNaN(lng) || lng < -180 || lng > 180))) {
+      return setError('Latitude must be between -90 and 90, longitude between -180 and 180.')
+    }
+    if (!Number.isFinite(radius) || radius < 25 || radius > 20000) return setError('Radius must be between 25 and 20000 metres.')
+    setBusy(true)
+    setError(null)
+    // A PATCH replaces the whole record, so the address fields travel back unchanged.
+    const body = {
+      name: form.name.trim(), branch_id: form.branch_id || null, lat, lng, radius_m: Math.round(radius), is_active: form.is_active,
+      address: site?.address ?? null, state: site?.state ?? null, district: site?.district ?? null, city: site?.city ?? null,
+    }
+    try {
+      if (site) await api.patch(`/attendance/locations/${site.id}`, body)
+      else await api.post('/attendance/locations', body)
+      onSaved()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That site could not be saved')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog
+      title={site ? `Edit ${site.name}` : 'New site'}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" style={{ marginRight: 'auto' }} onClick={useMyLocation}>
+            <IconPin size={14} /> Use my location
+          </button>
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={busy || !form.name.trim()}>
+            {busy ? 'Saving…' : site ? 'Save' : 'Add site'}
+          </button>
+        </>
+      }
+    >
+      <div className="crm-form">
+        {error && <div className="crm-form-wide"><ErrorNote>{error}</ErrorNote></div>}
+        <Field label="Name" required>
+          <input value={form.name} placeholder="Head office" autoFocus onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label="Branch">
+          <select value={form.branch_id} onChange={(e) => set({ branch_id: e.target.value })}>
+            <option value="">{branchesQ.loading ? 'Loading…' : (branchesQ.data ?? []).length === 0 ? '— No branches yet: add one in Master → Branch —' : '— None —'}</option>
+            {(branchesQ.data ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Latitude">
+          <input value={form.lat} inputMode="decimal" placeholder="28.621334" onChange={(e) => set({ lat: e.target.value })} />
+        </Field>
+        <Field label="Longitude">
+          <input value={form.lng} inputMode="decimal" placeholder="77.463498" onChange={(e) => set({ lng: e.target.value })} />
+        </Field>
+        <Field label="Radius (metres)">
+          <input value={form.radius_m} inputMode="numeric" onChange={(e) => set({ radius_m: e.target.value })} />
+        </Field>
+        <div className="crm-field om-checks" style={{ alignSelf: 'end' }}>
+          <label className="crm-check">
+            <input type="checkbox" checked={form.is_active} onChange={(e) => set({ is_active: e.target.checked })} />
+            Active
+          </label>
+        </div>
+      </div>
+    </Dialog>
   )
 }
 

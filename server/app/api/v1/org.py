@@ -346,10 +346,15 @@ def delete_designation(designation_id: uuid.UUID, admin: AdminUser, db: DbSessio
 # --------------------------------------------------------------------------- #
 
 
-def _branch_out(db, b: Branch) -> BranchOut:
-    count = db.scalar(select(func.count()).select_from(OfficeLocation).where(OfficeLocation.branch_id == b.id)) or 0
+def _branch_out(db, b: Branch, counts: dict[str, int] | None = None) -> BranchOut:
+    from app.services import attendance as attendance_svc
+
+    names = list(db.scalars(select(OfficeLocation.name).where(OfficeLocation.branch_id == b.id)).all())
+    if counts is None:
+        counts = attendance_svc.employee_counts_by_place(db, b.org_id)
     out = BranchOut.model_validate(b)
-    out.location_count = count
+    out.location_count = len(names)
+    out.employee_count = attendance_svc.place_headcount(counts, b.name, *names)
     return out
 
 
@@ -361,8 +366,11 @@ def _one_head_office(db, org_id: uuid.UUID, keep: uuid.UUID) -> None:
 
 @router.get("/branches", response_model=list[BranchOut])
 def list_branches(viewer: CurrentUser, db: DbSession) -> list[BranchOut]:
+    from app.services import attendance as attendance_svc
+
     rows = db.scalars(select(Branch).where(Branch.org_id == viewer.org_id).order_by(Branch.name)).all()
-    return [_branch_out(db, b) for b in rows]
+    counts = attendance_svc.employee_counts_by_place(db, viewer.org_id)
+    return [_branch_out(db, b, counts) for b in rows]
 
 
 @router.post("/branches", response_model=BranchOut, status_code=status.HTTP_201_CREATED)

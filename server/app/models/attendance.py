@@ -257,6 +257,11 @@ class AttendanceSettings(TimestampMixin, Base):
     manual_mobile_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     face_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     biometric_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    #: Site / Geofencing Based: the sites (office locations with a pin) are listed and managed
+    #: under Attendance Settings only while this is on.
+    site_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    #: Manual check-in only from the Wi-Fi / IP address registered on the employee's record.
+    manual_ip_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     def geofence_for(self, work_mode: str | None) -> str:
         """The enforcement level that applies to one punch.
@@ -509,6 +514,8 @@ class AttendanceRecord(UUIDMixin, TimestampMixin, Base):
     # separately, so a single distance could only ever describe one of them.
     check_in_distance_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
     check_out_distance_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: The selfie taken at check-in (branches that require one): a path under the storage folder.
+    check_in_selfie: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     # Secondary signal only — never blocks a punch. Useful precisely when
     # geolocation is absent: an office-LAN egress IP is weak evidence, but it is

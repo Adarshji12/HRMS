@@ -36,6 +36,7 @@ const LOCATION_COLUMNS: LocationColumn[] = [
   { key: 'geofence', label: 'Geofence', className: 'crm-muted', td: (l) => (
     l.lat === null || l.lng === null ? 'Not mapped' : `${l.radius_m} m`
   ) },
+  { key: 'employees', label: 'Employees', className: 'crm-num dm-count', thClass: 'crm-num', td: (l) => l.employee_count ?? 0 },
   { key: 'status', label: 'Status', td: (l) => (
     <span className={`crm-state ${l.is_active ? 'crm-state-good' : 'crm-state-idle'}`}>{l.is_active ? 'Active' : 'Inactive'}</span>
   ) },

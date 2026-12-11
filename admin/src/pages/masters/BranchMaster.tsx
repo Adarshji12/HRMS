@@ -32,8 +32,10 @@ export interface Branch {
   phone: string | null
   email: string | null
   is_head_office: boolean
+  selfie_required?: boolean
   is_active: boolean
   location_count: number
+  employee_count?: number
 }
 
 type BranchColumn = ColumnDef & { td: (row: Branch) => ReactNode; className?: string; thClass?: string }
@@ -50,6 +52,7 @@ const BRANCH_COLUMNS: BranchColumn[] = [
   { key: 'place', label: 'City', td: (b) => [b.city, b.state].filter(Boolean).join(', ') || dash },
   { key: 'phone', label: 'Phone', td: (b) => b.phone ?? dash },
   { key: 'locations', label: 'Locations', className: 'crm-num dm-count', thClass: 'crm-num', td: (b) => b.location_count },
+  { key: 'employees', label: 'Employees', className: 'crm-num dm-count', thClass: 'crm-num', td: (b) => b.employee_count ?? 0 },
   { key: 'status', label: 'Status', td: (b) => (
     <span className={`crm-state ${b.is_active ? 'crm-state-good' : 'crm-state-idle'}`}>{b.is_active ? 'Active' : 'Inactive'}</span>
   ) },
@@ -193,6 +196,7 @@ function BranchDialog({
     email: branch?.email ?? '',
     // The first branch a company adds is, nearly always, its head office.
     is_head_office: branch?.is_head_office ?? firstBranch,
+    selfie_required: branch?.selfie_required ?? false,
     is_active: branch?.is_active ?? true,
   })
   const [busy, setBusy] = useState(false)
@@ -205,6 +209,7 @@ function BranchDialog({
   async function save() {
     if (!form.name.trim()) return setError('Give the branch a name.')
     if (emailBad) return setError('Enter a valid email address.')
+    if (form.pincode.trim() !== '' && !/^\d{6}$/.test(form.pincode.trim())) return setError('Pincode must be 6 digits.')
     setBusy(true)
     setError(null)
     const body = { ...form, name: form.name.trim() }
@@ -256,7 +261,7 @@ function BranchDialog({
                       placeholder={opt.state ? '— Select —' : 'Pick a state first'} options={opt.cities.map((c) => c.name)}
                       onChange={(v) => set({ city: v })} />
           <Field label="Pincode">
-            <input value={form.pincode} maxLength={12} inputMode="numeric" onChange={(e) => set({ pincode: e.target.value })} />
+            <input value={form.pincode} maxLength={6} inputMode="numeric" placeholder="6-digit pincode" onChange={(e) => set({ pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })} />
           </Field>
         </div>
 
@@ -275,6 +280,10 @@ function BranchDialog({
           <label className="crm-check">
             <input type="checkbox" checked={form.is_active} onChange={(e) => set({ is_active: e.target.checked })} />
             Offered when adding an employee
+          </label>
+          <label className="crm-check">
+            <input type="checkbox" checked={form.selfie_required} onChange={(e) => set({ selfie_required: e.target.checked })} />
+            Selfie required to punch in
           </label>
         </div>
       </div>

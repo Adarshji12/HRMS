@@ -79,6 +79,10 @@ export interface HireDraft {
 
   // --- attendance
   attendance_type: string
+  /** manual | site | biometric; none ticked means any method. */
+  attendance_methods: string[]
+  /** Wi-Fi / IP addresses a manual punch must come from. */
+  allowed_ips: string
   shift_id: string
   schedule_id: string
   can_punch_anywhere: boolean
@@ -141,7 +145,7 @@ export function emptyDraft(): HireDraft {
     employment_type: 'full_time', work_location: '', grade: '',
     probation_months: '6', notice_period_days: '30', bgv_status: '',
 
-    attendance_type: 'office', shift_id: '', schedule_id: '', can_punch_anywhere: false,
+    attendance_type: 'office', attendance_methods: [], allowed_ips: '', shift_id: '', schedule_id: '', can_punch_anywhere: false,
 
     gross_monthly: '', salary_from: '', salary_components: [], fixed_amounts: {},
     pan: '', aadhaar: '', uan: '', pf_number: '', esi_number: '',
@@ -231,6 +235,8 @@ export function draftFromEmployee(user: User, profile: EmployeeProfile | null, s
     bgv_status: v(pr?.bgv_status),
 
     attendance_type: pr?.attendance_type || 'office',
+    attendance_methods: (pr?.attendance_methods ?? '').split(',').filter(Boolean),
+    allowed_ips: v(pr?.allowed_ips),
     shift_id: shiftId,
     schedule_id: v(user.schedule_id),
     can_punch_anywhere: user.can_punch_anywhere,
@@ -350,6 +356,14 @@ export function validate(d: HireDraft): Record<StepId, Errors> {
   if (d.emergency_phone && !d.emergency_name.trim())
     e.personal.emergency_name = 'Whose number is it?'
 
+  if (d.attendance_methods.includes('manual') && d.allowed_ips.trim()) {
+    const v4 = /^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)(\/(3[0-2]|[12]?\d))?$/
+    const bad = d.allowed_ips.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).find((x) => !v4.test(x) && !/^[0-9a-fA-F:]+(\/\d{1,3})?$/.test(x))
+    if (bad) e.attendance.allowed_ips = `“${bad}” is not a valid IP address.`
+  }
+  if (d.attendance_methods.includes('site') && !d.work_location.trim())
+    e.attendance.work_location = 'Pick the branch they work from.'
+
   if (d.current_postal_code && !pinOk(d.current_postal_code, d.current_country))
     e.address.current_postal_code = PIN_MSG
   if (!d.permanent_same && d.permanent_postal_code && !pinOk(d.permanent_postal_code, d.permanent_country))
@@ -443,6 +457,12 @@ export const EMPLOYMENT_TYPES = [
   { value: 'contract', label: 'Contract' },
   { value: 'intern', label: 'Intern' },
   { value: 'consultant', label: 'Consultant' },
+]
+
+export const ATTENDANCE_METHODS: Array<{ value: string; label: string }> = [
+  { value: 'manual', label: 'Manual Attendance' },
+  { value: 'site', label: 'Site / Geofencing Based' },
+  { value: 'biometric', label: 'Biometric Attendance' },
 ]
 
 export const ATTENDANCE_TYPES = [

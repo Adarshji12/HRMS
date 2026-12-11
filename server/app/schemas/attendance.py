@@ -76,6 +76,8 @@ class OfficeLocationOut(ORMModel):
     radius_m: int
     is_active: bool
     created_at: datetime
+    #: Active employees whose work location is this site.
+    employee_count: int = 0
 
 
 # --- per-org policy ----------------------------------------------------------
@@ -124,6 +126,8 @@ class AttendanceSettingsIn(BaseModel):
     manual_mobile_enabled: bool | None = None
     face_enabled: bool | None = None
     biometric_enabled: bool | None = None
+    site_enabled: bool | None = None
+    manual_ip_enabled: bool | None = None
 
 
 class AttendanceSettingsOut(ORMModel):
@@ -160,6 +164,8 @@ class AttendanceSettingsOut(ORMModel):
     manual_mobile_enabled: bool = True
     face_enabled: bool = False
     biometric_enabled: bool = False
+    site_enabled: bool = False
+    manual_ip_enabled: bool = False
 
 
 # --- devices -----------------------------------------------------------------
@@ -360,6 +366,8 @@ class PunchIn(BaseModel):
     # the desk is at home, and a punch from an older client predates the field.
     # Both fall back to the org-wide geofence policy, which is what they got
     # before this existed.
+    #: A JPEG/PNG data URL, for branches that require a selfie to punch in.
+    selfie: str | None = Field(default=None, max_length=2_500_000)
     work_mode: str | None = Field(
         default=None, pattern=r"^(office|work_from_home|on_duty)$"
     )
@@ -425,6 +433,8 @@ class AttendanceRecordOut(ORMModel):
     is_geo_verified_out: bool
     check_in_distance_m: int | None = None
     check_out_distance_m: int | None = None
+    #: A check-in selfie is on file (fetch it from /attendance/records/{id}/selfie).
+    has_selfie: bool = False
     check_in_ip: str | None = None
     check_out_ip: str | None = None
     check_in_source: str | None = None

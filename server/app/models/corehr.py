@@ -200,6 +200,12 @@ class EmployeeProfile(TimestampMixin, Base):
     # hybrid or field. A planning fact HR records at hire, not the per-punch
     # work-mode declaration, which stays on the attendance record.
     attendance_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    #: Which punch methods this person may use, comma-separated from manual, site, biometric.
+    #: Empty means every method the company has switched on.
+    attendance_methods: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    #: Wi-Fi / IP addresses (or CIDR ranges), comma-separated, a manual punch must come from
+    #: when the company's IP check is on and this person is on the Manual method.
+    allowed_ips: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # Pay grade or band, free text: "L3", "M1", "Band B". Companies name these
     # their own way, and a master table nobody maintains is worse than a field.
     grade: Mapped[str | None] = mapped_column(String(40), nullable=True)

@@ -183,6 +183,10 @@ class EmploymentIn(BaseModel):
     employment_type: EmploymentType | None = None
     work_location: str | None = Field(default=None, max_length=120)
     attendance_type: AttendanceType | None = None
+    #: Comma-separated subset of manual, site, biometric; empty = any method.
+    attendance_methods: str | None = Field(default=None, pattern=r"^((manual|site|biometric)(,(manual|site|biometric))*)?$", max_length=40)
+    #: Comma-separated IP addresses or CIDR ranges for the manual-punch Wi-Fi check.
+    allowed_ips: str | None = Field(default=None, max_length=200)
     grade: str | None = Field(default=None, max_length=40)
     probation_months: int | None = Field(default=None, ge=0, le=36)
     #: Days of contractual notice. Null means "not recorded", which a
@@ -195,6 +199,21 @@ class EmploymentIn(BaseModel):
     bgv_agency: str | None = Field(default=None, max_length=120)
     bgv_note: str | None = Field(default=None, max_length=2000)
 
+    @field_validator("allowed_ips", mode="after")
+    @classmethod
+    def _ips(cls, value: str | None) -> str | None:
+        """Each entry must be an IP address or a CIDR range; stored trimmed, comma-separated."""
+        if value is None:
+            return None
+        import ipaddress
+
+        parts = [part.strip() for part in value.replace(";", ",").replace("\n", ",").split(",") if part.strip()]
+        for part in parts:
+            try:
+                ipaddress.ip_network(part, strict=False)
+            except ValueError:
+                raise ValueError(f"“{part}” is not a valid IP address") from None
+        return ", ".join(parts)
 
 class ConfirmationIn(BaseModel):
     """Move somebody's probation to its next state.
@@ -280,6 +299,8 @@ class EmployeeProfileOut(ORMModel):
     employment_type: str | None = None
     work_location: str | None = None
     attendance_type: str | None = None
+    attendance_methods: str | None = None
+    allowed_ips: str | None = None
     grade: str | None = None
     probation_months: int | None = None
     notice_period_days: int | None = None

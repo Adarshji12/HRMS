@@ -531,6 +531,7 @@ function RaiseTicket({
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (f.pincode.trim() !== '' && !/^\d{6}$/.test(f.pincode.trim())) { setError('Pincode must be 6 digits.'); return }
     setBusy(true)
     setError(null)
     try {
@@ -696,7 +697,7 @@ function RaiseTicket({
                   <label className="hd-f"><span className="hd-lab">State</span>
                     <input value={f.state} maxLength={120} onChange={(e) => set({ state: e.target.value })} /></label>
                   <label className="hd-f"><span className="hd-lab">Pincode</span>
-                    <input value={f.pincode} maxLength={20} inputMode="numeric" onChange={(e) => set({ pincode: e.target.value })} /></label>
+                    <input value={f.pincode} maxLength={6} inputMode="numeric" placeholder="6-digit pincode" onChange={(e) => set({ pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })} /></label>
                 </div>
               </div>
             )}

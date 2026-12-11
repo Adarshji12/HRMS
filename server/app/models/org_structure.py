@@ -184,5 +184,7 @@ class Branch(UUIDMixin, TimestampMixin, Base):
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     email: Mapped[str | None] = mapped_column(String(254), nullable=True)
     is_head_office: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    #: People placed on this branch must take a selfie to punch in.
+    selfie_required: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     #: Offered when adding an employee. Off hides it from pickers; nothing is deleted.
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

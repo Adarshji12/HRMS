@@ -6,19 +6,20 @@
  * the server — the shell loads the lookups once and submits once — so a step
  * can be revisited from the review page without refetching anything.
  */
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { PAGES, PERMISSIONS } from '../../../../lib/employeeFields'
 import { money, toPaise } from '../../../../lib/format'
 import { useQuery } from '../../../../lib/useQuery'
 import { crm, type CityRow, type Country, type StateRow } from '../../../crm/api'
 import type { FieldMode } from '../../../../components/ViewSettings'
-import { download } from '../../../../lib/api'
+import { api, download } from '../../../../lib/api'
 import type { Department, Designation, EmployeeDocument, PayComponent, SalaryStructure, Team, User, WorkSchedule } from '../../../../lib/types'
 import type { OrgRole } from '../../roles/Roles'
 import type { Asset } from '../../assets/assetLib'
 import { Dialog } from '../../../crm/parts'
 import {
-  ATTENDANCE_TYPES, BGV_STATUSES, BLOOD_GROUPS, DOC_TYPES, EMPLOYMENT_TYPES, RELATIONSHIPS,
+  ATTENDANCE_METHODS, ATTENDANCE_TYPES, BGV_STATUSES, BLOOD_GROUPS, DOC_TYPES, EMPLOYMENT_TYPES, RELATIONSHIPS,
   addMonths, fullName, type Errors, type HireDraft, type OnFile, type StepId,
 } from './hireModel'
 
@@ -114,6 +115,89 @@ function Field({
   )
 }
 
+/** Shown when Site / Geofencing Based is ticked: the branch they work from. It is saved as their
+ *  work location, which is what puts them in that branch's and location's Employees count. */
+function WorkLocationSelect({ p }: { p: StepProps }) {
+  const branchesQ = useQuery<Array<{ id: string; name: string }>>('branches', () => api.get('/org/branches'))
+  if (p.fm('work_location') === 'hide') return null
+  const branches = branchesQ.data ?? []
+  const current = p.d.work_location
+  return (
+    <Field label="Work location" required error={shown(p, 'work_location')}
+           hint={branches.length === 0 && !branchesQ.loading ? 'No branches yet — add one under Master → Branch.' : 'Counts them in that branch and its locations.'}>
+      <select value={current} onChange={(e) => p.set({ work_location: e.target.value })}>
+        <option value="">Select branch</option>
+        {current && !branches.some((b) => b.name === current) && <option value={current}>{current}</option>}
+        {branches.map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}
+      </select>
+    </Field>
+  )
+}
+
+/** Which punch methods this person may use: a dropdown of checkboxes. None ticked = any method. */
+function MethodsSelect({ p }: { p: StepProps }) {
+  const [open, setOpen] = useState(false)
+  const [box, setBox] = useState<{ top: number; left: number; width: number } | null>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  const pop = useRef<HTMLDivElement>(null)
+  const picked = p.d.attendance_methods
+
+  // The list is drawn in a portal at the button's position, so the step's scrolling panel cannot clip it.
+  useEffect(() => {
+    if (!open) return
+    const place = () => {
+      const r = btn.current?.getBoundingClientRect()
+      if (r) setBox({ top: r.bottom + 4, left: r.left, width: Math.max(r.width, 230) })
+    }
+    const away = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (!btn.current?.contains(t) && !pop.current?.contains(t)) setOpen(false)
+    }
+    place()
+    document.addEventListener('mousedown', away)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open])
+
+  if (p.fm('attendance_methods') === 'hide') return null
+  const text = picked.length === 0 ? 'Any method' : ATTENDANCE_METHODS.filter((m) => picked.includes(m.value)).map((m) => m.label).join(', ')
+  return (
+    <div className="hire-field hire-methods-field">
+      <span className="hire-label">Attendance Settings</span>
+      <button ref={btn} type="button" className="hire-methods-btn" aria-haspopup="listbox" aria-expanded={open}
+              onClick={() => setOpen((o) => !o)} onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}>
+        <span className={picked.length ? '' : 'is-empty'}>{text}</span>
+      </button>
+      {open && box && createPortal(
+        <div ref={pop} className="hire-methods-pop" role="listbox" aria-multiselectable
+             style={{ position: 'fixed', top: box.top, left: box.left, width: box.width }}>
+          {ATTENDANCE_METHODS.map((m) => {
+            const on = picked.includes(m.value)
+            return (
+              <label key={m.value} className="hire-methods-opt">
+                <input type="checkbox" checked={on}
+                       onChange={(e) => p.set({
+                         attendance_methods: e.target.checked ? [...picked, m.value] : picked.filter((x) => x !== m.value),
+                       })} />
+                {m.label}
+              </label>
+            )
+          })}
+        </div>,
+        document.body,
+      )}
+      <span className="hire-hint">
+        {picked.length ? `Restricted to ${picked.length} method${picked.length === 1 ? '' : 's'}.` : 'Leave empty to allow any method the company has switched on.'}
+      </span>
+    </div>
+  )
+}
+
 function Section({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
   return (
     <section className="hire-section">
@@ -130,7 +214,7 @@ function Section({ title, desc, children }: { title: string; desc?: string; chil
 const shown = (p: StepProps, key: string) => (p.touched ? p.errors[key] : undefined)
 
 function Text({
-  p, k, label, required, hint, type = 'text', placeholder, upper, wide, maxLength, inputMode, disabled,
+  p, k, label, required, hint, type = 'text', placeholder, upper, wide, maxLength, inputMode, disabled, digitsOnly,
 }: {
   p: StepProps
   k: keyof HireDraft
@@ -144,6 +228,8 @@ function Text({
   maxLength?: number
   inputMode?: 'numeric' | 'decimal' | 'email' | 'tel'
   disabled?: boolean
+  /** Strips anything that is not a digit as it is typed. */
+  digitsOnly?: boolean
 }) {
   const [left, setLeft] = useState(false)
   const mode = p.fm(k as string)
@@ -161,7 +247,7 @@ function Text({
         inputMode={inputMode}
         aria-invalid={!!err}
         onBlur={() => setLeft(true)}
-        onChange={(e) => p.set({ [k]: upper ? e.target.value.toUpperCase() : e.target.value } as Partial<HireDraft>)}
+        onChange={(e) => p.set({ [k]: upper ? e.target.value.toUpperCase() : digitsOnly ? e.target.value.replace(/\D/g, '') : e.target.value } as Partial<HireDraft>)}
       />
     </Field>
   )
@@ -405,7 +491,8 @@ function AddressBlock({ p, prefix }: { p: StepProps; prefix: 'current' | 'perman
                  placeholder={state ? 'Select city' : 'Pick a state first'} options={names(cities)}
                  onChange={(v) => put({ city: v })} />
     ),
-    [k('postal_code')]: <Text p={p} k={k('postal_code')} label="PIN / postal code" />,
+    [k('postal_code')]: <Text p={p} k={k('postal_code')} label="PIN / postal code"
+                    {...(['', 'IN'].includes(val('country').toUpperCase()) ? { maxLength: 6, inputMode: 'numeric' as const, digitsOnly: true, placeholder: '6-digit PIN code' } : {})} />,
   }
   return <>{p.orderOf(`address-${prefix}`).map((key) => <Fragment key={key}>{nodes[key]}</Fragment>)}</>
 }
@@ -469,7 +556,6 @@ export function JobStep(p: StepProps) {
       {p.can.people ? (
         <Part p={p} id="job-terms" title="Employment terms" nodes={{
           employment_type: <Choice p={p} k="employment_type" label="Employment type" options={EMPLOYMENT_TYPES} />,
-          work_location: <Text p={p} k="work_location" label="Work location" placeholder="Mumbai HQ" />,
           grade: <Text p={p} k="grade" label="Grade / band" placeholder="L3" />,
           probation_months: (
             <Text p={p} k="probation_months" label="Probation (months)" type="number"
@@ -537,15 +623,13 @@ export function AttendanceStep(p: StepProps) {
                   options={lk.schedules.map((s) => ({ value: s.id, label: `${s.name} (${s.start_time}–${s.end_time})` }))}
                   hint="Working days and break time, used for expected hours." />
         ),
+        attendance_methods: <MethodsSelect p={p} />,
+        allowed_ips: d.attendance_methods.includes('manual')
+          ? <Text p={p} k="allowed_ips" label="IP address" maxLength={200} placeholder="e.g. 103.65.21.197"
+                  hint="The office Wi-Fi’s public IP. Separate several with commas; a range like 10.0.0.0/24 works too." />
+          : null,
+        work_location: d.attendance_methods.includes('site') ? <WorkLocationSelect p={p} /> : null,
       }} />
-      <section className="hire-section">
-        <Toggle
-          checked={d.can_punch_anywhere}
-          onChange={(v) => p.set({ can_punch_anywhere: v })}
-          label="Allow punching from anywhere"
-          desc="Exempt from the geofence. The punch is still recorded with its location and distance, so they are not unmeasured."
-        />
-      </section>
     </>
   )
 }
@@ -1060,9 +1144,11 @@ export function ReviewStep(p: StepProps & { allErrors: Record<StepId, Errors> })
         </ReviewCard>
         <ReviewCard title="Attendance" step="attendance" goTo={goTo} errors={n('attendance')}>
           <Row label="Type" value={label(ATTENDANCE_TYPES, d.attendance_type)} />
+          <Row label="Methods" value={d.attendance_methods.length ? d.attendance_methods.map((v) => label(ATTENDANCE_METHODS, v)).join(', ') : 'Any'} />
+          {d.attendance_methods.includes('manual') && d.allowed_ips && <Row label="IP address" value={d.allowed_ips} />}
+          {d.attendance_methods.includes('site') && <Row label="Work location" value={d.work_location} />}
           <Row label="Shift" value={name(lk.shifts, d.shift_id)} />
           <Row label="Schedule" value={name(lk.schedules, d.schedule_id) || 'Company default'} />
-          <Row label="Punch anywhere" value={d.can_punch_anywhere ? 'Yes' : 'No'} />
         </ReviewCard>
         <ReviewCard title="Personal & address" step="personal" goTo={goTo} errors={n('personal') + n('address')}>
           <Row label="Date of birth" value={fmt(d.date_of_birth)} />

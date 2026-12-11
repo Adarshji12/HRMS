@@ -79,7 +79,6 @@ export const HIRE_FIELDS: FieldDef[] = [
   f('job-position', 'team_id', 'Team'),
   f('job-position', 'manager_id', 'Reporting manager'),
   f('job-terms', 'employment_type', 'Employment type'),
-  f('job-terms', 'work_location', 'Work location'),
   f('job-terms', 'grade', 'Grade / band'),
   f('job-terms', 'probation_months', 'Probation (months)'),
   f('job-terms', 'notice_period_days', 'Notice period (days)'),
@@ -87,6 +86,9 @@ export const HIRE_FIELDS: FieldDef[] = [
 
   f('attendance-shift', 'shift_id', 'Shift'),
   f('attendance-shift', 'schedule_id', 'Work schedule'),
+  f('attendance-shift', 'attendance_methods', 'Attendance Settings'),
+  f('attendance-shift', 'work_location', 'Work location'),
+  f('attendance-shift', 'allowed_ips', 'IP address'),
 
   f('pay-salary', 'gross_monthly', 'Monthly gross (₹)'),
   f('pay-salary', 'salary_from', 'Effective from', { optionalOnly: true }),

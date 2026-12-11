@@ -196,7 +196,10 @@ Puncher = Annotated[PunchActor, Depends(punch_actor)]
 
 
 def _client_ip(request: Request) -> str | None:
-    return request.client.host if request.client else None
+    """The caller's real address: the proxy hop is overwritten by nginx, so its value is trusted."""
+    from app.core.ratelimit import client_ip
+
+    return client_ip(request)
 
 
 def _punch_result(db, actor: PunchActor, outcome: svc.PunchOutcome) -> PunchResultOut:
@@ -296,6 +299,7 @@ def punch_in(
         note=payload.note,
         work_mode=payload.work_mode,
         ip=_client_ip(request),
+        selfie=payload.selfie,
     )
     audit(
         db,
@@ -437,16 +441,26 @@ def _own_branch(db, org_id: uuid.UUID, branch_id: uuid.UUID | None) -> None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That branch is not in this company")
 
 
+def _with_headcount(db, org_id: uuid.UUID, rows: list[OfficeLocation]) -> list[OfficeLocationOut]:
+    counts = svc.employee_counts_by_place(db, org_id)
+    out = []
+    for row in rows:
+        item = OfficeLocationOut.model_validate(row)
+        # A site shows the people at its own name plus everyone placed on its branch.
+        item.employee_count = svc.place_headcount(counts, row.name, row.branch_name)
+        out.append(item)
+    return out
+
+
 @router.get("/locations", response_model=list[OfficeLocationOut])
 def list_locations(viewer: CurrentUser, db: DbSession) -> list[OfficeLocationOut]:
     """Readable by any employee: the punch screen tells people where to stand."""
-    return list(
-        db.scalars(
-            select(OfficeLocation)
-            .where(OfficeLocation.org_id == viewer.org_id)
-            .order_by(OfficeLocation.name)
-        ).all()
-    )
+    rows = db.scalars(
+        select(OfficeLocation)
+        .where(OfficeLocation.org_id == viewer.org_id)
+        .order_by(OfficeLocation.name)
+    ).all()
+    return _with_headcount(db, viewer.org_id, list(rows))
 
 
 @router.post("/locations", response_model=OfficeLocationOut, status_code=status.HTTP_201_CREATED)
@@ -464,7 +478,7 @@ def create_location(
           request=request, target_type="office_location", target_id=str(location.id),
           detail={"name": location.name, "radius_m": location.radius_m})
     db.commit()
-    return location
+    return _with_headcount(db, admin.org_id, [location])[0]
 
 
 @router.patch("/locations/{location_id}", response_model=OfficeLocationOut)
@@ -486,7 +500,7 @@ def update_location(
     audit(db, org_id=admin.org_id, actor=admin, action="attendance.location_updated",
           request=request, target_type="office_location", target_id=str(location.id))
     db.commit()
-    return location
+    return _with_headcount(db, admin.org_id, [location])[0]
 
 
 @router.delete("/locations/{location_id}", status_code=status.HTTP_204_NO_CONTENT,
@@ -550,6 +564,8 @@ def get_settings(viewer: CurrentUser, db: DbSession) -> AttendanceSettingsOut:
         manual_mobile_enabled=row.manual_mobile_enabled if row else True,
         face_enabled=row.face_enabled if row else False,
         biometric_enabled=row.biometric_enabled if row else False,
+        site_enabled=row.site_enabled if row else False,
+        manual_ip_enabled=row.manual_ip_enabled if row else False,
     )
 
 
@@ -573,6 +589,8 @@ def put_settings(
             "manual_mobile_enabled": payload.manual_mobile_enabled,
             "face_enabled": payload.face_enabled,
             "biometric_enabled": payload.biometric_enabled,
+            "site_enabled": payload.site_enabled,
+            "manual_ip_enabled": payload.manual_ip_enabled,
             "gps_tracking_enabled": payload.gps_tracking_enabled,
         },
         overtime={
@@ -622,7 +640,8 @@ def put_settings(
         overtime_pay_through_payroll=row.overtime_pay_through_payroll,
         manual_enabled=row.manual_enabled, manual_web_enabled=row.manual_web_enabled,
         manual_mobile_enabled=row.manual_mobile_enabled, face_enabled=row.face_enabled,
-        biometric_enabled=row.biometric_enabled,
+        biometric_enabled=row.biometric_enabled, site_enabled=row.site_enabled,
+        manual_ip_enabled=row.manual_ip_enabled,
     )
 
 
@@ -956,6 +975,24 @@ def recompute(
           request=request, detail={"start": start, "end": end, **totals})
     db.commit()
     return totals
+
+
+@router.get("/records/{record_id}/selfie")
+def get_selfie(record_id: uuid.UUID, viewer: CurrentUser, db: DbSession):
+    """The check-in selfie: the employee's own, or anyone who may see them."""
+    from fastapi.responses import FileResponse
+
+    record = db.get(AttendanceRecord, record_id)
+    if record is None or record.org_id != viewer.org_id or not record.check_in_selfie:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No selfie for that day")
+    if record.user_id != viewer.id:
+        allowed = visible_user_ids(db, viewer)
+        if allowed is not None and record.user_id not in allowed:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No selfie for that day")
+    path = svc.selfie_path(record.org_id, record.id)
+    if not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No selfie for that day")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.get("/records/{record_id}", response_model=AttendanceDayOut)

@@ -199,7 +199,8 @@ export default function CompanyEdit({
               Postal code
               <input
                 value={draft.postal_code}
-                onChange={(e) => set('postal_code', e.target.value)}
+                maxLength={6} inputMode="numeric"
+                onChange={(e) => set('postal_code', e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="leave blank to keep"
               />
             </label>

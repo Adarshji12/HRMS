@@ -732,6 +732,10 @@ function AssetForm({
       setError('Type a name for the new category')
       return
     }
+    if (form.pincode.trim() !== '' && !/^\d{6}$/.test(form.pincode.trim())) {
+      setError('Pincode must be 6 digits.')
+      return
+    }
     const purchaseCost = parseRupees(form.purchase_cost)
     const renewalCost = parseRupees(form.renewal_cost)
     if ((form.purchase_cost.trim() && purchaseCost == null) || (form.renewal_cost.trim() && renewalCost == null)) {
@@ -790,7 +794,7 @@ function AssetForm({
       <label className="setting" style={extra?.wide ? { gridColumn: '1 / -1' } : undefined}>
         <span>{label}{star(key)}</span>
         <input value={form[key]} maxLength={max} placeholder={extra?.placeholder} inputMode={extra?.numeric ? 'numeric' : undefined}
-               onChange={(e) => set({ [key]: e.target.value })} />
+               onChange={(e) => set({ [key]: key === 'pincode' ? e.target.value.replace(/\D/g, '').slice(0, 6) : e.target.value })} />
       </label>
     )
   const states = useQuery<Master[]>('asset-form-states', () => crm.masters<Master>('states'))
@@ -851,7 +855,7 @@ function AssetForm({
       </label>
     ),
     sla: text('sla', 'SLA', 500, { placeholder: 'e.g. 4 hour response' }),
-    pincode: text('pincode', 'Pincode', 20, { numeric: true, placeholder: 'e.g. 110001' }),
+    pincode: text('pincode', 'Pincode', 6, { numeric: true, placeholder: '6-digit pincode' }),
     state: fm('state') !== 'hide' && (
       <label className="setting">
         <span>State{star('state')}</span>

@@ -20,6 +20,7 @@ import {
   IconSignOut,
 } from '../../../components/Icons'
 import LocationSharing from '../../../components/LocationSharing'
+import SelfieCapture from '../../../components/SelfieCapture'
 import WorkModePicker, { type WorkMode } from '../../../components/WorkModePicker'
 import { DayRegularization, MyRegularizations, type RegRequest } from './regularization'
 
@@ -97,6 +98,8 @@ export interface OfficeLocation {
   radius_m: number
   is_active: boolean
   created_at: string
+  /** Active employees whose work location is this site. */
+  employee_count?: number
 }
 
 export interface AttendanceSettingsPayload {
@@ -131,6 +134,8 @@ export interface AttendanceSettingsPayload {
   manual_mobile_enabled: boolean
   face_enabled: boolean
   biometric_enabled: boolean
+  site_enabled?: boolean
+  manual_ip_enabled?: boolean
 }
 
 /* ---------------------------------------------------------------- helpers -- */
@@ -607,6 +612,7 @@ function PunchCard({
   const [notice, setNotice] = useState<PunchNotice | null>(null)
   const [failure, setFailure] = useState<(TypedFailure & { geoWhy: string | null }) | null>(null)
   const [note, setNote] = useState('')
+  const [camera, setCamera] = useState(false)
   /* Office is the default because it is the common case, and because it is the
      strict one: a mode that relaxes the geofence should be chosen deliberately,
      not arrived at by leaving a form alone. */
@@ -619,7 +625,7 @@ function PunchCard({
   const canPunchOut = !manualOff && Boolean((today?.check_in_at && !today.check_out_at) || openNightShift)
   const activeOffices = (offices ?? []).filter((o) => o.is_active)
 
-  async function punch(kind: 'in' | 'out') {
+  async function punch(kind: 'in' | 'out', selfie: string | null = null) {
     setNotice(null)
     setFailure(null)
     setPhase({ kind, step: 'locating' })
@@ -636,13 +642,17 @@ function PunchCard({
         // declared this morning and the server reads it off the row, so a
         // second question here could only contradict the first.
         work_mode: kind === 'in' ? workMode : null,
+        selfie,
       })
       setNotice({ kind, result, geoWhy: attempt.why })
       setNote('')
       setWorkMode('office')
       onPunched()
     } catch (err) {
-      setFailure({ ...typedError(err), geoWhy: attempt.why })
+      const failed = typedError(err)
+      // The branch wants a selfie: open the camera, then punch again with the photo.
+      if (kind === 'in' && failed.reason === 'selfie_required') setCamera(true)
+      else setFailure({ ...failed, geoWhy: attempt.why })
     } finally {
       setPhase(null)
     }
@@ -669,6 +679,12 @@ function PunchCard({
 
   return (
     <section className="card att-hero">
+      {camera && (
+        <SelfieCapture
+          onCancel={() => { setCamera(false); setFailure({ reason: 'selfie_required', message: 'A selfie is needed to punch in at your branch.', geoWhy: null }) }}
+          onDone={(photo) => { setCamera(false); void punch('in', photo) }}
+        />
+      )}
       <div className="att-hero-bar">
         <span className={`att-state att-state-${dayState}`}>
           <span className="att-state-dot" />

@@ -138,6 +138,7 @@ class BranchIn(BaseModel):
     phone: str | None = Field(default=None, max_length=32)
     email: str | None = Field(default=None, max_length=254)
     is_head_office: bool = False
+    selfie_required: bool = False
     is_active: bool = True
 
     @field_validator("address", "country", "state", "district", "city", "pincode", "phone", "email")
@@ -173,5 +174,8 @@ class BranchOut(ORMModel):
     email: str | None = None
     is_head_office: bool
     is_active: bool
+    selfie_required: bool = False
     #: Locations that belong to this branch.
     location_count: int = 0
+    #: Active employees whose work location is this branch or one of its locations.
+    employee_count: int = 0

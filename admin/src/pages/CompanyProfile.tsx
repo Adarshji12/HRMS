@@ -108,6 +108,8 @@ export default function CompanyProfile() {
   const set = (key: keyof Profile, value: string) => setDraft((cur) => ({ ...cur, [key]: value }))
 
   async function save() {
+    const pin = (draft.postal_code ?? '').trim()
+    if (pin !== '' && !/^\d{6}$/.test(pin)) { setFailure('Pincode must be 6 digits.'); return }
     setBusy(true)
     setFailure(null)
     setNote(null)
@@ -215,7 +217,7 @@ export default function CompanyProfile() {
                 <div className="cp-two">
                   <Field label="City"><input value={v('city')} onChange={(e) => set('city', e.target.value)} /></Field>
                   <Field label="State"><input value={v('state')} onChange={(e) => set('state', e.target.value)} /></Field>
-                  <Field label="Post / PIN code"><input value={v('postal_code')} placeholder="6-digit pincode" inputMode="numeric" onChange={(e) => set('postal_code', e.target.value)} /></Field>
+                  <Field label="Post / PIN code"><input value={v('postal_code')} placeholder="6-digit pincode" inputMode="numeric" maxLength={6} onChange={(e) => set('postal_code', e.target.value.replace(/\D/g, '').slice(0, 6))} /></Field>
                   <Field label="Country" hint="Two-letter ISO code, e.g. IN">
                     <span className="cp-in"><em>{country || '--'}</em>
                       <input maxLength={2} value={v('country')} placeholder="IN" onChange={(e) => set('country', e.target.value.toUpperCase())} />

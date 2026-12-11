@@ -363,6 +363,8 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
       const employment: Record<string, unknown> = changed(o, d, [
         'employment_type', 'work_location', 'grade', 'attendance_type', 'bgv_status',
       ])
+      if (d.attendance_methods.join(',') !== o.attendance_methods.join(',')) employment.attendance_methods = d.attendance_methods.join(',')
+      if (d.allowed_ips.trim() !== o.allowed_ips.trim()) employment.allowed_ips = d.allowed_ips.trim()
       for (const k of ['probation_months', 'notice_period_days'] as const) {
         if (d[k] !== o[k]) employment[k] = d[k] === '' ? null : Number(d[k])
       }
@@ -425,6 +427,8 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
       const employment = compact({
         employment_type: d.employment_type, work_location: d.work_location.trim(), grade: d.grade.trim(),
         attendance_type: d.attendance_type,
+        attendance_methods: d.attendance_methods.join(','),
+        allowed_ips: d.attendance_methods.includes('manual') ? d.allowed_ips.trim() : '',
         probation_months: d.probation_months === '' ? '' : months,
         probation_end_on: months > 0 && d.joined_on ? addMonths(d.joined_on, months) : '',
         notice_period_days: d.notice_period_days === '' ? '' : Number(d.notice_period_days),

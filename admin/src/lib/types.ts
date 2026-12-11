@@ -534,6 +534,10 @@ export interface EmployeeProfile {
   employment_type: string | null
   work_location: string | null
   attendance_type?: string | null
+  /** Comma-separated manual, site, biometric. Empty = any method. */
+  attendance_methods?: string | null
+  /** Wi-Fi / IP addresses a manual punch must come from, comma-separated. */
+  allowed_ips?: string | null
   grade?: string | null
   probation_months: number | null
   /** Days of contractual notice. Null means "not recorded", which an exit
