@@ -17,7 +17,7 @@ export default function RegsTab({ tz, regs }: { tz: string | undefined; regs: Lo
   const day = useLoad(() => (open ? api.get<AttendanceDay[]>(`/attendance/me?start=${open}&end=${open}`) : Promise.resolve(null)), [open])
   return (
     <>
-      <p className="muted" style={{ padding: '0 16px', margin: '0 0 8px', fontSize: 13 }}>Ask for a fix when a punch is missing or wrong. A manager decides each one — pick a day on My attendance, or open one below. A pending request is decided by your manager; ask them to reject it if it is wrong, then file again.</p>
+      <p className="muted at-intro">Ask for a fix when a punch is missing or wrong. A manager decides each one — pick a day on My attendance, or open one below. A pending request is decided by your manager; ask them to reject it if it is wrong, then file again.</p>
       <Chips options={[{ value: 'all', label: 'All' }, { value: 'pending', label: `Pending${pend ? ` ${pend}` : ''}` }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }]} value={view} onChange={setView} />
       <div className="at-list">
         {regs.error && <ErrorBox text={regs.error} retry={regs.reload} />}

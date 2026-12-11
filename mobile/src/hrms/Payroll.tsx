@@ -18,8 +18,8 @@ export default function Payroll({ user }: { user: User }) {
     <>
       <Bar title="Payroll" sub="Salary, payslips, tax & loans" />
       <Tabs value={tab} onChange={setTab} tabs={[
-        { value: 'salary', label: 'My salary' }, { value: 'slips', label: 'Payslips' }, { value: 'tax', label: 'Tax declaration' },
-        { value: 'form16', label: 'Form 16' }, { value: 'loans', label: 'Loans' }, ...(admin ? [{ value: 'admin' as const, label: 'Administration' }] : []),
+        { value: 'salary', label: 'Salary' }, { value: 'slips', label: 'Payslips' }, { value: 'tax', label: 'Tax' },
+        { value: 'form16', label: 'Form 16' }, { value: 'loans', label: 'Loans' }, ...(admin ? [{ value: 'admin' as const, label: 'Admin' }] : []),
       ]} />
       <div style={{ paddingBottom: 90 }}>
         {tab === 'salary' && <Salary />}

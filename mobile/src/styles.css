@@ -153,3 +153,42 @@ blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--bran
 .actionlist { display: flex; flex-direction: column; gap: 8px; padding-bottom: 6px; } .actionlist .btn { width: 100%; padding: 14px; font-size: 15px; justify-content: center; text-decoration: none; }
 .actions-btn { width: auto; align-self: flex-start; padding: 8px 18px; font-size: 14px; border-radius: 12px; }
 .actionlist { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .actionlist .btn { padding: 10px 8px; font-size: 14px; min-width: 0; }
+
+/* attendance: cards with side margins must not be 100% + margin wide; tabs fit without a scrollbar */
+.card[class*="at-"], .at-hero { width: auto; }
+.tabs2 { scrollbar-width: none; gap: 0; padding: 0 8px; } .tabs2::-webkit-scrollbar { display: none; }
+.tabs2 button { padding: 10px 10px; font-size: 13px; flex: none; }
+
+/* attendance spacing */
+.at-hero .two, .at-hero .at-gl { margin-top: 6px; }
+.at-hero .at-gl { margin-top: 12px; }
+.at-intro { margin: 4px 16px 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.45; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.at-dayrow { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 10px; }
+.at-kpis { gap: 10px; padding: 4px 16px 14px; }
+.at-kpi { padding: 10px 12px; }
+.at-list { padding-top: 4px; }
+.at-list .at-req, .at-list .rcard { margin-bottom: 12px; }
+.layer .tabs2 + .tabs2, .layer div > .tabs2:not(:first-child) { margin: 6px 0 12px; }
+.chips { padding-top: 2px; margin-bottom: 12px; }
+
+/* chips: fit on one row when few (equal width), scroll only when many */
+.chips { gap: 6px; }
+.chips:has(.chip:nth-child(-n+4):last-child), .chips:has(.chip:nth-child(4):last-child) { }
+.chips .chip { flex: 1 1 auto; text-align: center; padding: 8px 10px; }
+
+/* leave: .list already pads 16px, so inner .lv-pad / .lv-hint must not pad again */
+.list .lv-pad { padding-left: 0; padding-right: 0; }
+.list .lv-hint { margin-left: 0; margin-right: 0; }
+.list .lv-pad > .btn.primary { width: 100%; }
+.tabs2:has(button:nth-child(4)) button { padding: 10px 7px; font-size: 12.5px; }
+.tabs2:has(button:nth-child(4)) { justify-content: space-between; }
+.lv-filt { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+.lv-cells { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.tabs2 i { margin-left: 4px; padding: 1px 5px; }
+.wh-pad { padding-left: 16px; padding-right: 16px; }
+.wh-pad .sec, .wh-pad .card, .wh-pad .rcard { margin-left: 0; margin-right: 0; }
+.tabs2:has(button:nth-child(6)) button { padding: 10px 5px; font-size: 12px; }
+.pr-line { align-items: flex-start; }
+.pr-line > .badge2 { align-self: flex-start; flex: none; min-width: 28px; text-align: center; margin-top: 1px; }
+.pr-line > div:first-child > span { font-weight: 700; }
+.pr-line > div:first-child { min-width: 0; }

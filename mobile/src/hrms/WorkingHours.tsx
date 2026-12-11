@@ -38,7 +38,7 @@ export default function WorkingHours({ user: _user }: { user: User }) {
       <Bar title="Working Hours" sub={d ? `${d.start} → ${d.end}${d.timezone ? ` · ${d.timezone}` : ''}` : 'Team hours worked'} right={<IconBtn icon="refresh" label="Refresh" onClick={() => void q.reload()} />} />
       <div className="chips">
         {PRESETS.map((p) => <button key={p.k} className={`chip ${preset === p.k ? 'on' : ''}`} onClick={() => applyPreset(p.k)}>{p.label}</button>)}
-        <button className={`chip ${preset === 'custom' ? 'on' : ''}`} onClick={() => setPicker(true)}>Custom range</button>
+        <button className={`chip ${preset === 'custom' ? 'on' : ''}`} onClick={() => setPicker(true)}>Custom</button>
       </div>
       {picker && (
         <Sheet title="Date range" onClose={() => setPicker(false)}>

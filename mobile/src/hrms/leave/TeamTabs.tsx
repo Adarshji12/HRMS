@@ -214,10 +214,9 @@ export function BalancesTab({ user }: { user: User }) {
   return (
     <>
       <div className="lv-pad lv-stack">
-        <small className="muted">Leave year {label}</small>
-        <SelectField label="Leave year" value={String(m.year)} onChange={(v) => setYear(Number(v) || null)} placeholder="Year" options={m.years.map((y) => ({ value: String(y.year), label: y.label }))} />
-        <SelectField label="Department" value={dept} onChange={setDept} placeholder="All departments" options={depts.map((d) => ({ value: d, label: d }))} />
-        {isAdmin(user) && <Btn onClick={() => setCarry(true)}>↻ Carry forward</Btn>}
+        <div className="lv-filt"><SelectField label="Leave year" value={String(m.year)} onChange={(v) => setYear(Number(v) || null)} placeholder="Year" options={m.years.map((y) => ({ value: String(y.year), label: y.label }))} />
+        <SelectField label="Department" value={dept} onChange={setDept} placeholder="All departments" options={depts.map((d) => ({ value: d, label: d }))} /></div>
+        {isAdmin(user) && <Btn onClick={() => setCarry(true)}>↻ Carry forward to next year</Btn>}
         {rows.length === 0 ? <Empty text="No employees to show." /> : rows.map((r) => (
           <div className="card" key={r.user_id}>
             <b>{r.name}</b><small className="muted block">{[r.code, r.department].filter(Boolean).join(' · ')}</small>

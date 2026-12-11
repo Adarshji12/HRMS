@@ -49,7 +49,7 @@ export default function TeamTab({ user, tz, panel }: { user: User; tz: string | 
   return (
     <>
       <SearchBar value={q} onChange={setQ} placeholder="Search name…" onFilter={() => setFilters(true)} filterCount={fc} />
-      <div className="at-list" style={{ paddingBottom: 6 }}><b>{longDate(date)}</b> <IconBtn icon="refresh" label="Refresh" onClick={() => void muster.reload()} /></div>
+      <div className="at-list at-dayrow"><b>{longDate(date)}</b><IconBtn icon="refresh" label="Refresh" onClick={() => void muster.reload()} /></div>
       {muster.error && <div style={{ padding: '0 16px' }}><ErrorBox text={muster.error} retry={muster.reload} /></div>}
       {muster.loading && !data && <Spinner />}
       {data && (
@@ -62,7 +62,7 @@ export default function TeamTab({ user, tz, panel }: { user: User; tz: string | 
             <div className="at-kpi"><b>{counts.late}</b><small>Late{counts.missing ? ` · ${counts.missing} no out` : ''}</small></div>
             <div className="at-kpi"><b>{hm(counts.worked)}</b><small>Worked (team)</small></div>
           </div>
-          <p className="muted" style={{ padding: '0 16px', margin: '0 0 8px', fontSize: 12.5 }}>
+          <p className="muted at-intro">
             {date >= today ? 'Today is still running. Only people who already have a record appear — absences and weekly offs are written after the day ends.' : 'One row per person with a record on this date.'}
           </p>
           {data.length === 0 ? <Empty text="No attendance for this day." /> : rows.length === 0 ? <Empty text="No one matches that filter." /> : rows.map((r) => (
