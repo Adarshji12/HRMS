@@ -605,13 +605,30 @@ function SiteDialog({ site, onClose, onSaved }: { site: OfficeLocation | null; o
   const [error, setError] = useState<string | null>(null)
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
 
+  const [locating, setLocating] = useState(false)
+  const [located, setLocated] = useState(false)
+
   function useMyLocation() {
+    if (locating) return
     if (!navigator.geolocation) return setError('This browser cannot tell where you are.')
-    navigator.geolocation.getCurrentPosition(
-      (pos) => set({ lat: pos.coords.latitude.toFixed(6), lng: pos.coords.longitude.toFixed(6) }),
-      () => setError('Could not read your location — allow location access, or type the coordinates.'),
-      { enableHighAccuracy: true, timeout: 10000 },
-    )
+    // Browsers only share a position on a secure page (https or localhost).
+    if (!window.isSecureContext) return setError('Your browser only shares its location on a secure (https) address. Open this page over https, or type the coordinates.')
+    setError(null); setLocated(false); setLocating(true)
+    const done = (pos: GeolocationPosition) => {
+      setLocating(false); setLocated(true); setError(null)
+      set({ lat: pos.coords.latitude.toFixed(6), lng: pos.coords.longitude.toFixed(6) })
+    }
+    const fail = (err: GeolocationPositionError) => {
+      setLocating(false)
+      setError(err.code === err.PERMISSION_DENIED
+        ? 'Location access is blocked for this site. Click the lock icon in the address bar, allow Location, then try again — or type the coordinates.'
+        : 'Could not work out your location. Check that location is switched on for this device, then try again — or type the coordinates.')
+    }
+    // A desktop has no GPS, so the quick network-based fix comes first; the precise one is the fallback.
+    navigator.geolocation.getCurrentPosition(done, (first) => {
+      if (first.code === first.PERMISSION_DENIED) return fail(first)
+      navigator.geolocation.getCurrentPosition(done, fail, { enableHighAccuracy: true, timeout: 15000 })
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 0 })
   }
 
   async function save() {
@@ -647,8 +664,8 @@ function SiteDialog({ site, onClose, onSaved }: { site: OfficeLocation | null; o
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" style={{ marginRight: 'auto' }} onClick={useMyLocation}>
-            <IconPin size={14} /> Use my location
+          <button type="button" className="btn" style={{ marginLeft: 0, marginRight: 'auto' }} onClick={useMyLocation} disabled={locating}>
+            <IconPin size={14} /> {locating ? 'Locating…' : located ? 'Location filled ✓' : 'Use my location'}
           </button>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={busy || !form.name.trim()}>
