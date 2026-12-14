@@ -1,42 +1,34 @@
-/* ERP dashboard: one row for each screen in the ERP menu, from the same tables those screens list.
- *
- * Four tiles for the month's money, then tabs (All, Selling, Buying, Account) over one table per
- * group: how many this month, their value, and how many in all. Every row links to its screen. */
+/* ERP dashboard: cards for the month, built only from the overview the server already sends
+ * (the month's money and one row per ERP screen). Net sales and net purchase take their
+ * returns off; the screens list sits under tabs; quick links open the forms. */
 
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import '../../styles/erpdash2.css'
+import '../../styles/erpdash3.css'
 import { useQuery } from '../../lib/useQuery'
 import { ErrorNote, Loading } from '../../components/ui'
 import {
-  IconBriefcase, IconCard, IconChart, IconCheck, IconChevronRight, IconFolder, IconPlus, IconReturn, IconSearch, IconSheet,
+  IconBriefcase, IconCard, IconChart, IconCheck, IconChevronRight, IconFolder, IconPlus, IconReturn, IconSheet,
 } from '../../components/Icons'
 import { erp, erpError, type Overview } from './api'
 
-/** ₹ in lakh / crore for tiles, where the full figure won't fit. */
-function inr(value: string | number): string {
-  const n = Number(value) || 0
-  const abs = Math.abs(n)
-  if (abs >= 1e7) return `₹${(n / 1e7).toFixed(abs >= 1e8 ? 0 : 1)}Cr`
-  if (abs >= 1e5) return `₹${(n / 1e5).toFixed(abs >= 1e6 ? 0 : 1)}L`
-  if (abs >= 1e3) return `₹${(n / 1e3).toFixed(abs >= 1e4 ? 0 : 1)}K`
-  return `₹${Math.round(n)}`
-}
 const full = (value: string | number) => `₹${(Number(value) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 const ROW_ICON: Record<string, ReactNode> = {
-  Sale: <IconSheet size={15} />, 'Sale Order': <IconSheet size={15} />, 'Sale Return': <IconReturn size={15} />, Quotation: <IconSheet size={15} />,
-  'Stock Issue': <IconFolder size={15} />, 'Purchase Order': <IconSheet size={15} />, Purchase: <IconCard size={15} />,
-  'Purchase Return': <IconReturn size={15} />, 'Stock Receive': <IconFolder size={15} />, Receipt: <IconCheck size={15} />, Payment: <IconCard size={15} />,
+  Sale: <IconSheet size={14} />, 'Sale Order': <IconSheet size={14} />, 'Sale Return': <IconReturn size={14} />, Quotation: <IconSheet size={14} />,
+  'Stock Issue': <IconFolder size={14} />, 'Purchase Order': <IconSheet size={14} />, Purchase: <IconCard size={14} />,
+  'Purchase Return': <IconReturn size={14} />, 'Stock Receive': <IconFolder size={14} />, Receipt: <IconCheck size={14} />, Payment: <IconCard size={14} />,
 }
-const GROUP_ICON: Record<string, ReactNode> = { Selling: <IconChart size={20} />, Buying: <IconBriefcase size={20} />, Account: <IconCard size={20} /> }
+
+type Row = Overview['groups'][number]['rows'][number]
 
 export default function ErpDashboard() {
   const q = useQuery<Overview>('erp-overview', () => erp.overview())
   const dateLine = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const monthName = new Date().toLocaleDateString(undefined, { month: 'long' })
   return (
-    <div className="ed2">
+    <div className="ed2 edx">
       <header className="ed2-hero">
         <div>
           <span className="ed2-eyebrow"><i aria-hidden /> ERP · {dateLine}</span>
@@ -58,82 +50,147 @@ export default function ErpDashboard() {
   )
 }
 
+/** A dashboard card: icon, title with its meaning on hover, and a link to the screen behind it. */
+function Card({ icon, title, info, to, className = '', children }: {
+  icon: ReactNode; title: string; info: string; to?: string; className?: string; children: ReactNode
+}) {
+  return (
+    <section className={`edx-card ${className}`}>
+      <header className="edx-card-head">
+        <span className="edx-chip" aria-hidden>{icon}</span>
+        <h2>{title}</h2>
+        <span className="edx-info" title={info} aria-label={info}>i</span>
+        {to && <Link className="edx-go" to={to} aria-label={`Open ${title}`}><IconChevronRight size={16} /></Link>}
+      </header>
+      {children}
+    </section>
+  )
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <div className="edx-empty">{children}</div>
+}
+
 function Body({ data, month }: { data: Overview; month: string }) {
-  const [tab, setTab] = useState<string>('all')
-  const [filter, setFilter] = useState('')
+  const [tab, setTab] = useState<string>(data.groups[0]?.title ?? '')
   const k = data.kpis
-  const tiles = [
-    { label: `Sales in ${month}`, value: inr(k.sales), hint: 'Posted sale invoices', tone: 'brand', to: '/erp/invoices', icon: <IconChart size={16} /> },
-    { label: `Purchases in ${month}`, value: inr(k.purchases), hint: 'Supplier bills recorded', tone: 'warn', to: '/erp/purchase', icon: <IconCard size={16} /> },
-    { label: 'Money in', value: inr(k.receipts), hint: 'Receipt vouchers', tone: 'good', to: '/erp/receipt-voucher', icon: <IconCheck size={16} /> },
-    { label: 'Money out', value: inr(k.payments), hint: 'Payment vouchers', tone: 'bad', to: '/erp/payment-voucher', icon: <IconSheet size={16} /> },
-  ]
-  const needle = filter.trim().toLowerCase()
-  const groups = data.groups
-    .filter((g) => tab === 'all' || g.title === tab)
-    .map((g) => ({ ...g, rows: g.rows.filter((r) => !needle || r.label.toLowerCase().includes(needle)) }))
-    .filter((g) => g.rows.length > 0)
+  const all = data.groups.flatMap((g) => g.rows)
+  const row = (label: string): Row => all.find((r) => r.label === label) ?? { label, to: '/erp', count_month: 0, value_month: '0', count_all: 0 }
+  const n = (v: string | number) => Number(v) || 0
+
+  const sale = row('Sale'); const saleRet = row('Sale Return')
+  const pur = row('Purchase'); const purRet = row('Purchase Return')
+  const so = row('Sale Order'); const po = row('Purchase Order')
+  const quote = row('Quotation'); const issue = row('Stock Issue'); const recv = row('Stock Receive')
+  const rec = row('Receipt'); const pay = row('Payment')
+
+  const netSales = n(k.sales) - n(saleRet.value_month)
+  const netPur = n(k.purchases) - n(purRet.value_month)
+  const netCash = n(k.receipts) - n(k.payments)
+  const shown = data.groups.find((g) => g.title === tab) ?? data.groups[0]
 
   return (
-    <>
-      <div className="ed2-tiles" role="group" aria-label="ERP summary">
-        {tiles.map((t) => (
-          <Link key={t.label} to={t.to} className={`ed2-tile is-${t.tone}`}>
-            <span className="ed2-tile-top">
-              <span className="ed2-tile-label">{t.label}</span>
-              <span className="ed2-tile-icon" aria-hidden>{t.icon}</span>
-            </span>
-            <span className="ed2-tile-value">{t.value}</span>
-            <span className="ed2-tile-hint"><i aria-hidden /> {t.hint}</span>
-          </Link>
-        ))}
-      </div>
+    <div className="edx-grid">
+      <Card className="edx-a" icon={<IconChart size={16} />} title="Net Sales" info={`Sale invoices in ${month}, less sale returns`} to={sale.to}>
+        <p className="edx-big">{full(netSales)} <small>from {full(k.sales)}</small></p>
+        <p className="edx-sub">{sale.count_month} invoice{sale.count_month === 1 ? '' : 's'} this month</p>
+        {n(k.sales) || n(saleRet.value_month) ? (
+          <dl className="edx-dl">
+            <dt>Sales</dt><dd>{full(k.sales)}</dd>
+            <dt>Sale returns</dt><dd>− {full(saleRet.value_month)}</dd>
+          </dl>
+        ) : <Empty>No net sales in this period</Empty>}
+      </Card>
 
-      <div className="ed2-bar">
-        <div className="ed2-tabs" role="tablist" aria-label="Modules">
-          {[['all', 'All Modules'], ...data.groups.map((g) => [g.title, g.title])].map(([key, label]) => (
-            <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-on' : ''} onClick={() => setTab(key)}>{label}</button>
-          ))}
+      <Card className="edx-b" icon={<IconSheet size={16} />} title="Orders" info={`Sales and purchase orders raised in ${month}`} to={so.to}>
+        <dl className="edx-dl edx-dl-lg">
+          <dt>Sale orders <small>{so.count_month}</small></dt><dd>{full(so.value_month)}</dd>
+          <dt>Purchase orders <small>{po.count_month}</small></dt><dd>{full(po.value_month)}</dd>
+        </dl>
+        <div className="edx-pills">
+          <span>{so.open ?? 0} sale order{(so.open ?? 0) === 1 ? '' : 's'} open</span>
+          <span>{po.open ?? 0} purchase order{(po.open ?? 0) === 1 ? '' : 's'} open</span>
         </div>
-        <label className="ed2-search">
-          <IconSearch size={15} />
-          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter screens (e.g. Sale, Receipt)" aria-label="Filter screens" />
-        </label>
-      </div>
+      </Card>
 
-      {groups.length === 0 && <p className="ed2-none">No screen matches “{filter}”.</p>}
-      {groups.map((g) => (
-        <section key={g.title} className="ed2-panel">
-          <header className="ed2-panel-head">
-            <span className="ed2-group-icon" aria-hidden>{GROUP_ICON[g.title]}</span>
-            <div>
-              <h2>{g.title} <span className="ed2-badge">{g.rows.reduce((n, r) => n + r.count_all, 0)} total records</span></h2>
-              <p>This month and in all</p>
+      <Card className="edx-c" icon={<IconFolder size={16} />} title="Stock Movement" info={`Stock issued and received in ${month}, at cost`} to={issue.to}>
+        <div className="edx-split">
+          <div><span>Issued</span><b>{issue.count_month}</b><small>{full(issue.value_month)}</small></div>
+          <div><span>Received</span><b>{recv.count_month}</b><small>{full(recv.value_month)}</small></div>
+        </div>
+        <div className="edx-pills"><span>{issue.count_all + recv.count_all} movements in all</span></div>
+      </Card>
+
+      <Card className="edx-d" icon={<IconPlus size={16} />} title="Quick Actions" info="Open a new document">
+        <nav className="edx-actions">
+          {([
+            ['Sale bill', '/erp/invoices', <IconChart size={15} />],
+            ['Sale order', '/erp/sales-orders', <IconSheet size={15} />],
+            ['Purchase order', '/erp/purchase-orders', <IconSheet size={15} />],
+            ['Purchase bill', '/erp/purchase', <IconCard size={15} />],
+            ['Receipt', '/erp/receipt-voucher', <IconCheck size={15} />],
+            ['Payment', '/erp/payment-voucher', <IconCard size={15} />],
+          ] as const).map(([label, to, icon]) => (
+            <Link key={label} to={to}><span aria-hidden>{icon}</span>{label}<IconChevronRight size={14} /></Link>
+          ))}
+        </nav>
+      </Card>
+
+      <Card className="edx-e" icon={<IconBriefcase size={16} />} title="Net Purchase" info={`Supplier bills in ${month}, less purchase returns`} to={pur.to}>
+        <p className="edx-big">{full(netPur)} <small>from {full(k.purchases)}</small></p>
+        <p className="edx-sub">{pur.count_month} bill{pur.count_month === 1 ? '' : 's'} this month</p>
+        {n(k.purchases) || n(purRet.value_month) ? (
+          <dl className="edx-dl">
+            <dt>Purchases</dt><dd>{full(k.purchases)}</dd>
+            <dt>Purchase returns</dt><dd>− {full(purRet.value_month)}</dd>
+          </dl>
+        ) : <Empty>No net purchase in this period</Empty>}
+      </Card>
+
+      <Card className="edx-f" icon={<IconCard size={16} />} title="Net Payment Collection" info={`Receipt and payment vouchers in ${month}`} to={rec.to}>
+        <div className="edx-cash">
+          <dl className="edx-dl edx-dl-lg">
+            <dt>Received</dt><dd>{full(k.receipts)}</dd>
+            <dt>Paid out</dt><dd>{full(k.payments)}</dd>
+            <dt className="edx-total">Net</dt><dd className={`edx-total${netCash < 0 ? ' is-neg' : ''}`}>{full(netCash)}</dd>
+          </dl>
+          {n(k.receipts) || n(k.payments) ? (
+            <div className="edx-split">
+              <div><span>Receipts</span><b>{rec.count_month}</b><small>this month</small></div>
+              <div><span>Payments</span><b>{pay.count_month}</b><small>this month</small></div>
             </div>
-          </header>
-          <div className="ed2-table-wrap">
-            <table className="ed2-table">
-              <thead>
-                <tr><th>Screen</th><th>This month</th><th>Value this month</th><th>In all</th><th /></tr>
-              </thead>
-              <tbody>
-                {g.rows.map((r) => (
-                  <tr key={r.label}>
-                    <td>
-                      <span className="ed2-name"><span className="ed2-row-icon" aria-hidden>{ROW_ICON[r.label]}</span><b>{r.label}</b>
-                        {typeof r.open === 'number' && r.open > 0 && <small>{r.open} open</small>}</span>
-                    </td>
-                    <td className="ed2-num ed2-muted">{r.count_month}</td>
-                    <td className="ed2-num">{full(r.value_month)}</td>
-                    <td className="ed2-num"><span className="ed2-count">{r.count_all}</span></td>
-                    <td className="ed2-open"><Link to={r.to}>Open <IconChevronRight size={13} /></Link></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ))}
-    </>
+          ) : <Empty>No money moved in this period</Empty>}
+        </div>
+      </Card>
+
+      <Card className="edx-g" icon={<IconSheet size={16} />} title="Quotations" info={`Quotations made in ${month}`} to={quote.to}>
+        <p className="edx-big">{full(quote.value_month)}</p>
+        <p className="edx-sub">{quote.count_month} this month · {quote.count_all} in all</p>
+        {!quote.count_all && <Empty>No quotations yet</Empty>}
+      </Card>
+
+      <section className="edx-card edx-h">
+        <header className="edx-tabs" role="tablist" aria-label="Screens">
+          {data.groups.map((g) => (
+            <button key={g.title} type="button" role="tab" aria-selected={g.title === shown?.title} className={g.title === shown?.title ? 'is-on' : ''} onClick={() => setTab(g.title)}>{g.title}</button>
+          ))}
+          <span className="edx-tabs-note">This month · in all</span>
+        </header>
+        <ul className="edx-list">
+          {shown?.rows.map((r) => (
+            <li key={r.label}>
+              <Link to={r.to}>
+                <span className="edx-list-icon" aria-hidden>{ROW_ICON[r.label]}</span>
+                <span className="edx-list-name">{r.label}{typeof r.open === 'number' && r.open > 0 && <small>{r.open} open</small>}</span>
+                <span className="edx-list-num">{r.count_month}</span>
+                <span className="edx-list-val">{full(r.value_month)}</span>
+                <span className="edx-list-all">{r.count_all}</span>
+                <IconChevronRight size={14} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   )
 }
