@@ -137,3 +137,28 @@
 /* the table takes the free height, so the detail cards and key hints sit at the bottom of the page */
 .sl { min-height: calc(100vh - 112px); }
 .sl-table-wrap { flex: 1 1 auto; }
+
+/* ── Sale register, polished (sl-pro): one family with the bill form. ── */
+.sl-pro { gap: 12px; }
+.sl-pro .sl-bar { padding: 12px 16px; border-radius: 14px; box-shadow: var(--shadow-sm); }
+.sl-pro .sl-title { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; }
+.sl-pro .sl-title::before { content: ''; width: 4px; height: 20px; border-radius: 2px; background: var(--brand); }
+.sl-pro .sl-search { min-width: 260px; height: 38px; background: var(--surface-2); }
+.sl-pro .sl-search:focus-within { background: var(--surface-1); }
+.sl-pro .sl-total { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: 12.5px; color: var(--text-secondary); }
+.sl-pro .sl-total b { color: var(--text-primary); }
+
+.sl-pro .sl-table-wrap { border-radius: 14px; box-shadow: var(--shadow-sm); min-height: 320px; }
+.sl-pro .sl-table thead th { padding: 12px 14px; background: var(--surface-2); color: var(--text-secondary); font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; border-bottom: 1px solid var(--border-strong); }
+.sl-pro .sl-table td { padding: 11px 14px; }
+.sl-pro .sl-table tbody tr:nth-child(even):not(.is-cur) { background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+.sl-pro .sl-empty { padding: 64px 12px !important; font-size: 13.5px; color: var(--text-muted); }
+.sl-pro .sl-empty b { color: var(--text-secondary); }
+.sl-pro .sl-empty kbd { margin: 0 2px; }
+
+.sl-pro .sl-details { gap: 12px; }
+.sl-pro .sl-details > section { padding: 14px 18px 16px; border-radius: 12px; box-shadow: var(--shadow-sm); }
+.sl-pro .sl-details > section h2 { margin: 0 0 12px; padding: 0 0 10px; background: none; border-bottom: 1px solid var(--border); font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--text-secondary); }
+.sl-pro .sl-details dl { grid-template-columns: 120px minmax(0, 1fr); gap: 8px 14px; font-size: 13px; }
+.sl-pro .sl-details dt { color: var(--text-muted); }
+.sl-pro .sl-details dd { font-weight: 500; }

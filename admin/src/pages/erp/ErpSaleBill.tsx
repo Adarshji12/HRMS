@@ -279,6 +279,11 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   }, [viewBill, itemsQ.data])
   const itemOptions: PickOption[] = useMemo(() => goods.map((g) => ({ value: g.id, label: `${g.code} · ${g.name}`,
     hint: [g.hsn_sac && `HSN ${g.hsn_sac}`, `₹${num(g.standard_cost || g.sale_price).toLocaleString('en-IN')} / ${g.uom}`].filter(Boolean).join(' · ') })), [goods])
+  // Sale return: the same item dropdown as the sales order (sale rate and stock in the hint).
+  const saleOptions: PickOption[] = useMemo(() => goods.map((g) => ({ value: g.id, label: `${g.code} · ${g.name}`,
+    hint: [[g.make, g.model].filter(Boolean).join(' '), g.hsn_sac && `HSN ${g.hsn_sac}`, `₹${num(g.sale_price).toLocaleString('en-IN')} / ${g.uom}`,
+      g.is_stocked && `${num(g.available_qty)} in stock`].filter(Boolean).join(' · '),
+    tag: g.item_type === 'service' ? 'Service' : undefined })), [goods])
   const partyName = viewBill ? viewBill.party_name : !party ? '' : party.kind === 'ledger' ? party.ledger.name : party.walkin?.name ?? 'Walk-in Customer'
 
   const update = (i: number, patch: Partial<Row>) => setRows((c) => {
@@ -409,30 +414,30 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
   const star = (k: string) => (fields.mode(k) === 'mandatory' && !defs.find((d) => d.key === k)?.fixed ? <b style={{ color: 'var(--danger-text, #c0392b)' }}> *</b> : null)
   const headNodes: Record<string, ReactNode> = {
     party: recv ? (
-      <label className="sb-f" style={{ gridColumn: 'span 6', cursor: 'pointer' }} onClick={() => setPickerOpen(true)}><span>Received from <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
+      <label className="sb-f sb-f-name" style={{ gridColumn: 'span 6', cursor: 'pointer' }} onClick={() => setPickerOpen(true)}><span>Received from <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
         <input readOnly value={recvFrom} placeholder="Select party… (F3)" style={{ cursor: 'pointer' }} onFocus={() => !recvFrom && setPickerOpen(true)} aria-label="Received from" /></label>
     ) : issue ? (
-      <label className="sb-f" style={{ gridColumn: 'span 4', cursor: 'pointer' }} onClick={() => setPickerOpen(true)}><span>Issued to <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
+      <label className="sb-f sb-f-name" style={{ gridColumn: 'span 4', cursor: 'pointer' }} onClick={() => setPickerOpen(true)}><span>Issued to <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
         <input readOnly value={recvFrom} placeholder="Select ledger… (F3)" style={{ cursor: 'pointer' }} onFocus={() => !recvFrom && setPickerOpen(true)} aria-label="Issued to" /></label>
     ) : (
-      <label className="sb-f" style={{ gridColumn: 'span 6', cursor: 'pointer' }} onClick={() => setPickerOpen(true)}>
+      <label className="sb-f sb-f-name" style={{ gridColumn: 'span 6', cursor: 'pointer' }} onClick={() => setPickerOpen(true)}>
         <span>{pur ? 'Supplier' : 'Name'} <b style={{ color: 'var(--danger-text, #c0392b)' }}>*</b></span>
         <input readOnly value={partyName} placeholder={pur ? 'Select supplier…' : 'Select party…'} style={{ cursor: 'pointer' }} onFocus={() => !party && setPickerOpen(true)} aria-label="Party" />
       </label>
     ),
-    number: <label className="sb-f" style={{ gridColumn: 'span 2', opacity: 0.85 }}><span>{slim && (!pur || pret) ? 'No.' : 'Bill no.'}</span><input readOnly value={nextNo ?? '…'} title="The number this will be saved under" aria-label="Number" /></label>,
-    date: <label className="sb-f" style={{ gridColumn: 'span 2' }}><span>Date{star('date')}</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" /></label>,
-    store: <label className="sb-f" style={{ gridColumn: 'span 3' }}><span>Store{star('store')}</span>
+    number: <label className="sb-f sb-f-no" style={{ gridColumn: 'span 2', opacity: 0.85 }}><span>{slim && (!pur || pret) ? 'No.' : 'Bill no.'}</span><input readOnly value={nextNo ?? '…'} title="The number this will be saved under" aria-label="Number" /></label>,
+    date: <label className="sb-f sb-f-date" style={{ gridColumn: 'span 2' }}><span>Date{star('date')}</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" /></label>,
+    store: <label className="sb-f sb-f-store" style={{ gridColumn: 'span 3' }}><span>Store{star('store')}</span>
       <select value={storeId} onChange={(e) => { setStore(e.target.value); setLots({}) }} aria-label="Store">{storeList.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>,
     outstanding: (() => {
       const l = party?.kind === 'ledger' ? party.ledger : null
       const shown = l ? `${rupees(Number(l.balance || 0))}${Number(l.balance || 0) ? (l.balance_type === 'cr' ? ' Cr' : ' Dr') : ''}` : ''
-      return <label className="sb-f" style={{ gridColumn: 'span 2' }}><span>Outstanding</span><input readOnly value={shown} placeholder="—" style={{ textAlign: 'right' }} aria-label="Outstanding" title="The party's balance on the ledger" /></label>
+      return <label className="sb-f sb-f-out" style={{ gridColumn: 'span 2' }}><span>Outstanding</span><input readOnly value={shown} placeholder="—" style={{ textAlign: 'right' }} aria-label="Outstanding" title="The party's balance on the ledger" /></label>
     })(),
     narration: <label className="sb-f" style={{ gridColumn: 'span 5' }}><span>Narration{star('narration')}</span><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" aria-label="Narration" /></label>,
-    value: <label className="sb-f" style={{ gridColumn: 'span 4' }}><span>Value</span><input readOnly value={rupees(totals.amount)} style={{ textAlign: 'right' }} aria-label="Value" /></label>,
+    value: <label className="sb-f sb-f-out" style={{ gridColumn: 'span 4' }}><span>Value</span><input readOnly value={rupees(totals.amount)} style={{ textAlign: 'right' }} aria-label="Value" /></label>,
     against: (
-      <label className="sb-f" style={{ gridColumn: 'span 5', cursor: 'pointer' }} onClick={() => setBillPick(true)}>
+      <label className="sb-f sb-f-against" style={{ gridColumn: 'span 5', cursor: 'pointer' }} onClick={() => setBillPick(true)}>
         <span style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', marginRight: 14 }}>Against bill{star('against')}</span>
         <input readOnly value={against} placeholder="Pick the bill" style={{ cursor: 'pointer' }} aria-label="Against bill"
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setBillPick(true) } }} />
@@ -447,7 +452,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
 
   return (
     <div style={inline || popup ? undefined : { position: 'fixed', inset: 0, zIndex: 70, background: 'var(--bg, #f5f6fa)', display: 'flex', flexDirection: 'column', padding: '16px 28px' }}>
-    <div className={popup ? `sb sb-themed sbe${pl ? ' pur' : ''}${issue ? ' stk' : ''}${readOnly ? ' sb-viewonly' : ''}` : 'sb sb-page'} style={popup ? undefined : { flex: 1, minHeight: inline ? 'calc(100vh - 150px)' : 0, display: 'flex', flexDirection: 'column' }}>
+    <div className={popup ? (kind === 'return' || issue || kind === 'purchase' || kind === 'purchase_return' ? `sb sb-classic sret${issue ? ' sstk' : ''}${kind === 'purchase' ? ' spur' : ''}${pret ? ' sprt' : ''}${readOnly ? ' sb-viewonly' : ''}` : `sb sb-themed sbe${pl ? ' pur' : ''}${issue ? ' stk' : ''}${readOnly ? ' sb-viewonly' : ''}`) : 'sb sb-page'} style={popup ? undefined : { flex: 1, minHeight: inline ? 'calc(100vh - 150px)' : 0, display: 'flex', flexDirection: 'column' }}>
       <div className="sb-bar">
         <span className="sb-bar-icon" aria-hidden><IconSheet size={17} /></span>
         <div className="sb-bar-text">
@@ -479,7 +484,7 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
           <button type="button" className="link-btn" onClick={() => setWalkinOpen(true)}>{party.walkin ? 'Change' : 'Add details'}</button>
         </div>
       )}
-      {pur && againstOrders.length > 0 && (
+      {pur && kind !== 'purchase' && againstOrders.length > 0 && (
         <div style={{ padding: '4px 14px' }}>
           <span className="sb-chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--brand)', background: 'var(--brand-soft)', fontSize: 13 }}>
             Against <b>{againstOrders.join(', ')}</b>
@@ -516,8 +521,11 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
               return (
                 <tr key={i}>
                   <td className="sb-c-sr" data-label="Sr">{i + 1}</td>
-                  <td style={{ position: 'relative' }} data-label="Item name">
-                    {pl ? (
+                  <td style={{ position: 'relative' }} data-label="Item name" onFocusCapture={kind === 'return' || issue || kind === 'purchase' || pret ? () => setCur(i) : undefined}>
+                    {kind === 'return' && (r.item || !r.text.trim()) ? (
+                      <SearchSelect label={`Item, line ${i + 1}`} value={r.item?.id ?? ''} clearable placeholder="Search item name or code…" empty="No item matches"
+                        options={saleOptions} onChange={(id) => { const it = goods.find((g) => g.id === id); if (it) pickItem(i, it); else update(i, { item: null, text: '', rate: '', gst: '', uom: '', qty: '' }) }} />
+                    ) : pl ? (
                       <SearchSelect label={`Item, line ${i + 1}`} value={r.item?.id ?? ''} clearable placeholder="Search item name or code…" empty="No item matches"
                         options={itemOptions} onChange={(id) => { const it = goods.find((g) => g.id === id); if (it) pickItem(i, it); else update(i, { item: null, text: '', rate: '', gst: '', uom: '', qty: '' }) }} />
                     ) : <input value={r.text} style={cell} aria-label={`Item, line ${i + 1}`} placeholder={i === 0 ? 'Type the item name or code' : ''}
@@ -560,13 +568,33 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
                 </tr>
               )
             })}
+            {(kind === 'return' || issue || kind === 'purchase' || pret) && popup && Array.from({ length: Math.max(0, 8 - Math.max(2, rows.reduce((n, x, k) => (x.text.trim() || x.item ? k + 2 : n), 0))) }, (_, p) => (
+              <tr key={`pad-${p}`} className="sb-pad">{Array.from({ length: 2 + (rp ? 1 : 0) + (!slim ? 2 : 0) + 4 + (!issue ? 3 : 0) + ((pl || quote) ? 1 : 0) }, (_, c) => <td key={c} />)}</tr>
+            ))}
           </tbody>
         </table>
       </div>
       </section>
       {cardy && (
         <div className="sof-panels" style={{ gridTemplateAreas: "'a sum'", gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 360px)', padding: '16px 16px 12px' }}>
-          <section className="pof-sec sdt sof-p-a">
+          {(issue || kind === 'purchase' || pret) && (
+            <section className="pof-sec sdt sof-p-it">
+              <header className="pof-sec-head"><h3>Item details</h3></header>
+              {(() => {
+                const it = rows[cur]?.item ?? null
+                const x = it as unknown as { code?: string; hsn_sac?: string | null; gst_percent?: string; available_qty?: string; is_stocked?: boolean; uom?: string; sale_price?: string; standard_cost?: string } | null
+                return it && x ? (
+                  <dl className="sdt-dl">
+                    <dt>Item</dt><dd title={it.name}>{it.name}{x.code && <small> ({x.code})</small>}</dd>
+                    <dt>HSN / GST</dt><dd>{x.hsn_sac || '—'} · {Number(x.gst_percent || 0)}%</dd>
+                    <dt>Stock</dt><dd>{x.is_stocked ? `${Number(x.available_qty || 0)} ${x.uom ?? ''}` : 'Not stocked'}</dd>
+                    <dt>Rates</dt><dd>Sale {rupees(Number(x.sale_price || 0))} · Purchase {rupees(Number(x.standard_cost || 0))}</dd>
+                  </dl>
+                ) : <p className="muted-sm" style={{ margin: 0 }}>Move to an item row to see its stock and rates.</p>
+              })()}
+            </section>
+          )}
+          {kind !== 'purchase' && !pret && <section className="pof-sec sdt sof-p-a">
             <header className="pof-sec-head"><h3>{ret ? 'Item details' : pur && !pret ? 'Bill details' : issue ? (recv ? 'Receive details' : 'Issue details') : 'Return details'}</h3></header>
             {ret ? (() => {
               const it = rows[cur]?.item ?? null
@@ -587,7 +615,41 @@ export function SaleBillEntry({ onClose, onSaved, kind = 'bill', inline = false,
               ? <p className="muted-sm" style={{ margin: 0 }}>{supInv ? `Supplier invoice ${supInv}.` : 'Add the supplier\u2019s own invoice number when you have it.'} {type === 'credit' ? 'A credit bill falls due after the supplier\u2019s credit days.' : 'A cash bill has no due date.'} Stock and the supplier's balance are not changed by a purchase bill yet.</p>
               : <p className="muted-sm" style={{ margin: 0 }}>{against ? `Against bill ${against}.` : 'Not linked to a bill — pick one with Against bill when you can.'} {pret ? 'Saving takes the returned quantity out of the chosen store, so it cannot be more than the good stock there.' : `Stock and the party's balance are not changed by a sale return yet.`}</p>}
             </>)}
-          </section>
+          </section>}
+          {(kind === 'purchase' || pret) && (
+            <section className="pof-sec sdt sof-p-pa">
+              <header className="pof-sec-head"><h3>Supplier</h3></header>
+              {party?.kind === 'ledger' ? (
+                <dl className="sdt-dl">
+                  <dt>Name</dt><dd title={party.ledger.name}>{party.ledger.name}</dd>
+                  <dt>GSTIN</dt><dd>{party.ledger.gstin || 'Unregistered'}</dd>
+                  <dt>Mobile</dt><dd>{party.ledger.mobile || party.ledger.mobile1 || '—'}</dd>
+                  <dt>Balance</dt><dd>{rupees(Number(party.ledger.balance || 0))}{Number(party.ledger.balance || 0) ? (party.ledger.balance_type === 'cr' ? ' Cr' : ' Dr') : ''}</dd>
+                  {pret ? <><dt>Against bill</dt><dd>{against || '—'}</dd></> : <><dt>Supplier inv.</dt><dd>{supInv.trim() || '—'}</dd></>}
+                </dl>
+              ) : <p className="muted-sm" style={{ margin: 0 }}>No supplier chosen.</p>}
+            </section>
+          )}
+          {kind === 'return' && (
+            <section className="pof-sec sdt sof-p-pa">
+              <header className="pof-sec-head"><h3>Party</h3></header>
+              {party?.kind === 'ledger' ? (
+                <dl className="sdt-dl">
+                  <dt>Name</dt><dd title={party.ledger.name}>{party.ledger.name}</dd>
+                  <dt>GSTIN</dt><dd>{party.ledger.gstin || 'Unregistered'}</dd>
+                  <dt>Mobile</dt><dd>{party.ledger.mobile || party.ledger.mobile1 || '—'}</dd>
+                  <dt>Outstanding</dt><dd>{rupees(Number(party.ledger.balance || 0))}{Number(party.ledger.balance || 0) ? (party.ledger.balance_type === 'cr' ? ' Cr' : ' Dr') : ''}</dd>
+                  <dt>Against bill</dt><dd>{against || '—'}</dd>
+                </dl>
+              ) : party?.kind === 'walkin' ? (
+                <dl className="sdt-dl">
+                  <dt>Name</dt><dd>{party.walkin?.name ?? 'Walk-in Customer'}</dd>
+                  <dt>Mobile</dt><dd>{party.walkin?.mobile || '—'}</dd>
+                  <dt>Against bill</dt><dd>{against || '—'}</dd>
+                </dl>
+              ) : <p className="muted-sm" style={{ margin: 0 }}>No party chosen.</p>}
+            </section>
+          )}
           <section className="pof-sec sof-p-sum">
             <header className="pof-sec-head"><h3>Charges &amp; tax summary</h3></header>
             <div style={{ display: 'grid', gap: 4, fontSize: 12.5 }}>

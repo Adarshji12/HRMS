@@ -210,11 +210,19 @@ function Section({ title, desc, children }: { title: string; desc?: string; chil
   )
 }
 
+/** Keeps the ten digits of an Indian mobile as typed or pasted: "+91 98765-43210", "09876543210" and "9876543210" all become "9876543210". */
+function mobileDigits(raw: string): string {
+  let d = raw.replace(/\D/g, '')
+  if (d.length > 10 && d.startsWith('91')) d = d.slice(2)
+  else if (d.length > 10 && d.startsWith('0')) d = d.replace(/^0+/, '')
+  return d.slice(0, 10)
+}
+
 /** `e` only once the step has been attempted, so an empty form is not a red one. */
 const shown = (p: StepProps, key: string) => (p.touched ? p.errors[key] : undefined)
 
 function Text({
-  p, k, label, required, hint, type = 'text', placeholder, upper, wide, maxLength, inputMode, disabled, digitsOnly,
+  p, k, label, required, hint, type = 'text', placeholder, upper, wide, maxLength, inputMode, disabled, digitsOnly, phone,
 }: {
   p: StepProps
   k: keyof HireDraft
@@ -230,6 +238,8 @@ function Text({
   disabled?: boolean
   /** Strips anything that is not a digit as it is typed. */
   digitsOnly?: boolean
+  /** An Indian mobile: the +91 is drawn inside the box, so only the ten digits are kept, and a pasted +91 / 0 is dropped. */
+  phone?: boolean
 }) {
   const [left, setLeft] = useState(false)
   const mode = p.fm(k as string)
@@ -247,7 +257,8 @@ function Text({
         inputMode={inputMode}
         aria-invalid={!!err}
         onBlur={() => setLeft(true)}
-        onChange={(e) => p.set({ [k]: upper ? e.target.value.toUpperCase() : digitsOnly ? e.target.value.replace(/\D/g, '') : e.target.value } as Partial<HireDraft>)}
+        autoComplete={phone ? 'tel-national' : undefined}
+        onChange={(e) => p.set({ [k]: upper ? e.target.value.toUpperCase() : phone ? mobileDigits(e.target.value) : digitsOnly ? e.target.value.replace(/\D/g, '') : e.target.value } as Partial<HireDraft>)}
       />
     </Field>
   )
@@ -337,7 +348,7 @@ export function BasicStep(p: StepProps) {
                 placeholder="name@company.com" disabled={p.editing}
                 hint={p.editing ? 'Their sign-in — it cannot be changed here.' : 'Their sign-in, and where notifications go.'} />
         ),
-        phone: <Text p={p} k="phone" label="Mobile number" inputMode="tel" maxLength={16} placeholder="+91 98765 43210" />,
+        phone: <Text p={p} k="phone" label="Mobile number" type="tel" inputMode="numeric" phone placeholder="98765 43210" hint="10-digit mobile number" />,
       }} />
       <Part p={p} id="basic-joining" title="Joining" nodes={{
         employee_code: (
@@ -397,7 +408,7 @@ export function PersonalStep(p: StepProps) {
       }} />
       <Part p={p} id="personal-contact" title="Personal contact" desc="Kept apart from work email — it still works after they leave, when payroll needs to send their Form 16." nodes={{
         personal_email: <Text p={p} k="personal_email" label="Personal email" type="email" inputMode="email" />,
-        alternate_phone: <Text p={p} k="alternate_phone" label="Alternate phone" inputMode="tel" />,
+        alternate_phone: <Text p={p} k="alternate_phone" label="Alternate phone" type="tel" inputMode="numeric" phone placeholder="98765 43210" />,
       }} />
       <Part p={p} id="personal-emergency" title="Emergency contact" nodes={{
         emergency_name: <Text p={p} k="emergency_name" label="Contact name" />,
@@ -405,7 +416,7 @@ export function PersonalStep(p: StepProps) {
           <Choice p={p} k="emergency_relationship" label="Relationship" empty="Select"
                   options={RELATIONSHIPS.map((r) => ({ value: r, label: r }))} />
         ),
-        emergency_phone: <Text p={p} k="emergency_phone" label="Contact phone" inputMode="tel" />,
+        emergency_phone: <Text p={p} k="emergency_phone" label="Contact phone" type="tel" inputMode="numeric" phone placeholder="98765 43210" />,
       }} />
     </>
   )

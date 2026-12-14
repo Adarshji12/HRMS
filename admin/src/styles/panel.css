@@ -138,3 +138,9 @@
   .pnl-side { flex-direction: column; }
   .pnl-side > .pnl-bar { flex-direction: row; width: auto; position: static; }
 }
+
+/* A page's main button at the right end of the bar (see PanelAction). Empty when the page has none. */
+.pnl-actions { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.pnl-actions:empty { display: none; }
+.pnl-actions .btn { height: 32px; padding: 0 14px; border-radius: 9px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; box-shadow: none; }
+.pnl-action-inline { display: flex; justify-content: flex-end; margin-bottom: var(--space-4); }

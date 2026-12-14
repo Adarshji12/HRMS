@@ -188,6 +188,20 @@ function Shell() {
     .map((menu) => ({ ...menu, groups: menu.groups.map((g) => ({ ...g, items: g.items.filter((i) => canSee(i, access)) })).filter((g) => g.items.length > 0) }))
     .filter((menu) => menu.groups.length > 0)
   const erpAny = erpItems.length > 0 || erpMenus.length > 0
+  /* The ERP hub: the dashboard, one card per menu (Transactions, Account) opening its
+     first page, then Setting — the same four rows as the sidebar. */
+  const ERP_MENU_LINES: Record<string, string> = {
+    transactions: 'Sale, purchase, returns and stock movement',
+    account: 'Receipt and payment vouchers',
+  }
+  const erpHubItems = [
+    ...erpItems.filter((i) => i.to === '/erp'),
+    ...erpMenus.map((m) => {
+      const pages = m.groups.flatMap((g) => g.items)
+      return { to: pages[0].to, label: m.label, icon: m.icon, desc: ERP_MENU_LINES[m.key], match: pages.map((x) => x.to) }
+    }),
+    ...erpItems.filter((i) => i.to !== '/erp'),
+  ]
   const hrmsAny = hrmsItems.some((item) => item.to !== '/hrms')
   const onPath = (to: string) => {
     const path = to.split('?')[0]
@@ -239,7 +253,7 @@ function Shell() {
     : selectedModule === 'hrms'
       ? hrmsItems
       : selectedModule === 'erp'
-        ? erpItems
+        ? erpHubItems
         : []
 
   useEffect(() => {

@@ -43,11 +43,6 @@ export default function LeaveDesk({ mine = false }: { mine?: boolean }) {
   return (
     <div className="ld">
       <div className="ld-head">
-        <div>
-          <h1 className="page-title">Leave</h1>
-          <p className="page-sub">{mine ? 'Your applications, balances and leave calendar' : 'Applications, balances and who is off when'}</p>
-        </div>
-        <div className="ld-head-right">
           <nav className="ld-tabs" role="tablist">
             {([['requests', 'Requests', <IconReturn size={15} key="a" />], ['balances', 'Balances', <IconClock size={15} key="b" />], ['calendar', 'Calendar', <IconCalendar size={15} key="c" />]] as const).map(([key, label, icon]) => (
               <button key={key} role="tab" aria-selected={tab === key} className={`ld-tab${tab === key ? ' is-on' : ''}`} onClick={() => setParams({ tab: key }, { replace: true })}>
@@ -56,7 +51,6 @@ export default function LeaveDesk({ mine = false }: { mine?: boolean }) {
             ))}
           </nav>
           {tab === 'requests' && <button type="button" className="btn btn-primary" onClick={() => setApplying(true)}><IconPlus size={15} /> Apply for Leave</button>}
-        </div>
       </div>
       {tab === 'requests' ? <RequestsTab refresh={refresh} notice={notice} mine={mine} /> : tab === 'balances' ? <BalancesTab mine={mine} /> : <CalendarTab mine={mine} />}
       {applying && <ApplyDialog onClose={() => setApplying(false)} onDone={(m) => { setApplying(false); setNotice(m); setRefresh((n) => n + 1) }} />}
@@ -90,7 +84,7 @@ function RequestsTab({ refresh, notice: outer, mine }: { refresh: number; notice
         {TILES.map((t) => (
           <button key={t.key} type="button" className={`ld-tile ld-${t.tone}${view === t.key ? ' is-on' : ''}`} onClick={() => setView(t.key)}>
             <span className="ld-tile-icon">{t.icon}</span>
-            <span><b>{data.counts[t.key] ?? 0}</b><span>{t.label}</span></span>
+            <span className="ld-tile-text"><span className="ld-tile-label">{t.label}</span><b>{data.counts[t.key] ?? 0}</b></span>
           </button>
         ))}
       </div>
@@ -154,11 +148,11 @@ function Row({ r, onDone, mine }: { r: Item; onDone: (message: string) => void; 
   const canWithdraw = mine && (r.status === 'pending' || (r.status === 'approved' && r.end_date >= todayISO()))
   return (
     <tr>
-      {!mine && <td><span className="ld-who"><span className="ld-av">{r.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span><b>{r.name}</b></span></td>}
-      <td><span className="ld-dot" style={{ background: r.color ?? '#0ea5e9' }} />{r.leave_type}</td>
-      <td>{range(r.start_date, r.end_date)}{r.is_half_day && <div className="muted-sm">{r.half_day_session === 'second_half' ? 'Second half' : 'First half'}</div>}</td>
-      <td>{days(r.duration_milli_days)}</td>
-      <td className="muted-sm">{r.reason ?? '—'}</td>
+      {!mine && <td><span className="ld-who"><span className="ld-av">{r.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span><span><b>{r.name}</b>{r.code && <span className="ld-sub">{r.code}</span>}</span></span></td>}
+      <td><span className="ld-type" style={{ ['--c' as string]: r.color ?? '#0ea5e9' }}><span className="ld-dot" style={{ background: r.color ?? '#0ea5e9' }} />{r.leave_type}</span></td>
+      <td className="ld-dates">{range(r.start_date, r.end_date)}{r.is_half_day && <span className="ld-sub">{r.half_day_session === 'second_half' ? 'Second half' : 'First half'}</span>}</td>
+      <td className="ld-days">{days(r.duration_milli_days)}</td>
+      <td><div className="ld-reason" title={r.reason ?? undefined}>{r.reason ?? '—'}</div></td>
       <td className="muted-sm" style={{ whiteSpace: 'nowrap' }}>{r.contact_phone ? `+91 ${r.contact_phone}` : '—'}</td>
       <td><span className={`ld-status ld-s-${r.status}`}>{r.status === 'pending' ? 'Awaiting' : r.status[0].toUpperCase() + r.status.slice(1)}</span>{error && <div className="muted-sm" style={{ color: 'var(--unprod)' }}>{error}</div>}</td>
       <td className="ld-act">

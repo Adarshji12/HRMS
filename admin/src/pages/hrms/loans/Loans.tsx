@@ -19,6 +19,7 @@
       wording here, and the ledger shows waived rows distinctly, because
       reporting a written-down amount as recovered would overstate collections. */
 
+import { PanelAction } from '../../../components/ModulePanel'
 import { useCallback, useState, type ReactNode } from 'react'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
@@ -32,6 +33,7 @@ import type {
 } from '../../../lib/types'
 import { FieldSettings, useFieldModes, type FieldDef, type FieldSection } from '../../../components/ViewSettings'
 import { Dialog } from '../../crm/parts'
+import { IconCard, IconCheck, IconClock, IconPlus } from '../../../components/Icons'
 import '../../../styles/loans.css'
 
 const REQUEST_FIELDS: FieldDef[] = [
@@ -84,28 +86,21 @@ export default function MyLoans() {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>My loans &amp; advances</h1>
-          <p className="muted">
-            What you have borrowed, what is left to repay, and the month each
-            instalment comes out.
-          </p>
-        </div>
+      <PanelAction>
         <button className="btn primary" onClick={() => setAsking((v) => !v)}>
           {asking ? 'Close' : 'Request an advance'}
         </button>
-      </header>
+      </PanelAction>
 
       {error && <ErrorNote>{error}</ErrorNote>}
 
       {summaryQ.data && (
         <div className="ln-tiles">
-          <Tile label="You still owe" value={money(summaryQ.data.outstanding_amount)}
-                meta={`${summaryQ.data.active_count} active`} />
-          <Tile label="Repaid" value={money(summaryQ.data.repaid_amount)}
+          <Tile label="You still owe" value={money(summaryQ.data.outstanding_amount)} tone="brand" icon={<IconCard size={18} />}
+                meta={`${summaryQ.data.active_count} active ${summaryQ.data.active_count === 1 ? 'loan' : 'loans'}`} />
+          <Tile label="Repaid" value={money(summaryQ.data.repaid_amount)} tone="good" icon={<IconCheck size={18} />}
                 meta="across all loans" />
-          <Tile label="Awaiting a decision"
+          <Tile label="Awaiting a decision" tone="warn" icon={<IconClock size={18} />}
                 value={String(summaryQ.data.awaiting_decision)}
                 meta="with the administrator" />
         </div>
@@ -119,17 +114,28 @@ export default function MyLoans() {
         />
       )}
 
-      {loansQ.loading ? (
-        <Loading />
-      ) : loansQ.error ? (
-        <ErrorNote>{loansQ.error}</ErrorNote>
-      ) : !loansQ.data?.length ? (
-        <Empty>You have no loans or advances.</Empty>
-      ) : (
-        <LoanList loans={loansQ.data} open={open}
-                  onToggle={(id) => setOpen(open === id ? null : id)}
-                  onChanged={reload} />
-      )}
+      <section className="ln-panel">
+        <header className="ln-panel-head">
+          <b>Your loans &amp; advances</b>
+          {!!loansQ.data?.length && <span>{loansQ.data.length} {loansQ.data.length === 1 ? 'record' : 'records'}</span>}
+        </header>
+        {loansQ.loading ? (
+          <Loading />
+        ) : loansQ.error ? (
+          <ErrorNote>{loansQ.error}</ErrorNote>
+        ) : !loansQ.data?.length ? (
+          <div className="ln-empty">
+            <span className="ln-empty-icon" aria-hidden><IconCard size={22} /></span>
+            <b>No loans or advances</b>
+            <p>Need a salary advance or a loan? Send a request. Once it is approved, each month’s instalment is shown here.</p>
+            {!asking && <button className="btn primary" onClick={() => setAsking(true)}><IconPlus size={15} /> Request an advance</button>}
+          </div>
+        ) : (
+          <LoanList loans={loansQ.data} open={open}
+                    onToggle={(id) => setOpen(open === id ? null : id)}
+                    onChanged={reload} />
+        )}
+      </section>
     </div>
   )
 }
@@ -175,11 +181,11 @@ export function LoanAdmin() {
 
       {summaryQ.data && (
         <div className="ln-tiles">
-          <Tile label="Outstanding" value={money(summaryQ.data.outstanding_amount)}
+          <Tile label="Outstanding" value={money(summaryQ.data.outstanding_amount)} tone="brand" icon={<IconCard size={18} />}
                 meta={`${summaryQ.data.active_count} active loans`} />
-          <Tile label="Recovered" value={money(summaryQ.data.repaid_amount)}
+          <Tile label="Recovered" value={money(summaryQ.data.repaid_amount)} tone="good" icon={<IconCheck size={18} />}
                 meta="excludes waivers" />
-          <Tile label="Awaiting sanction"
+          <Tile label="Awaiting sanction" tone="warn" icon={<IconClock size={18} />}
                 value={String(summaryQ.data.awaiting_decision)} meta="requests" />
         </div>
       )}
@@ -260,12 +266,15 @@ export function LoanDeductions() {
 
 /* --- shared ---------------------------------------------------------------- */
 
-function Tile({ label: name, value, meta }: { label: string; value: string; meta: string }) {
+function Tile({ label: name, value, meta, icon, tone = 'muted' }: { label: string; value: string; meta: string; icon?: ReactNode; tone?: 'brand' | 'good' | 'warn' | 'muted' }) {
   return (
-    <div className="ln-tile">
-      <div className="ln-tile-label">{name}</div>
-      <div className="ln-tile-value">{value}</div>
-      <div className="ln-tile-meta">{meta}</div>
+    <div className={`ln-tile is-${tone}`}>
+      <div className="ln-tile-text">
+        <div className="ln-tile-label">{name}</div>
+        <div className="ln-tile-value">{value}</div>
+        <div className="ln-tile-meta">{meta}</div>
+      </div>
+      {icon && <span className="ln-tile-icon" aria-hidden>{icon}</span>}
     </div>
   )
 }

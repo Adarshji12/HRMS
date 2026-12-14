@@ -1,3 +1,5 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { canAdminister, canApproveSomething, canViewTeam, isOwner, useAuth } from '../lib/auth'
 import { sectionsIn, type NavGroup } from '../lib/nav'
@@ -67,6 +69,7 @@ export default function ModulePanel({ group }: { group: NavGroup }) {
             ))}
           </span>
         ))}
+        <div className="pnl-actions" id="pnl-actions" />
       </nav>
 
       <div className="pnl-body">
@@ -74,4 +77,16 @@ export default function ModulePanel({ group }: { group: NavGroup }) {
       </div>
     </div>
   )
+}
+
+/**
+ * A page's main button (New claim, Request an advance), shown at the right end of the module's tab bar so it does
+ * not need a row of its own. Outside a module bar (a single-page module, or the page opened on its own) it renders
+ * where it is written.
+ */
+export function PanelAction({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => { setSlot(document.getElementById('pnl-actions')) }, [])
+  if (slot) return createPortal(children, slot)
+  return <div className="pnl-action-inline">{children}</div>
 }

@@ -626,17 +626,19 @@ async function openData(data: string) {
 }
 
 const unitOptions = (cur: string): PickOption[] => [...(cur && !PO_UNITS.includes(cur) ? [cur] : []), ...PO_UNITS].map((u) => ({ value: u, label: u }))
-const SO_MIN_ROWS = 4
+const SO_MIN_ROWS = 8
 const SO_GST = ['0', '5', '12', '18', '28']
 
 /** The order's items as a sheet, in the family of the sale bill: one row a line,
  *  and a fresh row appears once the last one is used. Pick from the Item Master
  *  and the description, HSN/SAC, unit, rate and GST fill in; anything can be typed
  *  over, or a line written by hand under Description. */
-function SoItems({ lines, onChange, items }: {
+function SoItems({ lines, onChange, items, onActive }: {
   lines: PoLine[]
   onChange: (lines: PoLine[]) => void
   items: Item[]
+  /** Tells the page which line is being worked on (for the Item details panel). */
+  onActive?: (key: string) => void
 }) {
   const used = (l: PoLine) => Boolean(l.item_id || l.description.trim())
   const tail = useRef(blankPoLine())
@@ -698,7 +700,7 @@ function SoItems({ lines, onChange, items }: {
               const discBad = Number(l.discount_percent || 0) > 100
               const gst = String(Number(l.gst_percent))
               return (
-                <tr key={l.key} className={l.key === activeKey ? 'is-active' : undefined} onFocusCapture={() => setActiveKey(l.key)}>
+                <tr key={l.key} className={[l.key === activeKey ? 'is-active' : '', !on && n > 0 ? 'is-spare' : ''].filter(Boolean).join(' ') || undefined} onFocusCapture={() => { setActiveKey(l.key); onActive?.(l.key) }}>
                   <td className="sb-c-sr" data-label="Sr">{n + 1}</td>
                   <td className="sb-c-item" data-label="Item name">
                     <SearchSelect label={`Item, line ${n + 1}`} value={l.item_id} onChange={(v) => pick(l.key, v)} options={options} clearable
@@ -731,14 +733,8 @@ function SoItems({ lines, onChange, items }: {
                 </tr>
               )
             })}
-            {count === 0 && (
-              <tr className="sb-hint"><td className="sb-c-sr" /><td colSpan={10}>
-                <b>Start the order:</b> search an item in row 1 and pick it — description, HSN, unit, rate and GST fill in.
-                For a line that is not in the item list, type it under <b>Description</b>.
-              </td></tr>
-            )}
-            {Array.from({ length: Math.max(0, SO_MIN_ROWS - rows.length - (count === 0 ? 1 : 0)) }, (_, i) => (
-              <tr key={`pad-${i}`} className="sb-pad"><td className="sb-c-sr" /><td colSpan={10} /></tr>
+            {Array.from({ length: Math.max(0, SO_MIN_ROWS - rows.length) }, (_, i) => (
+              <tr key={`pad-${i}`} className="sb-pad">{Array.from({ length: 11 }, (_, c) => <td key={c} />)}</tr>
             ))}
           </tbody>
         </table>
@@ -789,6 +785,7 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
   const { busy, error, run } = useRun()
   const set = (k: keyof typeof head, v: string) => setHead((h) => ({ ...h, [k]: v }))
   const [partyOrderOpen, setPartyOrderOpen] = useState(false)
+  const [activeLine, setActiveLine] = useState<string | null>(null)
   const fields = useFieldModes('sales-order-form', SO_FIELDS)
   const fm = fields.mode
   const rq = (key: string) => fm(key) === 'mandatory'
@@ -977,7 +974,7 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
         </div>
     ),
     order_date: fm('order_date') !== 'hide' && (
-        <label className="sb-f c2">
+        <label className="sb-f c2 sb-f-date">
           <span>Date{star('order_date')}</span>
           <input type="date" value={head.order_date} max={todayISO()} aria-label="Order date" onChange={(e) => set('order_date', e.target.value)} />
         </label>
@@ -1162,7 +1159,7 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
     fields.orderOf(section).map((key) => <Fragment key={key}>{panelNodes[key]}</Fragment>)
 
   return (
-    <div className={`sb sb-themed sof${readOnly ? ' sb-viewonly' : ''}`} onKeyDown={(e) => { if (e.key === 'F3') { e.preventDefault(); setPickerOpen(true) } }}>
+    <div className={`sb sb-classic sof${readOnly ? ' sb-viewonly' : ''}`} onKeyDown={(e) => { if (e.key === 'F3') { e.preventDefault(); setPickerOpen(true) } }}>
       <div className="sb-bar">
         <span className="sb-bar-icon" aria-hidden><IconSheet size={17} /></span>
         <div className="sb-bar-text">
@@ -1217,9 +1214,38 @@ function SalesOrderPage({ so, onClose, onSaved, onShowAll, readOnly, onEdit }: {
       </div>
     )}
 
-      <SoItems lines={lines} onChange={setLines} items={items.data ?? []} />
+      <SoItems lines={lines} onChange={setLines} items={items.data ?? []} onActive={setActiveLine} />
 
       <div className={`sof-panels is-so${!hasFields('dispatch') && !hasFields('address') ? ' no-ab' : ''}`}>
+        <section className="pof-sec sof-p-it">
+          <header className="pof-sec-head"><h3>Item details</h3></header>
+          {(() => {
+            const usedLines = lines.filter((l) => l.item_id || l.description.trim())
+            const line = usedLines.find((l) => l.key === activeLine) ?? usedLines[usedLines.length - 1]
+            if (!line) return <p className="sof-p-note">Move to an item row to see its stock and rates.</p>
+            const it = line.item_id ? (items.data ?? []).find((i) => i.id === line.item_id) : undefined
+            return (
+              <dl className="sof-p-dl">
+                <dt>Item</dt><dd title={line.description}>{it?.name ?? line.description}{it?.code && <small> ({it.code})</small>}</dd>
+                <dt>HSN / GST</dt><dd>{line.hsn_sac || '—'} · {Number(line.gst_percent || 0)}%</dd>
+                <dt>Stock</dt><dd>{it ? (it.is_stocked ? `${qtyText(it.available_qty)} ${it.uom}` : 'Not stocked') : 'Typed line'}</dd>
+                <dt>Rate from</dt><dd>{it ? `Sale rate · ${rupees(it.sale_price)}` : 'Typed by hand'}</dd>
+              </dl>
+            )
+          })()}
+        </section>
+        <section className="pof-sec sof-p-pa">
+          <header className="pof-sec-head"><h3>Party</h3></header>
+          {customer ? (
+            <dl className="sof-p-dl">
+              <dt>Name</dt><dd title={customer.customer_name}>{customer.contact_name || customer.customer_name}</dd>
+              <dt>GSTIN</dt><dd>{account?.gstin || customer.crm_gstin || 'Unregistered'}</dd>
+              <dt>Outstanding</dt><dd className={overdue ? 'sof-bad' : ''}>{rupees(customer.outstanding)}{overdue ? ` · ${rupees(customer.overdue)} overdue` : ''}</dd>
+              <dt>Credit</dt><dd>{creditLimit > 0 ? rupees(creditLimit) : 'No limit'} · {account?.credit_days ?? 0} days</dd>
+              <dt>Supply</dt><dd>{head.place_of_supply ? titleCase(head.place_of_supply) : '—'}</dd>
+            </dl>
+          ) : <p className="sof-p-note">No party chosen.</p>}
+        </section>
         {hasFields('dispatch') && (
           <section className="pof-sec sdt sof-p-a">
             <header className="pof-sec-head"><h3>Dispatch &amp; charges</h3></header>

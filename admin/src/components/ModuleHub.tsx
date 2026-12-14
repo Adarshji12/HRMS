@@ -16,6 +16,9 @@ interface HubItem {
   to: string
   label: string
   icon: ComponentType<{ size?: number }>
+  /** A card standing for a whole menu: its own line, and the pages it is "here" on. */
+  desc?: string
+  match?: string[]
 }
 
 const MODULES: Record<HubModule, { name: string; eyebrow: string; blurb: string; icon: ComponentType<{ size?: number }> }> = {
@@ -80,6 +83,13 @@ const DESCRIPTIONS: Record<string, string> = {
   '/erp/billing': 'Invoices, receipts and dues',
   '/erp/masters': 'Items, warehouses, vendors and accounts',
   '/erp/settings': 'Numbering, approvals and ERP preferences',
+  '/erp/sale-return': 'Goods customers send back, against their bill',
+  '/erp/stock-issue': 'Stock sent out to a person, department or site',
+  '/erp/purchase': 'Supplier bills for goods bought',
+  '/erp/purchase-returns': 'Goods sent back to the supplier',
+  '/erp/stock-receive': 'Stock taken in without a purchase bill',
+  '/erp/receipt-voucher': 'Money received from customers',
+  '/erp/payment-voucher': 'Money paid out to suppliers and others',
 }
 
 export default function ModuleHub({
@@ -95,6 +105,12 @@ export default function ModuleHub({
 }) {
   const meta = MODULES[module]
   const Mark = meta.icon
+  const under = (p: string) => pathname === p || pathname.startsWith(`${p}/`)
+  // Only the closest match is "here": /erp/settings is not also the ERP Dashboard.
+  const here = items
+    .map((i) => ({ i, len: Math.max(-1, ...[i.to, ...(i.match ?? [])].filter(under).map((p) => p.length)) }))
+    .filter((x) => x.len >= 0)
+    .sort((a, b) => b.len - a.len)[0]?.i.label
   return (
     <section className={`hub hub-${module}`} aria-label={`${meta.eyebrow} pages`}>
       <header className="hub-head">
@@ -109,10 +125,10 @@ export default function ModuleHub({
 
       <div className="hub-grid">
         {items.map((item) => {
-          const current = pathname === item.to || pathname.startsWith(`${item.to}/`)
+          const current = item.label === here
           return (
             <Link
-              key={item.to}
+              key={item.label}
               to={item.to}
               className="hub-card"
               aria-current={current ? 'page' : undefined}
@@ -124,7 +140,7 @@ export default function ModuleHub({
                 <span className="hub-card-go" aria-hidden><IconChevronRight size={16} /></span>
               </span>
               <span className="hub-card-label">{item.label}</span>
-              {DESCRIPTIONS[item.to] && <span className="hub-card-desc">{DESCRIPTIONS[item.to]}</span>}
+              {(item.desc ?? DESCRIPTIONS[item.to]) && <span className="hub-card-desc">{item.desc ?? DESCRIPTIONS[item.to]}</span>}
             </Link>
           )
         })}

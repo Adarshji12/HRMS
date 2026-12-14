@@ -19,13 +19,14 @@
       `toPaise()` parses at the other; nothing in between does arithmetic on a
       formatted value. */
 
-import { useCallback, useState } from 'react'
+import { PanelAction } from '../../../components/ModulePanel'
+import { useCallback, useState, type ReactNode } from 'react'
 import { api, download, openPrintable } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { money, toPaise } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { Dialog } from '../../crm/parts'
-import { IconPaperclip, IconPlus, IconTrash } from '../../../components/Icons'
+import { IconCard, IconCheck, IconClock, IconEdit, IconPaperclip, IconPlus, IconTrash } from '../../../components/Icons'
 import { RowMenu } from '../../../components/RowMenu'
 import type {
   ExpenseCategory,
@@ -98,64 +99,71 @@ export default function MyExpenses() {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>My expenses</h1>
-          <p className="muted">
-            Add the lines, attach the receipts, then submit. Nothing is visible
-            to your manager until you do.
-          </p>
-        </div>
+      <PanelAction>
         <button className="btn primary ex-new" onClick={() => setCreating(true)}>
           <IconPlus size={15} /> New claim
         </button>
-      </header>
+      </PanelAction>
 
       {error && <ErrorNote>{error}</ErrorNote>}
 
       {summaryQ.data && (
         <div className="ex-tiles">
-          <Tile label="Owed to you"
+          <Tile label="Owed to you" tone="brand" icon={<IconCard size={18} />}
                 value={money(summaryQ.data.outstanding_amount)}
                 meta={`${summaryQ.data.outstanding_count} approved, awaiting payment`} />
-          <Tile label="With your manager"
+          <Tile label="With your manager" tone="warn" icon={<IconClock size={18} />}
                 value={String(summaryQ.data.by_status.submitted?.count ?? 0)}
-                meta={money(summaryQ.data.by_status.submitted?.amount ?? 0)} />
-          <Tile label="Drafts"
+                meta={`${money(summaryQ.data.by_status.submitted?.amount ?? 0)} awaiting approval`} />
+          <Tile label="Drafts" tone="muted" icon={<IconEdit size={18} />}
                 value={String(summaryQ.data.by_status.draft?.count ?? 0)}
                 meta="not yet submitted" />
-          <Tile label="Paid this period"
+          <Tile label="Paid this period" tone="good" icon={<IconCheck size={18} />}
                 value={money(summaryQ.data.by_status.reimbursed?.amount ?? 0)}
-                meta={`${summaryQ.data.by_status.reimbursed?.count ?? 0} claims`} />
+                meta={`${summaryQ.data.by_status.reimbursed?.count ?? 0} claims reimbursed`} />
         </div>
       )}
 
       {creating && <NewClaim onCreate={create} onCancel={() => setCreating(false)} />}
 
-      {claimsQ.loading ? (
-        <Loading />
-      ) : claimsQ.error ? (
-        <ErrorNote>{claimsQ.error}</ErrorNote>
-      ) : !claimsQ.data?.length ? (
-        <Empty>No claims yet.</Empty>
-      ) : (
-        <ClaimList
-          claims={claimsQ.data}
-          open={open}
-          onToggle={(id) => setOpen(open === id ? null : id)}
-          onChanged={reload}
-        />
-      )}
+      <section className="ex-panel">
+        <header className="ex-panel-head">
+          <b>Your claims</b>
+          {!!claimsQ.data?.length && <span>{claimsQ.data.length} {claimsQ.data.length === 1 ? 'claim' : 'claims'}</span>}
+        </header>
+        {claimsQ.loading ? (
+          <Loading />
+        ) : claimsQ.error ? (
+          <ErrorNote>{claimsQ.error}</ErrorNote>
+        ) : !claimsQ.data?.length ? (
+          <div className="ex-empty">
+            <span className="ex-empty-icon" aria-hidden><IconCard size={22} /></span>
+            <b>No claims yet</b>
+            <p>Add your travel, food or other work expenses with receipts, and submit them for approval.</p>
+            <button className="btn primary" onClick={() => setCreating(true)}><IconPlus size={15} /> New claim</button>
+          </div>
+        ) : (
+          <ClaimList
+            claims={claimsQ.data}
+            open={open}
+            onToggle={(id) => setOpen(open === id ? null : id)}
+            onChanged={reload}
+          />
+        )}
+      </section>
     </div>
   )
 }
 
-function Tile({ label, value, meta }: { label: string; value: string; meta: string }) {
+function Tile({ label, value, meta, icon, tone }: { label: string; value: string; meta: string; icon: ReactNode; tone: 'brand' | 'warn' | 'muted' | 'good' }) {
   return (
-    <div className="ex-tile">
-      <div className="ex-tile-label">{label}</div>
-      <div className="ex-tile-value">{value}</div>
-      <div className="ex-tile-meta">{meta}</div>
+    <div className={`ex-tile is-${tone}`}>
+      <div className="ex-tile-text">
+        <div className="ex-tile-label">{label}</div>
+        <div className="ex-tile-value">{value}</div>
+        <div className="ex-tile-meta">{meta}</div>
+      </div>
+      <span className="ex-tile-icon" aria-hidden>{icon}</span>
     </div>
   )
 }

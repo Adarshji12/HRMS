@@ -300,3 +300,484 @@
 /* The unit list opens right-aligned and narrow: at its default width it ran past the grid's right edge and made the page scroll sideways. */
 .sb-themed .sb-grid td[data-label="Unit"] .ss-pop, .sb-themed .sb-grid td.sb-c-unit .ss-pop { left: auto; right: 0; width: 170px; min-width: 0; max-width: 90vw; }
 .sb-themed .sb-grid td[data-label="Unit"] .ss-list { max-height: 220px; }
+
+/* Sale bill items as a proper table on desktop (phones keep the cards).
+   Scoped to .sb-table and specific enough to undo every card rule above. */
+@media (min-width: 901px) {
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-lines-bar { margin-bottom: -15px; padding: 10px 16px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid { padding: 0; overflow: visible; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid table { display: table; width: 100%; min-width: 0; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid thead { display: table-header-group; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody { display: table-row-group; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid thead th {
+    position: static; height: 36px; padding: 0 10px !important; background: var(--surface-2) !important; color: var(--text-secondary) !important;
+    border-top: 1px solid var(--border); border-bottom: 1px solid var(--border-strong) !important; border-right: 1px solid var(--border);
+    font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; text-align: left;
+  }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid thead th:last-child { border-right: 0; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid :is(th, td):is(.sb-c-qty, .sb-c-free, .sb-c-rate, .sb-c-dis, .sb-c-gst, .sb-c-cess, .sb-c-amt) { text-align: right; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid :is(th, td).sb-c-sr { text-align: center !important; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-sr { width: 44px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-hsn { width: 96px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-qty { width: 76px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-free { width: 66px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-unit { width: 78px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-rate { width: 104px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-dis { width: 92px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-gst { width: 84px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-cess { width: 76px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-amt { width: 124px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-x { width: 44px; }
+
+  /* rows: plain table rows, thin gridlines, no card chrome */
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr,
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) {
+    display: table-row; padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
+  }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr td,
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) td {
+    display: table-cell; height: 38px !important; padding: 0 !important; width: auto; vertical-align: middle;
+    border: 0 !important; border-bottom: 1px solid var(--border) !important; border-right: 1px solid var(--border) !important;
+    background: transparent !important; font-size: 13px; color: var(--text-primary);
+  }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr td:last-child { border-right: 0 !important; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid td[data-label]::before { display: none; content: none; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) td.sb-c-sr { padding: 0 !important; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr:not(.sb-hint):not(.sb-pad):hover td { background: color-mix(in srgb, var(--brand-soft) 30%, transparent) !important; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr.is-active td { background: color-mix(in srgb, var(--brand-soft) 55%, transparent) !important; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr.is-active td.sb-c-sr { box-shadow: inset 3px 0 0 var(--brand); color: var(--brand); }
+
+  /* cells hold borderless inputs; the focused one gets a brand ring */
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid td input, .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid td select {
+    width: 100% !important; height: 37px !important; padding: 0 10px !important; border: 0 !important; border-radius: 0 !important;
+    background: transparent !important; box-shadow: none !important; font-size: 13px;
+  }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid td input:focus, .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid td select:focus {
+    background: var(--surface-1) !important; box-shadow: inset 0 0 0 2px var(--brand) !important; outline: 0;
+  }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid td:is(.sb-c-qty, .sb-c-free, .sb-c-rate, .sb-c-dis, .sb-c-cess) input { text-align: right; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid td.sb-c-item { position: relative; overflow: visible; }
+
+  /* amount: a plain right-aligned figure, not a chip */
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) td.sb-c-amt {
+    padding: 0 12px !important; min-width: 0; min-height: 0; border-radius: 0; background: transparent !important;
+    color: var(--text-primary); font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr.is-active td.sb-c-amt { background: color-mix(in srgb, var(--brand-soft) 55%, transparent) !important; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr:not(.sb-hint):not(.sb-pad) td.sb-c-x { padding: 0 !important; text-align: center; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid td.sb-c-x .sb-del { width: 30px; height: 30px; display: inline-grid; place-items: center; border-radius: 6px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid td.sb-c-x .sb-del svg { width: 16px; height: 16px; }
+
+  /* the start hint and the empty filler rows read as part of the sheet */
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tr.sb-hint td:first-child { display: table-cell; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tr.sb-hint td + td {
+    display: table-cell; height: 40px !important; padding: 0 14px !important; border-radius: 0;
+    background: color-mix(in srgb, var(--brand-soft) 45%, transparent) !important; color: var(--text-secondary); font-size: 12.5px;
+  }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tr.sb-pad td { height: 38px !important; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr:last-child td { border-bottom: 0 !important; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr:last-child td:first-child { border-bottom-left-radius: 13px; }
+}
+/* Laptop widths: slimmer number columns so the item name keeps its room. */
+@media (min-width: 901px) and (max-width: 1440px) {
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-sr { width: 36px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-hsn { width: 78px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-qty { width: 58px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-free { width: 52px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-unit { width: 64px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-rate { width: 84px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-dis { width: 76px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-gst { width: 70px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-cess { width: 64px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-amt { width: 104px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid th.sb-c-x { width: 36px; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid thead th { padding: 0 8px !important; font-size: 10.5px; letter-spacing: .04em; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid td input, .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid td select { padding: 0 8px !important; }
+}
+
+/* Sale bill as one sheet: header, items and totals join into a single card instead of separate boxes. */
+.sb.sb-themed.sb-table { gap: 0; }
+.sb-themed.sb-table > .sb-bar { margin-bottom: 12px; }
+.sb-themed.sb-table:not(.sbe):not(.sof) > .sb-head { border-radius: 14px 14px 0 0; border-bottom: 1px solid var(--border); background: var(--surface-1); }
+.sb-themed.sb-table:not(.sbe):not(.sof) > .sb-lines-bar,
+.sb-themed.sb-table:not(.sbe):not(.sof) > .sb-grid { border-top: 0; border-radius: 0; margin: 0; }
+.sb-themed.sb-table:not(.sbe):not(.sof) > .sb-lines-bar { padding: 12px 18px; background: var(--surface-1); }
+.sb-themed.sb-table:not(.sbe):not(.sof) > .sb-lines-bar h3 { display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 700; }
+.sb-themed.sb-table:not(.sbe):not(.sof) > .sb-lines-bar h3::before { content: ''; width: 4px; height: 16px; border-radius: 2px; background: var(--brand); }
+.sb-themed.sb-table > div[style] { padding: 8px 18px !important; margin: 0 !important; background: var(--surface-1); border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+
+/* footer: party and totals as two halves of the same card */
+.sb-themed.sb-table .sb-foot {
+  gap: 0 !important; background: var(--surface-1); border: 1px solid var(--border); border-top: 1px solid var(--border-strong); border-radius: 0 0 14px 14px; overflow: hidden;
+}
+.sb-themed.sb-table .sb-foot > .sb-panel { border: 0; border-radius: 0 !important; background: transparent; padding: 16px 18px !important; }
+.sb-themed.sb-table .sb-foot > .sb-panel + .sb-panel { border-left: 1px solid var(--border); background: color-mix(in srgb, var(--surface-2) 45%, var(--surface-1)); }
+.sb-themed.sb-table .sb-foot > .sb-panel h4 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+
+/* table: header row a touch stronger, sr column quieter, no rounded corner left over */
+@media (min-width: 901px) {
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-lines-bar { margin-bottom: 0; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid thead th { background: color-mix(in srgb, var(--brand) 6%, var(--surface-2)) !important; color: color-mix(in srgb, var(--brand) 55%, var(--text-secondary)) !important; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr:last-child td:first-child { border-bottom-left-radius: 0; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr td.sb-c-sr { background: color-mix(in srgb, var(--surface-2) 50%, transparent) !important; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid tbody tr.sb-pad td { background: transparent !important; }
+}
+@media (max-width: 900px) {
+  .sb-themed.sb-table .sb-foot > .sb-panel + .sb-panel { border-left: 0; border-top: 1px solid var(--border); }
+  .sb-themed.sb-table:not(.sbe):not(.sof) > .sb-grid { padding: 12px; }
+}
+/* Sale bill on tablets and phones: header fields wrap properly, the item cards fit the screen. */
+@media (max-width: 1100px) {
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-head > .sb-f { grid-column: span 6 !important; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-head > .sb-f.sb-f-name { grid-column: 1 / -1 !important; }
+}
+@media (max-width: 900px) {
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-grid table { min-width: 0 !important; }
+  .sb-themed.sb-table > .sb-bar { flex-wrap: wrap; row-gap: 10px; }
+  .sb-themed.sb-table > .sb-bar .sb-bar-gap { flex-basis: 100%; height: 0; }
+}
+@media (max-width: 560px) {
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-head > .sb-f { grid-column: 1 / -1 !important; }
+  .sb-themed.sb-table:not(.sbe):not(.sof) .sb-head > .sb-f:is(:has(select), .sb-f-date) { grid-column: span 6 !important; }
+}
+
+/* Item picker: a proper dropdown that opens on click/focus, with a heading, stock per item, and a reason when empty. */
+.sb-pick { position: relative; }
+.sb-pick-caret { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 12px; color: var(--text-muted); }
+.sb .sb-grid td.sb-c-item .sb-pick input { padding-right: 26px !important; }
+.sb .sb-pick-list {
+  position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; width: min(560px, 92vw); max-height: 320px; overflow: auto;
+  margin: 0; padding: 6px; background: var(--surface-1); border: 1px solid var(--border-strong); border-radius: 12px;
+  box-shadow: 0 16px 40px -12px rgba(15, 23, 42, .28), 0 2px 6px rgba(15, 23, 42, .08); text-align: left;
+}
+.sb-pick-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 4px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.sb-pick-head span { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); }
+.sb-pick-head small { font-size: 11.5px; color: var(--text-muted); }
+.sb-pick-opt { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.sb-pick-opt.is-hi { background: var(--brand-soft); }
+.sb-pick-opt b { display: block; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.sb-pick-opt small { display: block; font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
+.sb-pick-opt .sb-pick-meta { text-align: right; font-size: 13px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.sb-pick-opt.is-off { cursor: not-allowed; opacity: .6; }
+.sb-pick-opt.is-off b { color: var(--text-secondary); }
+.sb-pick-out { color: var(--status-critical) !important; }
+.sb-pick-empty { margin: 0; padding: 14px 10px; font-size: 12.5px; color: var(--text-muted); }
+.sb-pick-empty b { color: var(--brand); }
+.sb-pick-list .sb-pick-empty b { display: inline; font-size: inherit; }
+
+/* ── Sale bill, classic sheet: boxed header fields with the label on the left, a ruled
+   items register, then item / party / totals panels. One card, sections split by lines. ── */
+.sb.sb-classic { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-sm); }
+.sb.sb-classic.sb-page { min-height: 0; }
+.sb-classic .sb-bar { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+
+/* header: 12 columns: name 6 · bill no 3 · date 3, then the rest 3 each */
+.sb-classic:not(.sof) .sb-head { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px 12px; padding: 14px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.sb-classic:not(.sof) .sb-head > .sb-f { grid-column: span 3 !important; height: 44px; padding: 0 14px; border-radius: 9px; gap: 12px; order: 0; }
+.sb-classic:not(.sof) .sb-head > .sb-f.sb-f-name { grid-column: span 6 !important; order: 0; }
+.sb-classic:not(.sof) .sb-head > .sb-f.sb-f-billno { order: 1; }
+.sb-classic:not(.sof) .sb-head > .sb-f.sb-f-date { order: 2; }
+.sb-classic:not(.sof) .sb-head > .sb-f:not(.sb-f-name):not(.sb-f-billno):not(.sb-f-date) { order: 3; }
+.sb-classic .sb-f > span:first-child { width: auto; min-width: 64px; font-size: 11.5px; font-weight: 600; letter-spacing: .05em; color: var(--text-secondary); white-space: nowrap; }
+.sb-classic .sb-f input, .sb-classic .sb-f select, .sb-classic .sb-party { font-size: 14.5px; font-weight: 500; color: var(--text-primary); }
+.sb-classic .sb-f-billno em { margin-left: 0; font-size: 13.5px; color: var(--text-secondary); }
+.sb-classic .sb-f kbd { margin-left: 6px; }
+@media (max-width: 1100px) {
+  .sb-classic:not(.sof) .sb-head > .sb-f { grid-column: span 6 !important; }
+  .sb-classic:not(.sof) .sb-head > .sb-f.sb-f-name { grid-column: 1 / -1 !important; }
+}
+@media (max-width: 600px) { .sb-classic:not(.sof) .sb-head > .sb-f, .sb-classic:not(.sof) .sb-head > .sb-f.sb-f-name { grid-column: 1 / -1 !important; } }
+
+/* items register */
+.sb-classic .sb-grid { flex: none; min-height: 0; overflow-x: auto; overflow-y: visible; border-bottom: 1px solid var(--border-strong); }
+.sb-classic .sb-grid table { min-width: 980px; }
+.sb-classic .sb-grid thead th { position: static; height: 40px; background: var(--surface-2) !important; color: var(--text-secondary) !important; border-bottom: 1px solid var(--border-strong) !important; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; }
+.sb-classic .sb-grid td { height: 36px; border-bottom-color: color-mix(in srgb, var(--border) 75%, transparent); }
+.sb-classic .sb-grid td input, .sb-classic .sb-grid td select { height: 35px !important; font-size: 13.5px; padding: 0 10px !important; }
+.sb-classic .sb-grid td.sb-c-amt { font-size: 14px; padding: 0 12px !important; }
+.sb-classic .sb-grid td.sb-c-sr { font-size: 12.5px; }
+.sb-classic .sb-grid tbody tr:nth-child(even):not(.is-active):not(.sb-pad):not(.sb-hint) td { background: transparent; }
+.sb-classic .sb-grid tr.sb-pad td { height: 36px; }
+
+.sb-classic .sb-mini-seg button { height: 20px; padding: 0 7px; font-size: 11px; }
+.sb-classic .sb-grid th.sb-c-item .sb-mini-seg button { padding: 0 9px; }
+/* the item list must not be clipped by the sideways scroll on wide screens */
+@media (min-width: 1200px) { .sb-classic .sb-grid { overflow: visible; } }
+
+/* panels: item details · party · totals */
+.sb-classic .sb-foot {
+  display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(360px, 1.05fr) !important;
+  gap: 12px !important; padding: 14px 16px 16px !important; background: var(--surface-2); border-top: 0;
+}
+.sb-classic .sb-panel { padding: 14px 16px !important; border: 1px solid var(--border); border-radius: 12px !important; background: var(--surface-1); }
+.sb-classic .sb-panel h4 { margin: 0 0 10px; padding: 0 0 8px; border-bottom: 1px solid var(--border); font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.sb-classic .sb-panel dl { grid-template-columns: 110px minmax(0, 1fr); gap: 8px 12px; font-size: 13.5px; }
+.sb-classic .sb-panel dt { color: var(--text-muted); }
+.sb-classic .sb-panel dd { font-weight: 500; }
+.sb-classic .sb-empty-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.sb-classic .sb-tot dl { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; font-size: 13px; }
+.sb-classic .sb-tot dd { font-weight: 600; }
+.sb-classic .sb-net { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; padding: 12px 16px !important; border-radius: 10px !important; background: var(--brand); color: #fff; }
+.sb-classic .sb-net span { font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: 0; opacity: 1; }
+.sb-classic .sb-net b { font-size: 22px !important; }
+.sb-classic .sb-words { margin: 2px 0 0; font-size: 12px; }
+.sb-classic .sb-taxnote { margin: 0; font-size: 11.5px; color: var(--text-muted); }
+.sb-classic .sb-save { display: flex; gap: 8px; margin-top: 4px; }
+.sb-classic .sb-save .sb-save-btn {
+  flex: 1; height: 44px; justify-content: center; border-radius: 10px; font-size: 15px; font-weight: 650;
+  background: var(--status-good) !important; border-color: var(--status-good) !important; color: #fff;
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--status-good) 60%, transparent);
+}
+.sb-classic .sb-save .sb-save-btn:disabled { opacity: .5; box-shadow: none; }
+@media (max-width: 1100px) { .sb-classic .sb-foot { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; } .sb-classic .sb-totals { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .sb-classic .sb-foot { grid-template-columns: minmax(0, 1fr) !important; } }
+.sb-classic .sb-party .muted-sm { font-size: 14px; color: var(--text-muted); }
+@media (max-width: 900px) {
+  .sb-classic .sb-bar { flex-wrap: wrap; row-gap: 10px; }
+  .sb-classic .sb-bar .sb-bar-gap { flex-basis: 100%; height: 0; }
+  .sb-classic .sb-bar-status { white-space: normal; }
+}
+/* items register: slightly shorter rows */
+.sb-classic .sb-grid td, .sb-classic .sb-grid tr.sb-pad td { height: 32px; }
+.sb-classic .sb-grid td input, .sb-classic .sb-grid td select { height: 31px !important; }
+
+/* ── Sales order, classic sheet: same look as the sale bill. Layout and behaviour unchanged. ── */
+.sb-classic.sof .sb-head.sof-head { gap: 10px 12px; padding: 14px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.sb-classic.sof .sof-head .sb-f { height: 44px; padding: 0 14px; gap: 12px; border-radius: 9px; }
+.sb-classic.sof .pof-vendor { padding: 8px 16px; border-bottom: 1px solid var(--border); }
+
+/* items: a full-width ruled register under a slim heading */
+.sb-classic.sof .pof-sec.sof-items { padding: 0; margin: 0; border: 0; border-bottom: 1px solid var(--border-strong); border-radius: 0; box-shadow: none; background: var(--surface-1); }
+.sb-classic.sof .sof-items > .pof-sec-head { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 10px 16px; border-bottom: 0; }
+.sb-classic.sof .sof-items > .pof-sec-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.sb-classic.sof .sof-items > .pof-sec-head span { font-size: 12px; color: var(--text-muted); }
+.sb-classic.sof .sof-items .sb-grid { border: 0; border-radius: 0; border-top: 1px solid var(--border); border-bottom: 0; }
+.sb-classic.sof .sof-items .sb-grid thead th:first-child, .sb-classic.sof .sof-items .sb-grid thead th:last-child { border-radius: 0; }
+.sb-classic.sof .sof-items .sb-grid tbody tr:last-child td { border-bottom: 0; }
+.sb-classic.sof .sb-grid td.sof-c-desc input, .sb-classic.sof .sb-grid td.sof-c-disc input { height: 31px !important; padding: 0 10px !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; font-size: 13.5px; }
+.sb-classic.sof .sb-grid td.sof-c-desc input:focus, .sb-classic.sof .sb-grid td.sof-c-disc input:focus { background: var(--surface-1) !important; box-shadow: inset 0 0 0 2px var(--brand) !important; }
+.sb-classic.sof .sb-grid td.sof-c-disc input { text-align: right; }
+.sb-classic.sof .sb-grid td .ss-btn { height: 31px !important; min-height: 0 !important; padding: 0 10px !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; font-size: 13.5px; }
+.sb-classic.sof .sb-grid td .ss-btn:focus, .sb-classic.sof .sb-grid td .ss-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--brand) !important; outline: 0; }
+.sb-classic.sof .sb-grid tr.sb-hint td { height: 34px; font-size: 12.5px; background: color-mix(in srgb, var(--brand-soft) 40%, transparent); }
+
+/* panels and footer */
+.sb-classic.sof .sof-panels { padding: 14px 16px; background: var(--surface-2); }
+.sb-classic.sof .sof-panels .pof-sec { border: 1px solid var(--border); border-radius: 12px; box-shadow: none; padding: 14px 16px; }
+.sb-classic.sof .pof-page-foot { padding: 12px 16px; border-top: 1px solid var(--border); background: var(--surface-1); }
+.sb-classic.sof .pof-page-foot .btn-primary { height: 40px; padding: 0 22px; border-radius: 10px; font-weight: 650; background: var(--status-good); border-color: var(--status-good); box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--status-good) 60%, transparent); }
+.sb-classic.sof .pof-page-foot .btn-primary:disabled { opacity: .5; box-shadow: none; }
+.sb-classic.sof .pof-page-foot .btn { height: 40px; border-radius: 10px; }
+
+/* Header fields of the sale bill and the sales order: rows that always fill the width.
+   Row 1: party (wide) + date. Then every other field shares the next rows equally. */
+@media (min-width: 701px) {
+  .sb-classic .sb-head { display: flex !important; flex-wrap: wrap; gap: 10px 12px; }
+  .sb-classic .sb-head > .sb-f { flex: 1 1 calc(25% - 12px); min-width: 190px; max-width: none; order: 2 !important; grid-column: auto !important; }
+  .sb-classic .sb-head > .sb-f:is(.sb-f-name, .sof-cust) { flex: 0 0 calc(58% - 6px); order: 0 !important; }
+  .sb-classic .sb-head > .sb-f.sb-f-date { flex: 1 1 calc(42% - 6px); order: 1 !important; }
+  .sb-classic .sb-head > .sb-f.sb-f-billno { order: 2 !important; }
+}
+.sb-classic.sof .sb-grid th.sb-c-unit { width: 76px; }
+
+/* Sales order: Item details and Party panels on the first row, beside the summary. */
+.sb-classic.sof .sof-panels { grid-template-areas: 'it pa sum' 'a b sum'; grid-template-rows: auto 1fr; }
+.sb-classic.sof .sof-panels.no-ab { grid-template-areas: 'it pa sum'; grid-template-rows: auto; }
+.sb-classic.sof .sof-p-it { grid-area: it; align-self: stretch; }
+.sb-classic.sof .sof-p-pa { grid-area: pa; align-self: stretch; }
+.sof-p-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.sof-p-dl { margin: 0; display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 8px 12px; font-size: 13px; }
+.sof-p-dl dt { color: var(--text-muted); }
+.sof-p-dl dd { margin: 0; font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sof-p-dl dd small { color: var(--text-muted); font-weight: 400; }
+@media (max-width: 1200px) {
+  .sb-classic.sof .sof-panels, .sb-classic.sof .sof-panels.no-ab { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'it pa' 'a b' 'sum sum'; grid-template-rows: none; }
+  .sb-classic.sof .sof-panels.no-ab { grid-template-areas: 'it pa' 'sum sum'; }
+}
+@media (max-width: 760px) {
+  .sb-classic.sof .sof-panels, .sb-classic.sof .sof-panels.no-ab { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'it' 'pa' 'a' 'b' 'sum'; }
+}
+
+/* ── Sale return, classic sheet: like the sale bill and sales order. Fields and behaviour unchanged. ── */
+.sb.sb-classic.sret { min-height: 0; }
+.sb-classic.sret .sb-head { padding: 14px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.sb-classic.sret .sb-head > .sb-f { height: 44px; padding: 0 14px; gap: 12px; border-radius: 9px; }
+.sb-classic.sret .sb-head > .sb-f > span:first-child { margin-right: 0 !important; }
+@media (min-width: 701px) {
+  /* row 1: name, store, date · row 2: no., against bill, narration, outstanding */
+  .sb-classic.sret .sb-head > .sb-f.sb-f-name { flex: 0 0 calc(42% - 8px); order: 0 !important; }
+  .sb-classic.sret .sb-head > .sb-f.sb-f-store { flex: 1 1 calc(24% - 12px); order: 1 !important; }
+  .sb-classic.sret .sb-head > .sb-f.sb-f-date { flex: 1 1 calc(34% - 12px); order: 2 !important; }
+  .sb-classic.sret .sb-head > .sb-f.sb-f-no { order: 3 !important; }
+  .sb-classic.sret .sb-head > .sb-f.sb-f-against { order: 4 !important; }
+  .sb-classic.sret .sb-head > .sb-f:not(.sb-f-name):not(.sb-f-store):not(.sb-f-date):not(.sb-f-no):not(.sb-f-against):not(.sb-f-out) { order: 5 !important; }
+  .sb-classic.sret .sb-head > .sb-f.sb-f-out { order: 6 !important; }
+}
+.sb-classic.sret .sb-f-out input { font-weight: 600; }
+
+/* items heading: a slim bar (the % / ₹ switch already sits in the Dis column) */
+.sb-classic.sret .sb-lines-bar { display: flex; align-items: center; padding: 10px 16px; margin: 0; background: var(--surface-1); border: 0; }
+.sb-classic.sret .sb-lines-bar h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.sb-classic.sret .sb-lines-bar .sb-lines-tools { display: none; }
+.sb-classic.sret .sb-grid { flex: none !important; overflow: visible !important; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border-strong); }
+.sb-classic.sret .sb-grid thead { position: static !important; }
+.sb-classic.sret .sb-grid table { min-width: 0; }
+
+/* panels: item details · party · summary */
+.sb-classic.sret .sof-panels { grid-template-areas: 'a pa sum' !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 360px) !important; gap: 12px; padding: 14px 16px !important; background: var(--surface-2); }
+.sb-classic.sret .sof-p-pa { grid-area: pa; align-self: stretch; }
+.sb-classic.sret .sof-panels .pof-sec { border: 1px solid var(--border); border-radius: 12px; box-shadow: none; padding: 14px 16px; background: var(--surface-1); }
+.sb-classic.sret .sof-panels .pof-sec-head { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.sb-classic.sret .sof-panels .pof-sec-head h3 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.sb-classic.sret .sdt-dl { margin: 0; display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 8px 12px; font-size: 13px; }
+.sb-classic.sret .sdt-dl dt { color: var(--text-muted); }
+.sb-classic.sret .sdt-dl dd { margin: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-classic.sret .sof-p-sum > div { font-size: 13px !important; gap: 6px !important; }
+@media (max-width: 1100px) { .sb-classic.sret .sof-panels { grid-template-areas: 'a pa' 'sum sum' !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; } }
+@media (max-width: 700px) { .sb-classic.sret .sof-panels { grid-template-areas: 'a' 'pa' 'sum' !important; grid-template-columns: minmax(0, 1fr) !important; } }
+
+/* footer */
+.sb-classic.sret .pof-page-foot { padding: 12px 16px; border-top: 1px solid var(--border); background: var(--surface-1); border-radius: 0 0 14px 14px; }
+.sb-classic.sret .pof-page-foot .btn { height: 40px; border-radius: 10px; }
+.sb-classic.sret .pof-page-foot .btn-primary { padding: 0 22px; font-weight: 650; background: var(--status-good); border-color: var(--status-good); box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--status-good) 60%, transparent); }
+.sb-classic.sret .pof-page-foot .btn-primary:disabled { opacity: .5; box-shadow: none; }
+.sb-classic.sret .sof-panels .muted-sm { font-size: 13px; line-height: 1.5; }
+@media (max-width: 900px) {
+  .sb-classic.sret .sb-grid { overflow-x: auto !important; }
+  .sb-classic.sret .sb-grid table { min-width: 1040px; }
+  .sb-classic.sret .pof-page-foot { flex-wrap: wrap; row-gap: 10px; }
+  .sb-classic.sret .pof-page-foot .btn-primary { flex: 1 1 100%; }
+}
+/* sale return item picker: the sales order's dropdown, sitting flat in the cell */
+.sb-classic.sret .sb-grid td .ss-btn { width: 100%; height: 31px !important; min-height: 0 !important; padding: 0 10px !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; font-size: 13.5px; }
+.sb-classic.sret .sb-grid td .ss-btn:focus, .sb-classic.sret .sb-grid td .ss-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--brand) !important; outline: 0; }
+.sb-classic.sret .sb-grid td .ss-pop { width: 420px; max-width: 90vw; }
+
+/* ── Stock issue, classic sheet (shares the sale return's .sret look). Fields unchanged. ── */
+.sb-classic.sstk > .pof-tab { display: none; }
+.sb-classic.sstk .sb-lines-bar h3.pof-tab { display: block; padding: 0; margin: 0; border-radius: 0; background: none; color: var(--text-primary); font-size: 14px; font-weight: 700; }
+.sb-classic.sstk .sb-lines-bar h3.pof-tab svg { display: none; }
+.sb-classic.sstk .sof-panels { grid-template-areas: 'it a sum' !important; }
+.sb-classic.sstk .sof-p-it { grid-area: it; align-self: stretch; }
+.sb-classic.sstk .sb-f-out input { text-align: right; }
+.sb-classic.sret .sb-grid td[data-label="Unit"] .ss-pop { left: auto; right: 0; width: 170px; }
+@media (max-width: 1100px) { .sb-classic.sstk .sof-panels { grid-template-areas: 'it a' 'sum sum' !important; } }
+@media (max-width: 700px) { .sb-classic.sstk .sof-panels { grid-template-areas: 'it' 'a' 'sum' !important; } }
+
+/* Sales order summary: one clean column like the sale return: totals, then the net box; the tax split only once there is GST. */
+.sb-classic.sof .sof-p-sum .pof-sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.sb-classic.sof .sof-p-sum .pos-basis { height: auto; max-width: 100%; padding: 3px 10px; line-height: 1.35; font-size: 11px !important; white-space: normal; }
+.sb-classic.sof .sof-p-sum .pos-body { display: flex !important; flex-direction: column-reverse; gap: 12px; }
+.sb-classic.sof .sof-p-sum .pos-left:has(.pos-none) { display: none; }
+.sb-classic.sof .sof-p-sum .pos-left { gap: 8px; }
+.sb-classic.sof .sof-p-sum .pos-words p { font-size: 12px; font-style: italic; color: var(--text-secondary); }
+.sb-classic.sof .sof-p-sum .pos-tax th, .sb-classic.sof .sof-p-sum .pos-tax td { padding: 5px 10px !important; font-size: 12px; }
+.sb-classic.sof .sof-p-sum .pos-sum { grid-template-columns: 1fr auto; border: 0; border-radius: 0; overflow: visible; font-size: 13px; }
+.sb-classic.sof .sof-p-sum .pos-sum dt, .sb-classic.sof .sof-p-sum .pos-sum dd { padding: 4px 0; border-top: 0; background: transparent; }
+.sb-classic.sof .sof-p-sum .pos-sum dt { color: var(--text-secondary); }
+.sb-classic.sof .sof-p-sum .pos-sum dd { font-weight: 600; }
+.sb-classic.sof .sof-p-sum .pos-sum .pos-strong { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--border); background: transparent; color: var(--text-primary); }
+.sb-classic.sof .sof-p-sum .pos-sum .is-off { display: none; }
+.sb-classic.sof .sof-p-sum .pos-sum .pos-grand { margin-top: 10px; padding: 12px 14px; background: var(--brand); color: #fff !important; }
+.sb-classic.sof .sof-p-sum .pos-sum dt.pos-grand { display: flex; align-items: center; border-radius: 10px 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.sb-classic.sof .sof-p-sum .pos-sum dd.pos-grand { border-radius: 0 10px 10px 0; font-size: 17px; font-weight: 700; }
+.sb-classic.sof .sof-p-sum .pos-body { align-items: stretch !important; }
+.sb-classic.sof .sof-p-sum .pos-sum, .sb-classic.sof .sof-p-sum .pos-left { width: 100%; align-self: stretch; }
+
+/* Sale bill: footer bar like the sales order's (total, why-not-yet, save). */
+.sb-classic .sb-page-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--border); background: var(--surface-1); border-radius: 0 0 14px 14px; }
+.sb-classic .sb-page-total { font-size: 13.5px; color: var(--text-secondary); }
+.sb-classic .sb-page-total b { margin-left: 6px; font-size: 17px; font-weight: 750; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.sb-classic .sb-foot-hint { font-size: 12.5px; color: var(--text-muted); }
+.sb-classic .sb-foot-ok { font-size: 12.5px; font-weight: 600; color: var(--status-good); }
+.sb-classic .sb-foot-gap { flex: 1; }
+.sb-classic .sb-page-foot .btn { height: 40px; border-radius: 10px; }
+.sb-classic .sb-page-foot .sb-save-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 22px; font-weight: 650; color: #fff;
+  background: var(--status-good) !important; border-color: var(--status-good) !important;
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--status-good) 60%, transparent);
+}
+.sb-classic .sb-page-foot .sb-save-btn:disabled { opacity: .5; box-shadow: none; }
+@media (max-width: 700px) { .sb-classic .sb-page-foot .sb-save-btn { flex: 1 1 100%; justify-content: center; } }
+
+/* Sale bill item cell: the sales order's dropdown, flat in the cell; one line only */
+.sb-classic:not(.sof):not(.sret) .sb-grid td.sb-c-item .ss-btn { width: 100%; height: 31px !important; min-height: 0 !important; padding: 0 10px !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; font-size: 13.5px; }
+.sb-classic:not(.sof):not(.sret) .sb-grid td.sb-c-item .ss-btn:focus, .sb-classic:not(.sof):not(.sret) .sb-grid td.sb-c-item .ss-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--brand) !important; outline: 0; }
+.sb-classic .sb-grid td .ss-val small { display: none; }
+.sb-classic .sb-grid td.sb-c-item:has(.ss) .sb-code { display: none; }
+.sb-classic:not(.sof):not(.sret) .sb-grid td.sb-c-item .ss-pop { width: 440px; max-width: 90vw; }
+
+/* Purchase order on the classic sheet (same family as the sales order). */
+.sb-classic.pof > .pof-tab { display: none; }
+.sb-classic.pof .sof-items > .pof-sec-head h3.pof-tab { display: block; padding: 0; margin: 0; border-radius: 0; background: none; color: var(--text-primary); font-size: 14px; font-weight: 700; }
+.sb-classic.pof .sof-items > .pof-sec-head h3.pof-tab svg { display: none; }
+.sb-classic.pof .pos-items .sb-grid { padding: 0; }
+.sb-classic.pof .sb-grid td.pos-c-date input { height: 31px !important; padding: 0 8px !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
+.sb-classic.pof .sb-grid td.pos-c-date input:focus { box-shadow: inset 0 0 0 2px var(--brand) !important; }
+@media (min-width: 701px) {
+  .sb-classic.pof .sb-head > .sb-f.sof-cust:not(.sb-f-name) { flex: 1 1 calc(25% - 12px); order: 2 !important; }
+}
+.sb-classic.pof .sb-head .sb-f .ss { flex: 1; min-width: 0; }
+.sb-classic.pof .sb-head .sb-f .ss-btn, .sb-classic.pof .sb-head .sb-f .ss-btn:focus, .sb-classic.pof .sb-head .sb-f .ss-btn:focus-visible { min-height: 32px; padding: 0 2px; border: 0 !important; background: transparent !important; box-shadow: none !important; outline: 0 !important; font-size: 13.5px; }
+.sb-classic.pof .sb-head .sb-f .ss-ph, .sb-classic.pof .sb-head .sb-f .ss-val { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sb-classic.pof .sb-grid th.sof-c-disc { min-width: 92px; }
+.sb-classic.pof .sb-grid th.sb-c-rate { min-width: 96px; }
+.sb-classic.pof .sb-grid th.sb-c-item { min-width: 170px; }
+.sb-classic.pof .sb-grid th.sof-c-desc { min-width: 150px; }
+.sb-classic.pof .sb-grid td .ss-ph, .sb-classic.pof .sb-grid td .ss-val { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 1199px) { .sb-classic.pof .sb-grid table { min-width: 1080px; } }
+
+/* Purchase order header: four fields up front, the rest behind a small arrow. */
+@media (min-width: 701px) {
+  .sb-classic.pof .sb-head > .sb-f:not(.sb-f-name):not(.sb-f-date) { flex: 0 1 calc(25% - 9px); min-width: 180px; }
+  .sb-classic.pof .sb-head > .pof-more { order: 2; }
+  .sb-classic.pof .sb-head > .pof-break { order: 2; flex: 0 0 100%; height: 0; margin-top: -10px; }
+}
+.sb-classic.pof .sb-head > .sb-f.sb-f-billno ~ .pof-more, .sb-classic.pof .pof-more { align-self: center; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-1); color: var(--text-secondary); cursor: pointer; }
+.sb-classic.pof .pof-more:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
+.sb-classic.pof .pof-more:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.sb-classic.pof .pof-more svg { transition: transform .15s; }
+.sb-classic.pof .pof-more.is-open { color: var(--brand); border-color: var(--brand); }
+.sb-classic.pof .pof-more.is-open svg { transform: rotate(180deg); }
+.sb-classic.pof .pof-more.is-bad { border-color: var(--status-bad, #d92d20); color: var(--status-bad, #d92d20); }
+@media (max-width: 700px) { .sb-classic.pof .pof-more { justify-self: center; grid-column: 1 / -1; } .sb-classic.pof .pof-break { display: none; } }
+
+/* Purchase bill on the classic sheet: supplier + date, then the bill's own fields. */
+.sb-classic.spur > .pof-tab { display: none; }
+.sb-classic.spur .sb-lines-bar h3.pof-tab { display: block; padding: 0; margin: 0; border-radius: 0; background: none; color: var(--text-primary); font-size: 14px; font-weight: 700; }
+.sb-classic.spur .sb-lines-bar h3.pof-tab svg { display: none; }
+@media (min-width: 701px) {
+  .sb.sb-classic.sret.spur .sb-head > .sb-f { flex: 1 1 calc(20% - 10px); min-width: 170px; order: 3 !important; }
+  .sb.sb-classic.sret.spur .sb-head > .sb-f.sb-f-name { flex: 0 0 calc(58% - 6px); order: 0 !important; }
+  .sb.sb-classic.sret.spur .sb-head > .sb-f.sb-f-date { flex: 1 1 calc(42% - 6px); order: 1 !important; }
+  .sb.sb-classic.sret.spur .sb-head > .sb-f.sb-f-no { order: 2 !important; }
+  .sb.sb-classic.sret.spur .sb-head > .sb-f.sb-f-store:not(#_) { order: 6 !important; }
+  .sb.sb-classic.sret.spur .sb-head > .sb-f:not(#_):has(input[aria-label="Narration"]) { order: 7 !important; flex-basis: 100%; }
+}
+.sb-classic.spur .sof-panels { grid-template-areas: 'it a pa sum' !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 340px) !important; }
+.sb-classic.spur .sof-p-it { grid-area: it; align-self: stretch; }
+@media (max-width: 1280px) { .sb-classic.spur .sof-panels { grid-template-areas: 'it a' 'pa sum' !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; } }
+@media (max-width: 700px) { .sb-classic.spur .sof-panels { grid-template-areas: 'it' 'a' 'pa' 'sum' !important; grid-template-columns: minmax(0, 1fr) !important; } }
+@media (min-width: 701px) and (max-width: 1400px) {
+  .sb.sb-classic.sret.spur .sb-head > .sb-f:not(.sb-f-name):not(.sb-f-date) { flex-basis: calc(33.333% - 10px); }
+}
+.sb-classic.spur .sb-grid td .ss-ph, .sb-classic.spur .sb-grid td .ss-val { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* The spare row under the last line stays blank until it is clicked into. */
+.sb-classic.sof .sb-grid tr.is-spare:not(:focus-within) > td:not(.sb-c-sr) { color: transparent; }
+.sb-classic.sof .sb-grid tr.is-spare:not(:focus-within) > td:not(.sb-c-sr) > * { opacity: 0; }
+
+/* Purchase bill: Item details, Supplier, then the summary (Bill details is off for now). */
+.sb-classic.spur .sof-panels { grid-template-areas: 'it pa sum' !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 340px) !important; }
+@media (max-width: 1100px) { .sb-classic.spur .sof-panels { grid-template-areas: 'it pa' 'sum sum' !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; } }
+@media (max-width: 700px) { .sb-classic.spur .sof-panels { grid-template-areas: 'it' 'pa' 'sum' !important; grid-template-columns: minmax(0, 1fr) !important; } }
+
+/* Purchase return on the classic sheet: Item details, Supplier, then the summary. */
+.sb-classic.sprt > .pof-tab { display: none; }
+.sb-classic.sprt .sb-lines-bar h3.pof-tab { display: block; padding: 0; margin: 0; border-radius: 0; background: none; color: var(--text-primary); font-size: 14px; font-weight: 700; }
+.sb-classic.sprt .sb-lines-bar h3.pof-tab svg { display: none; }
+.sb-classic.sprt .sof-panels { grid-template-areas: 'it pa sum' !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 340px) !important; }
+.sb-classic.sprt .sof-p-it { grid-area: it; align-self: stretch; }
+.sb-classic.sprt .sb-grid td .ss-ph, .sb-classic.sprt .sb-grid td .ss-val { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 1100px) { .sb-classic.sprt .sof-panels { grid-template-areas: 'it pa' 'sum sum' !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; } }
+@media (max-width: 700px) { .sb-classic.sprt .sof-panels { grid-template-areas: 'it' 'pa' 'sum' !important; grid-template-columns: minmax(0, 1fr) !important; } }

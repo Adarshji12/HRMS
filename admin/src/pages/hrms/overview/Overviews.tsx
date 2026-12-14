@@ -25,17 +25,6 @@ function daysAgo(n: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function Head({ title, sub }: { title: string; sub: string }) {
-  return (
-    <header className="page-head">
-      <div>
-        <h1>{title}</h1>
-        <p>{sub}</p>
-      </div>
-    </header>
-  )
-}
-
 /* ------------------------------------------------------------ Time & Work -- */
 
 interface RangeSummary {
@@ -63,10 +52,8 @@ export function TimeOverview() {
   const q = useQuery<RangeSummary>(`ov-time:${start}`, () =>
     api.get<RangeSummary>(`/admin/reports/summary?start=${start}&end=${end}`),
   )
-  const sub = 'The last seven days at a glance.'
-
-  if (q.error) return <><Head title="Time & Work" sub={sub} /><ErrorNote>{q.error}</ErrorNote></>
-  if (q.loading || !q.data) return <><Head title="Time & Work" sub={sub} /><Loading /></>
+  if (q.error) return <ErrorNote>{q.error}</ErrorNote>
+  if (q.loading || !q.data) return <Loading />
 
   const { totals, daily, top_apps } = q.data
   const peak = Math.max(1, ...daily.map((d) => d.tracked_s))
@@ -74,7 +61,6 @@ export function TimeOverview() {
 
   return (
     <>
-      <Head title="Time & Work" sub={sub} />
       <div className="grid grid-tiles ov-tiles">
         <StatTile label="Tracked this week" value={hm(Math.round(totals.tracked_s / 60))}
           meta={`${worked} of ${daily.length} days had activity`} />

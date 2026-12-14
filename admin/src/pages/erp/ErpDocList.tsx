@@ -119,14 +119,14 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
   }
 
   return (
-    <div className="sl">
+    <div className={`sl${kind !== 'quotation' ? ' sl-pro' : ''}`}>
       <div className="sl-bar">
         <h1 className="sl-title">{word}</h1>
         <label className="sl-search">
           <IconSearch size={15} />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="No. or party" aria-label={`Search ${word}`} />
         </label>
-        <span className="sl-total">Total no. of {noun}: {shown.length}</span>
+        <span className="sl-total">Total no. of {noun}: <b>{shown.length}</b></span>
         <div className="sl-tools">
           <button type="button" className={`sl-btn${filtersOpen ? ' is-on' : ''}`} onClick={() => setFiltersOpen(true)}>
             <IconFilter size={14} /> Filters{dateChanged && <span className="sl-count">1</span>}
@@ -172,12 +172,12 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
         </section>
       </div>
 
-      <div className="sl-keys">
+      {kind === 'quotation' && <div className="sl-keys">
         <span><kbd>↑</kbd><kbd>↓</kbd> Move</span>
         <span><kbd>Enter</kbd> Open</span>
         {canNew && <span><kbd>F2</kbd> New</span>}
         <span><kbd>PgUp</kbd> / <kbd>PgDn</kbd> Page {safePage + 1} of {pages}</span>
-      </div>
+      </div>}
 
       {filtersOpen && <DateFilter from={from} to={to} onClose={() => setFiltersOpen(false)} onApply={(f, t) => { setFrom(f); setTo(t); setFiltersOpen(false) }} />}
     </div>

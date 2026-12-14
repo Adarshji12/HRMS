@@ -27,12 +27,6 @@ export default function EmployeeTracking() {
   const go = (next: Tab) => setParams({ tab: next }, { replace: true })
   return (
     <div className="tk">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Employee Tracking</h1>
-          <p className="page-sub">Where the team is now, and the route they took on any day</p>
-        </div>
-      </div>
       <nav className="tk-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'route'} className={`tk-tab${tab === 'route' ? ' is-on' : ''}`} onClick={() => go('route')}>
           <IconPin size={15} /> Route History

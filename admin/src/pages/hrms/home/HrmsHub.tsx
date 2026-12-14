@@ -61,9 +61,9 @@ export default function HrmsHub() {
   const present = rows ? rows.filter((r) => r.status === 'present' || r.status === 'half_day').length : null
   const latest = [...(payruns.data ?? [])].sort((a, b) => b.period_year * 100 + b.period_month - (a.period_year * 100 + a.period_month))[0]
 
-  const modules = HRMS_NAV_ITEMS
-    .filter((i) => MODULES[i.to] && (!i.adminOnly || admin) && (!i.teamOnly || team))
-    .filter((i) => tab === 'all' || MODULES[i.to].tab === tab)
+  const visible = HRMS_NAV_ITEMS.filter((i) => MODULES[i.to] && (!i.adminOnly || admin) && (!i.teamOnly || team))
+  const count = (t: Tab) => visible.filter((i) => t === 'all' || MODULES[i.to].tab === t).length
+  const modules = visible.filter((i) => tab === 'all' || MODULES[i.to].tab === tab)
 
   /** The one real figure a card can carry, where there is one. */
   const metric = (to: string): [string, string] | null => {
@@ -76,49 +76,49 @@ export default function HrmsHub() {
   return (
     <div className="hh">
       <header className="hh-head">
-        <span className="hh-bar" aria-hidden />
-        <i className="hh-logo" aria-hidden><IconUsers size={22} /></i>
+        <i className="hh-logo" aria-hidden><IconUsers size={20} /></i>
         <div className="hh-title">
-          <div className="hh-pills"><span className="hh-pill is-brand">HRMS Suite</span><span className="hh-pill">{Object.keys(MODULES).length} Modules</span></div>
-          <h1>Human Resources</h1>
+          <h1>Human Resources <span className="hh-pill">{visible.length} modules</span></h1>
           <p>Attendance, payroll, expenses and the people processes that run every working day.</p>
         </div>
         <nav className="hh-tabs" aria-label="Module groups">
           {TABS.map(([k, label]) => (
             <button key={k} type="button" className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>
-              {label}{k === 'all' && <em>{Object.keys(MODULES).length}</em>}
+              {label}<em>{count(k)}</em>
             </button>
           ))}
         </nav>
       </header>
 
       <section className="hh-stats">
-        <Stat label="Total Headcount" value={employees.data ? people.length : '—'} icon={<IconUsers size={18} />} tone="blue" />
-        <Stat label="Present Today" value={present ?? '—'} note={rows ? `${present} / ${people.length} in` : undefined} icon={<IconClock size={18} />} tone="green" />
-        <Stat label="Pending Approvals" value={approvals.data ? approvals.data.total : '—'}
-          note={approvals.data ? `${approvals.data.leave} leave · ${approvals.data.expense} exp` : undefined} icon={<IconSheet size={18} />} tone="amber" />
-        <Stat label="Latest Payroll Run" value={latest ? `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][latest.period_month - 1]} ${latest.period_year}` : '—'}
-          note={latest?.status} icon={<IconSheet size={18} />} tone="teal" />
+        <Stat label="Total headcount" value={employees.data ? people.length : '—'} note="active" icon={<IconUsers size={17} />} tone="brand" />
+        <Stat label="Present today" value={present ?? '—'} note={rows ? `of ${people.length}` : undefined} icon={<IconClock size={17} />} tone="good" />
+        <Stat label="Pending approvals" value={approvals.data ? approvals.data.total : '—'}
+          note={approvals.data ? `${approvals.data.leave} leave · ${approvals.data.expense} expense` : undefined} icon={<IconSheet size={17} />} tone="warn" />
+        <Stat label="Latest payroll run" value={latest ? `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][latest.period_month - 1]} ${latest.period_year}` : '—'}
+          note={latest?.status} icon={<IconSheet size={17} />} tone="accent" />
       </section>
 
-      <div className="hh-sub"><span>HRMS Workspace Modules</span><span>Showing {modules.length} of {Object.keys(MODULES).length} modules</span></div>
-      <div className="hh-grid">
-        {modules.map((m) => {
-          const Icon = m.icon
-          const fig = metric(m.to)
-          return (
-            <Link key={m.to} to={admin && m.adminTo ? m.adminTo : m.to} className="hh-card">
-              <div className="hh-card-top">
-                <i className="hh-ic is-brand" aria-hidden><Icon size={18} /></i>
+      <section className="hh-panel">
+        <div className="hh-sub"><span>Modules</span><span>{modules.length} of {visible.length}</span></div>
+        <div className="hh-grid">
+          {modules.map((m) => {
+            const Icon = m.icon
+            const fig = metric(m.to)
+            return (
+              <Link key={m.to} to={admin && m.adminTo ? m.adminTo : m.to} className="hh-card">
+                <i className="hh-ic is-brand" aria-hidden><Icon size={17} /></i>
+                <div className="hh-card-body">
+                  <h3>{m.label}</h3>
+                  <p>{MODULES[m.to].text}</p>
+                  {fig && <span className="hh-chip"><b>{fig[1]}</b>{fig[0]}</span>}
+                </div>
                 <span className="hh-go" aria-hidden><IconChevronRight size={14} /></span>
-              </div>
-              <h3>{m.label}</h3>
-              <p>{MODULES[m.to].text}</p>
-              {fig && <div className="hh-card-foot"><span>{fig[0]}</span><b>{fig[1]}</b></div>}
-            </Link>
-          )
-        })}
-      </div>
+              </Link>
+            )
+          })}
+        </div>
+      </section>
     </div>
   )
 }

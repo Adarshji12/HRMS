@@ -230,7 +230,7 @@ export default function ErpSale() {
   }
   return (
     <CrmPage>
-      <div className="sl">
+      <div className="sl sl-pro">
         {!loaded ? <Loading /> : (
           <>
             {/* ------------------------------------------------------ toolbar -- */}
@@ -240,7 +240,7 @@ export default function ErpSale() {
                 <IconSearch size={15} />
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Bill no. or party" aria-label="Search bills" />
               </label>
-              <span className="sl-total">Total no. of bills: {rows.length}</span>
+              <span className="sl-total">Total no. of bills: <b>{rows.length}</b></span>
               <div className="sl-tools">
                 <button type="button" className={`sl-btn${filtersOpen ? ' is-on' : ''}`} aria-pressed={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
                   <IconFilter size={14} /> Filters{(activeFilters > 0 || from !== firstOfMonth() || to !== todayISO()) && <span className="sl-count">{activeFilters + (from !== firstOfMonth() || to !== todayISO() ? 1 : 0)}</span>}
@@ -277,6 +277,10 @@ export default function ErpSale() {
                 <tbody>
                   {list.loading && !list.data ? (
                     <tr><td colSpan={columns.visible.length} className="sl-empty"><Loading /></td></tr>
+                  ) : shown.length === 0 ? (
+                    <tr><td colSpan={columns.visible.length} className="sl-empty">
+                      <b>No bills in this period.</b>{biller ? <> Press <kbd>F2</kbd> or Create to make a new bill.</> : null}
+                    </td></tr>
                   ) : shown.map((i, index) => (
                     <tr
                       key={i.id}
@@ -327,12 +331,6 @@ export default function ErpSale() {
               </section>
             </div>
 
-            <div className="sl-keys">
-              <span><kbd>↑</kbd><kbd>↓</kbd> Move</span>
-              <span><kbd>Enter</kbd> Open bill</span>
-              {biller && <span><kbd>F2</kbd> New bill</span>}
-              <span><kbd>PgUp</kbd> / <kbd>PgDn</kbd> Page {safePage + 1} of {pages}</span>
-            </div>
           </>
         )}
       </div>

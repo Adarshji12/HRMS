@@ -10,7 +10,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconCard, IconCheck, IconClose, IconDownload, IconFilter, IconEdit, IconMail, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash } from '../../components/Icons'
+import { IconCard, IconCheck, IconChevronDown, IconClose, IconDownload, IconFilter, IconEdit, IconMail, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash } from '../../components/Icons'
 import { CONDITIONS, erp, erpError, qtyText, rupees, type Item, type Ledger, type PurchaseOrder } from './api'
 import {
   DateText, DecideBar, Dialog, ErpPage, ErpState, Field,
@@ -371,10 +371,12 @@ export function priceLine(l: PoLine) {
 /** The order's lines: pick from the Item Master (searchable) and the
  *  description, HSN/SAC, unit, purchase rate and GST fill themselves in;
  *  anything can still be typed over, or a line written by hand. */
-export function PoItems({ lines, onChange, items, company, sell, minDate, grid }: {
+export function PoItems({ lines, onChange, items, company, sell, minDate, grid, onActive }: {
   lines: PoLine[]; onChange: (lines: PoLine[]) => void; items: Item[]; company: string
   /** The invoice's spreadsheet look: flat cells, one grid. */
   grid?: boolean
+  /** Tells the page which line is being worked on (for the Item details panel). */
+  onActive?: (key: string) => void
   /** The order's date: no line is wanted before it. */
   minDate?: string
   /** A sales document: sale price and sales GST, sellable items only. */
@@ -405,7 +407,7 @@ export function PoItems({ lines, onChange, items, company, sell, minDate, grid }
   const priced = lines.map(priceLine)
   const count = lines.filter((l) => l.item_id || l.description.trim()).length
 
-  if (grid) return <PoSheet lines={lines} onChange={onChange} options={options} items={items} sell={sell} company={company} minDate={minDate} />
+  if (grid) return <PoSheet lines={lines} onChange={onChange} options={options} items={items} sell={sell} company={company} minDate={minDate} onActive={onActive} />
 
   return (
     <section className="pof-sec poi">
@@ -477,14 +479,14 @@ export function PoItems({ lines, onChange, items, company, sell, minDate, grid }
 }
 
 const unitOptions = (cur: string): PickOption[] => [...(cur && !PO_UNITS.includes(cur) ? [cur] : []), ...PO_UNITS].map((u) => ({ value: u, label: u }))
-const PO_MIN_ROWS = 4
+const PO_MIN_ROWS = 8
 const PO_GST = ['0', '5', '12', '18', '28']
 
 /** The order's items as a sheet, in the family of the sale bill and the sales
  *  order: one row a line, and a fresh row appears once the last one is used. */
-function PoSheet({ lines, onChange, options, items, sell, company, minDate }: {
+function PoSheet({ lines, onChange, options, items, sell, company, minDate, onActive }: {
   lines: PoLine[]; onChange: (lines: PoLine[]) => void; options: PickOption[]; items: Item[]
-  sell?: boolean; company: string; minDate?: string
+  sell?: boolean; company: string; minDate?: string; onActive?: (key: string) => void
 }) {
   const used = (l: PoLine) => Boolean(l.item_id || l.description.trim())
   const tail = useRef(blankPoLine())
@@ -541,7 +543,7 @@ function PoSheet({ lines, onChange, options, items, sell, company, minDate }: {
               const dateBad = Boolean(l.expected_date && minDate && l.expected_date < minDate)
               const gst = String(Number(l.gst_percent))
               return (
-                <tr key={l.key} className={l.key === activeKey ? 'is-active' : undefined} onFocusCapture={() => setActiveKey(l.key)}>
+                <tr key={l.key} className={[l.key === activeKey ? 'is-active' : '', !on && n > 0 ? 'is-spare' : ''].filter(Boolean).join(' ') || undefined} onFocusCapture={() => { setActiveKey(l.key); onActive?.(l.key) }}>
                   <td className="sb-c-sr" data-label="Sr">{n + 1}</td>
                   <td className="sb-c-item" data-label="Item name">
                     <SearchSelect label={`Item, line ${n + 1}`} value={l.item_id} onChange={(v) => pick(l.key, v)} options={options} clearable
@@ -578,14 +580,8 @@ function PoSheet({ lines, onChange, options, items, sell, company, minDate }: {
                 </tr>
               )
             })}
-            {count === 0 && (
-              <tr className="sb-hint"><td className="sb-c-sr" /><td colSpan={11}>
-                <b>Start the order:</b> search an item in row 1 and pick it — description, HSN, unit, rate and GST fill in.
-                For a line that is not in the item list, type it under <b>Description</b>.
-              </td></tr>
-            )}
-            {Array.from({ length: Math.max(0, PO_MIN_ROWS - rows.length - (count === 0 ? 1 : 0)) }, (_, i) => (
-              <tr key={`pad-${i}`} className="sb-pad"><td className="sb-c-sr" /><td colSpan={11} /></tr>
+            {Array.from({ length: Math.max(0, PO_MIN_ROWS - rows.length) }, (_, i) => (
+              <tr key={`pad-${i}`} className="sb-pad">{Array.from({ length: 12 }, (_, c) => <td key={c} />)}</tr>
             ))}
           </tbody>
         </table>
@@ -702,6 +698,8 @@ const termOptions = (list: string[], current: string): PickOption[] =>
   [...(current && !list.includes(current) ? [current] : []), ...list].map((t) => ({ value: t, label: t }))
 const PAY_TERMS = ['Advance', '15 days', '30 days', '45 days', '60 days', 'Against delivery']
 
+/** Header fields always on show; the others sit behind "More details". */
+const PO_MAIN_FIELDS = ['vendor_id', 'order_date', 'po_number', 'expected_date']
 const PO_SECTIONS: FieldSection[] = [
   { id: 'header', label: 'Order details' },
 ]
@@ -758,6 +756,8 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
     expected_date: l.expected_date ?? '',
   })) : [blankPoLine()])
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [activeLine, setActiveLine] = useState<string | null>(null)
+  const [moreOpen, setMoreOpen] = useState(Boolean(readOnly))
   /* Set once the server has the order. A later step failing (an attachment, the
      submit) must not make the next click create a second order. */
   const [stored, setStored] = useState<PurchaseOrder | null>(null)
@@ -804,7 +804,7 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
   const missing = Object.keys(emptyField).some((k) => fm(k) === 'mandatory' && emptyField[k])
   const fieldNodes: Record<string, ReactNode> = {
     vendor_id: (
-      <div className="sb-f c5 sof-cust">
+      <div className="sb-f c5 sof-cust sb-f-name">
         <span>Party <b className="pof-req">*</b></span>
         <input readOnly aria-label="Party" value={ledger?.name ?? (head.vendor_id ? po?.vendor_name ?? '' : '')} placeholder="Select supplier…" style={{ cursor: 'pointer' }}
           onClick={() => setPickerOpen(true)} onFocus={() => !head.ledger_id && !head.vendor_id && setPickerOpen(true)}
@@ -818,7 +818,7 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
       </div>
     ),
     order_date: fm('order_date') !== 'hide' && (
-      <label className="sb-f c2">
+      <label className="sb-f c2 sb-f-date">
         <span>Date{star('order_date')}</span>
         <input type="date" value={head.order_date} max={todayISO()} aria-label="PO date" onChange={(e) => set('order_date', e.target.value)} />
       </label>
@@ -871,8 +871,9 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
       </label>
     ),
   }
-  const fieldsOf = (section: string) =>
-    fields.orderOf(section).map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)
+  // Party, date, number and expected date show at once; the rest open from "More details".
+  const extraKeys = fields.orderOf('header').filter((k) => !PO_MAIN_FIELDS.includes(k) && Boolean(fieldNodes[k]))
+  const extraMissing = extraKeys.some((k) => fm(k) === 'mandatory' && emptyField[k])
   const problem = !head.ledger_id && !head.vendor_id ? 'Choose a party to begin'
     : !filled.length ? 'Add at least one item'
       : linesBad ? 'Each item needs a quantity above 0, a rate and a discount of 100 % or less'
@@ -911,7 +912,7 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
 
   const total = lines.reduce((t, l) => t + priceLine(l).amount, 0) + Number(head.freight || 0) + Number(head.other_charges || 0)
   return (
-    <div className={`sb sb-themed sof${readOnly ? ' sb-viewonly' : ''}`}>
+    <div className={`sb sb-classic sof pof${readOnly ? ' sb-viewonly' : ''}`}>
       <div className="sb-bar">
         <span className="sb-bar-icon" aria-hidden><IconSheet size={17} /></span>
         <div className="sb-bar-text">
@@ -931,7 +932,16 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
 
       <div className="pof-tab"><IconSheet size={15} /> Order information</div>
       <div className="sb-head sof-head pof-head4">
-        {fieldsOf('header')}
+        {fields.orderOf('header').filter((k) => PO_MAIN_FIELDS.includes(k)).map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)}
+        {extraKeys.length > 0 && (
+          <button type="button" className={`pof-more${moreOpen ? ' is-open' : ''}${extraMissing ? ' is-bad' : ''}`} aria-expanded={moreOpen}
+            aria-label={moreOpen ? 'Hide more details' : 'Show more details'}
+            title={extraMissing ? 'A required field is in here' : moreOpen ? 'Hide more details' : 'More details'} onClick={() => setMoreOpen((o) => !o)}>
+            <IconChevronDown size={16} />
+          </button>
+        )}
+        {moreOpen && <span className="pof-break" aria-hidden />}
+        {moreOpen && extraKeys.map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)}
         <datalist id="pof-pay">{PAY_TERMS.map((t) => <option key={t} value={t} />)}</datalist>
         <datalist id="pof-del">{DELIVERY_TERMS.map((t) => <option key={t} value={t} />)}</datalist>
       </div>
@@ -946,9 +956,39 @@ function PoForm({ po, onClose, onSaved, onShowAll, readOnly, onEdit }: {
         </div>
       )}
 
-      <PoItems grid lines={lines} onChange={setLines} items={itemList} company={head.company} minDate={head.order_date} />
+      <PoItems grid lines={lines} onChange={setLines} items={itemList} company={head.company} minDate={head.order_date} onActive={setActiveLine} />
 
-      <div className="sof-panels is-po is-so">
+      <div className="sof-panels is-po is-so no-ab">
+        <section className="pof-sec sof-p-it">
+          <header className="pof-sec-head"><h3>Item details</h3></header>
+          {(() => {
+            const line = filled.find((l) => l.key === activeLine) ?? filled[filled.length - 1]
+            if (!line) return <p className="sof-p-note">Move to an item row to see its stock and rates.</p>
+            const it = line.item_id ? (items.data ?? []).find((i) => i.id === line.item_id) : undefined
+            return (
+              <dl className="sof-p-dl">
+                <dt>Item</dt><dd title={line.description}>{it?.name ?? line.description}{it?.code && <small> ({it.code})</small>}</dd>
+                <dt>HSN / GST</dt><dd>{line.hsn_sac || '—'} · {Number(line.gst_percent || 0)}%</dd>
+                <dt>Stock</dt><dd>{it ? (it.is_stocked ? `${qtyText(it.available_qty)} ${it.uom}` : 'Not stocked') : 'Typed line'}</dd>
+                <dt>Rate from</dt><dd>{it ? `Purchase rate · ${rupees(it.standard_cost ?? 0)}` : 'Typed by hand'}</dd>
+              </dl>
+            )
+          })()}
+        </section>
+        <section className="pof-sec sof-p-pa">
+          <header className="pof-sec-head"><h3>Supplier</h3></header>
+          {ledger && vendor ? (
+            <dl className="sof-p-dl">
+              <dt>Name</dt><dd title={ledger.name}>{ledger.name}</dd>
+              <dt>GSTIN</dt><dd>{vendor.gstin || 'Unregistered'}</dd>
+              <dt>State</dt><dd>{vendor.state ? titleCase(vendor.state) : '—'}</dd>
+              <dt>Contact</dt><dd>{vendor.contact_name ?? '—'}{vendor.phone ? ` · ${vendor.phone}` : ''}</dd>
+              <dt>Credit</dt><dd>{vendor.payment_terms_days} days</dd>
+            </dl>
+          ) : head.vendor_id && po ? (
+            <dl className="sof-p-dl"><dt>Name</dt><dd title={po.vendor_name ?? undefined}>{po.vendor_name}</dd></dl>
+          ) : <p className="sof-p-note">No supplier chosen.</p>}
+        </section>
         <div className="sof-p-sum">
           <PoSummary lines={lines} freight={Number(head.freight || 0)} other={Number(head.other_charges || 0)}
             companyState={next.data?.company_state ?? null} vendorState={vendor?.state ?? null} vendorChosen={Boolean(vendor)} party="party" />

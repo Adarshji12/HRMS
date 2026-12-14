@@ -26,7 +26,7 @@ import type { IoColumn } from '../../components/ImportExport'
 import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import {
   ChainView, DateText, DecideBar, Dialog, ErpPage, ErpState,
-  Note, ReasonDialog, useAccess, useItems, useRun,
+  Note, ReasonDialog, SearchSelect, useAccess, useItems, useRun, type PickOption,
 } from './parts'
 
 type Tab = 'invoices' | 'to_bill' | 'credit_notes' | 'receipts' | 'ageing'
@@ -646,7 +646,7 @@ const partyLabel = (c: CustomerAccount) =>
     .filter(Boolean).join(' · ')
 
 const GST_RATES = ['0', '5', '12', '18', '28']
-const MIN_ROWS = 5
+const MIN_ROWS = 8
 
 /** The server's checks, so a wrong value is caught as it is typed. */
 const plate = (v: string) => v.replace(/[\s-]/g, '').toUpperCase()
@@ -866,7 +866,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   const [lines, setLines] = useState<BillLine[]>(seed?.lines ?? [blankBillLine()])
   /** The customer's sales orders still waiting to be billed, offered once the customer is chosen. */
   const [pendingOrders, setPendingOrders] = useState<SalesOrder[] | null>(null)
-  const [againstOrders, setAgainstOrders] = useState<string[]>([])
+  const [, setAgainstOrders] = useState<string[]>([])
   const [discMode, setDiscMode] = useState<DiscMode>(seed?.discMode ?? 'amt')
   const [discMode2, setDiscMode2] = useState<DiscMode>(seed?.discMode2 ?? 'pct')
   const [ratesIncl] = useState(false)
@@ -914,9 +914,18 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   // Only what the chosen store holds: a stocked item with none there is not offered. Services are not stocked, so stay.
   const heldHere = new Map<string, number>()
   ;(storeStock.data ?? []).filter((r) => r.condition === 'good').forEach((r) => heldHere.set(r.item_id, (heldHere.get(r.item_id) ?? 0) + Number(r.available_qty || 0)))
-  const sellable = (items.data ?? []).filter((i) => i.can_be_sold !== false)
-    .filter((i) => !storeStock.data || !i.is_stocked || (heldHere.get(i.id) ?? 0) > 0)
+  const saleItems = (items.data ?? []).filter((i) => i.can_be_sold !== false)
     .map((i) => (storeStock.data && i.is_stocked ? { ...i, available_qty: String(heldHere.get(i.id) ?? 0) } : i))
+  // Stocked items with nothing in this store still show in the list, greyed out, so the list is never mysteriously empty.
+  const noStock = new Set(saleItems.filter((i) => storeStock.data && i.is_stocked && (heldHere.get(i.id) ?? 0) <= 0).map((i) => i.id))
+  const billOptions: PickOption[] = saleItems.map((i) => ({
+    value: i.id, label: `${i.code} · ${i.name}`,
+    hint: [[i.make, i.model].filter(Boolean).join(' '), i.hsn_sac && `HSN ${i.hsn_sac}`,
+      `₹${Number(i.sale_price || 0).toLocaleString('en-IN')} / ${i.uom}`,
+      i.is_stocked && (noStock.has(i.id) ? 'Out of stock in this store' : `${qtyText(i.available_qty)} in stock`)].filter(Boolean).join(' · '),
+    tag: i.item_type === 'service' ? 'Service' : undefined,
+    disabled: noStock.has(i.id),
+  }))
   const codeOf = new Map((items.data ?? []).map((i) => [i.id, i.code]))
 
   // The grid always ends in one empty row to type into. It lives in state
@@ -1100,7 +1109,9 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
       } else if (e.key === 'F2') {
         e.preventDefault()
         const key = k.activeKey ?? k.rows[k.rows.length - 1].key
-        itemRefs.current[key]?.focus()
+        const el = itemRefs.current[key]
+        if (el) el.focus()
+        else document.querySelector<HTMLElement>(`tr[data-key="${key}"] td.sb-c-item .ss-btn`)?.focus()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -1163,7 +1174,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
     customer: (
       <>
         <label className="sb-f sb-f-name">
-          <span>Name</span>
+          <span>Name <kbd>F3</kbd></span>
           <button type="button" ref={customerRef} className="sb-party" aria-label="Party" onClick={() => setPickerOpen(true)}
             style={{ textAlign: 'left', width: '100%', font: 'inherit', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>
             {walkinMode ? (walkin ? `Walk-in · ${walkin.name}${walkin.mobile ? ` · ${walkin.mobile}` : ''}` : 'Walk-in Customer')
@@ -1232,7 +1243,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
   }
 
   const bill = (
-    <div className={`sb sb-themed${inline ? ' sb-page' : ''}`} onKeyDown={onNavKey}>
+    <div className={`sb sb-classic${inline ? ' sb-page' : ''}`} onKeyDown={onNavKey}>
       <div className="sb-bar">
         <span className="sb-bar-icon" aria-hidden><IconSheet size={17} /></span>
         <div className="sb-bar-text">
@@ -1258,41 +1269,8 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
         {fields.orderOf('head').map((key) => <Fragment key={key}>{headNodes[key]}</Fragment>)}
       </div>
 
-      {againstOrders.length > 0 && (
-        <div style={{ padding: '4px 0 8px' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--brand)', background: 'var(--brand-soft)', fontSize: 13 }}>
-            Against <b>{againstOrders.join(', ')}</b>
-            <button type="button" className="crm-icon-btn" aria-label="Not against these orders" title="Not against these orders"
-              onClick={() => { setAgainstOrders([]); setLines((ls) => ls.map((l) => ({ ...l, orderLine: undefined }))) }}>×</button>
-          </span>
-        </div>
-      )}
+      {/* The bill stays linked to its sales order(s); the "Against …" chip is not shown. */}
       {stockMsg && <div style={{ margin: '0 0 10px' }}><ErrorNote>{stockMsg}</ErrorNote></div>}
-      <div className="sb-lines-bar">
-        <h3>Items</h3>
-        <span className="sb-lines-tools">
-          <span className="sb-mini-seg" role="radiogroup" aria-label="Item entry">
-            {([['list', 'Item list'], ['manual', 'Manual']] as const).map(([m, label]) => (
-              <button key={m} type="button" role="radio" aria-checked={itemMode === m}
-                className={itemMode === m ? 'is-on' : ''} onClick={() => setItemMode(m)}
-                title={m === 'list' ? 'Pick from the item master: HSN, unit, rate and GST come from the item' : 'Type the line yourself, with no item lookup'}>
-                {label}
-              </button>
-            ))}
-          </span>
-          <label>Discount <span className="sb-mini-seg">
-            {(['pct', 'amt'] as const).map((m) => (
-              <button key={m} type="button" className={discMode === m ? 'is-on' : ''} onClick={() => setDiscMode(m)}>{m === 'pct' ? '%' : '₹'}</button>
-            ))}
-          </span></label>
-          <label>Discount 2 <span className="sb-mini-seg">
-            {(['pct', 'amt'] as const).map((m) => (
-              <button key={m} type="button" className={discMode2 === m ? 'is-on' : ''} onClick={() => setDiscMode2(m)}>{m === 'pct' ? '%' : '₹'}</button>
-            ))}
-          </span></label>
-        </span>
-      </div>
-
       <div className="sb-grid">
         <table>
           <thead>
@@ -1304,7 +1282,7 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
                   {([['list', 'Item list'], ['manual', 'Manual']] as const).map(([m, label]) => (
                     <button key={m} type="button" role="radio" aria-checked={itemMode === m}
                       className={itemMode === m ? 'is-on' : ''} onClick={() => setItemMode(m)}
-                      title={m === 'list' ? 'Pick from the item master — HSN, unit, rate and GST come from the item' : 'Type the line yourself — no item lookup'}>
+                      title={m === 'list' ? 'Pick from the item master: HSN, unit, rate and GST come from the item' : 'Type the line yourself, with no item lookup'}>
                       {label}
                     </button>
                   ))}
@@ -1341,16 +1319,27 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
             {rows.map((l, i) => {
               const m = isFilled(l) ? mathByKey.get(l.key) ?? billMath(l, discMode, billPct, false, discMode2, ratesIncl) : null
               return (
-                <tr key={l.key} className={l.key === activeKey ? 'is-active' : ''} onFocusCapture={() => setActiveKey(l.key)}>
+                <tr key={l.key} data-key={l.key} className={l.key === activeKey ? 'is-active' : ''} onFocusCapture={() => setActiveKey(l.key)}>
                   <td className="sb-c-sr" data-label="Sr">{i + 1}</td>
                   <td className="sb-c-item" data-label="Item name">
-                    <ItemPicker value={l.name} items={sellable} manual={itemMode === 'manual'}
-                      inputRef={(el) => { itemRefs.current[l.key] = el }}
-                      onText={(name) => setLine(l.key, { name, item_id: '' })}
-                      onPick={(it) => setLine(l.key, {
-                        item_id: it.id, name: it.name, hsn_sac: it.hsn_sac ?? '', uom: it.uom,
-                        rate: String(Number(it.sale_price)), gst_percent: String(Number(it.gst_percent)),
-                      })} />
+                    {itemMode === 'list' && (l.item_id || !l.name.trim()) ? (
+                      <SearchSelect label={`Item, line ${i + 1}`} value={l.item_id} options={billOptions} clearable
+                        placeholder="Search item name or code…" empty="No item matches. Switch to Manual to type it."
+                        onChange={(id) => {
+                          const it = saleItems.find((x) => x.id === id)
+                          if (it && !noStock.has(it.id)) setLine(l.key, {
+                            item_id: it.id, name: it.name, hsn_sac: it.hsn_sac ?? '', uom: it.uom,
+                            rate: String(Number(it.sale_price)), gst_percent: String(Number(it.gst_percent)),
+                          })
+                          else if (!id) setLine(l.key, { item_id: '', name: '' })
+                        }} />
+                    ) : (<ItemPicker value={l.name} items={saleItems} blocked={noStock} loading={items.loading} manual={itemMode === 'manual'}
+                        inputRef={(el) => { itemRefs.current[l.key] = el }}
+                        onText={(name) => setLine(l.key, { name, item_id: '' })}
+                        onPick={(it) => setLine(l.key, {
+                          item_id: it.id, name: it.name, hsn_sac: it.hsn_sac ?? '', uom: it.uom,
+                          rate: String(Number(it.sale_price)), gst_percent: String(Number(it.gst_percent)),
+                        })} />)}
                     {l.item_id && codeOf.get(l.item_id) && <span className="sb-code">{codeOf.get(l.item_id)}</span>}
                   </td>
                   <td className="sb-c-hsn" data-label="HSN / SAC"><input placeholder="8471" value={l.hsn_sac} inputMode="numeric" maxLength={8} onChange={(e) => setLine(l.key, { hsn_sac: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></td>
@@ -1381,20 +1370,29 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
                 </tr>
               )
             })}
-            {filled.length === 0 && (
-              <tr className="sb-hint"><td className="sb-c-sr" /><td colSpan={cessOn ? 12 : 11}>
-                <b>Start the bill:</b> type an item name or code in row 1 and pick it — HSN, unit, rate and GST fill in.
-                Switch to <b>Manual</b> for a line that is not in the item list.
-              </td></tr>
-            )}
-            {Array.from({ length: Math.max(0, MIN_ROWS - rows.length - (filled.length === 0 ? 1 : 0)) }, (_, i) => (
-              <tr key={`pad-${i}`} className="sb-pad"><td className="sb-c-sr" /><td colSpan={cessOn ? 12 : 11} /></tr>
+            {Array.from({ length: Math.max(0, MIN_ROWS - rows.length) }, (_, i) => (
+              <tr key={`pad-${i}`} className="sb-pad">{Array.from({ length: cessOn ? 13 : 12 }, (_, c) => <td key={c} />)}</tr>
             ))}
           </tbody>
         </table>
       </div>
-
       <div className="sb-foot">
+        <section className="sb-panel sb-item-panel">
+          <h4>Item details</h4>
+          {(() => {
+            const line = rows.find((r) => r.key === activeKey && isFilled(r)) ?? (filled.length ? filled[filled.length - 1] : null)
+            const it = line?.item_id ? saleItems.find((i) => i.id === line.item_id) : undefined
+            if (!line) return <p className="sb-empty-note">Move to an item row to see its stock and rate.</p>
+            return (
+              <dl>
+                <dt>Item</dt><dd title={line.name}>{line.name}{it?.code && <small> ({it.code})</small>}</dd>
+                <dt>HSN / GST</dt><dd>{line.hsn_sac || '—'} · {Number(line.gst_percent || 0)}%</dd>
+                <dt>Stock</dt><dd>{it ? (it.is_stocked ? `${qtyText(it.available_qty)} ${it.uom}` : 'Not stocked') : 'Manual line'}</dd>
+                <dt>Rate from</dt><dd>{it ? `Sale rate · ${rupees(it.sale_price)}` : 'Typed by hand'}</dd>
+              </dl>
+            )
+          })()}
+        </section>
         <section className="sb-panel">
           <h4><IconUser size={12} /> Party</h4>
           <dl>
@@ -1441,20 +1439,24 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
           {cessBad && <p className="error sb-error">A cess rate cannot be above 300%.</p>}
           {error && <p className="error sb-error">{error}</p>}
           {!transportOk && <p className="error sb-error">Check the vehicle / e-way bill number in More details.</p>}
-          {/* Why the buttons are greyed out, so a disabled Save bill is never a mystery. */}
-          {!(customerId || walkinMode) ? <p className="sb-warn">Choose the party first (F3) to save the bill.</p>
-            : filled.length === 0 ? <p className="sb-warn">Add at least one item to save the bill.</p>
-            : dueBad ? <p className="sb-warn">The due date cannot be before the bill date.</p>
-            : !discOk ? <p className="sb-warn">Check the discounts: one is above its limit, or its reason is missing.</p> : null}
-          <div className="sb-save">
-            {!inline && <button type="button" className="btn" onClick={onClose}>Cancel</button>}
-            <button type="button" className="btn sb-save-btn" disabled={busy || !ready} onClick={saveBill}
-              title="Save and post — the bill gets its number now">
-              {busy ? 'Saving…' : 'Save bill'} <kbd>Ctrl+S</kbd>
-            </button>
-          </div>
         </section>
       </div>
+
+      <footer className="sb-page-foot">
+        <span className="sb-page-total">Bill total <b>{rupees(net)}</b></span>
+        {/* Why the button is greyed out, so a disabled Save bill is never a mystery. */}
+        {!(customerId || walkinMode) ? <span className="sb-foot-hint">Choose the party first (F3) to save the bill.</span>
+          : filled.length === 0 ? <span className="sb-foot-hint">Add at least one item to save the bill.</span>
+          : dueBad ? <span className="sb-foot-hint">The due date cannot be before the bill date.</span>
+          : !discOk ? <span className="sb-foot-hint">Check the discounts: one is above its limit, or its reason is missing.</span>
+          : ready ? <span className="sb-foot-ok">Ready to save</span> : null}
+        <span className="sb-foot-gap" />
+        {!inline && <button type="button" className="btn" onClick={onClose}>Cancel</button>}
+        <button type="button" className="btn sb-save-btn" disabled={busy || !ready} onClick={saveBill}
+          title="Save and post — the bill gets its number now">
+          <IconCheck size={14} /> {busy ? 'Saving…' : 'Save bill'} <kbd>Ctrl+S</kbd>
+        </button>
+      </footer>
 
       {/* Preview is the print layout itself — what the customer will get —
           marked DRAFT until the bill is saved. */}
@@ -1482,9 +1484,12 @@ export function ManualInvoice({ onClose, onSaved, inline, onShowAll, invoice, co
 
 /** Item name cell: type to search items by code or name, arrows and Enter to
  *  pick; anything typed that is not an item stays as free text. */
-function ItemPicker({ value, items, onText, onPick, inputRef, manual }: {
+function ItemPicker({ value, items, blocked, loading, onText, onPick, inputRef, manual }: {
   value: string
   items: Item[]
+  /** Items with no stock in the chosen store: listed, greyed out, not pickable. */
+  blocked?: Set<string>
+  loading?: boolean
   onText: (text: string) => void
   onPick: (item: Item) => void
   inputRef: (el: HTMLInputElement | null) => void
@@ -1494,34 +1499,57 @@ function ItemPicker({ value, items, onText, onPick, inputRef, manual }: {
   const [open, setOpen] = useState(false)
   const [hi, setHi] = useState(0)
   const q = value.trim().toLowerCase()
-  const matches = manual ? [] : (q ? items.filter((i) => i.name.toLowerCase().includes(q) || i.code.toLowerCase().includes(q)) : items).slice(0, 8)
+  const found = manual ? [] : q ? items.filter((i) => i.name.toLowerCase().includes(q) || i.code.toLowerCase().includes(q)) : items
+  const options = found.filter((i) => !blocked?.has(i.id)).slice(0, 50)
+  const unavailable = found.filter((i) => blocked?.has(i.id)).slice(0, 20)
   function pick(item: Item) { onPick(item); setOpen(false) }
   return (
     <div className="sb-pick">
-      <input ref={inputRef} value={value} placeholder={manual ? 'Type item / service description…' : 'Type item name or code…'}
+      <input ref={inputRef} value={value} placeholder={manual ? 'Type item / service description…' : 'Type or pick an item…'}
         onChange={(e) => { onText(e.target.value); setOpen(true); setHi(0) }}
-        onFocus={() => setOpen(true)}
+        onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 120)}
         onKeyDown={(e) => {
-          if (!open || matches.length === 0) return
-          if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(h + 1, matches.length - 1)) }
+          if (manual) return
+          if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); return }
+          if (!open || options.length === 0) return
+          if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(h + 1, options.length - 1)) }
           if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)) }
-          if (e.key === 'Enter') { e.preventDefault(); pick(matches[hi]) }
+          if (e.key === 'Enter') { e.preventDefault(); pick(options[Math.min(hi, options.length - 1)]) }
           if (e.key === 'Escape') setOpen(false)
         }} />
-      {open && matches.length > 0 && (
-        <ul className="sb-pick-list" role="listbox">
-          {matches.map((it, i) => (
-            <li key={it.id} role="option" aria-selected={i === hi} className={i === hi ? 'is-hi' : ''}
+      {!manual && <span className="sb-pick-caret" aria-hidden>▾</span>}
+      {open && !manual && (
+        <div className="sb-pick-list" role="listbox">
+          <div className="sb-pick-head">
+            <span>{q ? `Items matching “${value.trim()}”` : 'Item list'}</span>
+            <small>{options.length} available{unavailable.length ? ` · ${unavailable.length} out of stock` : ''}</small>
+          </div>
+          {options.map((it, i) => (
+            <div key={it.id} role="option" aria-selected={i === hi} className={`sb-pick-opt${i === hi ? ' is-hi' : ''}`}
               onMouseDown={(e) => { e.preventDefault(); pick(it) }} onMouseEnter={() => setHi(i)}>
               <span><b>{it.name}</b><small>{it.code}{it.hsn_sac ? ` · HSN ${it.hsn_sac}` : ''}</small></span>
               <span className="sb-pick-meta">
                 {rupees(it.sale_price)}
-                <small>{it.is_stocked ? `${qtyText(it.available_qty)} ${it.uom}` : it.item_type}</small>
+                <small>{it.is_stocked ? `${qtyText(it.available_qty)} ${it.uom} in stock` : it.item_type}</small>
               </span>
-            </li>
+            </div>
           ))}
-        </ul>
+          {unavailable.map((it) => (
+            <div key={it.id} role="option" aria-disabled className="sb-pick-opt is-off" title="No stock in this store. Receive stock or choose another store."
+              onMouseDown={(e) => e.preventDefault()}>
+              <span><b>{it.name}</b><small>{it.code}{it.hsn_sac ? ` · HSN ${it.hsn_sac}` : ''}</small></span>
+              <span className="sb-pick-meta">{rupees(it.sale_price)}<small className="sb-pick-out">Out of stock in this store</small></span>
+            </div>
+          ))}
+          {found.length === 0 && (
+            <p className="sb-pick-empty">
+              {loading ? 'Loading items…'
+                : items.length === 0 ? <>No items in the item master yet. Add them in <b>Master → Item</b>, or switch to <b>Manual</b>.</>
+                : <>No item matches “{value.trim()}”. Switch to <b>Manual</b> to bill it as a typed line.</>}
+            </p>
+          )}
+        </div>
       )}
     </div>
   )

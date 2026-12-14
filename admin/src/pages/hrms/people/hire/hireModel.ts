@@ -306,16 +306,16 @@ export const STEPS: StepDef[] = [
 export type Errors = Partial<Record<string, string>>
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-/** A mobile number: ten digits starting 6–9 (with or without +91), or an international +number. */
+/** An Indian mobile: ten digits starting 6–9, with or without a leading +91 / 0. Numbers saved earlier with another
+ *  country code (+44…) still pass, so an existing employee can be edited without retyping theirs. */
 function phoneOk(raw: string): boolean {
-  const s = raw.replace(/[\s-]/g, '')
+  const s = raw.replace(/[\s()-]/g, '')
   if (!/^\+?\d+$/.test(s)) return false
-  if (s.startsWith('+91')) return /^\d{10}$/.test(s.slice(3))
-  if (s.startsWith('+')) return /^\+\d{8,15}$/.test(s)
-  if (s.length === 12 && s.startsWith('91')) return /^\d{10}$/.test(s.slice(2))
-  return /^\d{10}$/.test(s)
+  if (s.startsWith('+') && !s.startsWith('+91')) return /^\+\d{8,15}$/.test(s)
+  const d = s.replace(/^\+?91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '')
+  return /^[6-9]\d{9}$/.test(d)
 }
-const PHONE_MSG = 'Enter a valid 10-digit mobile number.'
+const PHONE_MSG = 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.'
 /** India's PIN is six digits and never starts with 0; other countries keep the loose rule. */
 const pinOk = (pin: string, country: string) =>
   !country || country.toUpperCase() === 'IN' ? /^[1-9][0-9]{5}$/.test(pin.trim()) : PIN.test(pin.trim())
