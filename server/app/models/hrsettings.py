@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import ForeignKey, Integer, String, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin, UUIDMixin
@@ -43,3 +43,25 @@ class HrSettings(UUIDMixin, TimestampMixin, Base):
     document_warn_days: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
     #: How far ahead upcoming birthdays are listed on the HR dashboard. 0 lists none.
     birthday_lookahead_days: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+
+
+class EmployeeCategory(UUIDMixin, TimestampMixin, Base):
+    """A kind of employee with its own ID series: Project ``PRJ-0001``,
+    Intern ``INT-0001`` and so on. Picked when somebody is added; the code it
+    mints stays theirs even if the category is changed later."""
+
+    __tablename__ = "employee_categories"
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_employee_categories_org_name"),)
+
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    prefix: Mapped[str] = mapped_column(String(12), default="", nullable=False)
+    separator: Mapped[str] = mapped_column(String(3), default="-", nullable=False)
+    digits: Mapped[int] = mapped_column(Integer, default=4, nullable=False)
+    next_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    #: Pre-selected on the Add employee form.
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

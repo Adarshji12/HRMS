@@ -241,3 +241,88 @@
 .vc-cards-pop .vc-post td:first-child { width: auto; }
 .vc-cards-pop .vc-post th:last-child, .vc-cards-pop .vc-post td:last-child { padding-right: 8px; }
 .vc-cards.vc-cards-pop { overflow-x: hidden; }
+
+/* Classic voucher sheet: flat ruled grid, fields look like text until you reach them. */
+.vcp-classic .page-head { margin-bottom: 12px; }
+.vcp-classic .vcp { gap: 12px; }
+.vcp-classic .vcp-main, .vcp-classic .vcp-side { border-radius: 12px; box-shadow: var(--shadow-sm); }
+.vcp-classic .vcp-head { grid-template-columns: minmax(0, 1fr) 300px; gap: 4px 24px; padding: 12px 18px; background: var(--surface-2); }
+.vcp-classic .vcp-head > div { min-height: 32px; }
+.vcp-classic .vcp-head span { min-width: 96px; font-size: 12.5px; }
+.vcp-classic .vcp-head span + b { font-size: 14.5px; font-weight: 600; }
+.vcp-classic .vcp-head > div:nth-child(even) span { min-width: 52px; }
+.vcp-classic .vcp-head input[type="date"] { height: 32px; min-width: 160px; font-size: 14px; }
+.vcp-classic .vcp-type { font-size: 15px; font-weight: 700; }
+
+.vcp-classic .vcp-lines { border-collapse: collapse; table-layout: auto; }
+.vcp-classic .vcp-lines thead th { height: 38px; padding: 0 12px; background: var(--surface-1); border-bottom: 1px solid var(--border-strong, var(--border)); font-size: 11.5px; font-weight: 700; color: var(--text-secondary); }
+.vcp-classic .vcp-lines th:first-child, .vcp-classic .vcp-lines td:first-child { width: 78px; padding-left: 18px; }
+.vcp-classic .vcp-lines tbody td { height: 40px; padding: 0 12px; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); vertical-align: middle; }
+.vcp-classic .vcp-lines tbody tr.vc-against td { height: auto; padding-top: 2px; padding-bottom: 8px; }
+.vcp-classic .vcp-lines tbody tr:has(+ tr.vc-against) td { border-bottom: 0; }
+.vcp-classic .vcp-lines tbody tr.is-on td { background: color-mix(in srgb, var(--brand) 6%, var(--surface-1)); }
+.vcp-classic .vcp-lines tbody tr.is-on td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
+.vcp-classic .vcp-lines td select,
+.vcp-classic .vcp-lines td input,
+.vcp-classic .vcp-lines .vc-ledger-btn {
+  width: 100%; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; box-shadow: none;
+  font: inherit; font-size: 14px; color: var(--text-primary); }
+.vcp-classic .vcp-lines td select { width: auto; min-width: 54px; padding-right: 22px; font-weight: 600; }
+.vcp-classic .vcp-lines .vc-ledger-btn { display: flex; align-items: center; text-align: left; font-weight: 500; text-transform: uppercase; letter-spacing: .01em; cursor: pointer; }
+.vcp-classic .vcp-lines .vc-ledger-empty { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-muted); }
+.vcp-classic .vcp-lines td input { font-variant-numeric: tabular-nums; }
+.vcp-classic .vcp-lines td.num input { text-align: right; }
+.vcp-classic .vcp-lines td input:disabled { background: transparent; border-color: transparent; }
+.vcp-classic .vcp-lines td input:disabled::placeholder { color: transparent; }
+.vcp-classic .vcp-lines td select:hover, .vcp-classic .vcp-lines td input:not(:disabled):hover, .vcp-classic .vcp-lines .vc-ledger-btn:hover { border-color: var(--border); }
+.vcp-classic .vcp-lines td select:focus, .vcp-classic .vcp-lines td input:focus, .vcp-classic .vcp-lines .vc-ledger-btn:focus-visible {
+  outline: none; border-color: var(--brand); background: var(--surface-1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent); }
+.vcp-classic .vcp-lines td.vc-bal { font-size: 13px; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vcp-classic .vcp-lines td.vc-x { width: 44px; padding: 0 8px; }
+.vcp-classic .vcp-lines td.vc-x .vc-icon-btn { opacity: 0; transition: opacity .12s; }
+.vcp-classic .vcp-lines tr:hover td.vc-x .vc-icon-btn:not(:disabled), .vcp-classic .vcp-lines tr.is-on td.vc-x .vc-icon-btn:not(:disabled), .vcp-classic .vcp-lines td.vc-x .vc-icon-btn:focus-visible { opacity: 1; }
+.vcp-classic .vcp-lines tr.vcp-pad td { height: 40px; background: transparent !important; }
+.vcp-classic .vcp-lines tr.vcp-pad:last-child td { border-bottom: 0; }
+.vcp-classic .vc-against .vc-ag { font-size: 12.5px; padding-left: 8px; }
+
+.vcp-classic .vcp-add { align-self: flex-start; margin: 8px 18px 10px; height: 30px; padding: 0 12px; border: 1px dashed var(--border-strong, var(--border)); background: transparent; box-shadow: none; font-size: 12.5px; color: var(--text-secondary); }
+.vcp-classic .vcp-add:hover { border-color: var(--brand); color: var(--brand); }
+
+.vcp-classic .vcp-foot { gap: 16px; padding: 12px 18px; background: var(--surface-2); }
+.vcp-classic .vcp-narr textarea { min-height: 56px; resize: vertical; background: var(--surface-1); }
+
+.vcp-classic .vcp-side-head { padding: 11px 16px; }
+.vcp-classic .vcp-ledger { text-transform: uppercase; letter-spacing: .01em; }
+.vcp-classic .vcp-side-body dl > div, .vcp-classic dl.vcp-side-body > div { padding: 2px 0; }
+.vcp-classic .vcp-side-hint { margin-top: auto; }
+.vcp-classic .vcp-side { display: flex; flex-direction: column; }
+
+.vcp-classic .vcp-actions { position: sticky; bottom: 0; z-index: 2; margin-top: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface-1); box-shadow: var(--shadow-sm); }
+.vcp-keys { display: inline-flex; gap: 14px; margin-right: auto; font-size: 12px; color: var(--text-muted); }
+.vcp-keys > span { display: inline-flex; align-items: center; gap: 4px; }
+.vcp-keys kbd { font-size: 10.5px; }
+.vcp-classic .vcp-actions .btn { min-width: 92px; }
+@media (max-width: 1000px) {
+  .vcp-classic .vcp-head { grid-template-columns: minmax(0, 1fr); }
+  .vcp-classic .vcp-main { overflow-x: auto; }
+  .vcp-classic .vcp-lines { min-width: 820px; }
+  .vcp-keys { display: none; }
+}
+/* classic sheet: fixed columns so the table fits; no boxes on the active row until a field has focus */
+.vcp-classic .vcp-lines { table-layout: fixed; width: 100%; }
+.vcp-classic .vcp-lines th:nth-child(1) { width: 84px; }
+.vcp-classic .vcp-lines th:nth-child(3) { width: 13%; }
+.vcp-classic .vcp-lines th:nth-child(4), .vcp-classic .vcp-lines th:nth-child(5) { width: 13%; }
+.vcp-classic .vcp-lines th:nth-child(6) { width: 20%; }
+.vcp-classic .vcp-lines th:nth-child(7) { width: 44px; }
+.vcp-classic .vcp-lines td.vc-pick { min-width: 0; }
+.vcp-classic .vcp-lines td input, .vcp-classic .vcp-lines td.num input, .vcp-classic .vcp-lines td:nth-child(6) input { min-width: 0; }
+.vcp-classic .vcp-lines .vc-ledger-btn { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vcp-classic .vcp-lines tbody tr:not(.vc-against) td { border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.vcp-classic .vcp-lines tbody tr:not(.vc-against):has(+ tr.vc-against) td { border-bottom: 0; }
+.vcp-classic .vcp-lines tbody tr.vcp-pad:last-child td { border-bottom: 0; }
+.vcp-classic .vcp-lines tr.is-on td input:not(:focus), .vcp-classic .vcp-lines tr td input:disabled { border-color: transparent !important; background: transparent !important; box-shadow: none !important; }
+.vcp-classic .vcp-lines tr td input:not(:disabled):not(:focus):hover { border-color: var(--border) !important; }
+.vcp-classic .vcp-lines th.num { text-align: right; padding-right: 20px; }
+.vcp-classic .page-sub { max-width: none; }

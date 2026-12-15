@@ -114,6 +114,13 @@ def probation_due(
         _fail(error)
 
 
+@router.get("/reports/moments")
+def moments(viewer: CurrentUser, db: DbSession) -> dict:
+    """The HR dashboard's people cards — birthdays, anniversaries and joiners for
+    everyone; confirmations and exits within the caller's own scope."""
+    return svc.moments(db, viewer)
+
+
 @router.get("/reports/birthdays")
 def birthdays(
     viewer: CurrentUser,

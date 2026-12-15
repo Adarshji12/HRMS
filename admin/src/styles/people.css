@@ -303,3 +303,78 @@
 .card.hr-section > .empty, .card.hr-section > [class*='empty'] { padding: 40px 24px; }
 
 .page.hr-profile-page { max-width: 1120px; margin-inline: auto; }
+
+/* HR record, polished: wider page, crumb back to the list, compact hero, underline tabs, tidier fields. */
+.page.hr-profile-page { max-width: 1240px; gap: 14px; }
+.hr-crumb { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); }
+.hr-crumb a { color: var(--text-secondary); text-decoration: none; font-weight: 500; }
+.hr-crumb a:hover { color: var(--brand); }
+.hr-crumb b { font-weight: 600; color: var(--text-primary); }
+
+.hr-profile-page .hr-hero { align-items: center; gap: 20px; padding: 20px 24px; border-radius: 14px; }
+.hr-profile-page .hr-hero > .avatar { width: 68px; height: 68px; font-size: 24px; }
+.hr-profile-page .hr-hero-name { font-size: 24px; line-height: 1.2; }
+.hr-profile-page .hr-hero-meta { margin-top: 2px; font-size: 13.5px; }
+.hr-profile-page .hr-hero-tags { margin-top: 8px; }
+.hr-profile-page .hr-hero-chips { margin-top: 8px; }
+.hr-profile-page .hr-chip { font-size: 12px; }
+.hr-profile-page .hr-hero-done { flex: 0 1 320px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+
+.hr-profile-page .hr-tabs { position: sticky; top: 0; z-index: 3; gap: 4px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); box-shadow: var(--shadow-sm); }
+.hr-profile-page .hr-tab { position: relative; height: 46px; padding: 0 14px; border-radius: 0; background: transparent; font-size: 13.5px; font-weight: 600; color: var(--text-secondary); }
+.hr-profile-page .hr-tab.on { background: transparent; color: var(--brand); }
+.hr-profile-page .hr-tab.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--brand); }
+
+.hr-profile-page .card.hr-section { border-radius: 14px; overflow: hidden; }
+.hr-profile-page .hr-section-head { padding: 16px 24px; }
+.hr-profile-page .hr-section-title { font-size: 16px; }
+.hr-profile-page .hr-section-count { font-family: inherit; font-size: 12px; font-weight: 600; }
+.hr-profile-page .card.hr-section > .hr-field-grid { gap: 14px 20px; padding: 18px 24px; }
+.hr-profile-page .hr-field-label { font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
+.hr-profile-page .hr-field input:not([type="checkbox"]), .hr-profile-page .hr-field select { height: 40px; font-size: 14px; }
+.hr-profile-page .hr-field textarea { min-height: 72px; font-size: 14px; }
+.hr-profile-page .hr-field-hint { font-size: 12px; }
+.hr-profile-page .hr-group span { font-size: 11.5px; letter-spacing: .06em; }
+.hr-profile-page .card.hr-section > .hr-section-actions { padding: 12px 24px; background: var(--surface-2); border-top: 1px solid var(--border); }
+@media (min-width: 1280px) {
+  .hr-profile-page .hr-profile-grid:not(.is-single) > .hr-section:first-child > .hr-field-grid,
+  .hr-profile-page .hr-profile-grid.is-single > .hr-section > .hr-field-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.hr-profile-page .hr-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.hr-profile-page .hr-upload > select, .hr-profile-page .hr-upload > input:not([type="file"]) { height: 38px; }
+.hr-profile-page .hr-upload input[type="file"] { height: 38px; padding: 4px; border: 1px dashed var(--border-strong, var(--border)); border-radius: 8px; font-size: 13px; color: var(--text-muted); background: var(--surface-2); }
+.hr-profile-page .hr-upload input[type="file"]::file-selector-button { height: 28px; margin-right: 10px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-primary); cursor: pointer; }
+.hr-profile-page .hr-upload > button { margin-left: auto; height: 38px; }
+@media (max-width: 640px) { .hr-profile-page .hr-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .hr-profile-page .hr-tabs::-webkit-scrollbar { display: none; } .hr-profile-page .hr-tab { flex: none; height: 42px; } .hr-profile-page .hr-hero { padding: 16px; } }
+.hr-back { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-1);
+  color: var(--text-secondary); box-shadow: var(--shadow-sm); transition: color .15s, border-color .15s, background .15s; }
+.hr-back:hover { color: var(--brand); border-color: var(--brand); background: color-mix(in srgb, var(--brand) 6%, var(--surface-1)); }
+.page.hr-profile-page > .hr-back { justify-self: start; }
+/* Back arrow sits inside the identity card, before the photo, with a divider. */
+.hr-profile-page .hr-hero > .hr-back { flex: none; align-self: center; width: 36px; height: 36px; margin-right: 4px; box-shadow: none; position: relative; }
+.hr-profile-page .hr-hero > .hr-back::after { content: ''; position: absolute; right: -13px; top: -14px; bottom: -14px; width: 1px; background: var(--border); }
+/* Small back arrow: a quiet 26px button beside the photo, no divider. */
+.hr-profile-page .hr-hero > .hr-back { width: 26px; height: 26px; margin-right: -8px; border-color: transparent; background: transparent; color: var(--text-muted); }
+.hr-profile-page .hr-hero > .hr-back::after { display: none; }
+.hr-profile-page .hr-hero > .hr-back:hover { border-color: var(--border); background: var(--surface-2); color: var(--brand); }
+.hr-profile-page .hr-hero > .hr-back { width: 28px; height: 28px; color: var(--text-primary); }
+/* Name and employee ID side by side at the top of the record. */
+.hr-hero-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.hr-hero-code { display: inline-flex; align-items: center; height: 26px; border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--border)); border-radius: 7px; overflow: hidden;
+  background: color-mix(in srgb, var(--brand) 6%, var(--surface-1)); font-size: 12.5px; }
+.hr-hero-code small { display: inline-flex; align-items: center; height: 100%; padding: 0 8px; border-right: 1px solid color-mix(in srgb, var(--brand) 22%, var(--border));
+  font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary); }
+.hr-hero-code b { padding: 0 10px; font-weight: 700; letter-spacing: .02em; color: var(--brand); font-variant-numeric: tabular-nums; }
+.hr-hero-code.is-none { border-color: var(--border); background: var(--surface-2); }
+.hr-hero-code.is-none b { font-weight: 500; color: var(--text-muted); }
+/* Back arrow: a small icon in the top-left corner of the identity card. */
+.hr-profile-page .hr-hero { position: relative; }
+.hr-profile-page .hr-hero > .hr-back { position: absolute; top: 10px; left: 10px; width: 24px; height: 24px; margin: 0; border-radius: 6px; color: var(--text-secondary); }
+.hr-profile-page .hr-hero > .hr-back svg { width: 14px; height: 14px; }
+.hr-profile-page .hr-hero > .hr-back { color: var(--text-primary); }
+.hr-profile-page .hr-hero > .hr-back svg { width: 15px; height: 15px; }
+@media (max-width: 640px) { .hr-profile-page .hr-hero:has(> .hr-back) { padding-top: 40px; } }
+/* Employee category beside the ID badge (Project, Intern …). */
+.hr-hero-cat { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 7px;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; font-weight: 600; }

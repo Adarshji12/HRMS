@@ -15,6 +15,7 @@
  * re-creating the account.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { EmployeeCategory } from '../../EmployeeCategories'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../../../lib/api'
 import { useAuth, isOwner } from '../../../../lib/auth'
@@ -33,7 +34,7 @@ import {
   type HireDraft, type OnFile, type StepId,
 } from './hireModel'
 import {
-  AccessStep, AddressStep, AssetsStep, AttendanceStep, BasicStep, DocumentsStep, JobStep,
+  AccessStep, AddressStep, AssetsStep, AttendanceStep, BasicStep, DocumentsStep,
   PayStep, PersonalStep, ReviewStep,
   type Capabilities, type Lookups, type OnboardingTemplate, type Shift, type StepProps,
 } from './HireSteps'
@@ -106,7 +107,7 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
   }
 
   const lookups = useQuery<Lookups>('hire-lookups', async () => {
-    const [teams, departments, designations, schedules, people, roles, shifts, components, assets, templates] =
+    const [teams, departments, designations, schedules, people, roles, shifts, components, assets, templates, categories] =
       await Promise.all([
         api.get<Team[]>('/org/teams'),
         api.get<Department[]>('/org/departments'),
@@ -118,8 +119,9 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
         can.payroll ? soft(api.get<PayComponent[]>('/payroll/components?active_only=true')) : Promise.resolve([]),
         can.assets ? soft(api.get<Asset[]>('/assets?status=available')) : Promise.resolve([]),
         can.onboarding ? soft(api.get<OnboardingTemplate[]>('/onboarding/templates')) : Promise.resolve([]),
+        soft(api.get<EmployeeCategory[]>('/hr/employee-categories')),
       ])
-    return { teams, departments, designations, schedules, people, roles, shifts, components, assets, templates }
+    return { teams, departments, designations, schedules, people, roles, shifts, components, assets, templates, categories: categories as EmployeeCategory[] }
   })
 
   const source = useQuery<EditSource | null>(`hire-edit-${editId ?? ''}`, async () => {
@@ -214,6 +216,27 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
     if (!editing && seeded.current && next) setD((prev) => (prev.employee_code ? prev : { ...prev, employee_code: next }))
   }, [hrSettings.data])
 
+  // A category mints from its own series, so the ID shown follows the category
+  // picked. Seeded with the default category on a new hire.
+  useEffect(() => {
+    if (editing || !lookups.data) return
+    const cats = lookups.data.categories
+    setD((prev) => {
+      const id = prev.employee_category_id || (!dirty ? cats.find((c) => c.is_default && c.is_active)?.id ?? '' : '')
+      const cat = cats.find((c) => c.id === id)
+      if (!cat) {
+        // General: back to the general series from HR Settings.
+        const general = hrSettings.data?.next_code
+        const code = general ?? prev.employee_code
+        if (prev.employee_category_id === id && prev.employee_code === code) return prev
+        return { ...prev, employee_category_id: id, employee_code: code }
+      }
+      if (prev.employee_category_id === id && prev.employee_code === cat.next_code) return prev
+      return { ...prev, employee_category_id: id, employee_code: cat.next_code }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d.employee_category_id, lookups.data, hrSettings.data, editing])
+
   // A half-typed hire is twenty minutes of somebody's work.
   useEffect(() => {
     if (!dirty) return
@@ -234,11 +257,18 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
     const excuse: string[] = []
     if (editing && !original?.role_id) excuse.push('role_id')
     if (editing && !original?.joined_on) excuse.push('joined_on')
-    return applyFieldModes(e, d, fieldMode, {
+    const r = applyFieldModes(e, d, fieldMode, {
       people: can.people,
       salary: can.payroll && !!lookups.data?.components.some((c) => c.kind === 'earning' && c.is_active),
       excuse,
     })
+    // The address is filled in on the Personal details step, and employment on
+    // Basic details, so their errors are counted there.
+    return {
+      ...r,
+      basic: { ...r.basic, ...r.job }, job: {},
+      personal: { ...r.personal, ...r.address }, address: {},
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d, editing, original, fields.modes, can.people, can.payroll, lookups.data])
   const settingsButton = (
@@ -325,7 +355,7 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
     const today = new Date().toISOString().slice(0, 10)
 
     const account: Record<string, unknown> = changed(o, d, [
-      'phone', 'employee_code', 'joined_on', 'status', 'timezone', 'department_id', 'designation_id',
+      'phone', 'employee_code', 'employee_category_id', 'joined_on', 'status', 'timezone', 'department_id', 'designation_id',
       'team_id', 'manager_id', 'schedule_id', 'can_punch_anywhere', 'hidden_pages', 'is_active',
     ])
     if (fullName(d) !== fullName(o)) account.full_name = fullName(d)
@@ -344,10 +374,11 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
         ...d, permanent_address: d.current_address, permanent_city: d.current_city,
         permanent_state: d.current_state, permanent_postal_code: d.current_postal_code,
         permanent_country: d.current_country,
-      } : d
+      } : { ...d }
+      if (eff.disability_status !== 'yes') eff.disability_type = ''
       const personal: Record<string, unknown> = changed(o, eff, [
         'date_of_birth', 'gender', 'marital_status', 'blood_group', 'nationality', 'father_name',
-        'personal_email', 'alternate_phone', 'emergency_name', 'emergency_relationship', 'emergency_phone',
+        'disability_status', 'disability_type', 'personal_email', 'alternate_phone', 'emergency_name', 'emergency_relationship', 'emergency_phone',
         'current_address', 'current_city', 'current_state', 'current_postal_code', 'current_country',
         'permanent_address', 'permanent_city', 'permanent_state', 'permanent_postal_code', 'permanent_country',
         'uan', 'pf_number', 'esi_number', 'bank_name', 'bank_branch', 'bank_ifsc', 'bank_account_name',
@@ -356,6 +387,8 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
       if (d.pan) personal.pan = d.pan
       if (d.aadhaar) personal.aadhaar = d.aadhaar.replace(/\s/g, '')
       if (d.bank_account) personal.bank_account = d.bank_account
+      // LWF is a yes / no / follow-company choice, sent as true / false / null.
+      if (o.lwf_applicable !== d.lwf_applicable) personal.lwf_applicable = d.lwf_applicable === 'yes' ? true : d.lwf_applicable === 'no' ? false : null
       if (Object.keys(personal).length) {
         add('personal', 'Personal, address, statutory & bank details', (id) => api.patch(`/people/${id}`, personal))
       }
@@ -395,6 +428,8 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
     const personal = can.people ? compact({
       date_of_birth: d.date_of_birth, gender: d.gender, marital_status: d.marital_status,
       blood_group: d.blood_group, nationality: d.nationality.trim(), father_name: d.father_name.trim(),
+      disability_status: d.disability_status,
+      disability_type: d.disability_status === 'yes' ? d.disability_type.trim() : '',
       personal_email: d.personal_email.trim(), alternate_phone: d.alternate_phone.trim(),
       emergency_name: d.emergency_name.trim(), emergency_relationship: d.emergency_relationship,
       emergency_phone: d.emergency_phone.trim(),
@@ -414,6 +449,7 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
         }),
       pan: d.pan, aadhaar: d.aadhaar.replace(/\s/g, ''), uan: d.uan, pf_number: d.pf_number.trim(),
       esi_number: d.esi_number.trim(),
+      lwf_applicable: d.lwf_applicable === 'yes' ? true : d.lwf_applicable === 'no' ? false : undefined,
       bank_name: d.bank_name.trim(), bank_branch: d.bank_branch.trim(), bank_ifsc: d.bank_ifsc,
       bank_account: d.bank_account,
       bank_account_name: d.bank_account ? (d.bank_account_name.trim() || fullName(d)) : '',
@@ -515,7 +551,9 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
         full_name: fullName(d),
         email: d.email.trim().toLowerCase(),
         phone: d.phone.trim() || null,
-        employee_code: d.employee_code.trim() || null,
+        // With a category the server mints from that category's series.
+        employee_code: d.employee_category_id ? null : d.employee_code.trim() || null,
+        employee_category_id: d.employee_category_id || null,
         joined_on: d.joined_on || null,
         status: d.status,
         timezone: d.timezone.trim() || 'UTC',
@@ -579,6 +617,7 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
                      another={() => {
                        const hs = hrSettings.data
                        setD({ ...emptyDraft(), role_id: d.role_id, role: d.role,
+                         employee_category_id: d.employee_category_id,
                          ...(hs ? {
                            probation_months: String(hs.default_probation_months),
                            notice_period_days: String(hs.default_notice_days),
@@ -738,9 +777,7 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
 function StepBody({ id, p }: { id: StepId; p: StepProps }) {
   switch (id) {
     case 'basic': return <BasicStep {...p} />
-    case 'personal': return <PersonalStep {...p} />
-    case 'address': return <AddressStep {...p} />
-    case 'job': return <JobStep {...p} />
+    case 'personal': return <><PersonalStep {...p} />{p.can.people && <AddressStep {...p} />}</>
     case 'attendance': return <AttendanceStep {...p} />
     case 'pay': return <PayStep {...p} />
     case 'assets': return <AssetsStep {...p} />
@@ -753,11 +790,10 @@ function StepBody({ id, p }: { id: StepId; p: StepProps }) {
 function isBlank(step: StepId, d: HireDraft): boolean {
   const empty = emptyDraft()
   const keys: Record<string, Array<keyof HireDraft>> = {
-    personal: ['date_of_birth', 'gender', 'marital_status', 'blood_group', 'father_name', 'personal_email',
-      'alternate_phone', 'emergency_name', 'emergency_phone'],
-    address: ['current_address', 'current_city', 'current_state', 'current_postal_code',
+    personal: ['date_of_birth', 'gender', 'marital_status', 'blood_group', 'father_name', 'disability_status', 'personal_email',
+      'alternate_phone', 'emergency_name', 'emergency_phone', 'current_address', 'current_city', 'current_state', 'current_postal_code',
       'permanent_address', 'permanent_city'],
-    pay: ['gross_monthly', 'pan', 'aadhaar', 'uan', 'pf_number', 'esi_number', 'bank_account', 'bank_ifsc'],
+    pay: ['gross_monthly', 'pan', 'aadhaar', 'uan', 'pf_number', 'esi_number', 'lwf_applicable', 'bank_account', 'bank_ifsc'],
     assets: ['asset_ids'],
     documents: ['documents'],
   }

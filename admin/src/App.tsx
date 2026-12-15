@@ -20,6 +20,7 @@ import {
 } from './lib/nav'
 import type { NavGroup } from './lib/nav'
 import ModulePanel from './components/ModulePanel'
+import { recordVisit } from './lib/favourites'
 import { TimeOverview } from './pages/hrms/overview/Overviews'
 import Brand from './components/Brand'
 import Topbar from './components/Topbar'
@@ -171,6 +172,11 @@ function Shell() {
     canApprove: canApproveSomething(user) || costsheetGranted(user?.menu_rights),
     menuRights: user?.menu_rights ?? null,
   }
+  /* Learn which pages this person opens most, for Home's "Frequently used". */
+  useEffect(() => {
+    if (user?.id) recordVisit(user.id, location.pathname, access)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname, user?.id])
   const hrmsItems = HRMS_NAV_ITEMS.filter((item) => canSee(item, access)).map((item) => forRole(item, access))
   const hrmsRouteActive = location.pathname !== '/' && hrmsItems.some((item) =>
     location.pathname === item.to || location.pathname.startsWith(`${item.to}/`),
@@ -812,8 +818,9 @@ function Shell() {
               hidden route would leave the API reachable anyway. */}
           {/* Your own profile is a page of its own, reached from the account menu — not one tab among the people pages. */}
           <Route path="/profile" element={<MyProfile />} />
+          {/* An employee's HR record opens on its own, without the Employee / Role / Hierarchy bar above it. */}
+          <Route path="/people/:userId" element={<PersonProfile />} />
           <Route element={<ModulePanel group={mod('people')} />}>
-            <Route path="/people/:userId" element={<PersonProfile />} />
             {/* Hidden from the rail for employees; the routes have to agree, or
                 the links are merely invisible rather than actually closed. The
                 redirect goes to /me, which is the page that answers what they

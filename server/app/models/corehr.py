@@ -131,6 +131,9 @@ class EmployeeProfile(TimestampMixin, Base):
     # Parent's or spouse's name. Statutory forms (PF nomination, Form 11) ask for
     # it by name, and collecting it at hire is cheaper than chasing it at payroll.
     father_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    # Whether the person has a disability ("yes" / "no"), and if yes, which kind.
+    disability_status: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    disability_type: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # A personal address, kept apart from users.email: the work address stops
     # working the day someone leaves, which is the day payroll most needs to
     # reach them about their Form 16.
@@ -181,6 +184,8 @@ class EmployeeProfile(TimestampMixin, Base):
     #: enrol the directors and the international contractors who must not be.
     pf_applicable: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     esi_applicable: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    #: Labour Welfare Fund for this person: True / False, NULL = follow the company setting.
+    lwf_applicable: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     # --- bank, for salary credit ---------------------------------------------
     bank_name: Mapped[str | None] = mapped_column(String(120), nullable=True)

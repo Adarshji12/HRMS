@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
@@ -66,6 +67,8 @@ class EmployeeProfileIn(BaseModel):
     blood_group: str | None = Field(default=None, max_length=8)
     nationality: str | None = Field(default=None, max_length=60)
     father_name: str | None = Field(default=None, max_length=160)
+    disability_status: Literal["yes", "no"] | None = None
+    disability_type: str | None = Field(default=None, max_length=120)
     personal_email: EmailStr | None = None
     alternate_phone: str | None = Field(default=None, max_length=32)
 
@@ -97,6 +100,8 @@ class EmployeeProfileIn(BaseModel):
     uan: str | None = Field(default=None, max_length=24)
     pf_number: str | None = Field(default=None, max_length=40)
     esi_number: str | None = Field(default=None, max_length=40)
+    #: Labour Welfare Fund: yes / no; null follows the company setting.
+    lwf_applicable: bool | None = None
 
     bank_name: str | None = Field(default=None, max_length=120)
     bank_branch: str | None = Field(default=None, max_length=120)
@@ -151,7 +156,7 @@ class EmployeeProfileIn(BaseModel):
         return value
 
     @field_validator(
-        "blood_group", "nationality", "alternate_phone",
+        "blood_group", "nationality", "alternate_phone", "disability_type",
         "current_address", "current_city", "current_district", "current_state", "current_postal_code",
         "permanent_address", "permanent_city", "permanent_district", "permanent_state",
         "permanent_postal_code",
@@ -247,6 +252,8 @@ class EmployeeProfileOut(ORMModel):
     employee_code: str | None = None
     joined_on: date | None = None
     designation: str | None = None
+    #: Project / Intern / … — HR Settings → Employee categories.
+    employee_category: str | None = None
     department: str | None = None
     team: str | None = None
     manager_name: str | None = None
@@ -258,6 +265,8 @@ class EmployeeProfileOut(ORMModel):
     blood_group: str | None = None
     nationality: str | None = None
     father_name: str | None = None
+    disability_status: str | None = None
+    disability_type: str | None = None
     personal_email: str | None = None
     alternate_phone: str | None = None
 
@@ -284,6 +293,7 @@ class EmployeeProfileOut(ORMModel):
     uan: str | None = None
     pf_number: str | None = None
     esi_number: str | None = None
+    lwf_applicable: bool | None = None
     #: So a form can show "PAN on file" without the number, and can tell that
     #: apart from "nobody has entered one".
     has_pan: bool = False

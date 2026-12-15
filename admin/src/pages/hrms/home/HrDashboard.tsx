@@ -11,19 +11,19 @@
  * so a manager does not fill the network tab with refusals.
  */
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import '../../../styles/hrdash.css'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { canAdminister, canViewTeam, useAuth } from '../../../lib/auth'
 import { money, shortDate, todayISO } from '../../../lib/format'
-import type { ApprovalCounts, Department, EmployeeDocument, EmployeeProfile, User } from '../../../lib/types'
+import type { ApprovalCounts, EmployeeDocument, User } from '../../../lib/types'
 import { Avatar, Loading } from '../../../components/ui'
 import { Donut, type Slice } from '../../../components/charts'
 import {
   IconAlert, IconCheck, IconChevronRight, IconClock, IconLifebuoy,
-  IconPlus, IconReturn, IconStar, IconUsers,
+  IconChart, IconPlus, IconReturn, IconUsers,
 } from '../../../components/Icons'
 
 /* ------------------------------------------------------------- shapes --- */
@@ -51,6 +51,20 @@ interface PayRun {
 
 interface Ticket { id: string; status: string; priority: string }
 
+interface Moments {
+  birthdays: Array<{ user_id: string; full_name: string | null; employee_code: string | null; on: string }>
+  anniversaries: Array<{ user_id: string; full_name: string | null; employee_code: string | null; joined_on: string; on: string; years: number }>
+  joiners: Array<{ user_id: string; full_name: string | null; employee_code: string | null; joined_on: string }>
+  confirmations: Array<{ user_id: string; full_name: string | null; employee_code: string | null; probation_end_on: string; confirmation_status: string }> | null
+  exits: ExitRow[] | null
+}
+
+interface ExitRow {
+  id: string; user_id: string; user_name: string | null; employee_code: string | null
+  designation_name: string | null; reason: string; status: string
+  notice_date: string; last_working_day: string | null; completed_at: string | null
+}
+
 /* ------------------------------------------------------------ helpers --- */
 
 /** Resolve to null on any failure — see the note at the top. */
@@ -74,7 +88,6 @@ export default function HrDashboard() {
   const now = new Date()
 
   const employees = useQuery('hrd-employees', soft(() => api.get<User[]>('/admin/employees')))
-  const departments = useQuery('hrd-departments', soft(() => api.get<Department[]>('/org/departments')))
   const attendance = useQuery(`hrd-att-${today}`, soft(() =>
     team ? api.get<DayRow[]>(`/attendance/team?start=${today}&end=${today}`) : Promise.resolve(null)))
   const approvals = useQuery('hrd-approvals', soft(() => api.get<ApprovalCounts>('/approvals/counts')))
@@ -84,22 +97,17 @@ export default function HrDashboard() {
         `/leave/overview?year=${now.getFullYear()}&month=${now.getMonth() + 1}&window_start=${today}&window_end=${plusDays(today, 7)}`)
       : Promise.resolve(null)))
   const hrs = useQuery('hrd-settings', soft(() =>
-    api.get<{ probation_warn_days: number; document_warn_days: number; birthday_lookahead_days: number }>('/hr/settings')))
-  const probWin = hrs.data?.probation_warn_days ?? 30
+    api.get<{ document_warn_days: number }>('/hr/settings')))
   const docWin = hrs.data?.document_warn_days ?? 60
-  const bdayWin = hrs.data?.birthday_lookahead_days ?? 30
-  const probation = useQuery(`hrd-probation-${hrs.loading ? "wait" : probWin}`, soft(() =>
-    admin && !hrs.loading
-      ? api.get<EmployeeProfile[]>(`/people/reports/probation-due?within_days=${probWin}`)
-      : Promise.resolve(null)))
   const documents = useQuery(`hrd-documents-${hrs.loading ? "wait" : docWin}`, soft(() =>
     admin && !hrs.loading
       ? api.get<EmployeeDocument[]>(`/people/reports/documents-expiring?within_days=${docWin}`)
       : Promise.resolve(null)))
-  const birthdays = useQuery(`hrd-birthdays-${hrs.loading ? 'wait' : bdayWin}`, soft(() =>
-    admin && !hrs.loading && bdayWin > 0
-      ? api.get<Array<{ user_id: string; full_name: string | null; on: string }>>(`/people/reports/birthdays?within_days=${bdayWin}`)
-      : Promise.resolve(null)))
+  /* The people cards and exits: open to everyone with HRMS; the server scopes
+     confirmations and exits to what the caller may see (null for self-only). */
+  const moments = useQuery('hrd-moments', soft(() => api.get<Moments>('/people/reports/moments')))
+  const exitsData = moments.data?.exits ?? null
+  const hrView = !!moments.data && moments.data.exits !== null
   const payruns = useQuery('hrd-payruns', soft(() =>
     admin ? api.get<PayRun[]>('/payruns') : Promise.resolve(null)))
   const tickets = useQuery('hrd-tickets', soft(() =>
@@ -146,8 +154,6 @@ export default function HrDashboard() {
     { key: 'none', label: 'Not marked', value: notMarked, color: 'var(--neutral-mark, var(--border-strong))' },
   ]
 
-  const depts = [...(departments.data ?? [])].filter((d) => d.is_active).sort((a, b) => b.member_count - a.member_count)
-  const deptMax = Math.max(1, ...depts.map((d) => d.member_count))
 
   const approvalRows = [
     { key: 'leave', label: 'Leave applications', value: approvals.data?.leave ?? 0 },
@@ -157,10 +163,12 @@ export default function HrDashboard() {
     { key: 'loan', label: 'Loans & advances', value: approvals.data?.loan ?? 0 },
   ]
 
-  const recent = [...people]
-    .filter((p) => p.joined_on)
-    .sort((a, b) => (b.joined_on ?? '').localeCompare(a.joined_on ?? ''))
-    .slice(0, 6)
+
+  /* A self-only view has no company figures to show, and a card that can only say
+     "—" is noise: both are left out. */
+  const shownKpis = (hrView || team)
+    ? kpis.filter((k) => k.value !== '—' && (hrView || (k.label !== 'Headcount' && k.label !== 'New joiners')))
+    : []
 
   const dateLine = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -186,8 +194,9 @@ export default function HrDashboard() {
       </header>
 
       {/* ------------------------------------------------------------- kpis */}
+      {shownKpis.length > 0 && (
       <div className="hrd-kpis" role="group" aria-label="HR summary">
-        {kpis.map((k) => {
+        {shownKpis.map((k) => {
           const body = (
             <>
               <span className="hrd-kpi-top">
@@ -203,9 +212,19 @@ export default function HrDashboard() {
             : <div key={k.label} className={`hrd-kpi tone-${k.tone}`}>{body}</div>
         })}
       </div>
+      )}
 
-      {/* ------------------------------------------- attendance + departments */}
-      <div className="hrd-row hrd-row-2">
+      {/* ------------------------------------- workforce + joining & exits */}
+      {hrView && (
+        <div className="hrd-row hrd-row-wf">
+          <Workforce people={active} attendance={rows} headcount={headcount} />
+          <JoinExit today={today} people={people} exits={exitsData} />
+        </div>
+      )}
+
+      {/* ------------------------------------------- attendance + approvals */}
+      <div className="hrd-row hrd-row-auto">
+        {attendance.data !== null && (
         <Panel title="Today’s attendance" note={rows ? `${marked} of ${headcount} accounted for` : undefined}
                link={team ? { to: '/attendance/team', label: 'Team attendance' } : undefined}>
           {!rows ? <NA what="Attendance is visible to managers and administrators." /> : (
@@ -224,29 +243,9 @@ export default function HrDashboard() {
             </div>
           )}
         </Panel>
+        )}
 
-        <Panel title="Headcount by department" note={depts.length ? `${depts.length} departments` : undefined}
-               link={{ to: '/departments', label: 'Departments' }}>
-          {!departments.data ? <NA /> : depts.length === 0 ? (
-            <p className="hrd-empty">No departments yet. Create them under Master → Organisation.</p>
-          ) : (
-            <ul className="hrd-bars">
-              {depts.slice(0, 8).map((d) => (
-                <li key={d.id}>
-                  <span className="hrd-bar-name" title={d.name}>{d.name}</span>
-                  <span className="hrd-bar-track">
-                    <span className="hrd-bar-fill" style={{ width: `${(d.member_count / deptMax) * 100}%` }} />
-                  </span>
-                  <span className="hrd-bar-value">{d.member_count}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
-
-      {/* ------------------------------------- approvals + away + reminders */}
-      <div className="hrd-row hrd-row-3">
+        {approvals.data !== null && (team || (approvals.data?.total ?? 0) > 0) && (
         <Panel title="Pending approvals" link={{ to: '/approvals', label: 'Open inbox' }}>
           {!approvals.data ? <NA /> : (
             <ul className="hrd-list">
@@ -262,7 +261,13 @@ export default function HrDashboard() {
             </ul>
           )}
         </Panel>
+        )}
 
+      </div>
+
+      {/* --------------------------- away + documents + payroll/helpdesk */}
+      <div className="hrd-row hrd-row-auto hrd-row-auto3">
+        {leave.data !== null && (
         <Panel title="Who’s away" note="Today and the next 7 days" link={team ? { to: '/attendance/team', label: 'Team attendance' } : undefined}>
           {!leave.data ? <NA what="Leave is visible to managers and administrators." /> : away.length === 0 ? (
             <p className="hrd-empty">Nobody is on approved leave this week.</p>
@@ -288,24 +293,16 @@ export default function HrDashboard() {
             </ul>
           )}
         </Panel>
+        )}
 
-        <Panel title="Reminders" note={`Probation in ${probWin} days · documents in ${docWin} days${bdayWin > 0 ? ` · birthdays in ${bdayWin} days` : ''}`}
+        {documents.data !== null && (
+        <Panel title="Documents expiring" note={`Within ${docWin} days`}
                link={admin ? { to: '/hrms/settings', label: 'Windows' } : undefined}>
-          {!probation.data && !documents.data ? <NA what="Reminders are for administrators." /> : (
+          {!documents.data ? <NA what="Documents are for administrators." /> : documents.data.length === 0 ? (
+            <p className="hrd-empty">No documents expiring soon.</p>
+          ) : (
             <ul className="hrd-people">
-              {(probation.data ?? []).slice(0, 4).map((p) => (
-                <li key={`p-${p.user_id}`}>
-                  <span className="hrd-dot-icon tone-warn" aria-hidden><IconClock size={14} /></span>
-                  <span className="hrd-person">
-                    <Link to={`/people/${p.user_id}`} className="hrd-person-name">{p.full_name ?? 'Employee'}</Link>
-                    <span className="hrd-person-meta">
-                      Probation ends {p.probation_end_on ? shortDate(p.probation_end_on) : 'soon'}
-                    </span>
-                  </span>
-                  <span className="hrd-tag">Confirm</span>
-                </li>
-              ))}
-              {(documents.data ?? []).slice(0, 4).map((d) => (
+              {documents.data.slice(0, 6).map((d) => (
                 <li key={`d-${d.id}`}>
                   <span className={`hrd-dot-icon ${d.days_to_expiry !== null && d.days_to_expiry < 0 ? 'tone-bad' : 'tone-idle'}`} aria-hidden>
                     <IconAlert size={14} />
@@ -319,62 +316,13 @@ export default function HrDashboard() {
                   </span>
                 </li>
               ))}
-              {(birthdays.data ?? []).slice(0, 4).map((b) => (
-                <li key={`b-${b.user_id}`}>
-                  <span className="hrd-dot-icon tone-good" aria-hidden><IconStar size={14} /></span>
-                  <span className="hrd-person">
-                    <Link to={`/people/${b.user_id}`} className="hrd-person-name">{b.full_name ?? 'Employee'}</Link>
-                    <span className="hrd-person-meta">Birthday {b.on === today ? 'today' : shortDate(b.on)}</span>
-                  </span>
-                  <span className="hrd-tag">Wish</span>
-                </li>
-              ))}
-              {(probation.data ?? []).length === 0 && (documents.data ?? []).length === 0 && (birthdays.data ?? []).length === 0 && (
-                <li className="hrd-empty">Nothing due — no probations ending, documents expiring or birthdays soon.</li>
-              )}
             </ul>
           )}
         </Panel>
-      </div>
-
-      {/* --------------------------------- joiners + payroll + helpdesk */}
-      <div className="hrd-row hrd-row-wide">
-        <Panel title="Recent joiners" link={{ to: '/employees', label: 'All employees' }}>
-          {!employees.data ? <NA /> : recent.length === 0 ? (
-            <p className="hrd-empty">No joining dates recorded yet.</p>
-          ) : (
-            <div className="table-wrap">
-              <table className="hrd-table">
-                <thead>
-                  <tr><th>Employee</th><th>Designation</th><th>Department</th><th>Joined</th></tr>
-                </thead>
-                <tbody>
-                  {recent.map((p) => (
-                    <tr key={p.id}>
-                      <td>
-                        <span className="hrd-who">
-                          <Avatar name={p.full_name} small />
-                          <span className="hrd-person">
-                            <Link to={`/people/${p.id}`} className="hrd-person-name">{p.full_name}</Link>
-                            <span className="hrd-person-meta">{p.employee_code ?? p.email}</span>
-                          </span>
-                        </span>
-                      </td>
-                      <td>{p.designation_name ?? <span className="hrd-muted">—</span>}</td>
-                      <td>{p.department_name ?? <span className="hrd-muted">—</span>}</td>
-                      <td className="hrd-nowrap">
-                        {p.joined_on ? shortDate(p.joined_on) : '—'}
-                        {p.joined_on?.startsWith(monthKey) && <span className="hrd-tag is-now">New</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Panel>
-
+        )}
+        {(payruns.data !== null || tickets.data !== null) && (
         <div className="hrd-stack">
+          {payruns.data !== null && (
           <Panel title="Payroll" link={admin ? { to: '/payroll', label: 'Pay runs' } : undefined}>
             {!payruns.data ? <NA what="Payroll is for administrators with salary access." /> : !latestRun ? (
               <p className="hrd-empty">No pay run yet.</p>
@@ -389,6 +337,8 @@ export default function HrDashboard() {
               </div>
             )}
           </Panel>
+          )}
+          {tickets.data !== null && (
           <Panel title="Helpdesk" link={team ? { to: '/helpdesk/queue', label: 'Queue' } : undefined}>
             {!openTickets ? <NA what="The queue is for helpdesk staff." /> : (
               <div className="hrd-help">
@@ -404,8 +354,13 @@ export default function HrDashboard() {
               </div>
             )}
           </Panel>
+          )}
         </div>
+        )}
       </div>
+
+      {/* ------------------------------------------------- people updates */}
+      {moments.data && <PeopleCards today={today} data={moments.data} canAdd={admin} />}
     </div>
   )
 }
@@ -440,4 +395,315 @@ function Panel({
 
 function NA({ what }: { what?: string }) {
   return <p className="hrd-empty hrd-na">Not available{what ? ` — ${what}` : '.'}</p>
+}
+
+
+/* ---------------------------------------------------- workforce breakdown --- */
+
+type WfTab = 'department' | 'branch' | 'type' | 'status'
+
+const EMPLOYMENT_LABELS: Record<string, string> = {
+  full_time: 'Full-time', part_time: 'Part-time', contract: 'Contract', intern: 'Intern', consultant: 'Consultant',
+}
+const STATUS_LABELS: Record<string, string> = { active: 'Active', pending_setup: 'Pre-joining', inactive: 'Inactive' }
+
+/**
+ * Headcount split four ways, with today's present / leave / absent beside each
+ * group. People are the active roster; the attendance columns are blank for
+ * somebody who may not see the team's register.
+ */
+function Workforce({ people, attendance, headcount }: {
+  people: User[]
+  attendance: DayRow[] | null
+  headcount: number
+}) {
+  const [tab, setTab] = useState<WfTab>('department')
+  const byUser = new Map((attendance ?? []).filter((r) => r.user_id).map((r) => [r.user_id!, r.status]))
+
+  const keyOf = (p: User): string => {
+    if (tab === 'department') return p.department_name || 'No department'
+    if (tab === 'branch') return p.work_location || 'No branch'
+    if (tab === 'type') return p.employment_type ? EMPLOYMENT_LABELS[p.employment_type] ?? p.employment_type : 'Not set'
+    return STATUS_LABELS[p.status ?? 'active'] ?? p.status ?? 'Active'
+  }
+
+  const groups = new Map<string, { people: number; present: number; leave: number; absent: number }>()
+  for (const p of people) {
+    const g = groups.get(keyOf(p)) ?? { people: 0, present: 0, leave: 0, absent: 0 }
+    g.people += 1
+    const st = byUser.get(p.id)
+    if (st === 'present' || st === 'half_day') g.present += 1
+    else if (st === 'on_leave') g.leave += 1
+    else if (st === 'absent') g.absent += 1
+    groups.set(keyOf(p), g)
+  }
+  const list = [...groups.entries()].sort((a, b) => b[1].people - a[1].people)
+  const max = Math.max(1, ...list.map(([, g]) => g.people))
+  const tabs: Array<[WfTab, string]> = [['department', 'Department'], ['branch', 'Branch'], ['type', 'Employment type'], ['status', 'Status']]
+  const label = tabs.find(([k]) => k === tab)![1]
+  const cell = (n: number) => (attendance ? <span className={n ? undefined : 'hrd-muted'}>{n}</span> : <span className="hrd-muted">—</span>)
+
+  return (
+    <section className="hrd-panel">
+      <header className="hrd-panel-head">
+        <div>
+          <h2 className="hrd-panel-title"><IconUsers size={15} /> Workforce breakdown</h2>
+          <span className="hrd-panel-note">{headcount} active employees</span>
+        </div>
+      </header>
+      <div className="hrd-panel-body">
+        <div className="hrd-seg" role="tablist" aria-label="Break down by">
+          {tabs.map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k}
+                    className={tab === k ? 'is-on' : undefined} onClick={() => setTab(k)}>
+              {l}{tab === k && <small>{list.length}</small>}
+            </button>
+          ))}
+        </div>
+        {list.length === 0 ? <p className="hrd-empty">No active employees yet.</p> : (
+          <div className="hrd-wf">
+            <div className="hrd-wf-row hrd-wf-head">
+              <span>{label}</span><span>People</span><span>Present</span><span>Leave</span><span>Absent</span>
+            </div>
+            <div className="hrd-wf-body">
+              {list.map(([name, g]) => (
+                <div className="hrd-wf-row" key={name}>
+                  <span className="hrd-wf-name">
+                    <span title={name}>{name}</span>
+                    <span className="hrd-wf-track"><span style={{ width: `${(g.people / max) * 100}%` }} /></span>
+                  </span>
+                  <b>{g.people}</b>
+                  {cell(g.present)}
+                  {cell(g.leave)}
+                  {cell(g.absent)}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/* ------------------------------------------------- joining & exit summary --- */
+
+/** The day an exit took effect: the agreed last day, else when it was closed. */
+const exitDay = (x: ExitRow) => x.last_working_day ?? (x.status === 'completed' && x.completed_at ? x.completed_at.slice(0, 10) : null)
+
+function JoinExit({ today, people, exits }: { today: string; people: User[]; exits: ExitRow[] | null }) {
+  const monthKey = today.slice(0, 7)
+  const y = Number(today.slice(0, 4))
+  const m = Number(today.slice(5, 7)) - 1
+  /* The last twelve months, oldest first, ending with this one. */
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(y, m - 11 + i, 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  })
+  const first = `${months[0]}-01`
+
+  const joined = new Map<string, number>()
+  for (const p of people) {
+    if (p.joined_on && p.joined_on >= first && p.joined_on <= today) {
+      const k = p.joined_on.slice(0, 7)
+      joined.set(k, (joined.get(k) ?? 0) + 1)
+    }
+  }
+  const left = new Map<string, number>()
+  for (const x of exits ?? []) {
+    const d = x.status === 'cancelled' ? null : exitDay(x)
+    if (d && d >= first && d <= today) left.set(d.slice(0, 7), (left.get(d.slice(0, 7)) ?? 0) + 1)
+  }
+  const sum = (map: Map<string, number>) => [...map.values()].reduce((a, b) => a + b, 0)
+  const tiles = [
+    { label: 'Joined this month', value: joined.get(monthKey) ?? 0, tone: 'brand' },
+    { label: 'Exited this month', value: exits ? left.get(monthKey) ?? 0 : '—', tone: 'bad' },
+    { label: 'Joined (12 mo)', value: sum(joined), tone: 'good' },
+    { label: 'Left (12 mo)', value: exits ? sum(left) : '—', tone: 'warn' },
+  ]
+
+  /* Grouped columns: joined and left side by side for each month. */
+  const W = 560, H = 170, padL = 26, padB = 22, padT = 10
+  const plotH = H - padT - padB
+  const peak = Math.max(1, ...months.map((k) => Math.max(joined.get(k) ?? 0, left.get(k) ?? 0)))
+  const slot = (W - padL) / months.length
+  const bar = Math.min(14, slot / 3)
+  const yOf = (v: number) => padT + plotH - (v / peak) * plotH
+  const ticks = peak <= 4 ? Array.from({ length: peak + 1 }, (_, i) => i) : [0, Math.round(peak / 2), peak]
+
+  return (
+    <section className="hrd-panel">
+      <header className="hrd-panel-head">
+        <div>
+          <h2 className="hrd-panel-title"><IconChart size={15} /> Joining &amp; exit summary</h2>
+          <span className="hrd-panel-note">Last 12 months</span>
+        </div>
+      </header>
+      <div className="hrd-panel-body">
+        <div className="hrd-je-tiles">
+          {tiles.map((t) => (
+            <div key={t.label} className={`hrd-je-tile tone-${t.tone}`}>
+              <b>{t.value}</b>
+              <span>{t.label}</span>
+            </div>
+          ))}
+        </div>
+        <svg className="hrd-je-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Joined and left by month">
+          {ticks.map((v) => (
+            <g key={v}>
+              <line x1={padL} x2={W} y1={yOf(v)} y2={yOf(v)} className="hrd-je-grid" />
+              <text x={padL - 6} y={yOf(v) + 3} textAnchor="end" className="hrd-je-axis">{v}</text>
+            </g>
+          ))}
+          {months.map((k, i) => {
+            const j = joined.get(k) ?? 0
+            const l = left.get(k) ?? 0
+            const cx = padL + slot * i + slot / 2
+            const label = `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`
+            return (
+              <g key={k}>
+                <title>{`${label}: ${j} joined, ${l} left`}</title>
+                {j > 0 && <rect x={cx - bar - 1} y={yOf(j)} width={bar} height={padT + plotH - yOf(j)} rx="2" className="hrd-je-join" />}
+                {l > 0 && <rect x={cx + 1} y={yOf(l)} width={bar} height={padT + plotH - yOf(l)} rx="2" className="hrd-je-left" />}
+                <text x={cx} y={H - 6} textAnchor="middle" className="hrd-je-axis">{MONTHS[Number(k.slice(5)) - 1]}</text>
+              </g>
+            )
+          })}
+        </svg>
+        <div className="hrd-je-legend">
+          <span><i className="hrd-je-join" /> Joined</span>
+          <span><i className="hrd-je-left" /> Left</span>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ---------------------------------------------------------- people cards --- */
+
+interface PersonRow {
+  id: string
+  userId: string
+  name: string
+  code: string | null
+  /** The muted text on the right: "7 days ago", "10 Dec 2026", "in 7 days" … */
+  when: string
+  bad?: boolean
+}
+
+const dayDiff = (fromIso: string, toIso: string) =>
+  Math.round((new Date(`${toIso}T00:00:00`).getTime() - new Date(`${fromIso}T00:00:00`).getTime()) / 86_400_000)
+
+const longDate = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+
+const ago = (n: number) => (n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : `${n} days ago`)
+const ahead = (n: number) => (n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `in ${n} days`)
+
+/** How many rows a card shows before "+N more". */
+const PREVIEW = 3
+
+/**
+ * The people lists HR checks every morning, one card each: joiners of the last
+ * month, birthdays and joining anniversaries in the coming week, confirmations
+ * due in the next month, and resignations of the last month.
+ */
+function PeopleCards({ today, data, canAdd }: { today: string; data: Moments; canAdd: boolean }) {
+  const monthAgo = (() => {
+    const d = new Date(`${today}T00:00:00`); d.setDate(d.getDate() - 30)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  })()
+
+  const joiners: PersonRow[] = data.joiners.map((p) => ({
+    id: `j-${p.user_id}`, userId: p.user_id, name: p.full_name ?? 'Employee', code: p.employee_code,
+    when: ago(dayDiff(p.joined_on, today)),
+  }))
+
+  const bdays: PersonRow[] = data.birthdays.map((b) => ({
+    id: `b-${b.user_id}`, userId: b.user_id, name: b.full_name ?? 'Employee', code: b.employee_code,
+    when: b.on === today ? 'Today' : longDate(b.on),
+  }))
+
+  const confirms: PersonRow[] | null = data.confirmations && data.confirmations.map((c) => {
+    const n = dayDiff(today, c.probation_end_on)
+    return { id: `c-${c.user_id}`, userId: c.user_id, name: c.full_name ?? 'Employee', code: c.employee_code,
+             when: n < 0 ? `overdue ${-n} day${n === -1 ? '' : 's'}` : ahead(n), bad: n < 0 }
+  })
+
+  const resigned: PersonRow[] | null = data.exits && data.exits
+    .filter((x) => x.reason === 'resignation' && x.notice_date >= monthAgo && x.notice_date <= today)
+    .sort((a, b) => b.notice_date.localeCompare(a.notice_date))
+    .map((x) => ({ id: `r-${x.id}`, userId: x.user_id, name: x.user_name ?? 'Employee',
+                   code: x.employee_code, when: ago(dayDiff(x.notice_date, today)) }))
+
+  const anniversaries: PersonRow[] = data.anniversaries.map((a) => ({
+    id: `a-${a.user_id}`, userId: a.user_id, name: a.full_name ?? 'Employee', code: a.employee_code,
+    when: `${longDate(a.joined_on)} - ${a.years} year${a.years === 1 ? '' : 's'}`,
+  }))
+
+  const cards: Array<{ key: string; title: string; rows: PersonRow[] | null; empty: string; add?: string }> = [
+    { key: 'j', title: 'New Joiners for Last 1 Month', rows: joiners, empty: 'No one joined in the last month', add: canAdd ? '/employees/new' : undefined },
+    { key: 'b', title: 'Upcoming Birthdays for a week', rows: bdays, empty: 'No birthdays this week' },
+    { key: 'c', title: 'Confirmation due for next 1 Month', rows: confirms, empty: 'No confirmations due' },
+    { key: 'r', title: 'Resigned Employees for Last 1 Month', rows: resigned, empty: 'No resignations in the last month', add: canAdd ? '/offboarding' : undefined },
+    { key: 'a', title: 'Joining Anniversary for a week', rows: anniversaries, empty: 'No anniversaries this week' },
+  ]
+
+  return (
+    <div className="hrd-pc-grid">
+      {/* A card whose list the caller may not see (null) is left out, not shown empty. */}
+      {cards.filter((c) => c.rows !== null).map(({ key, ...c }) => <PeopleCard key={key} {...c} linked={canAdd} />)}
+    </div>
+  )
+}
+
+/** `linked`: rows open the HR record — only for those who may read other people's records. */
+function PeopleCard({ title, rows, empty, add, linked }: { title: string; rows: PersonRow[] | null; empty: string; add?: string; linked: boolean }) {
+  const [open, setOpen] = useState(false)
+  const shown = rows ? (open ? rows : rows.slice(0, PREVIEW)) : []
+  const more = rows ? rows.length - PREVIEW : 0
+  return (
+    <section className="hrd-panel hrd-pc">
+      <header className="hrd-pc-head">
+        <h3>{title}</h3>
+        {add && <Link to={add} className="hrd-pc-add">Add</Link>}
+      </header>
+      {!rows ? <p className="hrd-pc-empty">Not available</p> : rows.length === 0 ? (
+        <p className="hrd-pc-empty">{empty}</p>
+      ) : (
+        <>
+          <ul className={`hrd-pc-list${open ? ' is-open' : ''}`}>
+            {shown.map((r) => (
+              <li key={r.id}>
+                {linked ? (
+                  <Link to={`/people/${r.userId}`} className="hrd-pc-row">
+                  <Avatar name={r.name} small />
+                  <span className="hrd-pc-who">
+                    <span className="hrd-pc-name" title={r.name}>{r.name}</span>
+                    {r.code && <span className="hrd-pc-code">({r.code})</span>}
+                  </span>
+                  <span className={`hrd-pc-when${r.bad ? ' is-bad' : ''}`}>{r.when}</span>
+                  </Link>
+                ) : (
+                  <div className="hrd-pc-row">
+                  <Avatar name={r.name} small />
+                  <span className="hrd-pc-who">
+                    <span className="hrd-pc-name" title={r.name}>{r.name}</span>
+                    {r.code && <span className="hrd-pc-code">({r.code})</span>}
+                  </span>
+                  <span className={`hrd-pc-when${r.bad ? ' is-bad' : ''}`}>{r.when}</span>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          {more > 0 && (
+            <button type="button" className="hrd-pc-more" onClick={() => setOpen((v) => !v)}>
+              {open ? 'Show less' : `+${more} more`}
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  )
 }

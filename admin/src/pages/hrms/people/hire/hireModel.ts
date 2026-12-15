@@ -33,6 +33,8 @@ export interface HireDraft {
   email: string
   phone: string
   employee_code: string
+  /** Project / Non-project / Intern / Full-time … — HR Settings → Employee categories. */
+  employee_category_id: string
   joined_on: string
   status: 'active' | 'pending_setup' | 'inactive'
   timezone: string
@@ -46,6 +48,8 @@ export interface HireDraft {
   blood_group: string
   nationality: string
   father_name: string
+  disability_status: string
+  disability_type: string
   personal_email: string
   alternate_phone: string
   emergency_name: string
@@ -97,6 +101,8 @@ export interface HireDraft {
   uan: string
   pf_number: string
   esi_number: string
+  /** Labour Welfare Fund: 'yes' / 'no'; '' follows the company setting. */
+  lwf_applicable: string
   bank_name: string
   bank_branch: string
   bank_ifsc: string
@@ -129,11 +135,11 @@ const today = () => new Date().toISOString().slice(0, 10)
 export function emptyDraft(): HireDraft {
   return {
     first_name: '', middle_name: '', last_name: '', email: '', phone: '',
-    employee_code: '', joined_on: today(), status: 'active', is_active: true,
+    employee_code: '', employee_category_id: '', joined_on: today(), status: 'active', is_active: true,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
 
     date_of_birth: '', gender: '', marital_status: '', blood_group: '',
-    nationality: 'Indian', father_name: '', personal_email: '', alternate_phone: '',
+    nationality: 'Indian', father_name: '', disability_status: '', disability_type: '', personal_email: '', alternate_phone: '',
     emergency_name: '', emergency_relationship: '', emergency_phone: '',
 
     current_address: '', current_city: '', current_state: '', current_postal_code: '',
@@ -148,7 +154,7 @@ export function emptyDraft(): HireDraft {
     attendance_type: 'office', attendance_methods: [], allowed_ips: '', shift_id: '', schedule_id: '', can_punch_anywhere: false,
 
     gross_monthly: '', salary_from: '', salary_components: [], fixed_amounts: {},
-    pan: '', aadhaar: '', uan: '', pf_number: '', esi_number: '',
+    pan: '', aadhaar: '', uan: '', pf_number: '', esi_number: '', lwf_applicable: '',
     bank_name: '', bank_branch: '', bank_ifsc: '', bank_account: '',
     bank_account_confirm: '', bank_account_name: '',
 
@@ -208,6 +214,7 @@ export function draftFromEmployee(user: User, profile: EmployeeProfile | null, s
     email: user.email,
     phone: v(user.phone),
     employee_code: v(user.employee_code) || v(pr?.employee_code),
+    employee_category_id: v(user.employee_category_id),
     joined_on: v(user.joined_on) || v(pr?.joined_on),
     status,
     is_active: user.is_active,
@@ -215,6 +222,7 @@ export function draftFromEmployee(user: User, profile: EmployeeProfile | null, s
 
     date_of_birth: v(pr?.date_of_birth), gender: v(pr?.gender), marital_status: v(pr?.marital_status),
     blood_group: v(pr?.blood_group), nationality: v(pr?.nationality), father_name: v(pr?.father_name),
+    disability_status: v(pr?.disability_status), disability_type: v(pr?.disability_type),
     personal_email: v(pr?.personal_email), alternate_phone: v(pr?.alternate_phone),
     emergency_name: v(pr?.emergency_name), emergency_relationship: v(pr?.emergency_relationship),
     emergency_phone: v(pr?.emergency_phone),
@@ -242,6 +250,7 @@ export function draftFromEmployee(user: User, profile: EmployeeProfile | null, s
     can_punch_anywhere: user.can_punch_anywhere,
 
     uan: v(pr?.uan), pf_number: v(pr?.pf_number), esi_number: v(pr?.esi_number),
+    lwf_applicable: pr?.lwf_applicable === true ? 'yes' : pr?.lwf_applicable === false ? 'no' : '',
     bank_name: v(pr?.bank_name), bank_branch: v(pr?.bank_branch), bank_ifsc: v(pr?.bank_ifsc),
     bank_account_name: v(pr?.bank_account_name),
 
@@ -289,10 +298,8 @@ export interface StepDef {
 }
 
 export const STEPS: StepDef[] = [
-  { id: 'basic', label: 'Basic details', hint: 'Name, work email, joining date' },
-  { id: 'personal', label: 'Personal details', hint: 'Birth, family, emergency contact', optional: true },
-  { id: 'address', label: 'Address', hint: 'Current and permanent', optional: true },
-  { id: 'job', label: 'Employment', hint: 'Department, role in the org, probation' },
+  { id: 'basic', label: 'Basic details', hint: 'Name, contact, position, joining, employment terms' },
+  { id: 'personal', label: 'Personal details', hint: 'Birth, family, address, emergency contact', optional: true },
   { id: 'attendance', label: 'Attendance & shift', hint: 'Attendance type, shift, schedule' },
   { id: 'pay', label: 'Salary & statutory', hint: 'CTC, PAN, Aadhaar, bank', optional: true },
   { id: 'assets', label: 'Assets', hint: 'Laptop, ID card, SIM', optional: true },
@@ -355,6 +362,7 @@ export function validate(d: HireDraft): Record<StepId, Errors> {
     e.personal.emergency_phone = PHONE_MSG
   if (d.emergency_phone && !d.emergency_name.trim())
     e.personal.emergency_name = 'Whose number is it?'
+  if (d.disability_status === 'yes' && !d.disability_type.trim()) e.personal.disability_type = 'Specify the disability type.'
 
   if (d.attendance_methods.includes('manual') && d.allowed_ips.trim()) {
     const v4 = /^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)(\/(3[0-2]|[12]?\d))?$/
@@ -513,4 +521,5 @@ export const BGV_STATUSES = [
   { value: 'in_progress', label: 'In progress' },
   { value: 'cleared', label: 'Cleared' },
   { value: 'flagged', label: 'Flagged' },
+  { value: 'not_required', label: 'Not required' },
 ]

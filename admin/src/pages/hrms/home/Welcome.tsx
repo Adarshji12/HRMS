@@ -7,12 +7,14 @@ import type { NavAccess } from '../../../lib/nav'
 import {
   MAX_FAVOURITES,
   catalogue,
+  frequentPages,
   readFavourites,
   writeFavourites,
   type Favourite,
 } from '../../../lib/favourites'
 import {
   IconCheck,
+  IconClock,
   IconClose,
   IconChevronRight,
   IconLifebuoy,
@@ -145,7 +147,9 @@ export default function Welcome({ access }: { access: NavAccess }) {
 function Favourites({ access, catalogue: all }: { access: NavAccess; catalogue: Favourite[] }) {
   /* Read once, then owned here. Re-reading storage on every render would make
      the grid flicker back to the saved order between a click and its write. */
-  const [pinned, setPinned] = useState<Favourite[]>(() => readFavourites(access))
+  const { user } = useAuth()
+  const userId = user?.id
+  const [pinned, setPinned] = useState<Favourite[]>(() => readFavourites(access, userId))
   const [picking, setPicking] = useState(false)
   const [query, setQuery] = useState('')
 
@@ -154,13 +158,21 @@ function Favourites({ access, catalogue: all }: { access: NavAccess; catalogue: 
 
   function commit(next: Favourite[]) {
     setPinned(next)
-    writeFavourites(next.map((entry) => entry.to))
+    writeFavourites(next.map((entry) => entry.to), userId)
   }
 
   function toggle(entry: Favourite) {
     if (chosen.has(entry.to)) commit(pinned.filter((item) => item.to !== entry.to))
     else if (!full) commit([...pinned, entry])
   }
+
+  /* Learned, not chosen: the pages this person opens most that are not pinned
+     yet. Recomputed when the pins change so pinning one moves it up a row. */
+  const frequent = useMemo(
+    () => frequentPages(access, userId, chosen, 6),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [access, userId, pinned],
+  )
 
   const needle = query.trim().toLowerCase()
   const matches = needle
@@ -223,6 +235,43 @@ function Favourites({ access, catalogue: all }: { access: NavAccess; catalogue: 
           )}
         </div>
       )}
+
+      <div className="fav-freq">
+        <div className="fav-freq-head">
+          <h3 className="fav-freq-title">
+            <IconClock size={14} /> Frequently used
+          </h3>
+          <span className="fav-freq-note">Picked up from the pages you open most</span>
+        </div>
+        {frequent.length === 0 ? (
+          <p className="fav-freq-empty">
+            Pages you open often will show up here on their own.
+          </p>
+        ) : (
+          <div className="fav-freq-list">
+            {frequent.map((entry) => (
+              <div className="fav-freq-item" key={entry.to}>
+                <Link to={entry.to} className="fav-freq-link">
+                  <span className="fav-freq-glyph"><entry.icon size={15} /></span>
+                  <span className="fav-freq-text">
+                    <span className="fav-freq-label">{entry.label}</span>
+                    {entry.heading && entry.heading !== entry.label && <span className="fav-freq-module">{entry.heading}</span>}
+                  </span>
+                </Link>
+                <button
+                  className="fav-freq-pin"
+                  onClick={() => toggle(entry)}
+                  aria-disabled={full}
+                  title={full ? `Favourites are full (${MAX_FAVOURITES}). Remove one first.` : 'Add to favourites'}
+                  aria-label={`Add ${entry.label} to favourites`}
+                >
+                  <IconStar size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {picking && (
         <div className="fav-picker">

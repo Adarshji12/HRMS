@@ -373,3 +373,14 @@
 .hs-site-meta { font-size: 12.5px; color: var(--text-muted); }
 .hs-site-warn { color: var(--warning-text, #b45309); }
 .hs-site-empty { padding: 14px 0 4px; color: var(--text-muted); }
+
+/* Employee ID format: Category + the four format fields. */
+.hs-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px 18px; }
+.hs-field select { width: 100%; height: 42px; border-radius: 10px; }
+@media (max-width: 1100px) { .hs-grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .hs-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hs-cat-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 12px; font-size: 13px; color: var(--text-secondary); }
+.hs-cat-opts label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.hs-link-danger { margin-left: auto; border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: var(--status-critical); cursor: pointer; }
+.hs-link-danger:disabled { color: var(--text-muted); opacity: .6; cursor: not-allowed; }
+.hs-link-danger:not(:disabled):hover { text-decoration: underline; }

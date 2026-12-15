@@ -359,11 +359,14 @@ export async function postHtml(path: string, body: unknown): Promise<string> {
  * that, so this exists rather than making the endpoint a GET to suit the
  * client.
  */
-export async function downloadPost(path: string, filename: string): Promise<void> {
+export async function downloadPost(path: string, filename: string, body?: unknown): Promise<void> {
   const token = getToken()
   const headers = withTenant(new Headers())
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(`${API_BASE}/api/v1${path}`, { method: 'POST', headers })
+  if (body !== undefined) headers.set('Content-Type', 'application/json')
+  const response = await fetch(`${API_BASE}/api/v1${path}`, {
+    method: 'POST', headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  })
   if (!response.ok) {
     const { message, reason, detail } = await readError(response)
     throw new ApiError(response.status, message, reason, detail)

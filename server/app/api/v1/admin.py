@@ -537,7 +537,8 @@ def list_employees(viewer: CurrentUser, db: DbSession) -> list[User]:
     # The roster shows names, not ids: load what they come from in one go.
     stmt = (select(User).where(User.org_id == viewer.org_id).order_by(User.full_name)
             .options(selectinload(User.manager), selectinload(User.profile), selectinload(User.team),
-                     selectinload(User.department), selectinload(User.designation)))
+                     selectinload(User.department), selectinload(User.designation),
+                     selectinload(User.employee_category)))
     allowed = visible_user_ids(db, viewer)
     if allowed is not None:
         stmt = stmt.where(User.id.in_(allowed))
@@ -599,9 +600,17 @@ def _create_employee(db, admin: User, payload: UserCreate, request: Request) -> 
     # No code given: mint the next one from HR settings' format. A code typed
     # in by hand is kept as it is, and moves the counter on if it was the
     # very code the series would have handed out next.
+    # A category, when chosen, mints from its own series (PRJ-0001, INT-0001…).
+    category = None
+    if payload.employee_category_id is not None:
+        category = hr_settings.get_category(db, admin.org_id, payload.employee_category_id)
+        if category is None or not category.is_active:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown or inactive employee category")
     employee_code = (payload.employee_code or "").strip() or None
     if employee_code:
         hr_settings.note_used(db, admin.org_id, employee_code)
+    elif category is not None:
+        employee_code = hr_settings.mint_category_code(db, category)
     else:
         employee_code = hr_settings.mint_code(db, admin.org_id)
 
@@ -612,6 +621,7 @@ def _create_employee(db, admin: User, payload: UserCreate, request: Request) -> 
         role=role.value,
         timezone=payload.timezone,
         employee_code=employee_code,
+        employee_category_id=category.id if category is not None else None,
         phone=payload.phone,
         joined_on=payload.joined_on,
         department_id=payload.department_id,
@@ -725,6 +735,11 @@ def update_employee(
         # can_view_team checks and anything reading `role` stay in agreement
         # with what the named role actually grants.
         data["role"] = assigned.base_role
+
+    # Changing the category later keeps the code they were issued.
+    if data.get("employee_category_id") is not None:
+        if hr_settings.get_category(db, admin.org_id, data["employee_category_id"]) is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown employee category")
 
     for field, value in data.items():
         setattr(user, field, value)
@@ -1303,6 +1318,67 @@ def employees_xlsx(viewer: CurrentUser, db: DbSession) -> Response:
     profiles = employee_io.profiles_for(db, [u.id for u in people])
     content = employee_io.export(people, employee_io.lookups(db, viewer.org_id), everyone, profiles)
     return _xlsx_response(content, "employees.xlsx")
+
+
+class EmployeeReportIn(BaseModel):
+    """Which columns, in which order; and optionally which people (the list as filtered on screen)."""
+
+    columns: list[str] = Field(min_length=1, max_length=100)
+    ids: list[uuid.UUID] | None = Field(default=None, max_length=20000)
+    format: str = Field(default="xlsx", pattern="^(xlsx|csv)$")
+
+
+class EmployeeExportIn(BaseModel):
+    ids: list[uuid.UUID] | None = Field(default=None, max_length=20000)
+
+
+@router.post("/employees/export")
+def employees_xlsx_for(payload: EmployeeExportIn, viewer: CurrentUser, db: DbSession) -> Response:
+    """The full Excel export (import format) for only the people given, e.g. one role."""
+    deny_unless(viewer, "can_export_data", "export data")
+    scope = visible_user_ids(db, viewer)
+    stmt = select(User).where(User.org_id == viewer.org_id)
+    if scope is not None:
+        stmt = stmt.where(User.id.in_(scope))
+    if payload.ids is not None:
+        stmt = stmt.where(User.id.in_(payload.ids))
+    people = db.scalars(stmt.order_by(User.full_name)).all()
+    everyone = {u.id: u for u in db.scalars(select(User).where(User.org_id == viewer.org_id)).all()}
+    profiles = employee_io.profiles_for(db, [u.id for u in people])
+    content = employee_io.export(people, employee_io.lookups(db, viewer.org_id), everyone, profiles)
+    return _xlsx_response(content, "employees.xlsx")
+
+
+@router.get("/employees/report/columns")
+def employee_report_columns(viewer: CurrentUser) -> list[dict]:
+    """What the employee report can contain, grouped, in display order."""
+    deny_unless(viewer, "can_export_data", "export data")
+    return [{"key": k, "label": h, "group": g} for k, h, g in employee_io.REPORT_COLUMNS]
+
+
+@router.post("/employees/report")
+def employee_report(payload: EmployeeReportIn, viewer: CurrentUser, db: DbSession) -> Response:
+    """Employee data with only the columns the reader picked. Same permission and
+    scope as the roster export; identity numbers stay masked."""
+    deny_unless(viewer, "can_export_data", "export data")
+    keys = [k for k in payload.columns if k in employee_io.REPORT_KEYS]
+    if not keys:
+        raise HTTPException(status_code=422, detail="Pick at least one column.")
+    scope = visible_user_ids(db, viewer)
+    stmt = select(User).where(User.org_id == viewer.org_id)
+    if scope is not None:
+        stmt = stmt.where(User.id.in_(scope))
+    if payload.ids is not None:
+        stmt = stmt.where(User.id.in_(payload.ids))
+    people = db.scalars(stmt.order_by(User.full_name)).all()
+    everyone = {u.id: u for u in db.scalars(select(User).where(User.org_id == viewer.org_id)).all()}
+    profiles = employee_io.profiles_for(db, [u.id for u in people])
+    content = employee_io.report(people, employee_io.lookups(db, viewer.org_id), everyone, profiles,
+                                 keys, payload.format)
+    if payload.format == "csv":
+        return Response(content, media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="employee-report.csv"'})
+    return _xlsx_response(content, "employee-report.xlsx")
 
 
 @router.post("/employees/import")

@@ -119,6 +119,7 @@ def compute(
     pt_slabs=(),
     pf_applicable: bool | None = None,
     esi_applicable: bool | None = None,
+    lwf_applicable: bool | None = None,
 ) -> StatutoryResult:
     """Every statutory line for one payslip.
 
@@ -236,7 +237,9 @@ def compute(
     # --- Labour Welfare Fund -------------------------------------------------
     # NULL month means every month; most states collect once or twice a year and
     # a config that could not say so would deduct it twelve times.
-    if config.lwf_enabled and (config.lwf_month is None or config.lwf_month == month):
+    # ``lwf_applicable`` is the per-employee override, like PF and ESI: None follows the company.
+    lwf_on = config.lwf_enabled if lwf_applicable is None else lwf_applicable
+    if lwf_on and (config.lwf_month is None or config.lwf_month == month):
         if config.lwf_employee_amount:
             result.employee_lines.append(
                 StatutoryLine(

@@ -274,7 +274,7 @@ export default function MyLeads() {
      export that quietly returns more rows than the screen is a data leak with a
      download button on it — the server applies the same scope either way, and
      this keeps the two views of "what I asked for" in step. */
-  async function exportCsv() {
+  async function exportExcel() {
     setRowError(null)
     try {
       await download(
@@ -292,7 +292,7 @@ export default function MyLeads() {
           date_from: from,
           date_to: to,
         })}`,
-        `leads-${todayISO()}.csv`,
+        `leads-${todayISO()}.xlsx`,
       )
     } catch (err) {
       setRowError(crmError(err, 'The export could not be produced'))
@@ -443,8 +443,8 @@ export default function MyLeads() {
                 title="Import leads from a file" aria-label="Import leads from a file">
           <IconUpload size={15} />
         </button>
-        <button className="ml-icon-btn" onClick={exportCsv}
-                title="Export this view as CSV" aria-label="Export this view as CSV">
+        <button className="ml-icon-btn" onClick={exportExcel}
+                title="Export this view to Excel" aria-label="Export this view to Excel">
           <IconDownload size={15} />
         </button>
         <button className="btn btn-primary ml-add" onClick={() => setAdding(true)}>

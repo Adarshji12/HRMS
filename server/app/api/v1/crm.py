@@ -524,17 +524,17 @@ def export_leads(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> Response:
-    """The current view as CSV — same scope, same filters, no more rows."""
-    csv_text = svc.export_leads_csv(
+    """The current view as an Excel workbook — same scope, same filters, no more rows."""
+    content = svc.export_leads_xlsx(
         db, viewer, q=q, status_id=status_id, source_id=source_id, owner_id=owner_id,
         product_id=product_id, industry_id=industry_id, state_id=state_id,
         district_id=district_id, city_id=city_id, behaviour=behaviour,
         follow_up=follow_up, date_from=date_from, date_to=date_to,
     )
     return Response(
-        content=csv_text,
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="leads-{date.today()}.csv"'},
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="leads-{date.today()}.xlsx"'},
     )
 
 

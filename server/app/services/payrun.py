@@ -653,6 +653,7 @@ def compute(
             pt_slabs=pt_slabs,
             pf_applicable=profile.pf_applicable if profile else None,
             esi_applicable=profile.esi_applicable if profile else None,
+            lwf_applicable=profile.lwf_applicable if profile else None,
         )
         for line in statutory.employee_lines:
             db.add(

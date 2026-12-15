@@ -314,7 +314,7 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
   const hint = type === 'receipt' ? 'Money in: Cr the party (or income), Dr the cash / bank it landed in.' : 'Money out: Dr the party (or expense), Cr the cash / bank it left from.'
 
   return (
-    <div className="vcp-page" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (complete && !save.busy) void submit() } }}>
+    <div className="vcp-page vcp-classic" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (complete && !save.busy) void submit() } }}>
       <div className="page-head">
         <div>
           <h1 className="page-title">Create {type}</h1>
@@ -389,6 +389,9 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
                     )}
                   </Fragment>
                 ))}
+                {Array.from({ length: Math.max(0, 6 - lines.length) }, (_, k) => (
+                  <tr key={`pad${k}`} className="vcp-pad" aria-hidden><td /><td /><td /><td /><td /><td /><td /></tr>
+                ))}
               </tbody>
             </table>
             <button type="button" className="btn vc-add vcp-add" onClick={() => setLines((rows) => [...rows, blank(totals.dr > totals.cr ? 'cr' : 'dr')])}><IconPlus size={14} /> Add line</button>
@@ -432,6 +435,7 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
       )}
 
       <div className="vcp-actions">
+        <span className="vcp-keys" aria-hidden><span><kbd>F3</kbd> Ledgers</span><span><kbd>Ctrl</kbd><kbd>S</kbd> Save</span></span>
         {save.error && <span className="error">{save.error}</span>}
         {!save.error && !complete && <span className="muted-sm">{settledTooMuch ? 'The bills settled add up to more than the voucher amount' : 'Pick a ledger and an amount on every line, and balance debit with credit'}</span>}
         <button type="button" className="btn" onClick={onClose}>Cancel</button>

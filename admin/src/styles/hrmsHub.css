@@ -109,3 +109,26 @@
 .hh-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
   background: color-mix(in srgb, var(--brand) 8%, var(--surface-1)); color: var(--text-secondary); }
 .hh-chip b { font-size: 13px; font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; }
+
+/* Tighter spacing: smaller gaps and padding, four cards a row on wide screens. */
+@media (min-width: 641px) {
+  .hh { gap: 14px; padding-top: 4px; }
+  .hh-head { padding-bottom: 14px; }
+  .hh-title h1 { font-size: 22px; }
+  .hh-stats { gap: 12px; }
+  .hh-stat { padding: 14px 18px; border-radius: 12px; }
+  .hh-stat small { margin-bottom: 4px; }
+  .hh-stat b { font-size: 24px; }
+  .hh-stat .hh-ic { width: 38px; height: 38px; border-radius: 10px; }
+  .hh-sub { padding-bottom: 8px; }
+  .hh-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .hh-card { gap: 12px; padding: 14px 16px; border-radius: 12px; }
+  .hh-card .hh-ic { width: 38px; height: 38px; border-radius: 10px; }
+  .hh-card h3 { font-size: 14.5px; margin-top: 0; }
+  .hh-card p { margin-top: 3px; font-size: 12.5px; line-height: 1.45; }
+  .hh-chip { margin-top: 8px; padding: 2px 9px; }
+  .hh-go { width: 26px; height: 26px; }
+}
+@media (min-width: 1440px) { .hh-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.hh-stat b { white-space: nowrap; }
+@media (min-width: 641px) and (max-width: 1439px) { .hh-stat > div { overflow: hidden; } .hh-stat span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hh-stat b + span { display: inline-block; max-width: 100%; vertical-align: baseline; } }

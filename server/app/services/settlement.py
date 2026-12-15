@@ -527,6 +527,7 @@ def propose(
             config,
             pf_wage=pf_wage, esi_wage=esi_wage, pt_gross=final_salary,
             month=lwd.month, pt_slabs=pt_slabs,
+            lwf_applicable=profile.lwf_applicable if profile else None,
         )
         for line in result.employee_lines:
             proposal.lines.append(ProposedLine(

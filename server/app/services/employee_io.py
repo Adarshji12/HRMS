@@ -69,7 +69,8 @@ CHOICES: dict[str, list[tuple[str, str]]] = {
     "attendance_type": [("office", "Office"), ("hybrid", "Hybrid"), ("remote", "Remote"),
                         ("field", "Field")],
     "bgv_status": [("pending", "Pending"), ("in_progress", "In progress"),
-                   ("cleared", "Cleared"), ("flagged", "Flagged")],
+                   ("cleared", "Cleared"), ("flagged", "Flagged"),
+                   ("not_required", "Not required")],
 }
 
 
@@ -742,3 +743,151 @@ def profiles_for(db: Session, user_ids: list) -> dict:
         return {}
     rows = db.scalars(select(EmployeeProfile).where(EmployeeProfile.user_id.in_(user_ids))).all()
     return {p.user_id: p for p in rows}
+
+
+# -------------------------------------------------------------------- report --
+#
+# The import/export above is a round-trip format: every column, in the import's
+# own shape. A *report* is different: the reader picks the columns they need
+# (name and PF number for the PF office, name and bank details for the bank) and
+# gets only those, in that order. PAN, Aadhaar and the bank account are written
+# masked to the last four characters, the same way every screen shows them.
+
+REPORT_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    # (key, header, group)
+    ("full_name", "Employee name", "Basic"),
+    ("employee_code", "Employee ID", "Basic"),
+    ("email", "Work email", "Basic"),
+    ("phone", "Mobile", "Basic"),
+    ("joined_on", "Date of joining", "Basic"),
+    ("status", "Status", "Basic"),
+    ("department", "Department", "Job"),
+    ("designation", "Designation", "Job"),
+    ("employee_category", "Employee category", "Job"),
+    ("team", "Team", "Job"),
+    ("manager_name", "Reports to", "Job"),
+    ("role", "Role", "Job"),
+    ("employment_type", "Employment type", "Job"),
+    ("work_location", "Work location", "Job"),
+    ("grade", "Grade / band", "Job"),
+    ("probation_months", "Probation (months)", "Job"),
+    ("notice_period_days", "Notice period (days)", "Job"),
+    ("bgv_status", "Background verification", "Job"),
+    ("attendance_type", "Attendance type", "Job"),
+    ("date_of_birth", "Date of birth", "Personal"),
+    ("gender", "Gender", "Personal"),
+    ("marital_status", "Marital status", "Personal"),
+    ("blood_group", "Blood group", "Personal"),
+    ("nationality", "Nationality", "Personal"),
+    ("father_name", "Father's / spouse's name", "Personal"),
+    ("disability_status", "Disability", "Personal"),
+    ("disability_type", "Disability type", "Personal"),
+    ("personal_email", "Personal email", "Personal"),
+    ("alternate_phone", "Alternate phone", "Personal"),
+    ("emergency_name", "Emergency contact", "Personal"),
+    ("emergency_relationship", "Emergency relationship", "Personal"),
+    ("emergency_phone", "Emergency phone", "Personal"),
+    ("current_address", "Current address", "Address"),
+    ("current_city", "Current city", "Address"),
+    ("current_state", "Current state", "Address"),
+    ("current_postal_code", "Current PIN code", "Address"),
+    ("permanent_address", "Permanent address", "Address"),
+    ("permanent_city", "Permanent city", "Address"),
+    ("permanent_state", "Permanent state", "Address"),
+    ("permanent_postal_code", "Permanent PIN code", "Address"),
+    ("pan", "PAN (masked)", "Statutory"),
+    ("aadhaar", "Aadhaar (masked)", "Statutory"),
+    ("uan", "UAN", "Statutory"),
+    ("pf_number", "PF number", "Statutory"),
+    ("esi_number", "ESI number", "Statutory"),
+    ("lwf_applicable", "LWF applicable", "Statutory"),
+    ("bank_name", "Bank name", "Bank"),
+    ("bank_branch", "Bank branch", "Bank"),
+    ("bank_ifsc", "IFSC", "Bank"),
+    ("bank_account", "Account number (masked)", "Bank"),
+    ("bank_account_name", "Account holder name", "Bank"),
+)
+REPORT_KEYS = {k for k, _, _ in REPORT_COLUMNS}
+_REPORT_PLAIN = (
+    "date_of_birth", "gender", "marital_status", "blood_group", "nationality", "father_name",
+    "disability_type", "personal_email", "alternate_phone", "emergency_name",
+    "emergency_relationship", "emergency_phone", "current_address", "current_city",
+    "current_state", "current_postal_code", "permanent_address", "permanent_city",
+    "permanent_state", "permanent_postal_code", "uan", "pf_number", "esi_number",
+    "bank_name", "bank_branch", "bank_ifsc", "bank_account_name",
+    "employment_type", "work_location", "grade", "attendance_type",
+    "probation_months", "notice_period_days", "bgv_status",
+)
+_YES_NO = {True: "Yes", False: "No", "yes": "Yes", "no": "No"}
+
+
+def _report_values(u: User, lk: Lookups, managers: dict, profile: EmployeeProfile | None) -> dict[str, object]:
+    from app.core.crypto import decrypt_secret, mask_tail
+
+    label = {k: dict(v) for k, v in CHOICES.items()}
+    manager = managers.get(u.manager_id)
+    role = {r.id: r.name for r in lk.roles.values()}
+    values: dict[str, object] = {
+        "full_name": u.full_name, "employee_code": u.employee_code, "email": u.email, "phone": u.phone,
+        "joined_on": u.joined_on, "status": STATUS_LABELS.get(u.status or "active", u.status),
+        "department": next((d.name for d in lk.departments.values() if d.id == u.department_id), None),
+        "designation": next((d.name for d in lk.designations.values() if d.id == u.designation_id), None),
+        "team": next((t.name for t in lk.teams.values() if t.id == u.team_id), None),
+        "manager_name": manager.full_name if manager else None,
+        "role": role.get(u.role_id) or (u.role or "").capitalize(),
+        "employee_category": u.employee_category_name,
+    }
+    if profile is None:
+        return values
+    for key in _REPORT_PLAIN:
+        value = getattr(profile, key, None)
+        values[key] = label.get(key, {}).get(value, value) if isinstance(value, str) else value
+    if profile.disability_status:
+        values["disability_status"] = _YES_NO.get(profile.disability_status, profile.disability_status)
+    if profile.lwf_applicable is not None:
+        values["lwf_applicable"] = _YES_NO[profile.lwf_applicable]
+    for key, column, name in (("pan", "pan_enc", "PAN"), ("aadhaar", "aadhaar_enc", "Aadhaar"),
+                              ("bank_account", "bank_account_enc", "bank account")):
+        token = getattr(profile, column, None)
+        if token:
+            values[key] = mask_tail(decrypt_secret(token, label=name), mask="X")
+    return values
+
+
+def report(people: list[User], lk: Lookups, managers: dict, profiles: dict,
+           keys: list[str], fmt: str = "xlsx") -> bytes:
+    """Only the chosen columns, in the chosen order, one row per employee."""
+    header = {k: h for k, h, _ in REPORT_COLUMNS}
+    keys = [k for k in keys if k in REPORT_KEYS]
+    rows = [_report_values(u, lk, managers, profiles.get(u.id)) for u in people]
+    if fmt == "csv":
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow([header[k] for k in keys])
+        for values in rows:
+            writer.writerow(["" if values.get(k) in (None, "") else
+                             (values[k].strftime("%d-%m-%Y") if isinstance(values[k], (date, datetime)) else values[k])
+                             for k in keys])
+        return ("﻿" + out.getvalue()).encode("utf-8")
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Employee report"
+    bold = Font(bold=True, color="FFFFFF")
+    fill = PatternFill("solid", fgColor="0F3D66")
+    for i, k in enumerate(keys, start=1):
+        cell = ws.cell(row=1, column=i, value=header[k])
+        cell.font, cell.fill = bold, fill
+        cell.alignment = Alignment(vertical="center")
+        ws.column_dimensions[get_column_letter(i)].width = max(14, min(40, len(header[k]) + 6))
+    for r, values in enumerate(rows, start=2):
+        for i, k in enumerate(keys, start=1):
+            value = values.get(k)
+            cell = ws.cell(row=r, column=i, value=value if value not in ("", None) else None)
+            if isinstance(value, (date, datetime)):
+                cell.number_format = "DD-MM-YYYY"
+            elif k in _TEXT_KEYS or k in {"pan", "aadhaar", "bank_account"}:
+                cell.number_format = "@"
+    ws.freeze_panes = "A2"
+    if keys:
+        ws.auto_filter.ref = f"A1:{get_column_letter(len(keys))}{max(1, len(rows) + 1)}"
+    return _to_bytes(wb)

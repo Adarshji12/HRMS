@@ -72,8 +72,11 @@ class UserOut(ORMModel):
     team_name: str | None = None
     department_name: str | None = None
     designation_name: str | None = None
+    employee_category_id: uuid.UUID | None = None
+    employee_category_name: str | None = None
     manager_name: str | None = None
     work_location: str | None = None
+    employment_type: str | None = None
     # Permissions restrict within the role; they never grant beyond it. See the
     # note on the columns in app.models.user.
     can_view_screenshots: bool = True
@@ -161,6 +164,7 @@ class UserCreate(BaseModel):
     employee_code: str | None = Field(default=None, max_length=40)
     phone: str | None = Field(default=None, max_length=32)
     joined_on: date | None = None
+    employee_category_id: uuid.UUID | None = None
     department_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None
     designation_id: uuid.UUID | None = None
@@ -233,6 +237,7 @@ class UserUpdate(BaseModel):
     employee_code: str | None = Field(default=None, max_length=40)
     phone: str | None = Field(default=None, max_length=32)
     joined_on: date | None = None
+    employee_category_id: uuid.UUID | None = None
     department_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None
     designation_id: uuid.UUID | None = None

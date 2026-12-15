@@ -223,7 +223,7 @@ from app.models.org_structure import Branch, Department, Designation, Team, Work
 from app.models.organization import Organization, OrgSettings
 from app.models.plan import PlanRecord
 from app.models.mail import MailSettings
-from app.models.hrsettings import HrSettings
+from app.models.hrsettings import EmployeeCategory, HrSettings
 from app.models.notification import NotificationLog, NotificationOrgSettings, NotificationPreference, NotificationRule
 from app.models.platform import PlatformAdmin
 from app.models.project import (
@@ -355,6 +355,7 @@ __all__ = [
     "HalfDaySession",
     "HelpdeskCategory",
     "HelpdeskSla",
+    "EmployeeCategory",
     "HrSettings",
     "HelpdeskComment",
     "HelpdeskTicket",

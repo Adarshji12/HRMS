@@ -202,6 +202,7 @@ def _placement(db: Session, subject: User) -> dict:
         "department": None,
         "team": None,
         "manager_name": None,
+        "employee_category": subject.employee_category_name,
     }
     if subject.designation_id:
         row = db.get(Designation, subject.designation_id)
@@ -1028,3 +1029,102 @@ def birthdays_soon(db: Session, viewer: User, within_days: int = 30) -> list[dic
         if nxt <= horizon:
             out.append({"user_id": user_id, "full_name": name, "on": nxt})
     return sorted(out, key=lambda r: (r["on"], r["full_name"] or ""))
+
+
+# --------------------------------------------------------------------------- #
+# Dashboard "moments" — open to everyone with HRMS, scoped by what they may see
+# --------------------------------------------------------------------------- #
+
+
+def moments(db: Session, viewer: User) -> dict:
+    """The HR dashboard's people cards, for any signed-in person.
+
+    Birthdays, joining anniversaries (next 7 days) and new joiners (last 30
+    days) are company-wide and carry only a name, an ID and a date — never a
+    year of birth. Confirmations due (next 30 days) and exits (last 12 months)
+    are HR data: an administrator sees the company, a manager their own scope,
+    and somebody whose scope is only themselves gets ``None`` for both.
+    """
+    from app.api.deps import visible_user_ids
+    from app.models import OffboardingRequest
+
+    today = date.today()
+    week = today + timedelta(days=7)
+    month_ago = today - timedelta(days=30)
+
+    def next_on(d: date) -> date:
+        for year in (today.year, today.year + 1):
+            try:
+                nxt = d.replace(year=year)
+            except ValueError:  # 29 February in a common year
+                nxt = date(year, 2, 28)
+            if nxt >= today:
+                return nxt
+        return nxt
+
+    people = list(db.execute(
+        select(User.id, User.full_name, User.employee_code, User.joined_on, User.is_active, User.status,
+               EmployeeProfile.date_of_birth)
+        .outerjoin(EmployeeProfile, EmployeeProfile.user_id == User.id)
+        .where(User.org_id == viewer.org_id)
+    ).all())
+
+    birthdays, anniversaries, joiners = [], [], []
+    for uid, name, code, joined, active, status_, born in people:
+        working = active and (status_ or "active") != "inactive"
+        if working and born:
+            on = next_on(born)
+            if on <= week:
+                birthdays.append({"user_id": str(uid), "full_name": name, "employee_code": code, "on": on.isoformat()})
+        if working and joined:
+            on = next_on(joined)
+            years = on.year - joined.year
+            if on <= week and years >= 1:
+                anniversaries.append({"user_id": str(uid), "full_name": name, "employee_code": code,
+                                      "joined_on": joined.isoformat(), "on": on.isoformat(), "years": years})
+        if joined and month_ago <= joined <= today and (status_ or "active") != "inactive":
+            joiners.append({"user_id": str(uid), "full_name": name, "employee_code": code, "joined_on": joined.isoformat()})
+
+    birthdays.sort(key=lambda r: (r["on"], r["full_name"] or ""))
+    anniversaries.sort(key=lambda r: (r["on"], r["full_name"] or ""))
+    joiners.sort(key=lambda r: r["joined_on"], reverse=True)
+
+    allowed = visible_user_ids(db, viewer)
+    hr_view = allowed is None or allowed != [viewer.id]
+    confirmations = exits = None
+    if hr_view:
+        names = {uid: (name, code) for uid, name, code, *_ in people}
+        stmt = select(EmployeeProfile.user_id, EmployeeProfile.probation_end_on, EmployeeProfile.confirmation_status).where(
+            EmployeeProfile.org_id == viewer.org_id,
+            EmployeeProfile.probation_end_on.is_not(None),
+            EmployeeProfile.probation_end_on <= today + timedelta(days=30),
+            EmployeeProfile.confirmation_status.in_(
+                (ConfirmationStatus.PROBATION.value, ConfirmationStatus.EXTENDED.value)),
+        )
+        if allowed is not None:
+            stmt = stmt.where(EmployeeProfile.user_id.in_(allowed))
+        confirmations = [
+            {"user_id": str(uid), "full_name": names.get(uid, (None, None))[0],
+             "employee_code": names.get(uid, (None, None))[1], "probation_end_on": end.isoformat(),
+             "confirmation_status": st}
+            for uid, end, st in db.execute(stmt.order_by(EmployeeProfile.probation_end_on)).all()
+        ]
+        stmt = select(OffboardingRequest).where(
+            OffboardingRequest.org_id == viewer.org_id,
+            OffboardingRequest.status != "cancelled",
+            or_(OffboardingRequest.notice_date >= today - timedelta(days=366),
+                OffboardingRequest.last_working_day >= today - timedelta(days=366)),
+        )
+        if allowed is not None:
+            stmt = stmt.where(OffboardingRequest.user_id.in_(allowed))
+        exits = [
+            {"id": str(x.id), "user_id": str(x.user_id), "user_name": names.get(x.user_id, (None, None))[0],
+             "employee_code": names.get(x.user_id, (None, None))[1], "reason": x.reason, "status": x.status,
+             "notice_date": x.notice_date.isoformat(),
+             "last_working_day": x.last_working_day.isoformat() if x.last_working_day else None,
+             "completed_at": x.completed_at.isoformat() if x.completed_at else None}
+            for x in db.scalars(stmt)
+        ]
+
+    return {"birthdays": birthdays, "anniversaries": anniversaries, "joiners": joiners,
+            "confirmations": confirmations, "exits": exits}

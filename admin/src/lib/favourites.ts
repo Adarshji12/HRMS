@@ -66,9 +66,18 @@ export function catalogue(access: NavAccess): Favourite[] {
   return out
 }
 
-function stored(): string[] | null {
+/** Pins are kept per person, so two people sharing one browser each see their
+ *  own. The old browser-wide key is still read as a fallback for anyone who
+ *  pinned before this split. */
+function keyFor(userId?: string | null): string {
+  return userId ? `${KEY}.${userId}` : KEY
+}
+
+function stored(userId?: string | null): string[] | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    const raw = JSON.parse(
+      localStorage.getItem(keyFor(userId)) ?? localStorage.getItem(KEY) ?? 'null',
+    )
     return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : null
   } catch {
     /* A private window, a cleared profile, or a value some other version of
@@ -85,20 +94,129 @@ function stored(): string[] | null {
  * nothing": the first shows the defaults, the second shows an empty grid, and
  * conflating them would make an emptied grid refill itself on the next visit.
  */
-export function readFavourites(access: NavAccess): Favourite[] {
+export function readFavourites(access: NavAccess, userId?: string | null): Favourite[] {
   const byPath = new Map(catalogue(access).map((entry) => [entry.to, entry]))
-  const paths = stored() ?? DEFAULTS
+  const paths = stored(userId) ?? DEFAULTS
   return paths
     .map((to) => byPath.get(to))
     .filter((entry): entry is Favourite => entry !== undefined)
     .slice(0, MAX_FAVOURITES)
 }
 
-export function writeFavourites(paths: string[]): void {
+export function writeFavourites(paths: string[], userId?: string | null): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(paths.slice(0, MAX_FAVOURITES)))
+    localStorage.setItem(keyFor(userId), JSON.stringify(paths.slice(0, MAX_FAVOURITES)))
   } catch {
     /* Storage full or blocked. The tiles the caller already put on screen stay
        there for this session; they simply will not survive a reload. */
+  }
+}
+
+/* ------------------------------------------------------ frequently used --- */
+
+/**
+ * "Frequently used": the pages this person actually opens, counted per person
+ * in this browser. Every visit is resolved to the nav entry it belongs to (the
+ * longest path that matches), so `/people/42` counts towards People. A run of
+ * clicks inside one page counts once, not once per row opened.
+ *
+ * The score fades with time (half-life two weeks), so last month's payroll
+ * close stops crowding the grid once the month has moved on.
+ */
+const USAGE_KEY = 'hrdesktimesol.usage'
+const HALF_LIFE_DAYS = 14
+/** Never shown as a shortcut: home itself and the console root. */
+const NOT_TRACKED = new Set(['/', '/home'])
+
+interface Usage { n: number; at: number }
+type UsageMap = Record<string, Usage>
+
+function usageKey(userId: string): string {
+  return `${USAGE_KEY}.${userId}`
+}
+
+function readUsage(userId: string): { pages: UsageMap; last?: string } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(usageKey(userId)) ?? 'null')
+    if (raw && typeof raw === 'object' && raw.pages && typeof raw.pages === 'object') return raw
+  } catch {
+    /* Unreadable: start counting again. */
+  }
+  return { pages: {} }
+}
+
+/** The nav entry a path belongs to, or null. */
+function owningEntry(path: string, entries: string[]): string | null {
+  let best: string | null = null
+  for (const to of entries) {
+    if (path === to || path.startsWith(`${to}/`)) {
+      if (!best || to.length > best.length) best = to
+    }
+  }
+  return best
+}
+
+/** Count one visit to `path` for this person. Called on every route change. */
+export function recordVisit(userId: string, path: string, access: NavAccess): void {
+  const entry = owningEntry(path, catalogue(access).map((item) => item.to))
+  const data = readUsage(userId)
+  if (!entry || NOT_TRACKED.has(entry)) {
+    /* Leaving for home (or anywhere untracked) ends the run, so coming back
+       to the same page afterwards is a fresh visit. */
+    if (data.last) {
+      delete data.last
+      try { localStorage.setItem(usageKey(userId), JSON.stringify(data)) } catch { /* ignore */ }
+    }
+    return
+  }
+  if (data.last === entry) return
+  const now = Date.now()
+  const prev = data.pages[entry]
+  data.pages[entry] = { n: (prev?.n ?? 0) + 1, at: now }
+  data.last = entry
+  /* Keep the forty strongest; the tail is pages opened once months ago. */
+  const kept = Object.entries(data.pages)
+    .sort((a, b) => score(b[1], now) - score(a[1], now))
+    .slice(0, 40)
+  data.pages = Object.fromEntries(kept)
+  try {
+    localStorage.setItem(usageKey(userId), JSON.stringify(data))
+  } catch {
+    /* Storage full or blocked: the shortcut simply is not learned. */
+  }
+}
+
+function score(u: Usage, now: number): number {
+  const days = Math.max(0, (now - u.at) / 86_400_000)
+  return u.n * Math.pow(0.5, days / HALF_LIFE_DAYS)
+}
+
+/**
+ * The pages this person opens most, strongest first, that they can still open
+ * and have not already pinned. A page needs at least two visits to count as
+ * "frequent" — one visit is a look, not a habit.
+ */
+export function frequentPages(
+  access: NavAccess,
+  userId: string | null | undefined,
+  exclude: Set<string>,
+  limit = 6,
+): Favourite[] {
+  if (!userId) return []
+  const byPath = new Map(catalogue(access).map((entry) => [entry.to, entry]))
+  const now = Date.now()
+  return Object.entries(readUsage(userId).pages)
+    .filter(([to, u]) => u.n >= 2 && byPath.has(to) && !exclude.has(to) && !NOT_TRACKED.has(to))
+    .sort((a, b) => score(b[1], now) - score(a[1], now))
+    .slice(0, limit)
+    .map(([to]) => byPath.get(to) as Favourite)
+}
+
+/** Forget this person's learned pages. */
+export function clearUsage(userId: string): void {
+  try {
+    localStorage.removeItem(usageKey(userId))
+  } catch {
+    /* Nothing to do. */
   }
 }

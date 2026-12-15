@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { EmployeeCategory } from './hrms/EmployeeCategories'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useQuery } from '../lib/useQuery'
@@ -6,9 +7,9 @@ import { canAdminister, useAuth } from '../lib/auth'
 import { dateTime, shortDate } from '../lib/format'
 import type { Department, Team, User } from '../lib/types'
 import { Avatar, Empty, ErrorNote, Loading } from '../components/ui'
-import { ExportButton } from '../components/ExportButton'
 import AgentInstall from '../components/AgentInstall'
-import { IconClose, IconEdit, IconFilter, IconPlus, IconSearch, IconUpload } from '../components/Icons'
+import { IconClose, IconEdit, IconFilter, IconPlus, IconDownload, IconSearch, IconUpload, IconUsers } from '../components/Icons'
+import EmployeeReport from '../components/EmployeeReport'
 import EmployeeImport from '../components/EmployeeImport'
 import { ColumnSettings, useColumns, type ColumnDef } from '../components/ViewSettings'
 import '../styles/org.css'
@@ -22,27 +23,28 @@ type EmployeeColumn = ColumnDef & {
   thClass?: string
 }
 const dash = <span className="muted-sm">—</span>
+/** The name opens the employee's profile (HR record). Only an owner or admin who may manage people
+ *  can open someone else's profile, so anyone else keeps the account page the name opened before. */
+function NameLink({ employee }: { employee: User }) {
+  const { user } = useAuth()
+  const profile = canAdminister(user) && user?.can_manage_people !== false
+  return (
+    <Link className="row-link" to={profile ? `/people/${employee.id}` : `/employees/${employee.id}`} title={profile ? 'Open profile' : undefined}>
+      {employee.full_name}
+    </Link>
+  )
+}
 const EMPLOYEE_COLUMNS: EmployeeColumn[] = [
   { key: 'employee', label: 'Employee', locked: true, td: (employee) => (
     <div className="identity">
       <Avatar name={employee.full_name} />
       <div className="identity-body">
         <div className="identity-name">
-          <Link className="row-link" to={`/employees/${employee.id}`}>
-            {employee.full_name}
-          </Link>
+          <NameLink employee={employee} />
         </div>
         <div className="identity-meta">
           {employee.employee_code && <span className="emp-code">{employee.employee_code}</span>}
           {employee.email}
-          {/* Two different records, deliberately reachable from one row.
-              `/employees/:id` is the account; `/people/:id` is the person
-              (statutory identity, documents, probation). The server refuses the
-              profile link for anyone without the people permission, so this is a
-              shortcut, not a grant. */}
-          <Link className="row-sublink" to={`/people/${employee.id}`}>
-            HR record
-          </Link>
         </div>
       </div>
     </div>
@@ -55,6 +57,7 @@ const EMPLOYEE_COLUMNS: EmployeeColumn[] = [
       )}
     </>
   ) },
+  { key: 'category', label: 'Category', td: (employee) => employee.employee_category_name ?? dash },
   { key: 'branch', label: 'Branch', td: (employee) => employee.work_location ?? dash },
   { key: 'manager', label: 'Reports to', td: (employee) => employee.manager_name ?? dash },
   { key: 'joined', label: 'Joined', className: 'emp-nowrap', td: (employee) => (
@@ -105,10 +108,15 @@ export default function Employees() {
      A user = that person's key filled in, ready to send to them. */
   const [installFor, setInstallFor] = useState<User | null | undefined>(undefined)
   const [importing, setImporting] = useState(false)
+  const [reporting, setReporting] = useState(false)
 
   const [q, setQ] = useState('')
   const [teamId, setTeamId] = useState('')
   const [departmentId, setDepartmentId] = useState('')
+  /** A category id, '__none' for people without one, or '' for everybody. */
+  const [categoryId, setCategoryId] = useState('')
+  const categories = useQuery<EmployeeCategory[]>('employee-categories', () =>
+    api.get<EmployeeCategory[]>('/hr/employee-categories'))
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('active')
   // The dashboard's "New joiners" tile arrives here with ?joined=month, so the list shows the same people it counted.
@@ -124,6 +132,8 @@ export default function Employees() {
     return (data ?? []).filter((e) => {
       if (teamId && e.team_id !== teamId) return false
       if (departmentId && e.department_id !== departmentId) return false
+      if (categoryId === '__none' && e.employee_category_id) return false
+      if (categoryId && categoryId !== '__none' && e.employee_category_id !== categoryId) return false
       if (role && e.role !== role) return false
       if (status === 'active' && !e.is_active) return false
       if (status === 'inactive' && e.is_active) return false
@@ -135,14 +145,14 @@ export default function Employees() {
         (e.employee_code ?? '').toLowerCase().includes(needle)
       )
     })
-  }, [data, q, teamId, departmentId, role, status, joinedMonth, thisMonth])
+  }, [data, q, teamId, departmentId, categoryId, role, status, joinedMonth, thisMonth])
 
-  const filtered = q || teamId || departmentId || role || status !== 'active' || joinedMonth
+  const filtered = q || teamId || departmentId || categoryId || role || status !== 'active' || joinedMonth
   /* How many popover filters differ from the defaults — the badge on the
      Filters button, so a narrowed list is never mistaken for the whole one. */
-  const activeFilters = [teamId, departmentId, role].filter(Boolean).length + (status !== 'active' ? 1 : 0)
+  const activeFilters = [teamId, departmentId, categoryId, role].filter(Boolean).length + (status !== 'active' ? 1 : 0)
   const reset = () => {
-    setQ(''); setTeamId(''); setDepartmentId(''); setRole(''); setStatus('active')
+    setQ(''); setTeamId(''); setDepartmentId(''); setCategoryId(''); setRole(''); setStatus('active')
     setJoinedMonth(false)
     if (urlParams.has('joined')) setUrlParams({}, { replace: true })
   }
@@ -150,20 +160,20 @@ export default function Employees() {
   /* The popover edits a draft and applies it on Search, so changing three
      selects does not reflow the table three times underneath the popover. */
   const [filterOpen, setFilterOpen] = useState(false)
-  const [draft, setDraft] = useState({ teamId, departmentId, role, status })
+  const [draft, setDraft] = useState({ teamId, departmentId, categoryId, role, status })
   const popRef = useRef<HTMLDivElement>(null)
   const openFilters = () => {
-    setDraft({ teamId, departmentId, role, status })
+    setDraft({ teamId, departmentId, categoryId, role, status })
     setFilterOpen(true)
   }
   const applyFilters = () => {
-    setTeamId(draft.teamId); setDepartmentId(draft.departmentId)
+    setTeamId(draft.teamId); setDepartmentId(draft.departmentId); setCategoryId(draft.categoryId)
     setRole(draft.role); setStatus(draft.status)
     setFilterOpen(false)
   }
   const clearFilters = () => {
-    setDraft({ teamId: '', departmentId: '', role: '', status: 'active' })
-    setTeamId(''); setDepartmentId(''); setRole(''); setStatus('active')
+    setDraft({ teamId: '', departmentId: '', categoryId: '', role: '', status: 'active' })
+    setTeamId(''); setDepartmentId(''); setCategoryId(''); setRole(''); setStatus('active')
     setFilterOpen(false)
   }
   useEffect(() => {
@@ -198,6 +208,7 @@ export default function Employees() {
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search name, email or employee code…"
               aria-label="Search employees"
+              autoFocus
             />
           </label>
 
@@ -238,6 +249,14 @@ export default function Employees() {
                     </select>
                   </label>
                   <label className="emp-pop-field">
+                    <span>Category</span>
+                    <select value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })}>
+                      <option value="">All categories</option>
+                      {categories.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      <option value="__none">Not set</option>
+                    </select>
+                  </label>
+                  <label className="emp-pop-field">
                     <span>Role</span>
                     <select value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value })}>
                       <option value="">All roles</option>
@@ -275,7 +294,7 @@ export default function Employees() {
             </button>
           )}
           <span className="emp-count">
-            <strong>{rows.length}</strong> of {data.length}
+            {filtered ? <><strong>{rows.length}</strong> of {data.length}</> : <><strong>{data.length}</strong> employees</>}
           </span>
           {filtered && (
             <button className="emp-reset" onClick={reset}>Reset</button>
@@ -306,14 +325,17 @@ export default function Employees() {
               <IconUpload size={17} />
             </button>
           )}
-          <ExportButton
-            href="/admin/employees/export.xlsx"
-            filename="employees.xlsx"
-            label="Export to Excel"
-            iconOnly
-            className="emp-icon-btn"
-            disabled={rows.length === 0}
-          />
+          {user?.can_export_data !== false && (
+            <button
+              className="emp-icon-btn"
+              onClick={() => setReporting(true)}
+              disabled={rows.length === 0}
+              title="Export: choose columns or all data"
+              aria-label="Export"
+            >
+              <IconDownload size={17} />
+            </button>
+          )}
           {isAdmin && (
             <Link className="btn btn-primary emp-add" to="/employees/new">
               <IconPlus size={15} /> Add employee
@@ -322,6 +344,16 @@ export default function Employees() {
         </div>
       </div>
 
+      {/* Nobody is listed until somebody searches or filters: the page opens on
+          a search box, not on the whole company. */}
+      {!filtered ? (
+        <section className="card emp-card emp-start">
+          <span className="emp-start-icon" aria-hidden><IconSearch size={22} /></span>
+          <h2>Search for an employee</h2>
+          <p>Type a name, email or employee ID above, or use <b>Filters</b> to list a department, category or role.</p>
+          <span className="emp-start-meta"><IconUsers size={13} /> <strong>{data.length}</strong> employees in the company</span>
+        </section>
+      ) : (
       <section className="card emp-card">
         <div className="table-wrap">
           <table className="emp-table">
@@ -359,11 +391,15 @@ export default function Employees() {
             </tbody>
           </table>
           {rows.length === 0 && (
-            <Empty>No employee matches these filters.</Empty>
+            <Empty>No employee matches this search.</Empty>
           )}
         </div>
       </section>
+      )}
 
+      {reporting && (
+        <EmployeeReport people={data ?? []} listedIds={rows.map((r) => r.id)} onClose={() => setReporting(false)} />
+      )}
       {importing && (
         <EmployeeImport onClose={() => setImporting(false)} onImported={reload} />
       )}

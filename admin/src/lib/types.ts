@@ -199,9 +199,12 @@ export interface User {
   team_name: string | null
   department_name: string | null
   designation_name: string | null
+  employee_category_id?: string | null
+  employee_category_name?: string | null
   /** Who they report to, and the branch / office from their HR record. */
   manager_name?: string | null
   work_location?: string | null
+  employment_type?: string | null
 }
 
 export interface Department {
@@ -483,6 +486,7 @@ export interface EmployeeProfile {
   employee_code: string | null
   joined_on: string | null
   designation: string | null
+  employee_category?: string | null
   department: string | null
   team: string | null
   manager_name: string | null
@@ -494,6 +498,9 @@ export interface EmployeeProfile {
   blood_group: string | null
   nationality: string | null
   father_name?: string | null
+  disability_status?: string | null
+  disability_type?: string | null
+  lwf_applicable?: boolean | null
   personal_email: string | null
   alternate_phone: string | null
 

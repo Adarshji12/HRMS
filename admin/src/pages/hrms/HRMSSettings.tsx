@@ -27,6 +27,7 @@ import ApprovalRules from './workflow/ApprovalRules'
 import { SalesTarget } from './payroll/PayrollTab'
 import StatutorySettings from './payroll/StatutorySettings'
 import ExpenseSettings from './expenses/ExpenseSettings'
+import type { EmployeeCategory } from './EmployeeCategories'
 
 export interface HrSettings {
   emp_code_prefix: string
@@ -171,11 +172,59 @@ function GeneralTab({ editable }: { editable: boolean }) {
 
   useEffect(() => { if (q.data) setDraft(q.data) }, [q.data])
 
+  /* Employee categories share this card: pick one in the Category box and the
+     four format fields edit that category's own series instead of the general
+     one. Edits are held per category until Save changes. */
+  const cats = useQuery<EmployeeCategory[]>('employee-categories', () =>
+    api.get<EmployeeCategory[]>('/hr/employee-categories'))
+  const [sel, setSel] = useState('')
+  const [catEdits, setCatEdits] = useState<Record<string, EmployeeCategory>>({})
+
   if (q.error) return <ErrorNote>{q.error}</ErrorNote>
   if (!draft) return <Loading />
 
   const zoneChanged = zone !== stored
-  const dirty = JSON.stringify(draft) !== JSON.stringify(q.data) || zoneChanged
+  const catList = cats.data ?? []
+  const catOf = (id: string) => catEdits[id] ?? catList.find((c) => c.id === id)
+  const changedCats = Object.values(catEdits).filter((c) =>
+    JSON.stringify(c) !== JSON.stringify(catList.find((x) => x.id === c.id)))
+  const cat = sel ? catOf(sel) : undefined
+  const dirty = JSON.stringify(draft) !== JSON.stringify(q.data) || zoneChanged || changedCats.length > 0
+  const setCat = (patch: Partial<EmployeeCategory>) => {
+    if (!cat) return
+    setCatEdits((all) => ({ ...all, [cat.id]: { ...cat, ...patch } }))
+    setSaved(false)
+  }
+  const catNum = (k: 'digits' | 'next_number', min: number) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setCat({ [k]: e.target.value === '' ? min : Math.max(min, Math.floor(Number(e.target.value))) })
+
+  async function addCategory() {
+    const name = window.prompt('Name of the new category (for example, Consultant)')?.trim()
+    if (!name) return
+    setError(null)
+    try {
+      const prefix = name.replace(/[^a-z]/gi, '').slice(0, 3).toUpperCase()
+      const out = await api.post<EmployeeCategory[]>('/hr/employee-categories', { name, prefix })
+      cats.reload()
+      const made = out.find((c) => c.name.toLowerCase() === name.toLowerCase())
+      if (made) setSel(made.id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add the category.')
+    }
+  }
+
+  async function deleteCategory() {
+    if (!cat || !window.confirm(`Delete the category “${cat.name}”?`)) return
+    setError(null)
+    try {
+      await api.del('/hr/employee-categories/' + cat.id)
+      setCatEdits(({ [cat.id]: _gone, ...rest }) => { void _gone; return rest })
+      setSel('')
+      cats.reload()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the category.')
+    }
+  }
   const set = <K extends keyof HrSettings>(k: K, v: HrSettings[K]) => {
     setDraft({ ...draft, [k]: v })
     setSaved(false)
@@ -186,7 +235,11 @@ function GeneralTab({ editable }: { editable: boolean }) {
   /* The live preview follows the form, not the server, so the format can be
      tried before it is saved. The server skips codes already in use, so after
      saving the chip may move on by one or two — that is what it will issue. */
-  const preview = dirty ? format(draft, draft.emp_code_next || 1) : draft.next_code
+  const preview = cat
+    ? (JSON.stringify(cat) === JSON.stringify(catList.find((x) => x.id === cat.id))
+      ? cat.next_code
+      : format({ emp_code_prefix: cat.prefix, emp_code_separator: cat.separator, emp_code_digits: cat.digits }, cat.next_number || 1))
+    : JSON.stringify(draft) !== JSON.stringify(q.data) ? format(draft, draft.emp_code_next || 1) : draft.next_code
 
   async function save() {
     if (!draft) return
@@ -196,6 +249,13 @@ function GeneralTab({ editable }: { editable: boolean }) {
       const { next_code: _ignored, ...body } = draft
       void _ignored
       const out = await api.put<HrSettings>('/hr/settings', body)
+      for (const c of changedCats) {
+        const { id, next_code: _n, employees: _e, ...catBody } = c
+        void _n; void _e
+        await api.put<EmployeeCategory[]>(`/hr/employee-categories/${id}`, catBody)
+      }
+      setCatEdits({})
+      cats.reload()
       if (zoneChanged) {
         await api.put('/org/company', { timezone: zone })
         // The workspace's zone is part of the signed-in session's tenant info, so reload to
@@ -223,32 +283,81 @@ function GeneralTab({ editable }: { editable: boolean }) {
       <section className="hs-card">
         <header className="hs-card-head">
           <h2>Employee ID format</h2>
-          <p>How a new employee’s ID is built when nobody types one in.</p>
+          <p>Pick a category to set its own ID series. General is used when no category is picked.</p>
         </header>
         <div className="hs-card-body">
-          <div className="hs-grid-4">
-            <Field label="Prefix" hint="Blank for plain numbers">
-              <input value={draft.emp_code_prefix} maxLength={12} placeholder="EMP" disabled={!editable}
-                     onChange={(e) => set('emp_code_prefix', e.target.value.toUpperCase())} />
+          <div className="hs-grid-5">
+            <Field label="Category" hint={cat ? `${cat.employees} employee${cat.employees === 1 ? '' : 's'} in this category` : 'Used when no category is picked'}>
+              <select value={sel} onChange={(e) => {
+                if (e.target.value === '__new') { void addCategory(); return }
+                setSel(e.target.value)
+              }}>
+                <option value="">General (no category)</option>
+                {catList.map((c) => {
+                  const shown = catOf(c.id) ?? c
+                  return <option key={c.id} value={c.id}>{shown.name}{shown.is_active ? '' : ' (off)'}</option>
+                })}
+                {editable && <option value="__new">+ Add category…</option>}
+              </select>
             </Field>
-            <Field label="Separator">
-              <input value={draft.emp_code_separator} maxLength={3} placeholder="-" disabled={!editable}
-                     onChange={(e) => set('emp_code_separator', e.target.value)} />
-            </Field>
-            <Field label="Digits" hint="0 turns padding off">
-              <input placeholder="4" type="number" min={0} max={10} value={draft.emp_code_digits} disabled={!editable}
-                     onChange={num('emp_code_digits')} />
-            </Field>
-            <Field label="Next number" hint="Set it when migrating">
-              <input placeholder="101" type="number" min={1} value={draft.emp_code_next} disabled={!editable}
-                     onChange={num('emp_code_next')} />
-            </Field>
+            {cat ? (
+              <>
+                <Field label="Prefix" hint="Blank for plain numbers">
+                  <input value={cat.prefix} maxLength={12} placeholder="PRJ" disabled={!editable}
+                         onChange={(e) => setCat({ prefix: e.target.value.toUpperCase() })} />
+                </Field>
+                <Field label="Separator">
+                  <input value={cat.separator} maxLength={3} placeholder="-" disabled={!editable}
+                         onChange={(e) => setCat({ separator: e.target.value })} />
+                </Field>
+                <Field label="Digits" hint="0 turns padding off">
+                  <input placeholder="4" type="number" min={0} max={10} value={cat.digits} disabled={!editable}
+                         onChange={catNum('digits', 0)} />
+                </Field>
+                <Field label="Next number" hint="Set it when migrating">
+                  <input placeholder="1" type="number" min={1} value={cat.next_number} disabled={!editable}
+                         onChange={catNum('next_number', 1)} />
+                </Field>
+              </>
+            ) : (
+              <>
+                <Field label="Prefix" hint="Blank for plain numbers">
+                  <input value={draft.emp_code_prefix} maxLength={12} placeholder="EMP" disabled={!editable}
+                         onChange={(e) => set('emp_code_prefix', e.target.value.toUpperCase())} />
+                </Field>
+                <Field label="Separator">
+                  <input value={draft.emp_code_separator} maxLength={3} placeholder="-" disabled={!editable}
+                         onChange={(e) => set('emp_code_separator', e.target.value)} />
+                </Field>
+                <Field label="Digits" hint="0 turns padding off">
+                  <input placeholder="4" type="number" min={0} max={10} value={draft.emp_code_digits} disabled={!editable}
+                         onChange={num('emp_code_digits')} />
+                </Field>
+                <Field label="Next number" hint="Set it when migrating">
+                  <input placeholder="101" type="number" min={1} value={draft.emp_code_next} disabled={!editable}
+                         onChange={num('emp_code_next')} />
+                </Field>
+              </>
+            )}
           </div>
           <div className="hs-preview">
-            The next employee will be <code className="hs-code">{preview}</code>
+            The next {cat ? <b>{cat.name}</b> : 'employee'} will be <code className="hs-code">{preview}</code>
           </div>
+          {cat && editable && (
+            <div className="hs-cat-opts">
+              <label><input type="checkbox" checked={cat.is_active}
+                            onChange={(e) => setCat({ is_active: e.target.checked, ...(e.target.checked ? {} : { is_default: false }) })} /> Active</label>
+              <label><input type="checkbox" checked={cat.is_default} disabled={!cat.is_active}
+                            onChange={(e) => setCat({ is_default: e.target.checked })} /> Pre-select on Add employee</label>
+              <button type="button" className="hs-link-danger" disabled={cat.employees > 0} onClick={() => void deleteCategory()}
+                      title={cat.employees > 0 ? 'In use — switch it off instead' : undefined}>
+                Delete category
+              </button>
+            </div>
+          )}
           <p className="hs-foot-note">
-            A code is minted once and never changes. Changing the format only affects employees added from now on.
+            A code is minted once and never changes. Changing the format only affects employees added from now on,
+            and moving somebody to another category keeps the ID they have.
           </p>
         </div>
       </section>
@@ -301,7 +410,7 @@ function GeneralTab({ editable }: { editable: boolean }) {
       {editable && (
         <div className="hs-actions">
           {saved && !dirty && <span className="hs-saved">Saved</span>}
-          <button className="btn" disabled={!dirty || busy} onClick={() => { setDraft(q.data!); setSaved(false) }}>
+          <button className="btn" disabled={!dirty || busy} onClick={() => { setDraft(q.data!); setCatEdits({}); setSaved(false) }}>
             Discard
           </button>
           <button className="btn btn-primary" disabled={!dirty || busy} onClick={() => void save()}>

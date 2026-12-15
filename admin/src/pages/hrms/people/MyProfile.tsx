@@ -24,11 +24,12 @@
       the server honours `exclude_unset` — sending the whole object back would
       have the personal form overwrite whatever the employment form just set. */
 
+import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { Avatar, ErrorNote, Loading, Meter } from '../../../components/ui'
-import { IconBriefcase, IconBuilding, IconUser } from '../../../components/Icons'
+import { IconArrowLeft, IconBriefcase, IconBuilding, IconUser } from '../../../components/Icons'
 import type { EmployeeProfile } from '../../../lib/types'
 import EmployeeDocuments from './EmployeeDocuments'
 import { crm, type CityRow, type Country, type StateRow } from '../../crm/api'
@@ -89,14 +90,16 @@ export default function MyProfile({ userId }: { userId?: string }) {
   if (!profileQ.data) return null
 
   return (
-    <ProfileBody profile={profileQ.data} onSaved={profileQ.reload} />
+    <ProfileBody profile={profileQ.data} onSaved={profileQ.reload} fromList={Boolean(userId)} />
   )
 }
 
 function ProfileBody({
   profile,
   onSaved,
+  fromList = false,
 }: {
+  fromList?: boolean
   profile: EmployeeProfile
   onSaved: () => void
 }) {
@@ -134,11 +137,23 @@ function ProfileBody({
             hire is created before either is known, which is why the chain needs
             a third rung rather than the two I first wrote. Without it Avatar's
             initials() renders a bare "?" beside an empty <h1>. */}
+        {fromList && (
+          <Link to="/employees" className="hr-back" aria-label="Back to employees" title="Back to employees">
+            <IconArrowLeft size={16} />
+          </Link>
+        )}
         <Avatar name={displayName} />
         <div className="hr-hero-id">
-          <h1 className="hr-hero-name">{displayName}</h1>
+          <div className="hr-hero-title">
+            <h1 className="hr-hero-name">{displayName}</h1>
+            <span className={`hr-hero-code${profile.employee_code ? '' : ' is-none'}`}>
+              <small>Employee ID</small>
+              <b>{profile.employee_code || 'Not assigned'}</b>
+            </span>
+            {profile.employee_category && <span className="hr-hero-cat">{profile.employee_category}</span>}
+          </div>
           <p className="hr-hero-meta">
-            {[profile.designation, profile.department, profile.employee_code]
+            {[profile.designation, profile.department]
               .filter(Boolean)
               .join(' · ') || profile.email}
           </p>
@@ -155,7 +170,6 @@ function ProfileBody({
                 <span className="hr-chip-act">{copied ? 'Copied' : 'Copy'}</span>
               </button>
             )}
-            {profile.employee_code && <span className="hr-chip hr-chip-plain">ID: {profile.employee_code}</span>}
           </div>
         </div>
 
@@ -368,6 +382,8 @@ function PersonalSection({
       blood_group: profile.blood_group ?? '',
       nationality: profile.nationality ?? '',
       father_name: profile.father_name ?? '',
+      disability_status: profile.disability_status ?? '',
+      disability_type: profile.disability_type ?? '',
       personal_email: profile.personal_email ?? '',
       alternate_phone: profile.alternate_phone ?? '',
       current_address: profile.current_address ?? '',
@@ -398,7 +414,9 @@ function PersonalSection({
             ADDRESS_PARTS.map((part) => [`permanent_${part}`, state.draft[`current_${part}`]]),
           )
         : {}
-      await api.patch(`/people/${profile.user_id}`, { ...body, ...extra })
+      // Disability type only means something while the status is Yes.
+      const dis = 'disability_status' in body && body.disability_status !== 'yes' ? { disability_type: '' } : {}
+      await api.patch(`/people/${profile.user_id}`, { ...body, ...extra, ...dis })
       onSaved()
     },
   )
@@ -458,6 +476,20 @@ function PersonalSection({
         <input placeholder="e.g. Suresh Sharma" value={state.draft.father_name} disabled={ro} maxLength={160}
                onChange={(e) => state.set('father_name', e.target.value)} />
       </Field>
+      <Field label="Disability">
+        <select value={state.draft.disability_status} disabled={ro}
+                onChange={(e) => state.set('disability_status', e.target.value)}>
+          <option value="">Select</option>
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
+      </Field>
+      {state.draft.disability_status === 'yes' && (
+        <Field label="Disability type">
+          <input placeholder="e.g. Visual, hearing, locomotor" value={state.draft.disability_type} disabled={ro} maxLength={120}
+                 onChange={(e) => state.set('disability_type', e.target.value)} />
+        </Field>
+      )}
       <Group title="Contact channels" />
       <Field label="Personal email" hint="Reachable after the work address stops working.">
         <input placeholder="name@gmail.com" type="email" value={state.draft.personal_email} disabled={ro}
@@ -636,6 +668,7 @@ function StatutorySection({
       uan: profile.uan ?? '',
       pf_number: profile.pf_number ?? '',
       esi_number: profile.esi_number ?? '',
+      lwf_applicable: profile.lwf_applicable === true ? 'yes' : profile.lwf_applicable === false ? 'no' : '',
       bank_name: profile.bank_name ?? '',
       bank_branch: profile.bank_branch ?? '',
       bank_ifsc: profile.bank_ifsc ?? '',
@@ -643,7 +676,9 @@ function StatutorySection({
       bank_account_name: profile.bank_account_name ?? '',
     },
     async (body) => {
-      await api.patch(`/people/${profile.user_id}`, body)
+      // LWF is kept as true / false, or null to follow the company's setting.
+      const lwf = 'lwf_applicable' in body ? { lwf_applicable: body.lwf_applicable === 'yes' ? true : body.lwf_applicable === 'no' ? false : null } : {}
+      await api.patch(`/people/${profile.user_id}`, { ...body, ...lwf })
       onSaved()
     },
   )
@@ -664,7 +699,7 @@ function StatutorySection({
   }
   const blocked = Object.values(err).some(Boolean)
   return (
-    <SectionShell heading="Statutory & bank\" icon={<IconBuilding size={20} />} tone="indigo"
+    <SectionShell heading="Statutory & bank" icon={<IconBuilding size={20} />} tone="indigo"
                   blurb="Tax IDs, social security numbers, and salary payout account."
                   count={countFilled(state.draft, [], [...(profile.has_pan ? ['pan'] : []), ...(profile.has_aadhaar ? ['aadhaar'] : []), ...(profile.has_bank_account ? ['bank_account'] : [])])}
                   editable={editable} state={state} blocked={blocked}>
@@ -690,6 +725,14 @@ function StatutorySection({
       <Field label="ESI number" hint={err.esi || undefined}>
         <input placeholder="17-digit ESI number e.g. 31000123450000999" value={state.draft.esi_number} disabled={ro} inputMode="numeric" maxLength={17}
                onChange={(e) => state.set('esi_number', e.target.value.replace(/\D/g, '').slice(0, 17))} />
+      </Field>
+      <Field label="LWF applicable" hint="Labour Welfare Fund. Left blank, the company's LWF setting applies.">
+        <select value={state.draft.lwf_applicable} disabled={ro}
+                onChange={(e) => state.set('lwf_applicable', e.target.value)}>
+          <option value="">Select</option>
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
       </Field>
 
       <Group title="Salary bank account" />

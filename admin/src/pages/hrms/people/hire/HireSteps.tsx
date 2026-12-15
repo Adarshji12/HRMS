@@ -7,6 +7,7 @@
  * can be revisited from the review page without refetching anything.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { EmployeeCategory } from '../../EmployeeCategories'
 import { createPortal } from 'react-dom'
 import { PAGES, PERMISSIONS } from '../../../../lib/employeeFields'
 import { money, toPaise } from '../../../../lib/format'
@@ -50,6 +51,7 @@ export interface Lookups {
   components: PayComponent[]
   assets: Asset[]
   templates: OnboardingTemplate[]
+  categories: EmployeeCategory[]
 }
 
 export interface Capabilities {
@@ -350,7 +352,19 @@ export function BasicStep(p: StepProps) {
         ),
         phone: <Text p={p} k="phone" label="Mobile number" type="tel" inputMode="numeric" phone placeholder="98765 43210" hint="10-digit mobile number" />,
       }} />
+      <JobPosition {...p} />
       <Part p={p} id="basic-joining" title="Joining" nodes={{
+        employee_category_id: (
+          <Choice p={p} k="employee_category_id" label="Employee category"
+                  empty="General (no category)"
+                  options={p.lk.categories
+                    .filter((c) => c.is_active || c.id === p.d.employee_category_id)
+                    .map((c) => ({ value: c.id, label: c.is_active ? c.name : `${c.name} (off)` }))}
+                  hint={p.lk.categories.length === 0
+                    ? 'No categories yet — add them in HR Settings → General.'
+                    : p.editing ? 'Changing it keeps the ID they already have.'
+                    : p.d.employee_category_id ? 'The ID is issued from this category’s series.' : 'The ID is issued from the general series.'} />
+        ),
         employee_code: (
           <Text p={p} k="employee_code" label="Employee ID" disabled placeholder="Assigned when saved"
                 hint={p.editing
@@ -372,6 +386,7 @@ export function BasicStep(p: StepProps) {
                 hint="Attendance days and reports are cut in this zone." />
         ),
       }} />
+      <JobTerms {...p} />
     </>
   )
 }
@@ -404,6 +419,15 @@ export function PersonalStep(p: StepProps) {
         father_name: (
           <Text p={p} k="father_name" label="Father’s / spouse’s name"
                 hint="PF nomination and Form 11 ask for it." />
+        ),
+        disability_status: (
+          <>
+            <Choice p={p} k="disability_status" label="Disability" empty="Select"
+                    options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
+            {p.d.disability_status === 'yes' && (
+              <Text p={p} k="disability_type" label="Disability type" required placeholder="e.g. Visual, hearing, locomotor" />
+            )}
+          </>
         ),
       }} />
       <Part p={p} id="personal-contact" title="Personal contact" desc="Kept apart from work email — it still works after they leave, when payroll needs to send their Form 16." nodes={{
@@ -531,14 +555,9 @@ export function AddressStep(p: StepProps) {
   )
 }
 
-export function JobStep(p: StepProps) {
-  const { lk, d } = p
-  const probationEnd = d.joined_on && /^\d+$/.test(d.probation_months) && Number(d.probation_months) > 0
-    ? addMonths(d.joined_on, Number(d.probation_months))
-    : null
-  const teams = d.department_id
-    ? lk.teams.filter((t) => !t.department_id || t.department_id === d.department_id)
-    : lk.teams
+/** Basic details · Position in the organisation. */
+function JobPosition(p: StepProps) {
+  const { lk } = p
   return (
     <>
       <Part p={p} id="job-position" title="Position in the organisation" nodes={{
@@ -551,10 +570,6 @@ export function JobStep(p: StepProps) {
           <Choice p={p} k="designation_id" label="Designation" empty="Unassigned"
                   options={lk.designations.filter((x) => x.is_active).map((x) => ({ value: x.id, label: x.name }))} />
         ),
-        team_id: (
-          <Choice p={p} k="team_id" label="Team" empty="Unassigned"
-                  options={teams.filter((t) => t.is_active).map((t) => ({ value: t.id, label: t.name }))} />
-        ),
         manager_id: (
           <Choice p={p} k="manager_id" label="Reporting manager" empty="Nobody — top level"
                   options={lk.people.filter((x) => x.is_active).map((x) => ({
@@ -564,6 +579,18 @@ export function JobStep(p: StepProps) {
                   hint="Approvals route to them, and they see this person’s attendance and leave." />
         ),
       }} />
+    </>
+  )
+}
+
+/** Basic details · Employment terms. */
+function JobTerms(p: StepProps) {
+  const { d } = p
+  const probationEnd = d.joined_on && /^\d+$/.test(d.probation_months) && Number(d.probation_months) > 0
+    ? addMonths(d.joined_on, Number(d.probation_months))
+    : null
+  return (
+    <>
       {p.can.people ? (
         <Part p={p} id="job-terms" title="Employment terms" nodes={{
           employment_type: <Choice p={p} k="employment_type" label="Employment type" options={EMPLOYMENT_TYPES} />,
@@ -747,6 +774,11 @@ export function PayStep(p: StepProps) {
             uan: <Text p={p} k="uan" label="UAN" inputMode="numeric" maxLength={12} hint="If they had PF at a previous employer." />,
             pf_number: <Text p={p} k="pf_number" label="PF number" />,
             esi_number: <Text p={p} k="esi_number" label="ESI number" />,
+            lwf_applicable: (
+              <Choice p={p} k="lwf_applicable" label="LWF applicable" empty="Select"
+                      options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]}
+                      hint="Labour Welfare Fund. Left blank, the company's LWF setting applies." />
+            ),
           }} />
           <Part p={p} id="pay-bank" title="Bank account" desc="Where salary is paid." nodes={{
             bank_account_name: (
@@ -1140,14 +1172,14 @@ export function ReviewStep(p: StepProps & { allErrors: Record<StepId, Errors> })
           <Row label="Name" value={fullName(d)} />
           <Row label="Work email" value={d.email} />
           <Row label="Mobile" value={d.phone} />
+          <Row label="Category" value={lk.categories.find((c) => c.id === d.employee_category_id)?.name ?? ''} />
           <Row label="Employee ID" value={d.employee_code} />
           <Row label="Joining" value={fmt(d.joined_on)} />
           <Row label="Status" value={d.status === 'active' ? 'Active' : d.status === 'inactive' ? 'Inactive' : 'Pre-joining'} />
         </ReviewCard>
-        <ReviewCard title="Employment" step="job" goTo={goTo} errors={n('job')}>
+        <ReviewCard title="Employment" step="basic" goTo={goTo} errors={0}>
           <Row label="Department" value={name(lk.departments, d.department_id)} />
           <Row label="Designation" value={name(lk.designations, d.designation_id)} />
-          <Row label="Team" value={name(lk.teams, d.team_id)} />
           <Row label="Reports to" value={name(lk.people, d.manager_id)} />
           <Row label="Type" value={label(EMPLOYMENT_TYPES, d.employment_type)} />
           <Row label="Probation" value={d.probation_months && d.probation_months !== '0' ? `${d.probation_months} months` : 'None'} />
@@ -1164,6 +1196,7 @@ export function ReviewStep(p: StepProps & { allErrors: Record<StepId, Errors> })
         <ReviewCard title="Personal & address" step="personal" goTo={goTo} errors={n('personal') + n('address')}>
           <Row label="Date of birth" value={fmt(d.date_of_birth)} />
           <Row label="Gender" value={d.gender === 'undisclosed' ? 'Prefer not to say' : d.gender.charAt(0).toUpperCase() + d.gender.slice(1)} />
+          <Row label="Disability" value={d.disability_status === 'yes' ? `Yes${d.disability_type ? ` · ${d.disability_type}` : ''}` : d.disability_status === 'no' ? 'No' : ''} />
           <Row label="Personal email" value={d.personal_email} />
           <Row label="Emergency" value={d.emergency_name ? `${d.emergency_name}${d.emergency_phone ? ` · ${d.emergency_phone}` : ''}` : ''} />
           <Row label="City" value={[d.current_city, d.current_state].filter(Boolean).join(', ')} />

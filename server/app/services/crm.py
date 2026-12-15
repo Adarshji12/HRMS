@@ -3454,46 +3454,150 @@ def dashboard(
     )
 
 
-def export_leads_csv(db: Session, viewer: User, **filters: Any) -> str:
-    """The lead list as CSV text.
+def export_leads_xlsx(db: Session, viewer: User, **filters: Any) -> bytes:
+    """The lead list as an Excel workbook, one row per opportunity.
 
     Built here rather than in the router so the export goes through exactly the
     same scope and filters as the table it was exported from — an export that
     quietly returns more rows than the screen is a data leak with a download
-    button on it.
+    button on it. A lead with no opportunity still gets one row, its deal
+    columns left blank, so every lead on screen is in the file.
     """
-    import csv
     import io
+    from zoneinfo import ZoneInfo
+
+    from openpyxl import Workbook
+    from openpyxl.utils import get_column_letter
+
+    from app.models import CrmItemCompany, CrmOpportunity
 
     page = list_leads(db, viewer, page=1, page_size=200, **filters)
     total = page.total
-    rows = list(page.rows)
-    fetched = len(rows)
+    leads = list(page.rows)
     # Page through the rest rather than raising the page size: the cap in
     # `list_leads` is what stops one request loading a whole workspace.
-    while fetched < total and len(rows) < 10_000:
-        page = list_leads(db, viewer, page=(len(rows) // 200) + 1, page_size=200, **filters)
+    while len(leads) < total and len(leads) < 10_000:
+        page = list_leads(db, viewer, page=(len(leads) // 200) + 1, page_size=200, **filters)
         if not page.rows:
             break
-        rows.extend(page.rows)
-        fetched += len(page.rows)
+        leads.extend(page.rows)
 
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow([
-        "Lead ID", "Name", "Company", "Mobile", "WhatsApp", "Email", "Product/Service",
-        "Source", "Status", "Owner", "City", "State", "Pincode", "Next follow-up", "Created",
-    ])
-    for row in rows:
-        writer.writerow([
-            row.code, row.name, row.company or "", row.mobile, row.whatsapp or "",
-            row.email or "", row.product_name or "", row.source_name or "",
-            row.status_name or "", row.owner_name or "", row.city_name or "",
-            row.state_name or "", row.pincode or "",
-            row.next_follow_up_at.isoformat() if row.next_follow_up_at else "",
-            row.created_at.isoformat(),
-        ])
-    return buffer.getvalue()
+    lead_ids = [row.id for row in leads]
+    opportunities: dict[uuid.UUID, list[CrmOpportunity]] = {}
+    open_follow_ups: dict[uuid.UUID, int] = {}
+    customers: dict[uuid.UUID, str] = {}
+    oems: dict[uuid.UUID, str] = {}
+    for start in range(0, len(lead_ids), 500):
+        chunk = lead_ids[start:start + 500]
+        for opp in db.scalars(
+            select(CrmOpportunity)
+            .where(CrmOpportunity.org_id == viewer.org_id, CrmOpportunity.lead_id.in_(chunk))
+            .order_by(CrmOpportunity.created_at)
+        ):
+            opportunities.setdefault(opp.lead_id, []).append(opp)
+        for lead_id, count in db.execute(
+            select(CrmFollowUp.lead_id, func.count())
+            .where(
+                CrmFollowUp.org_id == viewer.org_id,
+                CrmFollowUp.lead_id.in_(chunk),
+                CrmFollowUp.status == FollowUpStatus.PENDING.value,
+            )
+            .group_by(CrmFollowUp.lead_id)
+        ):
+            open_follow_ups[lead_id] = count
+    all_opps = [o for rows in opportunities.values() for o in rows]
+    customer_ids = {o.customer_id for o in all_opps if o.customer_id}
+    oem_ids = {o.oem_id for o in all_opps if o.oem_id}
+    if customer_ids:
+        customers = dict(db.execute(select(CrmCustomer.id, CrmCustomer.name).where(CrmCustomer.id.in_(customer_ids))).all())
+    if oem_ids:
+        oems = dict(db.execute(select(CrmItemCompany.id, CrmItemCompany.name).where(CrmItemCompany.id.in_(oem_ids))).all())
+
+    org = db.get(Organization, viewer.org_id)
+    try:
+        zone = ZoneInfo(getattr(org, "timezone", None) or "UTC")
+    except Exception:  # an unknown zone name should not cost the user the export
+        zone = ZoneInfo("UTC")
+
+    def local(moment: datetime | None) -> datetime | None:
+        if moment is None:
+            return None
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return moment.astimezone(zone).replace(tzinfo=None)
+
+    stage_names = {"qualified": "Qualified", "proposal": "Proposal", "commit": "Commit",
+                   "won": "Won", "lost": "Lost"}
+
+    # (header, width, number format, alignment)
+    columns = [
+        ("ID", 14, None, "left"),
+        ("Created On", 18, "dd-mmm-yyyy hh:mm", "left"),
+        ("Expected Closing", 16, "dd-mmm-yyyy", "left"),
+        ("Opportunity", 30, None, "left"),
+        ("Customer", 28, None, "left"),
+        ("Contact Name", 22, None, "left"),
+        ("Salesperson", 22, None, "left"),
+        ("OEM", 16, None, "left"),
+        ("Activities", 11, "0", "center"),
+        ("Next Activity Deadline", 20, "dd-mmm-yyyy hh:mm", "left"),
+        ("Expected Revenue", 18, "#,##0.00", "right"),
+        ("Margin", 16, "#,##0.00", "right"),
+        ("Margin %", 11, "0.00", "right"),
+        ("Stage", 13, None, "left"),
+        ("Probability", 12, None, "right"),
+    ]
+
+    rows: list[list[Any]] = []
+    for lead in leads:
+        common = {
+            "code": lead.code,
+            "created": local(lead.created_at),
+            "contact": lead.name,
+            "owner": lead.owner_name or "",
+            "activities": open_follow_ups.get(lead.id, 0),
+            "next": local(lead.next_follow_up_at),
+        }
+        deals = opportunities.get(lead.id) or [None]
+        for opp in deals:
+            if opp is None:
+                rows.append([
+                    common["code"], common["created"], None, "", lead.company or "",
+                    common["contact"], common["owner"], "", common["activities"], common["next"],
+                    None, None, None, "", None,
+                ])
+                continue
+            margin = margin_pct = None
+            if opp.raw_cost is not None:
+                margin = float(opp.expected_revenue - opp.raw_cost)
+                if opp.expected_revenue > 0:
+                    margin_pct = round(margin / float(opp.expected_revenue) * 100, 2)
+            rows.append([
+                common["code"], common["created"], opp.expected_closing, opp.title,
+                customers.get(opp.customer_id) if opp.customer_id else (lead.company or ""),
+                common["contact"], common["owner"], oems.get(opp.oem_id, "") if opp.oem_id else "",
+                common["activities"], common["next"],
+                float(opp.expected_revenue), margin, margin_pct,
+                stage_names.get(opp.stage, (opp.stage or "").title()), opp.probability,
+            ])
+
+    # A plain sheet, like the import template: headers on row 1, data below.
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Leads"
+    ws.append([title for title, _w, _f, _a in columns])
+    for values in rows:
+        ws.append(values)
+        for index, value in enumerate(values, start=1):
+            fmt = columns[index - 1][2]
+            if fmt and value is not None:
+                ws.cell(row=ws.max_row, column=index).number_format = fmt
+    for index, (_title, width, _fmt, _align) in enumerate(columns, start=1):
+        ws.column_dimensions[get_column_letter(index)].width = width
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
 
 
 def _reminder_addresses(db: Session, org_id: uuid.UUID, row: CrmReminder) -> list[tuple[str | None, str]]:

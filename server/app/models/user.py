@@ -22,6 +22,7 @@ from app.db.base import Base, TimestampMixin, UUIDMixin
 if TYPE_CHECKING:
     from app.models.corehr import EmployeeProfile
     from app.models.device import Device
+    from app.models.hrsettings import EmployeeCategory
     from app.models.org_structure import Department, Designation, Team, WorkSchedule
     from app.models.organization import Organization
     from app.models.role import OrgRole
@@ -248,6 +249,10 @@ class User(UUIDMixin, TimestampMixin, Base):
         Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
+    #: Project / Non-project / Intern / Full-time … — see EmployeeCategory.
+    employee_category_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("employee_categories.id", ondelete="SET NULL"), nullable=True
+    )
     employee_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     joined_on: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -286,6 +291,7 @@ class User(UUIDMixin, TimestampMixin, Base):
         foreign_keys=[role_id], lazy="joined"
     )
     designation: Mapped["Designation | None"] = relationship(foreign_keys=[designation_id])
+    employee_category: Mapped["EmployeeCategory | None"] = relationship(foreign_keys=[employee_category_id])
     schedule: Mapped["WorkSchedule | None"] = relationship(foreign_keys=[schedule_id])
     manager: Mapped["User | None"] = relationship(
         remote_side="User.id", foreign_keys=[manager_id], back_populates="reports"
@@ -398,6 +404,10 @@ class User(UUIDMixin, TimestampMixin, Base):
         return self.designation.name if self.designation else None
 
     @property
+    def employee_category_name(self) -> str | None:
+        return self.employee_category.name if self.employee_category else None
+
+    @property
     def manager_name(self) -> str | None:
         """Who they report to — the roster's "Reports to"."""
         return self.manager.full_name if self.manager else None
@@ -406,3 +416,8 @@ class User(UUIDMixin, TimestampMixin, Base):
     def work_location(self) -> str | None:
         """The branch / office from their HR record."""
         return self.profile.work_location if self.profile else None
+
+    @property
+    def employment_type(self) -> str | None:
+        """Full-time / part-time / contract / intern … from their HR record."""
+        return self.profile.employment_type if self.profile else None
