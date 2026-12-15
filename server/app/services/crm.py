@@ -151,7 +151,9 @@ def visible_owner_ids(db: Session, viewer: User, kind: str | None = None) -> set
     if chosen in ("all", "all_assign"):
         return None
     if viewer.sees_others:
-        return set(visible_user_ids(db, viewer))
+        # A company-scoped role (an HR officer, say) gets None back: everybody.
+        ids = visible_user_ids(db, viewer)
+        return None if ids is None else set(ids)
     return {viewer.id}
 
 

@@ -2464,6 +2464,21 @@ a.crm-code, .link-btn.crm-code { color: var(--crm-accent-ink); }
 .crm .ei-state.is-created { color: color-mix(in srgb, var(--status-good) 82%, var(--text-primary)); background: color-mix(in srgb, var(--status-good) 12%, transparent); }
 .crm .ei-state.is-error { color: color-mix(in srgb, var(--status-critical) 82%, var(--text-primary)); background: color-mix(in srgb, var(--status-critical) 10%, transparent); }
 
+/* Lead import: the same three-step card as employee import, plus a drop zone. */
+.crm .li .ei-step { transition: border-color .15s, background .15s; }
+.crm .li .li-drop { border-style: dashed; }
+.crm .li .li-drop.is-over { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 7%, var(--crm-sunken)); }
+.crm .li .li-drop.has-file { border-style: solid; }
+.crm .li .li-drop.has-file .ei-step-num { background: var(--status-good); }
+.crm .li .li-owner { flex: 0 0 240px; min-width: 0; }
+.crm .li .li-owner select { width: 100%; }
+.crm .li .li-rules ul { margin: 0; padding-left: 16px; display: grid; gap: 4px; }
+.crm .li .ei-table { max-height: 36vh; }
+@media (max-width: 640px) {
+  .crm .li .ei-step { flex-wrap: wrap; }
+  .crm .li .li-owner { flex: 1 1 100%; }
+}
+
 /* ── Support desk: compact (scoped to the page) ─────────────────────────── */
 
 /* Search first and widest, the three counts beside it — one slim row. */

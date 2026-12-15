@@ -14,7 +14,7 @@
  * lies about the pipeline.
  */
 
-import SampleFile from '../../components/SampleFile'
+import { downloadCsv } from '../../lib/sheet'
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { canAdminister, useAuth } from '../../lib/auth'
@@ -1335,10 +1335,16 @@ function ImportDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [problems, setProblems] = useState<string[]>([])
+  const [dragging, setDragging] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
 
   async function readFile(file: File) {
     setError(null)
     setProblems([])
+    if (!/\.csv$/i.test(file.name)) {
+      setError('Choose a .csv file. In Excel: File → Save As → CSV (Comma delimited).')
+      return
+    }
     const text = await file.text()
     const lines = text.split(/\r?\n/).filter((line) => line.trim())
     if (lines.length < 2) {
@@ -1401,99 +1407,162 @@ function ImportDialog({
     }
   }
 
+  const skippedRows = rows.length - mapped.length
+  const reset = () => { setRows([]); setFileName(''); setProblems([]); setError(null) }
+
   return (
     <Dialog
       title="Import leads"
-      subtitle="A CSV with a header row. Name and Mobile are required; everything else is matched by name."
+      subtitle="Fill the template, save it as CSV and upload it. You see every lead before anything is saved."
       onClose={onClose}
+      wide
       footer={
         <>
           <button className="btn" onClick={onClose} type="button">
             Cancel
           </button>
           <button className="btn btn-primary" onClick={run} disabled={busy || mapped.length === 0}>
-            {busy ? 'Importing…' : `Import ${mapped.length} lead${mapped.length === 1 ? '' : 's'}`}
+            {busy ? 'Importing…' : mapped.length ? `Import ${mapped.length} lead${mapped.length === 1 ? '' : 's'}` : 'Import'}
           </button>
         </>
       }
     >
-      <div className="crm-form">
-        <Field label="File" wide>
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
+      <div className="ei li">
+        {error && <ErrorNote>{error}</ErrorNote>}
+        {problems.length > 0 && (
+          <ErrorNote>
+            <div>Some rows were refused:</div>
+            <ul>
+              {problems.slice(0, 8).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </ErrorNote>
+        )}
+
+        <div className="ei-steps">
+          <div className="ei-step">
+            <span className="ei-step-num">1</span>
+            <div className="ei-step-body">
+              <b>Download the template</b>
+              <span>The columns this import reads, with two example rows.</span>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => downloadCsv('leads-sample.csv', LEAD_IMPORT_HEADERS, leadImportSampleRows())}>
+              <IconDownload size={14} /> Template
+            </button>
+          </div>
+
+          <div
+            className={`ei-step li-drop${dragging ? ' is-over' : ''}${fileName ? ' has-file' : ''}`}
+            onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragging(false)
+              const file = e.dataTransfer.files?.[0]
               if (file) void readFile(file)
             }}
-          />
-        
-          <SampleFile filename="leads-sample.csv"
-            headers={['Name', 'Mobile', 'WhatsApp', 'Company', 'Email', 'Source', 'Status', 'Industry', 'Item', 'Value', 'Lead Owner', 'City', 'State', 'Pincode', 'Address', 'Notes', 'Follow-up Date', 'Follow-up Type']}
-            rows={[['Rahul Sharma', '9876543210', '9876543210', 'Acme Industries', 'rahul@acme.com', 'Website', '', 'Manufacturing', '', '150000', 'Rohit Verma', 'Pune', 'Maharashtra', '411019', 'Plot 14, MIDC', 'Asked for a demo', daysFromTodayISO(3), 'Call'],
-                   ['Asha Verma', '9123456780', '', '', '', 'Referral', '', '', '', '', '', 'Jaipur', 'Rajasthan', '302039', '', '', `${daysFromTodayISO(5)} 15:30`, 'Visit']]} />
-        </Field>
-        <Field label="Assign every imported lead to">
-          <OwnerSelect ownOnly value={ownerId} onChange={setOwnerId} placeholder="As the file says, else the assignment rule" />
-        </Field>
-        <p className="muted crm-form-wide">
-          Mobile numbers must be 10 digits. Duplicates follow CRM Setting &rarr; General: a row whose mobile is already a lead is skipped.
-          Follow-up Date (2026-12-05 or 05-12-2026, with an optional time such as 15:30) books a follow-up for the lead; Follow-up Type (Call, Visit, Demo…) becomes its purpose.
-        </p>
-
-        {error && (
-          <div className="crm-form-wide">
-            <ErrorNote>{error}</ErrorNote>
-          </div>
-        )}
-        {problems.length > 0 && (
-          <div className="crm-form-wide">
-            <ErrorNote>
-              <div>Some rows were refused:</div>
-              <ul>
-                {problems.slice(0, 8).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </ErrorNote>
-          </div>
-        )}
-
-        {fileName && (
-          <div className="crm-form-wide">
-            <p className="crm-sub">
-              {fileName} — {mapped.length} usable row{mapped.length === 1 ? '' : 's'}
-              {rows.length !== mapped.length &&
-                `, ${rows.length - mapped.length} skipped for a missing name or mobile`}
-            </p>
-            <div className="table-wrap" style={{ maxHeight: 240 }}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Mobile</th>
-                    <th>Company</th>
-                    <th>Source</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {mapped.slice(0, 25).map((row, index) => (
-                    <tr key={`${row.mobile}-${index}`}>
-                      <td>{row.name}</td>
-                      <td>{row.mobile}</td>
-                      <td>{row.company ?? '—'}</td>
-                      <td>{row.source ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          >
+            <span className="ei-step-num">{fileName ? <IconCheck size={14} /> : 2}</span>
+            <div className="ei-step-body">
+              <b>{fileName ? fileName : 'Choose the filled file'}</b>
+              <span>{fileName ? `${rows.length} row${rows.length === 1 ? '' : 's'} read` : 'Drop a .csv here, or browse for it.'}</span>
             </div>
+            {fileName && (
+              <button type="button" className="btn btn-sm" onClick={reset}>Remove</button>
+            )}
+            <button type="button" className="btn btn-sm" onClick={() => input.current?.click()}>
+              <IconUpload size={14} /> {fileName ? 'Change' : 'Choose file'}
+            </button>
+            <input
+              ref={input}
+              type="file"
+              accept=".csv,text/csv"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) void readFile(file)
+                event.target.value = ''
+              }}
+            />
+          </div>
+
+          <div className="ei-step">
+            <span className="ei-step-num">3</span>
+            <div className="ei-step-body">
+              <b>Assign to</b>
+              <span>Leave as is to use the file's Lead Owner, else the assignment rule.</span>
+            </div>
+            <div className="li-owner">
+              <OwnerSelect ownOnly value={ownerId} onChange={setOwnerId} placeholder="As the file says" />
+            </div>
+          </div>
+        </div>
+
+        {fileName ? (
+          <>
+            <div className="ei-summary">
+              <span className={`ei-chip ${mapped.length ? 'is-good' : 'is-bad'}`}>
+                <IconCheck size={13} /> {mapped.length} ready
+              </span>
+              {skippedRows > 0 && <span className="ei-chip is-bad">{skippedRows} missing name or mobile</span>}
+              <span className="ei-summary-note">
+                Nothing is saved until you press Import.{mapped.length > 25 ? ' Showing the first 25.' : ''}
+              </span>
+            </div>
+            {mapped.length > 0 && (
+              <div className="ei-table table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Name</th>
+                      <th>Mobile</th>
+                      <th>Company</th>
+                      <th>Source</th>
+                      <th>Owner</th>
+                      <th>Follow-up</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mapped.slice(0, 25).map((row, index) => (
+                      <tr key={`${row.mobile}-${index}`}>
+                        <td className="crm-sub">{index + 1}</td>
+                        <td className="crm-strong">{row.name}</td>
+                        <td>{row.mobile}</td>
+                        <td>{row.company ?? <span className="crm-muted">—</span>}</td>
+                        <td>{row.source ?? <span className="crm-muted">—</span>}</td>
+                        <td>{row.owner ?? <span className="crm-muted">—</span>}</td>
+                        <td>{row.follow_up_date
+                          ? <>{row.follow_up_date}{row.follow_up_type ? ` · ${row.follow_up_type}` : ''}</>
+                          : <span className="crm-muted">—</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="ei-hint li-rules">
+            <IconSheet size={16} />
+            <ul>
+              <li><b>Name</b> and <b>Mobile</b> (10 digits) are required. Source, Status, Industry, City and the rest are matched by name.</li>
+              <li>A row whose mobile is already a lead is skipped, as set in CRM Setting → General.</li>
+              <li><b>Follow-up Date</b> (2026-12-05 or 05-12-2026, optionally 15:30) books a follow-up; <b>Follow-up Type</b> (Call, Visit, Demo…) is its purpose.</li>
+            </ul>
           </div>
         )}
       </div>
     </Dialog>
   )
 }
+
+const LEAD_IMPORT_HEADERS = ['Name', 'Mobile', 'WhatsApp', 'Company', 'Email', 'Source', 'Status', 'Industry', 'Item', 'Value', 'Lead Owner', 'City', 'State', 'Pincode', 'Address', 'Notes', 'Follow-up Date', 'Follow-up Type']
+const leadImportSampleRows = () => [
+  ['Rahul Sharma', '9876543210', '9876543210', 'Acme Industries', 'rahul@acme.com', 'Website', '', 'Manufacturing', '', '150000', 'Rohit Verma', 'Pune', 'Maharashtra', '411019', 'Plot 14, MIDC', 'Asked for a demo', daysFromTodayISO(3), 'Call'],
+  ['Asha Verma', '9123456780', '', '', '', 'Referral', '', '', '', '', '', 'Jaipur', 'Rajasthan', '302039', '', '', `${daysFromTodayISO(5)} 15:30`, 'Visit'],
+]
 
 /** Split one CSV line, honouring quoted cells containing commas.
  *
