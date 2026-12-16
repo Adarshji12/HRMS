@@ -444,3 +444,44 @@
 .fav-freq-pin:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .fav-freq-pin[aria-disabled='true'] { opacity: 0.4; cursor: not-allowed; }
 .fav-freq-pin[aria-disabled='true']:hover { background: none; color: var(--text-muted); }
+
+/* ------------------------------------------------------------ my tasks --- */
+
+.wel-split { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.wel-split.has-side { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
+@media (max-width: 980px) { .wel-split.has-side { grid-template-columns: minmax(0, 1fr); } }
+.wel-task-total { font-size: 12.5px; color: var(--text-muted); }
+.wel-task-total b { color: var(--text-primary); font-size: 14px; }
+.wel-task-empty {
+  display: flex; align-items: center; gap: 6px; margin: 0;
+  padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2);
+  font-size: 13px; color: var(--text-muted);
+}
+.wel-task-empty svg { color: var(--status-good, #16a34a); }
+.wel-tasks { display: flex; flex-direction: column; gap: 6px; }
+.wel-task {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--brand-accent);
+  border-radius: var(--radius); background: var(--surface-1);
+  color: var(--text-primary); text-decoration: none;
+  transition: border-color var(--duration-fast) var(--ease-standard), background var(--duration-fast) var(--ease-standard);
+}
+.wel-task:hover { background: var(--surface-2); border-color: var(--border-strong); border-left-color: var(--brand-accent); }
+.wel-task-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.wel-task-text b { font-size: 13.5px; font-weight: 650; }
+.wel-task-text small { font-size: 12px; color: var(--text-muted); }
+.wel-task-n {
+  min-width: 28px; padding: 2px 8px; border-radius: var(--radius-pill); text-align: center;
+  background: var(--warn-bg); color: var(--warn-ink); font-size: 12px; font-weight: 700;
+}
+.wel-task-go { display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 600; color: var(--brand-accent); }
+.wel-links { display: flex; flex-direction: column; gap: 6px; }
+.wel-link {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px; border-radius: var(--radius); background: var(--surface-2);
+  font-size: 13px; font-weight: 600; color: var(--text-primary); text-decoration: none;
+}
+.wel-link svg { opacity: 0.5; }
+.wel-link:hover { background: var(--surface-3, var(--border)); }
+.wel-link:hover svg { opacity: 1; }
+.wel-link.is-hot { background: var(--warn-bg); color: var(--warn-ink); }

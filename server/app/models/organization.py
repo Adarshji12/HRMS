@@ -136,3 +136,24 @@ class OrgSettings(TimestampMixin, Base):
     track_outside_hours: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     organization: Mapped["Organization"] = relationship(back_populates="settings")
+
+
+class FormSetting(TimestampMixin, Base):
+    """How an administrator has set up one form for the whole company: which
+    fields it shows, makes mandatory or hides, and their order.
+
+    One row per form; every person in the company gets the same form. ``prefs``
+    is the browser's own shape, ``{"modes": {...}, "order": [...]}``, kept
+    opaque here because only the screen that owns the form knows its fields.
+    """
+
+    __tablename__ = "form_settings"
+
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True
+    )
+    form_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    prefs: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )

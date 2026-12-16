@@ -2,19 +2,21 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import '../../../styles/welcome.css'
 import { useAuth } from '../../../lib/auth'
+import { api } from '../../../lib/api'
+import { useQuery } from '../../../lib/useQuery'
+import type { ApprovalCounts } from '../../../lib/types'
 import { EmptyState } from '../../../components/ui'
 import type { NavAccess } from '../../../lib/nav'
 import {
   MAX_FAVOURITES,
   catalogue,
-  frequentPages,
   readFavourites,
   writeFavourites,
   type Favourite,
 } from '../../../lib/favourites'
 import {
+  IconCalendar,
   IconCheck,
-  IconClock,
   IconClose,
   IconChevronRight,
   IconLifebuoy,
@@ -119,6 +121,8 @@ export default function Welcome({ access }: { access: NavAccess }) {
         <div className="wel-main">
           <Favourites access={access} catalogue={all} />
 
+          <WorkCards access={access} />
+
           {help.length > 0 && (
             <section className="card wel-card">
               <div className="card-head">
@@ -138,6 +142,76 @@ export default function Welcome({ access }: { access: NavAccess }) {
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------ my tasks ---- */
+
+/** What is waiting for this person's decision, one row per kind, each a link
+ *  into that list on Approvals. */
+const TASK_ROWS: Array<{ key: keyof ApprovalCounts; label: string }> = [
+  { key: 'leave', label: 'Leave' },
+  { key: 'regularization', label: 'Attendance corrections' },
+  { key: 'timesheet', label: 'Timesheets' },
+  { key: 'expense', label: 'Expense claims' },
+  { key: 'loan', label: 'Loans' },
+  { key: 'performance', label: 'Performance reviews' },
+]
+
+function WorkCards({ access }: { access: NavAccess }) {
+  const approver = access.isAdmin || access.canApprove
+  const counts = useQuery<ApprovalCounts | null>(
+    'wel-approval-counts',
+    () => api.get<ApprovalCounts>('/approvals/counts').catch(() => null),
+    { enabled: approver },
+  )
+  if (!approver) return null
+  const c = counts.data
+  const rows = TASK_ROWS.map((r) => ({ ...r, n: Number(c?.[r.key] ?? 0) })).filter((r) => r.n > 0)
+  const total = c?.total ?? 0
+  return (
+    <div className={`wel-split${access.isAdmin ? ' has-side' : ''}`}>
+      <section className="card wel-card">
+        <div className="card-head">
+          <h2 className="card-title"><IconCheck size={15} /> My Tasks</h2>
+          {c && <span className="wel-task-total"><b>{total}</b> to review</span>}
+        </div>
+        {!c ? (
+          <p className="wel-task-empty">{counts.loading ? 'Loading…' : 'Could not load your tasks.'}</p>
+        ) : rows.length === 0 ? (
+          <p className="wel-task-empty"><IconCheck size={14} /> All caught up — nothing is waiting for you.</p>
+        ) : (
+          <div className="wel-tasks">
+            {rows.map((r) => (
+              <Link key={r.key} to={`/approvals?lane=${r.key}`} className="wel-task">
+                <span className="wel-task-text">
+                  <b>{r.label}</b>
+                  <small>{r.n} pending for your review</small>
+                </span>
+                <span className="wel-task-n">{r.n}</span>
+                <span className="wel-task-go">Monitor <IconChevronRight size={13} /></span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {access.isAdmin && (
+        <section className="card wel-card">
+          <div className="card-head">
+            <h2 className="card-title"><IconCalendar size={15} /> Leave</h2>
+          </div>
+          <div className="wel-links">
+            <Link to="/approvals?lane=leave" className="wel-link is-hot">
+              {Number(c?.leave ?? 0)} pending leave applications <IconChevronRight size={13} />
+            </Link>
+            <Link to="/settings/leave?section=holidays" className="wel-link">Setup holidays <IconChevronRight size={13} /></Link>
+            <Link to="/hrms/leave" className="wel-link">Year end · carry forward <IconChevronRight size={13} /></Link>
+            <Link to="/settings/leave" className="wel-link">Leave policy <IconChevronRight size={13} /></Link>
+          </div>
+        </section>
+      )}
     </div>
   )
 }
@@ -165,14 +239,6 @@ function Favourites({ access, catalogue: all }: { access: NavAccess; catalogue: 
     if (chosen.has(entry.to)) commit(pinned.filter((item) => item.to !== entry.to))
     else if (!full) commit([...pinned, entry])
   }
-
-  /* Learned, not chosen: the pages this person opens most that are not pinned
-     yet. Recomputed when the pins change so pinning one moves it up a row. */
-  const frequent = useMemo(
-    () => frequentPages(access, userId, chosen, 6),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [access, userId, pinned],
-  )
 
   const needle = query.trim().toLowerCase()
   const matches = needle
@@ -235,43 +301,6 @@ function Favourites({ access, catalogue: all }: { access: NavAccess; catalogue: 
           )}
         </div>
       )}
-
-      <div className="fav-freq">
-        <div className="fav-freq-head">
-          <h3 className="fav-freq-title">
-            <IconClock size={14} /> Frequently used
-          </h3>
-          <span className="fav-freq-note">Picked up from the pages you open most</span>
-        </div>
-        {frequent.length === 0 ? (
-          <p className="fav-freq-empty">
-            Pages you open often will show up here on their own.
-          </p>
-        ) : (
-          <div className="fav-freq-list">
-            {frequent.map((entry) => (
-              <div className="fav-freq-item" key={entry.to}>
-                <Link to={entry.to} className="fav-freq-link">
-                  <span className="fav-freq-glyph"><entry.icon size={15} /></span>
-                  <span className="fav-freq-text">
-                    <span className="fav-freq-label">{entry.label}</span>
-                    {entry.heading && entry.heading !== entry.label && <span className="fav-freq-module">{entry.heading}</span>}
-                  </span>
-                </Link>
-                <button
-                  className="fav-freq-pin"
-                  onClick={() => toggle(entry)}
-                  aria-disabled={full}
-                  title={full ? `Favourites are full (${MAX_FAVOURITES}). Remove one first.` : 'Add to favourites'}
-                  aria-label={`Add ${entry.label} to favourites`}
-                >
-                  <IconStar size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
 
       {picking && (
         <div className="fav-picker">

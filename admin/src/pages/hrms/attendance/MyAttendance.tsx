@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import '../../../styles/attendance.css'
 import '../../../styles/attendance-premium.css'
 import { ApiError, api } from '../../../lib/api'
@@ -1157,17 +1158,12 @@ function MonthCalendar({
                  nightly job has not classified the day yet. Approval creates
                  the row (D-007), so this is a perfectly fileable day; there is
                  simply no record to lay out above the form. */
-              <div className="att-detail">
-                <div className="att-detail-head">
-                  <div className="att-detail-title">{longDate(selected)}</div>
-                  <button className="btn btn-sm" onClick={() => onSelect(null)}>
-                    Close
-                  </button>
-                </div>
-                <p className="setting-hint" style={{ marginTop: 0 }}>
-                  Nothing is recorded for this day — no punch, and the nightly job has not
-                  classified it yet. An approved correction creates the record from scratch.
-                </p>
+              <AttDayModal
+                title={longDate(selected)}
+                subtitle="Nothing is recorded for this day yet. An approved correction creates the record."
+                badge={<span className="att-modal-badge">No record</span>}
+                onClose={() => onSelect(null)}
+              >
                 <DayRegularization
                   key={selected}
                   date={selected}
@@ -1177,7 +1173,7 @@ function MonthCalendar({
                   onFiled={onFiled}
                   onBehalf={null}
                 />
-              </div>
+              </AttDayModal>
             ))}
         </div>
       )}
@@ -1219,23 +1215,7 @@ export function DayDetail({
   onClose?: () => void
   children?: ReactNode
 }) {
-  return (
-    <div className="att-detail">
-      <div className="att-detail-head">
-        <div className="att-detail-title">
-          {day.user_name ? `${day.user_name} · ` : ''}
-          {longDate(day.date)}
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <StatusPill status={day.status} />
-          {onClose && (
-            <button className="btn btn-sm" onClick={onClose}>
-              Close
-            </button>
-          )}
-        </div>
-      </div>
-
+  const grid = (
       <div className="att-detail-grid">
         <div>
           <div className="att-pair-label">Checked in</div>
@@ -1309,7 +1289,72 @@ export function DayDetail({
         </div>
       </div>
 
+    )
+  // Opened from a calendar or a list, the day is a popup over the page.
+  if (onClose) {
+    return (
+      <AttDayModal
+        title={`${day.user_name ? `${day.user_name} · ` : ''}${longDate(day.date)}`}
+        subtitle={day.shift_name ? `Shift: ${day.shift_name}` : 'No shift assigned'}
+        badge={<StatusPill status={day.status} />}
+        onClose={onClose}
+      >
+        {grid}
+        {children}
+      </AttDayModal>
+    )
+  }
+  return (
+    <div className="att-detail">
+      <div className="att-detail-head">
+        <div className="att-detail-title">
+          {day.user_name ? `${day.user_name} · ` : ''}
+          {longDate(day.date)}
+        </div>
+        <StatusPill status={day.status} />
+      </div>
+      {grid}
       {children}
     </div>
+  )
+}
+
+/** A day of attendance as a popup: title row with the status and a close
+ *  button, a scrolling body. Escape or a click outside closes it. */
+export function AttDayModal({ title, subtitle, badge, onClose, children }: {
+  title: string
+  subtitle?: ReactNode
+  badge?: ReactNode
+  onClose: () => void
+  children: ReactNode
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previous
+    }
+  }, [onClose])
+  return createPortal(
+    <div className="att-modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="att-modal" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="att-modal-head">
+          <span className="att-modal-icon" aria-hidden><IconCalendar size={18} /></span>
+          <div className="att-modal-titles">
+            <h2>{title}</h2>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          {badge}
+          <button type="button" className="att-modal-close" aria-label="Close" onClick={onClose}>
+            <IconClose size={16} />
+          </button>
+        </div>
+        <div className="att-modal-body">{children}</div>
+      </div>
+    </div>,
+    document.body,
   )
 }

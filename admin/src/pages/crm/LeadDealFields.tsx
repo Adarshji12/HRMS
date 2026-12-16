@@ -12,10 +12,10 @@ import { IconBriefcase, IconClose, IconDownload, IconUpload } from '../../compon
 import { api, download } from '../../lib/api'
 import { useQuery } from '../../lib/useQuery'
 import { crm, crmError, type Opportunity, type OpportunityFile, type OpportunityStage } from './api'
-import { LfField, LfInput, LfSection, LostReasonSelect, MasterSelect } from './parts'
+import { LfField, LfInput, LfSection, LostReasonSelect, MasterSelect, useStageLock } from './parts'
 
 /** The chance of winning each stage stands for; choosing a stage fills it in. */
-const STAGE_CHANCE: Record<OpportunityStage, number> = { qualified: 10, proposal: 40, commit: 80, won: 100, lost: 0 }
+export const STAGE_CHANCE: Record<OpportunityStage, number> = { qualified: 10, proposal: 40, commit: 80, won: 100, lost: 0 }
 
 export interface Deal {
   /** Blank means "<lead> opportunity". */
@@ -134,7 +134,7 @@ export async function uploadDealFiles(id: string, d: Deal, saved?: Opportunity |
 
 export type FieldMode = 'show' | 'mandatory' | 'hide'
 
-export function LeadDealFields({ deal, onChange, revenue, saved, part = 'both', all, leading, fm }: {
+export function LeadDealFields({ deal, onChange, revenue, saved, part = 'both', all, leading, fm, stageField, action }: {
   deal: Deal
   onChange: (d: Deal) => void
   revenue: string
@@ -148,12 +148,18 @@ export function LeadDealFields({ deal, onChange, revenue, saved, part = 'both', 
   leading?: ReactNode
   /** How this person has set each field: shown, mandatory or hidden. */
   fm?: (key: string) => FieldMode
+  /** Shown in place of the fixed Stage list: the lead form puts the lead's
+   *  status here, and the deal's stage follows from it. */
+  stageField?: ReactNode
+  /** A control for the first section's heading (the form's Settings button). */
+  action?: ReactNode
 }) {
   const hid = (k: string) => fm?.(k) === 'hide'
   const need = (k: string) => Boolean(all) || fm?.(k) === 'mandatory'
   const set = (patch: Partial<Deal>) => onChange({ ...deal, ...patch })
   const teams = useQuery<Array<{ id: string; name: string; is_active: boolean }>>('teams', () => api.get('/org/teams'))
   const customers = useQuery('crm-customers-for-opportunity', () => crm.customers({}))
+  const stageLock = useStageLock()
   const started = dealStarted(deal)
   const req = Boolean(all)
   const showDeal = part !== 'opportunity'
@@ -181,7 +187,7 @@ export function LeadDealFields({ deal, onChange, revenue, saved, part = 'both', 
 
   return (
     <>
-    {showDeal && <LfSection icon={<IconBriefcase size={16} />} title="Deal details"
+    {showDeal && <LfSection icon={<IconBriefcase size={16} />} title="Deal details" action={action}
                note={saved ? 'Saved on this lead\'s opportunity.' : 'Optional. Fill these in to create the opportunity with the lead.'}>
       <LfField label="Probability" required error={probabilityBad(deal) ? 'Between 0 and 100.' : undefined}>
         <LfInput prefix="%" bad={probabilityBad(deal)}>
@@ -220,21 +226,25 @@ export function LeadDealFields({ deal, onChange, revenue, saved, part = 'both', 
       </LfField>}
     </LfSection>}
 
-    {showOpp && <LfSection icon={<IconBriefcase size={16} />} title="Opportunity"
+    {showOpp && <LfSection icon={<IconBriefcase size={16} />} title="Opportunity" action={showDeal ? undefined : action}
                note={saved ? 'Saved on this opportunity.' : 'Optional. Requirement, cost, files and notes for this opportunity.'}>
       {!hid('title') && <LfField label="Opportunity name" required={need('title')} wide>
         <input value={deal.title} maxLength={200} aria-label="Opportunity name" placeholder="e.g. 20 desktops for the accounts team"
                onChange={(e) => set({ title: e.target.value })} />
       </LfField>}
-      <LfField label="Stage">
-        <select value={deal.stage} aria-label="Opportunity stage" onChange={(e) => { const stage = e.target.value as OpportunityStage; set({ stage, probability: String(STAGE_CHANCE[stage]) }) }}>
-          <option value="qualified">Qualified</option>
-          <option value="proposal">Proposal</option>
-          <option value="commit">Commit</option>
-          <option value="won">Won</option>
-          <option value="lost">Lost</option>
-        </select>
-      </LfField>
+      {stageField ?? (
+        <LfField label="Stage">
+          <select value={deal.stage} aria-label="Opportunity stage" onChange={(e) => { const stage = e.target.value as OpportunityStage; set({ stage, probability: String(STAGE_CHANCE[stage]) }) }}>
+            {(['qualified', 'proposal', 'commit', 'won', 'lost'] as OpportunityStage[]).map((s) => {
+              const label = s[0].toUpperCase() + s.slice(1)
+              // A stage this person may not set stays selectable only if the deal is already there.
+              const locked = stageLock(s) !== null && saved?.stage !== s
+              return <option key={s} value={s} disabled={locked}>{locked ? `🔒 ${label} — not permitted` : label}</option>
+            })}
+          </select>
+          {stageLock('won') && <span className="crm-field-hint">Only {stageLock('won')!.join(', ') || 'authorised people'} can mark a deal Won.</span>}
+        </LfField>
+      )}
       {leading}
       {deal.stage === 'lost' && (
         <LfField label="Reason lost" required>
@@ -336,17 +346,6 @@ export function LeadDealFields({ deal, onChange, revenue, saved, part = 'both', 
     </LfSection>}
     </>
   )
-}
-
-/** Editing: what is still empty. Every field but the two tick boxes is required. */
-export function dealIncomplete(d: Deal, saved?: Opportunity | null, fm?: (key: string) => FieldMode): boolean {
-  const hasFile = (which: OpportunityFile) => Boolean(d.files[which] || (saved?.[which] && !d.removed[which]))
-  const on = (k: string) => fm?.(k) !== 'hide'
-  return (on('title') && !d.title.trim()) || (on('closing') && !d.closing) || (on('customer') && !d.customerId)
-    || (on('tags') && d.tags.length === 0 && !d.tagDraft.trim())
-    || (on('requirement') && !d.requirementId) || (on('oem') && !d.oemId) || (on('raw_cost') && !d.rawCost.trim())
-    || (on('team') && !d.teamId) || (on('notes') && !d.notes.trim())
-    || (on('costsheet') && !hasFile('costsheet')) || (on('quotation') && !hasFile('quotation'))
 }
 
 /** Which deal fields the person made mandatory are still empty. `deal` = the Deal

@@ -1259,6 +1259,11 @@ function CustomerForm({
   const fieldsOf = (section: string) =>
     fields.orderOf(section).map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)
 
+  // Settings sits on the heading of the section on screen, as on the lead form.
+  const fieldSettings = (
+    <FieldSettings defs={CUSTOMER_FIELDS} sections={CUSTOMER_SECTIONS} modes={fields.modes} order={fields.order}
+                   onSave={fields.save} onReset={fields.reset} />
+  )
   const form = (
       <form className="lf" id="crm-customer-form" noValidate
             onSubmit={(event) => {
@@ -1268,10 +1273,6 @@ function CustomerForm({
               if (ready && !busy) save()
             }}>
         {error && <ErrorNote>{error}</ErrorNote>}
-        <div className="lf-settings">
-          <FieldSettings defs={CUSTOMER_FIELDS} sections={CUSTOMER_SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} />
-        </div>
         {stepped && (
           <ol className="lf-steps" aria-label="Customer steps">
             {stepNames.map((label, i) => (
@@ -1287,7 +1288,7 @@ function CustomerForm({
           </ol>
         )}
 
-        {(!stepped || step === 0) && <LfSection icon={<IconBuilding size={16} />} title="Customer" note="Who the account is, and where it stands.">
+        {(!stepped || step === 0) && <LfSection icon={<IconBuilding size={16} />} title="Customer" note="Who the account is, and where it stands." action={fieldSettings}>
           {fieldsOf('customer')}
           
           
@@ -1296,14 +1297,14 @@ function CustomerForm({
           
         </LfSection>}
 
-        {(!stepped || step === 1) && <LfSection icon={<IconPhone size={16} />} title="Contact" note="How the desk and the account manager reach them.">
+        {(!stepped || step === 1) && <LfSection icon={<IconPhone size={16} />} title="Contact" note="How the desk and the account manager reach them." action={stepped ? fieldSettings : undefined}>
           {fieldsOf('contact')}
           
           
           
         </LfSection>}
 
-        {(!stepped || step === 2) && <LfSection icon={<IconSheet size={16} />} title="Business & tax" note="Classification, ownership and GST for their quotations.">
+        {(!stepped || step === 2) && <LfSection icon={<IconSheet size={16} />} title="Business & tax" note="Classification, ownership and GST for their quotations." action={stepped ? fieldSettings : undefined}>
           {fieldsOf('business')}
           
           
@@ -1311,7 +1312,7 @@ function CustomerForm({
           
         </LfSection>}
 
-        {(!stepped || step === 3) && <LfSection icon={<IconPin size={16} />} title="Address" note="Billing address, and where visits are planned.">
+        {(!stepped || step === 3) && <LfSection icon={<IconPin size={16} />} title="Address" note="Billing address, and where visits are planned." action={stepped ? fieldSettings : undefined}>
           {fieldsOf('address')}
           
           
@@ -1320,7 +1321,7 @@ function CustomerForm({
           
         </LfSection>}
 
-        {(!stepped || step === 4) && <LfSection icon={<IconSheet size={16} />} title="Notes" note="Anything the team should know about this account.">
+        {(!stepped || step === 4) && <LfSection icon={<IconSheet size={16} />} title="Notes" note="Anything the team should know about this account." action={stepped ? fieldSettings : undefined}>
           {customer && (
             <LfField label={customer.converted_from_lead_id ? 'Conversion date' : 'Customer since'}>
               <input value={new Date(customer.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}

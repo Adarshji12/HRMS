@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import '../../../styles/hrmshome.css'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
@@ -305,7 +306,9 @@ export default function ApprovalsInbox() {
      as an instant and only means anything read back in `org.timezone`, which is
      the zone the server validated it against. */
   const tz = organization?.timezone
-  const [lane, setLane] = useState<Lane | 'all' | 'costsheet'>('all')
+  // Home's My Tasks links here with ?lane=leave and so on, to open on that list.
+  const [params] = useSearchParams()
+  const [lane, setLane] = useState<Lane | 'all' | 'costsheet'>(() => (params.get('lane') as Lane | 'costsheet' | null) ?? 'all')
   const [reloadKey, setReloadKey] = useState(0)
   /* Rows the reader has just decided. Held here rather than refetched away, so
      the row can say what happened instead of vanishing mid-sentence — and so

@@ -141,6 +141,15 @@ class LeadStatusOut(ORMModel):
     #: How many leads currently sit here. Used by the funnel and to explain a
     #: refused deletion ("42 leads are in this stage") rather than just refusing.
     lead_count: int = 0
+    #: Who may move a lead into this status: everybody, or only these.
+    restricted: bool = False
+    allowed_role_ids: list[str] = []
+    allowed_user_ids: list[str] = []
+    #: The roles and people above, by name, for the table and the refusal.
+    allowed_names: list[str] = []
+    #: Whether the person reading the list may move a lead here, so a
+    #: dropdown can grey the option out instead of failing on save.
+    can_set: bool = True
 
 
 class LeadStatusIn(CrmBase):
@@ -149,6 +158,11 @@ class LeadStatusIn(CrmBase):
     colour: str = Field(default="#3882F6", pattern=COLOUR)
     sort_order: int = Field(default=0, ge=0, le=999)
     is_active: bool = True
+    #: Left out (None) keeps what is stored, so an older screen that does not
+    #: know about permissions cannot switch one off by saving the row.
+    restricted: bool | None = None
+    allowed_role_ids: list[uuid.UUID] | None = None
+    allowed_user_ids: list[uuid.UUID] | None = None
 
 
 class LeadSourceOut(MasterOut):

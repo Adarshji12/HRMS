@@ -110,16 +110,9 @@ export default function LeadDetail() {
 
       <div className="ldp-grid">
         <div className="ldp-main">
-          {editing ? (
-            <section className="card ldp-card ldp-card-edit">
-              <CardHead dot title="Edit Lead Information" />
-              {deals.length > 1 && (
-                <p className="ldp-edit-note">
-                  This lead has {deals.length} deals. Edit them from Opportunities once this is saved.
-                </p>
-              )}
+          {/* Edit opens the same stepped popup as Add lead, filled in. */}
+          {editing && (
               <LeadForm
-                inline
                 lead={lead}
                 opportunity={!opportunities.data || deals.length > 1 ? undefined : deals[0] ?? null}
                 onClose={() => setEditing(false)}
@@ -129,8 +122,7 @@ export default function LeadDetail() {
                   opportunities.reload()
                 }}
               />
-            </section>
-          ) : (
+          )}
           <section className="card ldp-card">
             <CardHead dot title="Lead Information"
                       action={<button className="btn btn-sm" disabled={opportunities.loading} onClick={() => setEditing(true)}><IconEdit size={14} /> Edit Lead</button>} />
@@ -154,7 +146,6 @@ export default function LeadDetail() {
             </div>
             <DealFacts deals={deals} />
           </section>
-          )}
 
           <FollowUpHistory rows={lead.follow_ups} onChanged={detail.reload} />
 
@@ -474,7 +465,7 @@ function StatusUpdate({ lead, onSaved }: { lead: Detail; onSaved: () => void }) 
         {error && <ErrorNote>{error}</ErrorNote>}
         <label className="ldp-field">
           <span>Lead status</span>
-          <MasterSelect kind="statuses" value={statusId} onChange={(v) => { setStatusId(v); setDone(false) }} />
+          <MasterSelect kind="statuses" guarded value={statusId} onChange={(v) => { setStatusId(v); setDone(false) }} />
         </label>
         <label className="ldp-field">
           <span>Remarks</span>

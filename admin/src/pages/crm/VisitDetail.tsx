@@ -55,7 +55,7 @@ export default function VisitDetail() {
           <button type="button" className="crm-icon-btn" aria-label="Back to visits" onClick={() => nav('/crm/visits')}><IconArrowLeft size={16} /></button>
           <span className="vs-avatar vd-avatar" aria-hidden>{(v.customer_name ?? '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>
           <div className="vd-title">
-            <h1>{v.customer_name ?? 'Visit'} <span className={`vd-pill is-${v.status}`}>{STATUS[v.status]}</span> <span className="vd-pill">{v.priority}</span></h1>
+            <h1>{v.customer_name ?? 'Visit'} <span className={`vd-pill is-${v.status}`}>{STATUS[v.status]}</span> <span className={`vd-pill vd-prio is-${String(v.priority).toLowerCase()}`}>{v.priority} priority</span></h1>
             <p className="muted-sm">{v.visit_no}{v.visit_type_name ? ` · ${v.visit_type_name}` : ''} · {when(v.scheduled_at)}</p>
           </div>
           <div className="vd-actions">
@@ -91,14 +91,18 @@ export default function VisitDetail() {
           <section className="card vd-card">
             <header><h3>Visit Activity</h3>
               <button className="btn btn-sm" onClick={() => setDialog('activity')}><IconEdit size={14} /> Edit activity</button></header>
+            {v.purpose && <div className="vd-purpose"><span>Purpose</span><b>{v.purpose}</b></div>}
             {v.outcome ? <p className="vd-text">{v.outcome}</p> : (
-              <div className="vd-empty"><b>Nothing written up yet</b><span>Use Edit activity to record what happened, or write it up when completing the visit.</span></div>
+              <div className="vd-empty">
+                <span className="vd-empty-icon" aria-hidden><IconEdit size={18} /></span>
+                <b>Nothing written up yet</b>
+                <span>Use Edit activity to record what happened, or write it up when completing the visit.</span>
+              </div>
             )}
-            {v.purpose && <p className="muted-sm">Purpose: {v.purpose}</p>}
           </section>
           <aside className="vd-side">
             <section className="card vd-card">
-              <header><h3>{v.subject_kind === 'lead' ? 'Lead' : 'Customer'}</h3>{subject && <Link to={subject}>Open ↗</Link>}</header>
+              <header><h3>{v.subject_kind === 'lead' ? 'Lead' : 'Customer'}</h3>{subject && <Link className="vd-open" to={subject}>Open ↗</Link>}</header>
               <dl className="vd-facts">
                 <dt>Customer</dt><dd>{v.customer_name ?? '—'}{v.contact_person && <small>Contact: {v.contact_person}</small>}</dd>
                 <dt>Mobile</dt><dd>{v.mobile ?? v.customer_mobile ?? '—'}</dd>

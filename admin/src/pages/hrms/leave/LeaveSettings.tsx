@@ -72,7 +72,11 @@ function toDaysInput(milli: number): number {
 export default function LeaveSettings() {
   const { user } = useAuth()
   const isAdmin = canAdminister(user)
-  const [section, setSection] = useState<Section>('types')
+  // Home's Leave card links straight to the holiday calendar with ?section=holidays.
+  const [section, setSection] = useState<Section>(() => {
+    const asked = new URLSearchParams(window.location.search).get('section')
+    return asked === 'holidays' || asked === 'year' ? asked : 'types'
+  })
   const [reloadKey, setReloadKey] = useState(0)
   const [notice, setNotice] = useState<ReactNode>(null)
 

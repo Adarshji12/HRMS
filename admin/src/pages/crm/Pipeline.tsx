@@ -14,7 +14,7 @@ import { useQuery } from '../../lib/useQuery'
 import { api } from '../../lib/api'
 import { crm, crmError, rupees, type Lead, type Opportunity, type OpportunityStage } from './api'
 import { OpportunityForm } from './OpportunityForm'
-import { Dialog, Field, LostReasonSelect } from './parts'
+import { Dialog, Field, LostReasonSelect, useStageLock } from './parts'
 
 const STAGES: Array<{ key: OpportunityStage; label: string }> = [
   { key: 'qualified', label: 'Qualified' },
@@ -28,6 +28,7 @@ export default function Pipeline() {
   const list = useQuery<Opportunity[]>('crm-pipeline', () => api.get<Opportunity[]>('/crm/opportunities'))
   const rows = list.data ?? []
   const [error, setError] = useState<string | null>(null)
+  const stageLock = useStageLock()
   const [dragging, setDragging] = useState<string | null>(null)
   const [over, setOver] = useState<OpportunityStage | null>(null)
   const [picking, setPicking] = useState(false)
@@ -87,17 +88,20 @@ export default function Pipeline() {
             const cards = rows.filter((r) => r.stage === key)
             const total = cards.reduce((sum, r) => sum + Number(r.expected_revenue), 0)
             const weighted = cards.reduce((sum, r) => sum + Number(r.expected_revenue) * r.probability / 100, 0)
+            const allowed = stageLock(key)
             return (
               <section
                 key={key}
                 className={`pipe-col is-${key}${over === key ? ' is-over' : ''}`}
-                onDragOver={(e) => { e.preventDefault(); setOver(key) }}
+                title={allowed ? `Only ${allowed.join(', ') || 'authorised people'} can move a deal here` : undefined}
+                // A locked column does not take the drop, so the card goes back.
+                onDragOver={(e) => { if (allowed) return; e.preventDefault(); setOver(key) }}
                 onDragLeave={() => setOver((o) => (o === key ? null : o))}
                 onDrop={(e) => drop(e, key)}
                 aria-label={`${label}, ${cards.length} opportunities`}
               >
                 <header className="pipe-head">
-                  <h2>{label}</h2>
+                  <h2>{allowed ? `🔒 ${label}` : label}</h2>
                   <span className="pipe-count">{cards.length}</span>
                   <span className="pipe-total" title={key === 'won' || key === 'lost' ? undefined : `Weighted by probability: ${rupees(weighted)}`}>{rupees(total)}</span>
                 </header>
@@ -123,9 +127,11 @@ export default function Pipeline() {
                           aria-label={`Stage of ${row.title}`}
                           onChange={(e) => void move(row, e.target.value as OpportunityStage)}
                         >
-                          {STAGES.map((s) => (
-                            <option key={s.key} value={s.key}>{s.key === 'lost' ? 'Mark lost' : s.label}</option>
-                          ))}
+                          {STAGES.map((s) => {
+                            const locked = stageLock(s.key) !== null && row.stage !== s.key
+                            const label = s.key === 'lost' ? 'Mark lost' : s.label
+                            return <option key={s.key} value={s.key} disabled={locked}>{locked ? `🔒 ${label}` : label}</option>
+                          })}
                         </select>
                       </div>
                     </article>

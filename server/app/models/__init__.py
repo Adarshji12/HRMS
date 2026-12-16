@@ -220,7 +220,7 @@ from app.models import erp  # noqa: F401,E402
 from app.models.tracking import LocationPing
 from app.models.incentives import IncentiveStatus, SalesIncentive, SalesIncentiveSettings, SalesTarget
 from app.models.org_structure import Branch, Department, Designation, Team, WorkSchedule
-from app.models.organization import Organization, OrgSettings
+from app.models.organization import FormSetting, Organization, OrgSettings
 from app.models.plan import PlanRecord
 from app.models.mail import MailSettings
 from app.models.hrsettings import EmployeeCategory, HrSettings
@@ -430,6 +430,7 @@ __all__ = [
     "Meeting",
     "MeetingInvitee",
     "MeetingStatus",
+    "FormSetting",
     "Organization",
     "OrgSettings",
     "PayComponent",

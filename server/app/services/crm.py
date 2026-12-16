@@ -224,6 +224,66 @@ def require_admin_crm(user: User) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Who may move a lead into a status
+#
+# Set on the status itself (Master > Lead Statuses > Permission). Checked on
+# every path that moves a lead into a status — the status dropdown, Kanban,
+# lead edit, follow-up completion, conversion, the opportunity board and the
+# import — so no screen is a way round it. Nobody is exempt, the owner
+# included: whoever administers CRM can change the list, and an exemption
+# would make "only these people" untrue.
+# --------------------------------------------------------------------------- #
+
+
+def may_set_status(viewer: User, status: CrmLeadStatus) -> bool:
+    if not status.restricted:
+        return True
+    if str(viewer.id) in {str(x) for x in (status.allowed_user_ids or [])}:
+        return True
+    return viewer.role_id is not None and str(viewer.role_id) in {
+        str(x) for x in (status.allowed_role_ids or [])
+    }
+
+
+def status_allowed_names(db: Session, status: CrmLeadStatus) -> list[str]:
+    """The roles and people a restricted status names, roles first."""
+    from app.models import OrgRole
+
+    def ids(values: list | None) -> list[uuid.UUID]:
+        out = []
+        for value in values or []:
+            try:
+                out.append(uuid.UUID(str(value)))
+            except ValueError:
+                continue
+        return out
+
+    role_ids, user_ids = ids(status.allowed_role_ids), ids(status.allowed_user_ids)
+    roles = dict(db.execute(
+        select(OrgRole.id, OrgRole.name).where(OrgRole.org_id == status.org_id, OrgRole.id.in_(role_ids))
+    ).all()) if role_ids else {}
+    people = dict(db.execute(
+        select(User.id, User.full_name).where(User.org_id == status.org_id, User.id.in_(user_ids))
+    ).all()) if user_ids else {}
+    return [roles[r] for r in role_ids if r in roles] + [people[u] for u in user_ids if u in people]
+
+
+def require_status_allowed(db: Session, viewer: User, status: CrmLeadStatus) -> None:
+    """Refuse a move into ``status`` the viewer is not on the list for."""
+    if may_set_status(viewer, status):
+        return
+    names = status_allowed_names(db, status)
+    who = ", ".join(names) if names else "the people chosen in Lead Statuses"
+    raise HTTPException(
+        http_status.HTTP_403_FORBIDDEN,
+        detail={
+            "reason": "status_not_permitted",
+            "message": f"You are not allowed to move a lead to \u201c{status.name}\u201d. Only {who} can.",
+        },
+    )
+
+
+# --------------------------------------------------------------------------- #
 # Settings, numbering and seeding
 # --------------------------------------------------------------------------- #
 
@@ -688,6 +748,38 @@ def prepare_master(
                             "closing or switching this one off.",
                             reason="last_open_stage",
                         )
+    if kind == "statuses":
+        # Left out means "keep what is stored" (see LeadStatusIn).
+        for key in ("restricted", "allowed_role_ids", "allowed_user_ids"):
+            if data.get(key) is None:
+                data.pop(key, None)
+        from app.models import OrgRole
+
+        for key, model, label in (
+            ("allowed_role_ids", OrgRole, "role"),
+            ("allowed_user_ids", User, "person"),
+        ):
+            if key not in data:
+                continue
+            wanted = list(dict.fromkeys(data[key]))
+            if wanted:
+                found = set(db.scalars(select(model.id).where(model.org_id == org_id, model.id.in_(wanted))))
+                if len(found) != len(wanted):
+                    raise _refuse(f"One of the chosen {label}s is not in this workspace.")
+            data[key] = [str(x) for x in wanted]
+        if data.get("restricted"):
+            roles = data.get("allowed_role_ids")
+            users = data.get("allowed_user_ids")
+            if roles is None or users is None:
+                current = db.get(CrmLeadStatus, row_id) if row_id is not None else None
+                roles = roles if roles is not None else (current.allowed_role_ids if current else [])
+                users = users if users is not None else (current.allowed_user_ids if current else [])
+            if not roles and not users:
+                raise _refuse(
+                    "Choose at least one role or person who may move leads to this status, "
+                    "or set it back to Everyone.",
+                    reason="permission_empty",
+                )
     _refuse_duplicate_name(db, org_id, kind, data, row_id)
     return data
 
@@ -1140,6 +1232,8 @@ def create_lead(
     if status_id is None:
         fallback = default_status(db, viewer.org_id)
         status_id = fallback.id if fallback else None
+    else:
+        require_status_allowed(db, viewer, get_master(db, viewer.org_id, "statuses", status_id))
 
     lead = CrmLead(
         org_id=viewer.org_id,
@@ -1231,6 +1325,8 @@ def move_status(
     """
     lead = _readable_lead(db, viewer, lead_id)
     target = get_master(db, viewer.org_id, "statuses", payload.status_id)
+    if target.id != lead.status_id:
+        require_status_allowed(db, viewer, target)
     was = lead.status.name if lead.status else "no stage"
     lead.status_id = target.id
     for field, value in (extra or {}).items():
@@ -1511,7 +1607,8 @@ def import_leads(
             db.add(source)
             db.flush()
             sources[source.name.lower()] = source
-        status = statuses.get((row.status or "").strip().lower()) or fallback
+        named_status = statuses.get((row.status or "").strip().lower())
+        status = named_status or fallback
         state = states.get((row.state or "").strip().lower())
         city = cities.get((row.city or "").strip().lower())
         product = products.get((row.product or "").strip().lower())
@@ -1540,6 +1637,8 @@ def import_leads(
                 except Exception:  # noqa: BLE001
                     raise ValueError(f"the value \u201c{row.value}\u201d is not a number") from None
             due_at = _import_due(row.follow_up_date, tz_name) if row.follow_up_date and row.follow_up_date.strip() else None
+            if named_status is not None:
+                require_status_allowed(db, viewer, named_status)
             _refuse_duplicate_lead_name(db, org_id, row.name)
             lead = CrmLead(
                 org_id=org_id, code=_lead_code(db, org_id), name=row.name.strip(),
@@ -1932,6 +2031,8 @@ def complete_follow_up(
         ))
     if payload.status_id and lead is not None:
         target = get_master(db, viewer.org_id, "statuses", payload.status_id)
+        if target.id != lead.status_id:
+            require_status_allowed(db, viewer, target)
         was = lead.status.name if lead.status else "no stage"
         lead.status_id = target.id
         _log(db, lead, viewer, "status", f"Stage: {was} → {target.name}")
@@ -2304,6 +2405,16 @@ def convert_lead(
                 "message": "This lead has already become a customer.",
             },
         )
+
+    # Converting moves the lead to Won (below), so it is held to Won's permission.
+    won_status = db.scalar(
+        select(CrmLeadStatus).where(
+            CrmLeadStatus.org_id == viewer.org_id,
+            CrmLeadStatus.behaviour == StatusBehaviour.WON.value,
+        )
+    )
+    if won_status is not None and won_status.id != lead.status_id:
+        require_status_allowed(db, viewer, won_status)
 
     _refuse_duplicate_customer(db, viewer.org_id, name=lead.name, company=lead.company, mobile=lead.mobile)
     code = payload.code or _customer_code(db, viewer.org_id)

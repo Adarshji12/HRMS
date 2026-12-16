@@ -623,8 +623,12 @@ function AddFollowUpDialog({ onClose, onDone, existing }: { onClose: () => void;
   return (
     <Dialog
       title={existing ? 'Edit follow-up' : 'Add follow-up'}
-      subtitle={existing ? `${existing.subject_name ?? 'Contact'} · ${existing.subject_kind === 'customer' ? 'Customer' : 'Lead'}` : undefined}
+      subtitle={existing ? `${existing.subject_name ?? 'Contact'} · ${existing.subject_kind === 'customer' ? 'Customer' : 'Lead'}` : 'Plan the next call or meeting with a lead or customer.'}
       onClose={onClose}
+      headAction={
+        <FieldSettings defs={FOLLOW_UP_FIELDS} sections={FOLLOW_UP_SECTIONS} modes={fields.modes} order={fields.order}
+                       onSave={fields.save} onReset={fields.reset} title="Follow-up fields" />
+      }
       footer={
         <>
           <button className="btn" onClick={onClose}>
@@ -637,10 +641,6 @@ function AddFollowUpDialog({ onClose, onDone, existing }: { onClose: () => void;
       }
     >
       <div className="crm-form">
-        <div className="crm-form-wide lf-settings">
-          <FieldSettings defs={FOLLOW_UP_FIELDS} sections={FOLLOW_UP_SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} title="Follow-up fields" />
-        </div>
         {error && (
           <div className="crm-form-wide">
             <ErrorNote>{error}</ErrorNote>
@@ -932,7 +932,7 @@ function CompleteDialog({
 
         {followUp.lead_id && (
           <Field label="Move the lead to" hint="Leave it alone if the stage has not changed.">
-            <MasterSelect kind="statuses" value={statusId} onChange={setStatusId} placeholder="No change" />
+            <MasterSelect kind="statuses" guarded value={statusId} onChange={setStatusId} placeholder="No change" />
           </Field>
         )}
 

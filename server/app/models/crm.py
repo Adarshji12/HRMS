@@ -271,6 +271,12 @@ class CrmLeadStatus(UUIDMixin, TimestampMixin, Base):
     colour: Mapped[str] = mapped_column(String(9), default="#3882F6", nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    #: Who may move a lead *into* this status. Off means everybody; on means
+    #: only the roles and people listed (ids as strings). Leads already here
+    #: stay; it is the move that is guarded, wherever it is made from.
+    restricted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    allowed_role_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    allowed_user_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
 
     @property
     def behaviour_enum(self) -> StatusBehaviour:

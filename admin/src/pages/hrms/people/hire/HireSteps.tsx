@@ -21,7 +21,7 @@ import type { Asset } from '../../assets/assetLib'
 import { Dialog } from '../../../crm/parts'
 import {
   ATTENDANCE_METHODS, ATTENDANCE_TYPES, BGV_STATUSES, BLOOD_GROUPS, DOC_TYPES, EMPLOYMENT_TYPES, RELATIONSHIPS,
-  addMonths, fullName, type Errors, type HireDraft, type OnFile, type StepId,
+  fullName, type Errors, type HireDraft, type OnFile, type StepId,
 } from './hireModel'
 
 export interface Shift {
@@ -193,9 +193,6 @@ function MethodsSelect({ p }: { p: StepProps }) {
         </div>,
         document.body,
       )}
-      <span className="hire-hint">
-        {picked.length ? `Restricted to ${picked.length} method${picked.length === 1 ? '' : 's'}.` : 'Leave empty to allow any method the company has switched on.'}
-      </span>
     </div>
   )
 }
@@ -316,12 +313,13 @@ function Toggle({
  *  at all when every field in it has been hidden. */
 function Part({ p, id, title, desc, nodes }: {
   p: StepProps
-  id: string
+  /** One sub-section, or several shown as one row (each keeps its own field order and hiding). */
+  id: string | string[]
   title: string
   desc?: string
   nodes: Record<string, ReactNode>
 }) {
-  const keys = p.orderOf(id)
+  const keys = (Array.isArray(id) ? id : [id]).flatMap((one) => p.orderOf(one))
   if (keys.every((k) => p.fm(k) === 'hide')) return null
   return (
     <Section title={title} desc={desc}>
@@ -339,18 +337,16 @@ function Locked({ children }: { children: ReactNode }) {
 export function BasicStep(p: StepProps) {
   return (
     <>
-      <Part p={p} id="basic-name" title="Name" desc="As it appears on their government ID — letters and payslips print it." nodes={{
+      {/* Name and work contact share one row: the five fields fit side by side on a wide screen. */}
+      <Part p={p} id={['basic-name', 'basic-contact']} title="Name and work contact" desc="Name as it appears on their government ID — letters and payslips print it." nodes={{
         first_name: <Text p={p} k="first_name" label="First name" required />,
         middle_name: <Text p={p} k="middle_name" label="Middle name" />,
         last_name: <Text p={p} k="last_name" label="Last name" />,
-      }} />
-      <Part p={p} id="basic-contact" title="Work contact" nodes={{
         email: (
           <Text p={p} k="email" label="Work email" required type="email" inputMode="email"
-                placeholder="name@company.com" disabled={p.editing}
-                hint={p.editing ? 'Their sign-in — it cannot be changed here.' : 'Their sign-in, and where notifications go.'} />
+                placeholder="name@company.com" disabled={p.editing} />
         ),
-        phone: <Text p={p} k="phone" label="Mobile number" type="tel" inputMode="numeric" phone placeholder="98765 43210" hint="10-digit mobile number" />,
+        phone: <Text p={p} k="phone" label="Mobile number" type="tel" inputMode="numeric" phone placeholder="98765 43210" />,
       }} />
       <JobPosition {...p} />
       <Part p={p} id="basic-joining" title="Joining" nodes={{
@@ -360,16 +356,10 @@ export function BasicStep(p: StepProps) {
                   options={p.lk.categories
                     .filter((c) => c.is_active || c.id === p.d.employee_category_id)
                     .map((c) => ({ value: c.id, label: c.is_active ? c.name : `${c.name} (off)` }))}
-                  hint={p.lk.categories.length === 0
-                    ? 'No categories yet — add them in HR Settings → General.'
-                    : p.editing ? 'Changing it keeps the ID they already have.'
-                    : p.d.employee_category_id ? 'The ID is issued from this category’s series.' : 'The ID is issued from the general series.'} />
+                  hint={p.lk.categories.length === 0 ? 'No categories yet — add them in HR Settings → General.' : undefined} />
         ),
         employee_code: (
-          <Text p={p} k="employee_code" label="Employee ID" disabled placeholder="Assigned when saved"
-                hint={p.editing
-                  ? (p.original?.employee_code ? 'Issued when they were added — it cannot be changed.' : 'Assigned when you save — it cannot be changed after.')
-                  : 'Assigned automatically from HR Settings — it cannot be edited.'} />
+          <Text p={p} k="employee_code" label="Employee ID" disabled placeholder="Assigned when saved" />
         ),
         joined_on: <Text p={p} k="joined_on" label="Date of joining" type="date" />,
         status: (
@@ -382,8 +372,7 @@ export function BasicStep(p: StepProps) {
             : undefined} />
         ),
         timezone: (
-          <Text p={p} k="timezone" label="Time zone" placeholder="Asia/Kolkata"
-                hint="Attendance days and reports are cut in this zone." />
+          <Text p={p} k="timezone" label="Time zone" placeholder="Asia/Kolkata" />
         ),
       }} />
       <JobTerms {...p} />
@@ -430,17 +419,16 @@ export function PersonalStep(p: StepProps) {
           </>
         ),
       }} />
-      <Part p={p} id="personal-contact" title="Personal contact" desc="Kept apart from work email — it still works after they leave, when payroll needs to send their Form 16." nodes={{
+      {/* Personal and emergency contact share one row: the five fields fit side by side on a wide screen. */}
+      <Part p={p} id={['personal-contact', 'personal-emergency']} title="Personal and emergency contact" desc="Personal email is kept apart from work email — it still works after they leave, when payroll needs to send their Form 16." nodes={{
         personal_email: <Text p={p} k="personal_email" label="Personal email" type="email" inputMode="email" />,
         alternate_phone: <Text p={p} k="alternate_phone" label="Alternate phone" type="tel" inputMode="numeric" phone placeholder="98765 43210" />,
-      }} />
-      <Part p={p} id="personal-emergency" title="Emergency contact" nodes={{
-        emergency_name: <Text p={p} k="emergency_name" label="Contact name" />,
+        emergency_name: <Text p={p} k="emergency_name" label="Emergency contact name" />,
         emergency_relationship: (
           <Choice p={p} k="emergency_relationship" label="Relationship" empty="Select"
                   options={RELATIONSHIPS.map((r) => ({ value: r, label: r }))} />
         ),
-        emergency_phone: <Text p={p} k="emergency_phone" label="Contact phone" type="tel" inputMode="numeric" phone placeholder="98765 43210" />,
+        emergency_phone: <Text p={p} k="emergency_phone" label="Emergency phone" type="tel" inputMode="numeric" phone placeholder="98765 43210" />,
       }} />
     </>
   )
@@ -575,8 +563,7 @@ function JobPosition(p: StepProps) {
                   options={lk.people.filter((x) => x.is_active).map((x) => ({
                     value: x.id,
                     label: x.designation_name ? `${x.full_name} · ${x.designation_name}` : x.full_name,
-                  }))}
-                  hint="Approvals route to them, and they see this person’s attendance and leave." />
+                  }))} />
         ),
       }} />
     </>
@@ -585,10 +572,6 @@ function JobPosition(p: StepProps) {
 
 /** Basic details · Employment terms. */
 function JobTerms(p: StepProps) {
-  const { d } = p
-  const probationEnd = d.joined_on && /^\d+$/.test(d.probation_months) && Number(d.probation_months) > 0
-    ? addMonths(d.joined_on, Number(d.probation_months))
-    : null
   return (
     <>
       {p.can.people ? (
@@ -596,12 +579,10 @@ function JobTerms(p: StepProps) {
           employment_type: <Choice p={p} k="employment_type" label="Employment type" options={EMPLOYMENT_TYPES} />,
           grade: <Text p={p} k="grade" label="Grade / band" placeholder="L3" />,
           probation_months: (
-            <Text p={p} k="probation_months" label="Probation (months)" type="number"
-                  hint={probationEnd ? `Probation ends ${new Date(probationEnd).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}.` : '0 if they join confirmed.'} />
+            <Text p={p} k="probation_months" label="Probation (months)" type="number" />
           ),
           notice_period_days: (
-            <Text p={p} k="notice_period_days" label="Notice period (days)" type="number"
-                  hint="Used by full & final settlement to recover short notice." />
+            <Text p={p} k="notice_period_days" label="Notice period (days)" type="number" />
           ),
           bgv_status: <Choice p={p} k="bgv_status" label="Background verification" empty="Not started" options={BGV_STATUSES} />,
         }} />
@@ -658,8 +639,7 @@ export function AttendanceStep(p: StepProps) {
         ),
         schedule_id: (
           <Choice p={p} k="schedule_id" label="Work schedule" empty="Company default"
-                  options={lk.schedules.map((s) => ({ value: s.id, label: `${s.name} (${s.start_time}–${s.end_time})` }))}
-                  hint="Working days and break time, used for expected hours." />
+                  options={lk.schedules.map((s) => ({ value: s.id, label: `${s.name} (${s.start_time}–${s.end_time})` }))} />
         ),
         attendance_methods: <MethodsSelect p={p} />,
         allowed_ips: d.attendance_methods.includes('manual')
@@ -691,7 +671,7 @@ export function PayStep(p: StepProps) {
       </Field>
     ),
     salary_from: p.fm('salary_from') !== 'hide' && (
-      <Field label="Effective from" hint="Defaults to the joining date.">
+      <Field label="Effective from">
         <input type="date" value={d.salary_from || d.joined_on}
                onChange={(e) => p.set({ salary_from: e.target.value })} />
       </Field>
@@ -771,13 +751,12 @@ export function PayStep(p: StepProps) {
               <Text p={p} k="aadhaar" label="Aadhaar" inputMode="numeric" maxLength={14} placeholder="12 digits"
                     hint={p.onFile?.aadhaar ? `On file: ${p.onFile.aadhaar}. Type a new one to replace it.` : undefined} />
             ),
-            uan: <Text p={p} k="uan" label="UAN" inputMode="numeric" maxLength={12} hint="If they had PF at a previous employer." />,
+            uan: <Text p={p} k="uan" label="UAN" inputMode="numeric" maxLength={12} />,
             pf_number: <Text p={p} k="pf_number" label="PF number" />,
             esi_number: <Text p={p} k="esi_number" label="ESI number" />,
             lwf_applicable: (
               <Choice p={p} k="lwf_applicable" label="LWF applicable" empty="Select"
-                      options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]}
-                      hint="Labour Welfare Fund. Left blank, the company's LWF setting applies." />
+                      options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
             ),
           }} />
           <Part p={p} id="pay-bank" title="Bank account" desc="Where salary is paid." nodes={{

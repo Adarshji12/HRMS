@@ -94,7 +94,7 @@ def _parse(in_model: type, payload: dict):
         raise RequestValidationError(exc.errors(include_url=False)) from None
 
 
-def _serialise_master(kind: str, row, db, org_id) -> dict:
+def _serialise_master(kind: str, row, db, org_id, viewer=None) -> dict:
     """Read a master row into its output shape, with the derived counts.
 
     The counts are what make a refusal explainable ("42 leads are in this
@@ -117,6 +117,10 @@ def _serialise_master(kind: str, row, db, org_id) -> dict:
                 CrmLead.org_id == org_id, CrmLead.status_id == row.id
             )
         ) or 0
+        data["allowed_role_ids"] = [str(x) for x in (row.allowed_role_ids or [])]
+        data["allowed_user_ids"] = [str(x) for x in (row.allowed_user_ids or [])]
+        data["allowed_names"] = svc.status_allowed_names(db, row) if row.restricted else []
+        data["can_set"] = svc.may_set_status(viewer, row) if viewer is not None else True
     if kind == "states":
         data["country_name"] = row.country.name if row.country else None
     if kind == "cities":
@@ -175,7 +179,7 @@ def list_master(
 
     order = model.sort_order if hasattr(model, "sort_order") else model.name
     rows = db.scalars(stmt.order_by(order, model.name)).all()
-    return [_serialise_master(kind, row, db, viewer.org_id) for row in rows]
+    return [_serialise_master(kind, row, db, viewer.org_id, viewer) for row in rows]
 
 
 @router.post("/masters/{kind}", status_code=status.HTTP_201_CREATED)
@@ -198,7 +202,7 @@ def create_master(kind: str, payload: dict, viewer: CurrentUser, db: DbSession) 
             detail={"reason": "duplicate", "message": f"“{data.name}” already exists."},
         ) from None
     db.refresh(row)
-    return _serialise_master(kind, row, db, viewer.org_id)
+    return _serialise_master(kind, row, db, viewer.org_id, viewer)
 
 
 @router.put("/masters/{kind}/{row_id}")
@@ -214,7 +218,7 @@ def update_master(
         setattr(row, field, value)
     db.commit()
     db.refresh(row)
-    return _serialise_master(kind, row, db, viewer.org_id)
+    return _serialise_master(kind, row, db, viewer.org_id, viewer)
 
 
 @router.delete("/masters/{kind}/{row_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)

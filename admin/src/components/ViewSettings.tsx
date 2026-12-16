@@ -1,11 +1,10 @@
 /**
- * Per-person view settings: which columns a table shows and in what order, and
- * which fields a form shows, makes mandatory or hides.
+ * View settings: which columns a table shows and in what order, and which
+ * fields a form shows, makes mandatory or hides.
  *
- * They are kept in the browser, keyed by the signed-in user, so each person
- * arranges their own screen and nobody's choice changes anybody else's. That also
- * means a setting follows the person's browser, not their account: a second
- * computer starts from the defaults.
+ * Table columns are per person, kept in the browser keyed by the signed-in user.
+ * Form fields are the company's: an administrator sets a form up once and it
+ * applies to everybody (see useFieldModes).
  *
  * What a form may hide is limited by what the server requires. A field marked
  * `fixed` (the name and mobile number of a lead) is always shown and always
@@ -17,6 +16,7 @@ import { createPortal } from 'react-dom'
 import { IconCog } from './Icons'
 import '../styles/viewSettings.css'
 import { canAdminister, useAuth } from '../lib/auth'
+import { api } from '../lib/api'
 
 /* ------------------------------------------------------------------ storage -- */
 
@@ -278,8 +278,56 @@ function settleOrder(defs: FieldDef[], saved: string[] | undefined): string[] {
 
 /** How each field of a form is treated for this person: shown, mandatory or
  *  hidden, and where it sits within its part of the form. */
+/**
+ * How one form is set up: a mode per field and their order.
+ *
+ * Unlike a table's columns this is the company's choice, not the person's: an
+ * administrator sets a form up once (Settings on the form) and everybody gets
+ * that form, mandatory fields included. It is kept on the server; the last copy
+ * is also kept in the browser so the form opens set up rather than flashing the
+ * defaults while the server answers.
+ */
 export function useFieldModes(formKey: string, defs: FieldDef[]) {
-  const [saved, save] = useStored<FieldPref | null>(`fields:${formKey}`, null)
+  const { user } = useAuth()
+  const admin = canAdminister(user)
+  const path = `/org/form-settings/${encodeURIComponent(formKey)}`
+  const cacheKey = `hrms:form:${user?.id ?? 'anon'}:${formKey}`
+  const readCache = (): FieldPref | null => {
+    try { const raw = window.localStorage.getItem(cacheKey); return raw ? (JSON.parse(raw) as FieldPref) : null } catch { return null }
+  }
+  const [saved, setSaved] = useState<FieldPref | null>(readCache)
+  const keep = (next: FieldPref | null) => {
+    setSaved(next)
+    try {
+      if (next === null) window.localStorage.removeItem(cacheKey)
+      else window.localStorage.setItem(cacheKey, JSON.stringify(next))
+    } catch { /* storage blocked: the server copy still applies */ }
+  }
+
+  useEffect(() => {
+    if (!user) return
+    let live = true
+    setSaved(readCache())
+    api.get<FieldPref | null>(path).then(async (server) => {
+      if (!live) return
+      // Before this was shared, an administrator's setup lived only in their
+      // own browser. Carry it over once, so it is not lost and need not be redone.
+      const legacyKey = `hrms:view:${user.id}:fields:${formKey}`
+      const legacy = (() => { try { const raw = window.localStorage.getItem(legacyKey); return raw ? (JSON.parse(raw) as FieldPref) : null } catch { return null } })()
+      if (server === null && admin && legacy) {
+        try {
+          const stored = await api.put<FieldPref>(path, legacy)
+          window.localStorage.removeItem(legacyKey)
+          if (live) keep(stored)
+          return
+        } catch { /* left for next time */ }
+      }
+      keep(server)
+    }).catch(() => { /* offline: the cached copy stays */ })
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, user?.id])
+
   const modes: Record<string, FieldMode> = {}
   for (const d of defs) {
     const chosen = saved?.modes?.[d.key] ?? d.initial ?? 'show'
@@ -288,13 +336,27 @@ export function useFieldModes(formKey: string, defs: FieldDef[]) {
   const order = settleOrder(defs, saved?.order)
   return {
     mode: (key: string): FieldMode => modes[key] ?? 'show',
-    /** The keys of one part of the form, in the order this person arranged them. */
+    /** The keys of one part of the form, in the order the company arranged them. */
     orderOf: (section: string): string[] =>
       order.filter((k) => defs.find((d) => d.key === k)?.section === section),
     modes,
     order,
-    save: (next: FieldPref) => save(next),
-    reset: () => save(null),
+    save: (next: FieldPref) => {
+      const before = saved
+      keep(next)
+      api.put<FieldPref>(path, next).then(keep).catch(() => {
+        keep(before)
+        window.alert('The form settings could not be saved. Please try again.')
+      })
+    },
+    reset: () => {
+      const before = saved
+      keep(null)
+      api.del(path).catch(() => {
+        keep(before)
+        window.alert('The form settings could not be reset. Please try again.')
+      })
+    },
   }
 }
 

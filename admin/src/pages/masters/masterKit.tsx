@@ -16,18 +16,19 @@ import { useState, type ReactNode } from 'react'
 import '../../styles/crm.css'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconCheck, IconEdit, IconPlus, IconTrash } from '../../components/Icons'
+import { IconCheck, IconEdit, IconGlobe, IconPlus, IconSearch, IconShield, IconTrash } from '../../components/Icons'
 import { RowMenu } from '../../components/RowMenu'
 import { crm, crmError } from '../crm/api'
 import {
   ColumnSettings, FieldSettings, useColumns, useFieldModes,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../components/ViewSettings'
-import { Dialog, Field, MasterSelect, OwnerSelect } from '../crm/parts'
+import { Dialog, Field, MasterSelect, OwnerSelect, useTeam } from '../crm/parts'
+import { api } from '../../lib/api'
 
 /* ---------------------------------------------------------- master shapes --- */
 
-type FieldKind = 'text' | 'colour' | 'number' | 'check' | 'select' | 'parent' | 'date' | 'user' | 'states'
+type FieldKind = 'text' | 'colour' | 'number' | 'check' | 'select' | 'parent' | 'date' | 'user' | 'states' | 'permission'
 
 interface MasterField {
   key: string
@@ -86,6 +87,7 @@ export const LISTS: ListDef[] = [
       { key: 'behaviour', label: 'Behaviour' },
       { key: 'colour', label: 'Colour' },
       { key: 'lead_count', label: 'Leads' },
+      { key: 'permission', label: 'Permission' },
     ],
     fields: [
       { key: 'name', label: 'Name', kind: 'text', placeholder: 'e.g. Qualified' },
@@ -104,6 +106,7 @@ export const LISTS: ListDef[] = [
       },
       { key: 'colour', label: 'Colour', kind: 'colour' },
       { key: 'sort_order', label: 'Order', kind: 'number', placeholder: '10' },
+      { key: 'restricted', label: 'Who can move a lead to this status?', kind: 'permission' },
     ],
   },
   {
@@ -378,7 +381,7 @@ function masterColumnDefs(list: ListDef): ColumnDef[] {
   const shown = new Set(list.columns.map((c) => c.key))
   const defs: ColumnDef[] = list.columns.map((c) => ({ key: c.key, label: c.label, locked: c.key === 'name' }))
   for (const f of list.fields) {
-    if (shown.has(f.key) || f.kind === 'parent' || f.kind === 'user' || f.kind === 'states') continue
+    if (shown.has(f.key) || f.kind === 'parent' || f.kind === 'user' || f.kind === 'states' || f.kind === 'permission') continue
     defs.push({ key: f.key, label: f.label, initial: false })
   }
   return defs
@@ -394,7 +397,7 @@ function masterFieldDefs(list: ListDef): FieldDef[] {
     label: f.label,
     section: 'main',
     fixed: f.key === 'name' || !!f.required || (f.kind === 'parent' && (f.parentKind === 'countries' || f.parentKind === 'states')),
-    optionalOnly: f.kind === 'check' || f.kind === 'select' || f.kind === 'colour',
+    optionalOnly: f.kind === 'check' || f.kind === 'select' || f.kind === 'colour' || f.kind === 'permission',
   }))
 }
 
@@ -576,6 +579,12 @@ function renderCell(key: string, row: Record<string, unknown>): ReactNode {
   if (key === 'behaviour' && typeof value === 'string') {
     return <span className="crm-pill">{value.replace('_', ' ')}</span>
   }
+  if (key === 'permission') {
+    if (!row.restricted) return <span className="crm-muted">Everyone</span>
+    const names = Array.isArray(row.allowed_names) ? (row.allowed_names as string[]) : []
+    const shown = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '')
+    return <span className="crm-pill" title={names.join(', ')}>🔒 {shown || 'Selected only'}</span>
+  }
   if (Array.isArray(value)) {
     if (value.length === 0) return <span className="crm-muted">—</span>
     const shown = value.slice(0, 4).join(', ')
@@ -623,7 +632,13 @@ export function MasterForm({
                 ? (field.options?.[0]?.value ?? '')
                 : field.kind === 'parent' && list.parent?.field === field.key
                   ? defaultParentId
-                  : '')
+                  : field.kind === 'permission'
+                    ? false
+                    : '')
+      if (field.kind === 'permission') {
+        initial.allowed_role_ids = Array.isArray(row?.allowed_role_ids) ? row?.allowed_role_ids : []
+        initial.allowed_user_ids = Array.isArray(row?.allowed_user_ids) ? row?.allowed_user_ids : []
+      }
     }
     if (list.kind === 'statuses' && !row) initial.behaviour = 'in_progress'
     return initial
@@ -651,6 +666,10 @@ export function MasterForm({
         body[field.key] = Boolean(value)
       } else if (field.kind === 'states') {
         body[field.key] = Array.isArray(value) ? value : []
+      } else if (field.kind === 'permission') {
+        body[field.key] = Boolean(value)
+        body.allowed_role_ids = value ? values.allowed_role_ids ?? [] : []
+        body.allowed_user_ids = value ? values.allowed_user_ids ?? [] : []
       } else {
         body[field.key] = value === '' ? null : value
       }
@@ -688,6 +707,10 @@ export function MasterForm({
     <Dialog
       title={row ? `Edit ${String(row.name ?? '')}` : `Add to ${list.label}`}
       onClose={onClose}
+      headAction={
+        <FieldSettings defs={fieldDefs} sections={MASTER_SECTIONS} modes={fields.modes} order={fields.order}
+                       onSave={fields.save} onReset={fields.reset} />
+      }
       footer={
         <>
           <button className="btn" onClick={onClose}>
@@ -705,10 +728,6 @@ export function MasterForm({
             <ErrorNote>{error}</ErrorNote>
           </div>
         )}
-        <div className="crm-form-wide lf-settings">
-          <FieldSettings defs={fieldDefs} sections={MASTER_SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} />
-        </div>
         {fields.orderOf('main').map((key) => {
           const field = list.fields.find((f) => f.key === key)
           if (!field || fm(key) === 'hide') return null
@@ -777,6 +796,18 @@ export function MasterForm({
               </Field>
             )
           }
+          if (field.kind === 'permission') {
+            return (
+              <Field key={field.key} label={field.label} wide>
+                <PermissionPicker
+                  restricted={Boolean(value)}
+                  roleIds={(values.allowed_role_ids as string[]) ?? []}
+                  userIds={(values.allowed_user_ids as string[]) ?? []}
+                  onChange={(next) => setValues((current) => ({ ...current, ...next }))}
+                />
+              </Field>
+            )
+          }
           if (field.kind === 'states') {
             return (
               <Field key={field.key} label={field.label} hint={field.hint} wide required={rq(field.key)}>
@@ -813,6 +844,92 @@ export function MasterForm({
         })}
       </div>
     </Dialog>
+  )
+}
+
+/** Everyone, or only the roles and people ticked here. */
+function PermissionPicker({ restricted, roleIds, userIds, onChange }: {
+  restricted: boolean
+  roleIds: string[]
+  userIds: string[]
+  onChange: (next: { restricted?: boolean; allowed_role_ids?: string[]; allowed_user_ids?: string[] }) => void
+}) {
+  const roles = useQuery<Array<{ id: string; name: string }>>('org-roles', () => api.get('/roles'))
+  const team = useTeam()
+  const modes = [
+    { on: false, title: 'Everyone', text: 'Anybody who works on the lead can move it here.', icon: <IconGlobe size={16} /> },
+    { on: true, title: 'Only selected', text: 'Only the roles and people you tick below.', icon: <IconShield size={16} /> },
+  ]
+  return (
+    <div className="mt-perm">
+      <div className="mt-perm-modes" role="radiogroup">
+        {modes.map((m) => (
+          <button key={m.title} type="button" role="radio" aria-checked={restricted === m.on}
+                  className={`mt-perm-mode${restricted === m.on ? ' is-on' : ''}`}
+                  onClick={() => onChange({ restricted: m.on })}>
+            <span className="mt-perm-icon">{m.icon}</span>
+            <span className="mt-perm-text"><b>{m.title}</b><small>{m.text}</small></span>
+            <span className="mt-perm-radio" aria-hidden />
+          </button>
+        ))}
+      </div>
+      {restricted && (
+        <div className="mt-perm-lists">
+          <PermList title="Roles" loading={roles.loading} failed={Boolean(roles.error)}
+                    items={(roles.data ?? []).map((r) => ({ id: r.id, name: r.name }))}
+                    chosen={roleIds} onChange={(ids) => onChange({ allowed_role_ids: ids })} />
+          <PermList title="People" loading={!team.data} searchable
+                    items={(team.data ?? []).map((u) => ({ id: u.id, name: u.full_name }))}
+                    chosen={userIds} onChange={(ids) => onChange({ allowed_user_ids: ids })} />
+        </div>
+      )}
+      <p className="mt-perm-note">
+        Leads already in this status stay where they are. Only moving a lead here is limited, from every screen.
+      </p>
+    </div>
+  )
+}
+
+/** One box of ticks in the permission picker: a head with the count and Clear,
+ *  an optional search, and the list. */
+function PermList({ title, items, chosen, onChange, loading, failed, searchable }: {
+  title: string
+  items: Array<{ id: string; name: string }>
+  chosen: string[]
+  onChange: (ids: string[]) => void
+  loading?: boolean
+  failed?: boolean
+  searchable?: boolean
+}) {
+  const [q, setQ] = useState('')
+  const shown = items.filter((i) => i.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const flip = (id: string) => onChange(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id])
+  return (
+    <div className="mt-perm-col">
+      <div className="mt-perm-head">
+        <span>{title}</span>
+        {chosen.length > 0 && <span className="mt-perm-count">{chosen.length} chosen</span>}
+        {chosen.length > 0 && <button type="button" className="mt-perm-clear" onClick={() => onChange([])}>Clear</button>}
+      </div>
+      <div className="mt-perm-box">
+        {searchable && (
+          <div className="mt-perm-search">
+            <IconSearch size={13} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${title.toLowerCase()}…`} aria-label={`Search ${title}`} />
+          </div>
+        )}
+        <div className="mt-perm-items">
+          {loading ? <Loading /> : failed ? <span className="crm-muted">{title} could not be loaded.</span>
+            : shown.length === 0 ? <span className="mt-perm-empty">No match</span>
+            : shown.map((item) => (
+              <label key={item.id} className={`mt-perm-row${chosen.includes(item.id) ? ' is-on' : ''}`}>
+                <input type="checkbox" checked={chosen.includes(item.id)} onChange={() => flip(item.id)} />
+                <span>{item.name}</span>
+              </label>
+            ))}
+        </div>
+      </div>
+    </div>
   )
 }
 

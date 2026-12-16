@@ -394,3 +394,12 @@
 .mh .mh-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .mh .mh-tile { padding: 12px 14px; min-width: 0; }
 .mh .mh-tile-name, .mh .mh-tile-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Smaller tiles: the list below is the work, the tiles only switch lists. */
+.mh .mh-tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.mh .mh-tile { padding: 8px 12px; gap: 1px; border-radius: 10px; }
+.mh .mh-tile-name { font-size: 13px; }
+.mh .mh-tile-tag { font-size: 11.5px; }
+.mh .mh-tile-count { margin-top: 4px; }
+.mh .mh-tile-count strong { font-size: 17px; }
+.mh .mh-pill { padding: 1px 7px; font-size: 10.5px; }

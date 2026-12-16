@@ -23,7 +23,7 @@ import '../../styles/leads.css'
 import { download } from '../../lib/api'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { blankDeal, dealFromOpportunity, dealBlocked, dealIncomplete, dealFilesTooBig, dealMandatoryMissing, dealStarted, LeadDealFields, saveDeal, uploadDealFiles } from './LeadDealFields'
+import { blankDeal, STAGE_CHANCE, dealFromOpportunity, dealBlocked, dealFilesTooBig, dealMandatoryMissing, dealStarted, LeadDealFields, saveDeal, uploadDealFiles } from './LeadDealFields'
 import {
   IconBriefcase,
   IconCheck,
@@ -750,7 +750,10 @@ function KanbanBoard({
           <div
             key={status.id}
             className={`crm-col${over === status.id ? ' crm-col-over' : ''}`}
+            title={status.can_set === false ? `Only ${(status.allowed_names ?? []).join(', ') || 'selected people'} can move a lead here` : undefined}
             onDragOver={(event) => {
+              // A column the person may not move a lead into does not take the drop.
+              if (status.can_set === false) return
               event.preventDefault()
               setOver(status.id)
             }}
@@ -767,7 +770,7 @@ function KanbanBoard({
           >
             <div className="crm-col-head">
               <span className="crm-pill-dot" style={{ background: status.colour }} />
-              <span className="crm-col-name">{status.name}</span>
+              <span className="crm-col-name">{status.can_set === false && '🔒 '}{status.name}</span>
               <span className="crm-col-count">{leads.length}</span>
             </div>
             <div className="crm-col-body">
@@ -869,6 +872,25 @@ export function LeadForm({
   const [value, setValue] = useState(lead?.value ?? dealRecord?.expected_revenue ?? '')
   const [openingValue] = useState(String(lead?.value ?? dealRecord?.expected_revenue ?? '').trim())
   const [deal, setDeal] = useState(() => (dealRecord ? dealFromOpportunity(dealRecord) : blankDeal()))
+  /* The status, chosen from the Lead Statuses master, also sets the deal's
+     stage: a Won or Lost status wins or loses the deal, any other keeps it open
+     (at the stage it was saved with, or Qualified). */
+  const statuses = useQuery<LeadStatus[]>('crm-master-statuses-all', () => crm.masters<LeadStatus>('statuses'))
+  function pickStatus(id: string) {
+    setStatusId(id)
+    const behaviour = statuses.data?.find((s) => s.id === id)?.behaviour
+    setDeal((d) => {
+      const open = dealRecord && dealRecord.stage !== 'won' && dealRecord.stage !== 'lost' ? dealRecord.stage : 'qualified'
+      const stage = behaviour === 'won' ? 'won' : behaviour === 'lost' ? 'lost'
+        : d.stage === 'won' || d.stage === 'lost' ? open : d.stage
+      return stage === d.stage ? d : { ...d, stage, probability: String(STAGE_CHANCE[stage]) }
+    })
+  }
+  const statusField = (
+    <LfField label="Status" required={Boolean(lead)}>
+      <MasterSelect kind="statuses" guarded value={statusId} onChange={pickStatus} placeholder={lead ? 'Select status' : 'Default status'} />
+    </LfField>
+  )
   // What already saved, so a retry after a failure does not create a second one.
   const savedLead = useRef<Lead | null>(null)
   const savedDeal = useRef<string | null>(null)
@@ -984,7 +1006,8 @@ export function LeadForm({
      being edited still needs every field it shows, as before. */
   const fields = useFieldModes('lead-form', LEAD_FIELDS)
   const fm = fields.mode
-  const rq = (key: string) => Boolean(lead) || fm(key) === 'mandatory'
+  // Adding or editing, a field is required when Settings makes it mandatory.
+  const rq = (key: string) => fm(key) === 'mandatory'
   const emptyField: Record<string, boolean> = {
     company: company.trim() === '', email: email.trim() === '', whatsapp: !sameNumber && whatsapp === '',
     source: !sourceId, owner: !ownerId, industry: !industryId, item: !productId,
@@ -1005,22 +1028,18 @@ export function LeadForm({
   // two can differ, and editing a phone number must not rewrite the deal.
   const dealRevenue = dealRecord && valueText === openingValue ? String(dealRecord.expected_revenue) : valueText
   const needsRevenue = showDeal && (Boolean(dealRecord) || dealStarted(deal)) && dealRevenue === ''
-  // Editing a lead: every field must have a value.
-  // A field this person has hidden is not one they are asked to fill in.
+  // A field hidden in Settings is not one anybody is asked to fill in.
   const dealMand = showDeal ? dealMandatoryMissing(deal, fm, dealRecord) : { deal: false, opportunity: false }
   const valueMissing = fm('value') === 'mandatory' && valueText === ''
-  const editMissing = Boolean(lead) && (
-    ['company', 'email', 'whatsapp', 'source', 'owner', 'industry', 'item', 'state', 'city', 'pincode', 'address']
-      .some((k) => fm(k) !== 'hide' && emptyField[k])
-    || !statusId || (fm('value') !== 'hide' && valueText === '') || (showDeal && dealIncomplete(deal, dealRecord, fm))
-  )
+  // Editing, the lead must keep a status; everything else follows Settings.
+  const editMissing = Boolean(lead) && !statusId
   const ready = !editMissing && !missingCustomer && !missingLead && !missingAddress && name.trim() !== '' && mobile.trim() !== '' && !mobileBad && !mobileTaken && !mobileChecking && !whatsappBad && !emailBad && !pincodeBad && !valueBad && !dealMand.deal && !dealMand.opportunity && !valueMissing
     && (!showDeal || (!dealBlocked(deal, fm('value') === 'hide' ? 'x' : dealRevenue, Boolean(dealRecord)) && !dealFilesTooBig(deal)))
 
   const formRef = useRef<HTMLFormElement>(null)
-  // A new lead in the popup is filled in over steps; editing, and the inline
-  // form on the lead page, stay on one page.
-  const stepped = !lead && !inline
+  // In the popup a lead is filled in over steps, adding or editing; the inline
+  // form stays on one page.
+  const stepped = !inline
   const [step, setStep] = useState(0)
   const dealOk = !showDeal || (!dealBlocked(deal, fm('value') === 'hide' ? 'x' : dealRevenue, Boolean(dealRecord)) && !dealFilesTooBig(deal))
   // Expected revenue is entered on the next step, so the deal step must not wait for it.
@@ -1060,7 +1079,7 @@ export function LeadForm({
      without an opportunity has no such section, so it stays with the address. */
   const revenueField = (
     <LfField label="Expected revenue"
-             required={needsRevenue || Boolean(lead) || fm('value') === 'mandatory'}
+             required={needsRevenue || fm('value') === 'mandatory'}
              error={touched.value && valueBad ? 'Enter an amount like 150000 or 150000.50.' : needsRevenue ? 'Needed once deal details are filled in.' : undefined}
              hint={revenue > 0 ? `₹${revenue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : 'Optional — leave it blank rather than guessing.'}>
       <LfInput prefix="₹" bad={touched.value && valueBad}>
@@ -1077,8 +1096,8 @@ export function LeadForm({
     : null
   const footer = stepped ? (
     <>
-      {stepBlocker
-        ? <span className="lf-foot-note lf-foot-link">{stepBlocker}</span>
+      {stepBlocker || (step === lastStep && blocker)
+        ? <span className="lf-foot-note lf-foot-link">{stepBlocker || blocker}</span>
         : <span className="lf-foot-note"><span className="lf-req">*</span> Required fields</span>}
       {step === 0
         ? <button className="btn" onClick={onClose} type="button">Cancel</button>
@@ -1089,7 +1108,7 @@ export function LeadForm({
         </button>
       ) : (
         <button key="save" className="btn btn-primary lf-save" form="crm-lead-form" type="submit" disabled={saving || !ready}>
-          <IconCheck size={15} /> {saving ? 'Saving…' : 'Save lead'}
+          <IconCheck size={15} /> {saving ? 'Saving…' : lead ? 'Save changes' : 'Save lead'}
         </button>
       )}
     </>
@@ -1234,17 +1253,12 @@ export function LeadForm({
   const form = (
       <form className="lf lf-single" id="crm-lead-form" ref={formRef} onSubmit={submit} noValidate>
         {error && <ErrorNote>{error}</ErrorNote>}
-        {/* The settings button sits on the first section's heading; on a later step of the stepped form, where that
-            heading is not on screen, it keeps its own row. */}
-        {stepped && step > 0 && (
-          <div className="lf-settings">{fieldSettings}</div>
-        )}
         {stepped && (
           <ol className="lf-steps" aria-label="Lead steps">
             {stepNames.map((label, i) => (
               <li key={label} className={i === step ? 'is-current' : i < step ? 'is-done' : ''}
                   aria-current={i === step ? 'step' : undefined}>
-                <button type="button" disabled={i > step && !stepOk.slice(0, i).every(Boolean)}
+                <button type="button" disabled={!lead && i > step && !stepOk.slice(0, i).every(Boolean)}
                         onClick={() => setStep(i)}>
                   <span className="lf-step-dot">{i < step ? <IconCheck size={12} /> : i + 1}</span>
                   <span className="lf-step-label">{label}</span>
@@ -1265,20 +1279,16 @@ export function LeadForm({
           
         </LfSection>}
 
-        {(!stepped || step === 1) && <LfSection icon={<IconStar size={16} />} title="Lead information" note="Where it came from, what they want, and who owns it.">
+        {(!stepped || step === 1) && <LfSection icon={<IconStar size={16} />} title="Lead information" note="Where it came from, what they want, and who owns it." action={stepped ? fieldSettings : undefined}>
           {fieldsOf('lead')}
           
           
           
           
-          {lead && (
-            <LfField label="Stage" required={Boolean(lead)}>
-              <MasterSelect kind="statuses" value={statusId} onChange={setStatusId} placeholder="Select stage" />
-            </LfField>
-          )}
+          {lead && !showDeal && statusField}
         </LfSection>}
 
-        {(!stepped || step === 2) && <LfSection icon={<IconPin size={16} />} title="Address" note="Where they are.">
+        {(!stepped || step === 2) && <LfSection icon={<IconPin size={16} />} title="Address" note="Where they are." action={stepped ? fieldSettings : undefined}>
           {fieldsOf('address')}
           {!showDeal && fm('value') !== 'hide' && revenueField}
           
@@ -1288,8 +1298,8 @@ export function LeadForm({
         </LfSection>}
 
         {showDeal && (!stepped || step >= 3) && (
-          <LeadDealFields deal={deal} onChange={setDeal} revenue={valueBad ? '' : dealRevenue} saved={dealRecord} leading={fm('value') === 'hide' ? null : revenueField} fm={fm}
-                          part={stepped ? (step === 3 ? 'deal' : 'opportunity') : 'both'} all={Boolean(lead)} />
+          <LeadDealFields deal={deal} onChange={setDeal} revenue={valueBad ? '' : dealRevenue} saved={dealRecord} leading={fm('value') === 'hide' ? null : revenueField} fm={fm} stageField={statusField} action={stepped ? fieldSettings : undefined}
+                          part={stepped ? (step === 3 ? 'deal' : 'opportunity') : 'both'} />
         )}
       </form>
   )

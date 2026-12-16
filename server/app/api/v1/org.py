@@ -7,6 +7,7 @@ import uuid
 from fastapi import (
     APIRouter,
     File,
+    Path,
     HTTPException,
     Query,
     Request,
@@ -19,7 +20,7 @@ from sqlalchemy import func, select
 
 from app.core.names import refuse_duplicate_name
 from app.api.deps import deny_page, AdminUser, CurrentUser, DbSession, TeamViewer, audit, visible_user_ids
-from app.models import Branch, Department, Designation, OfficeLocation, Organization, Team, User, WorkSchedule
+from app.models import FormSetting, Branch, Department, Designation, OfficeLocation, Organization, Team, User, WorkSchedule
 from app.schemas.common import CompanyProfileIn, CompanyProfileOut
 from app.services import branding
 from app.schemas.org_structure import (
@@ -700,3 +701,62 @@ def company_logo(viewer: CurrentUser, db: DbSession) -> Response:
         # behind it expires.
         return RedirectResponse(served.url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
     return FileResponse(served.path, media_type=branding.STORED_CONTENT_TYPE)
+
+
+# --------------------------------------------------------------------------
+# Form settings: one setup per form for the whole company
+# --------------------------------------------------------------------------
+
+_FORM_KEY = r"^[A-Za-z0-9][A-Za-z0-9:_.\-]{0,79}$"
+
+
+def _form_prefs(body: dict) -> dict:
+    """Keep only the two things a form setting is: a mode per field and an order."""
+    modes = body.get("modes")
+    order = body.get("order")
+    if not isinstance(modes, dict) or not isinstance(order, list):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Send modes and order.")
+    clean_modes = {
+        str(k)[:80]: v for k, v in modes.items() if v in ("show", "mandatory", "hide")
+    }
+    clean_order = [str(k)[:80] for k in order][:300]
+    return {"modes": clean_modes, "order": clean_order}
+
+
+@router.get("/form-settings/{form_key}")
+def get_form_setting(
+    viewer: CurrentUser, db: DbSession, form_key: str = Path(pattern=_FORM_KEY)
+) -> dict | None:
+    """The company's setup of one form, or null when it is still the default.
+    Everybody reads it: it is what decides their form."""
+    row = db.get(FormSetting, (viewer.org_id, form_key))
+    return row.prefs if row else None
+
+
+@router.put("/form-settings/{form_key}")
+def put_form_setting(
+    admin: AdminUser, db: DbSession, body: dict, form_key: str = Path(pattern=_FORM_KEY)
+) -> dict:
+    prefs = _form_prefs(body)
+    row = db.get(FormSetting, (admin.org_id, form_key))
+    if row is None:
+        row = FormSetting(org_id=admin.org_id, form_key=form_key)
+        db.add(row)
+    row.prefs = prefs
+    row.updated_by_id = admin.id
+    audit(db, org_id=admin.org_id, actor=admin, action="form_settings.update", target_type="form_settings", target_id=form_key)
+    db.commit()
+    return prefs
+
+
+@router.delete("/form-settings/{form_key}", status_code=status.HTTP_204_NO_CONTENT,
+               response_class=Response)
+def reset_form_setting(
+    admin: AdminUser, db: DbSession, form_key: str = Path(pattern=_FORM_KEY)
+) -> Response:
+    row = db.get(FormSetting, (admin.org_id, form_key))
+    if row is not None:
+        db.delete(row)
+        audit(db, org_id=admin.org_id, actor=admin, action="form_settings.reset", target_type="form_settings", target_id=form_key)
+        db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

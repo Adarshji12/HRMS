@@ -18,7 +18,7 @@ import { api } from '../../lib/api'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { useQuery } from '../../lib/useQuery'
 import { dateTime } from '../../lib/format'
-import { crm, whatsappLink, type Customer, type Lead, type Master } from './api'
+import { crm, whatsappLink, type Customer, type Lead, type LeadStatus, type Master } from './api'
 import { erp, type Item } from '../erp/api'
 
 /* ------------------------------------------------------------------- page --- */
@@ -397,6 +397,7 @@ export function MasterSelect({
   placeholder = '—',
   disabled,
   activeOnly = true,
+  guarded = false,
 }: {
   kind: string
   value: string
@@ -405,6 +406,9 @@ export function MasterSelect({
   placeholder?: string
   disabled?: boolean
   activeOnly?: boolean
+  /** A status picker that moves a lead: statuses the signed-in person may not
+   *  move a lead to are shown locked instead of failing on save. */
+  guarded?: boolean
 }) {
   const list = useQuery<Master[]>(
     `crm-master-${kind}-${parentId ?? 'all'}`,
@@ -424,13 +428,31 @@ export function MasterSelect({
       aria-label={kind}
     >
       <option value="">{placeholder}</option>
-      {options.map((row) => (
-        <option key={row.id} value={row.id}>
-          {row.name}
-        </option>
-      ))}
+      {options.map((row) => {
+        const locked = guarded && (row as { can_set?: boolean }).can_set === false && row.id !== value
+        return (
+          <option key={row.id} value={row.id} disabled={locked}>
+            {locked ? `🔒 ${row.name} — not permitted` : row.name}
+          </option>
+        )
+      })}
     </select>
   )
+}
+
+/** Which opportunity stages the signed-in person may not choose. Won and Lost
+ *  move the lead to the first active status of that behaviour (the server's
+ *  rule), so they carry that status's permission. Returns the people allowed
+ *  for a locked stage, or null when it is open. */
+export function useStageLock(): (stage: string) => string[] | null {
+  const list = useQuery<LeadStatus[]>('crm-master-statuses-all', () => crm.masters<LeadStatus>('statuses'))
+  return (stage: string) => {
+    if (stage !== 'won' && stage !== 'lost') return null
+    const target = (list.data ?? [])
+      .filter((s) => s.is_active && s.behaviour === stage)
+      .sort((a, b) => a.sort_order - b.sort_order)[0]
+    return target && target.can_set === false ? (target.allowed_names ?? []) : null
+  }
 }
 
 /** A dropdown over the ERP Items master — the one catalogue of what the company

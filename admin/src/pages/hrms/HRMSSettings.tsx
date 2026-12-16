@@ -9,7 +9,7 @@
  * The tab is in the URL (?tab=leave) so a link can open the right one.
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import '../../styles/hrsettings.css'
 import { api } from '../../lib/api'
@@ -28,6 +28,8 @@ import { SalesTarget } from './payroll/PayrollTab'
 import StatutorySettings from './payroll/StatutorySettings'
 import ExpenseSettings from './expenses/ExpenseSettings'
 import type { EmployeeCategory } from './EmployeeCategories'
+import { Dialog } from '../crm/parts'
+import '../../styles/crm.css'
 
 export interface HrSettings {
   emp_code_prefix: string
@@ -179,6 +181,7 @@ function GeneralTab({ editable }: { editable: boolean }) {
     api.get<EmployeeCategory[]>('/hr/employee-categories'))
   const [sel, setSel] = useState('')
   const [catEdits, setCatEdits] = useState<Record<string, EmployeeCategory>>({})
+  const [adding, setAdding] = useState(false)
 
   if (q.error) return <ErrorNote>{q.error}</ErrorNote>
   if (!draft) return <Loading />
@@ -198,19 +201,12 @@ function GeneralTab({ editable }: { editable: boolean }) {
   const catNum = (k: 'digits' | 'next_number', min: number) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setCat({ [k]: e.target.value === '' ? min : Math.max(min, Math.floor(Number(e.target.value))) })
 
-  async function addCategory() {
-    const name = window.prompt('Name of the new category (for example, Consultant)')?.trim()
-    if (!name) return
-    setError(null)
-    try {
-      const prefix = name.replace(/[^a-z]/gi, '').slice(0, 3).toUpperCase()
-      const out = await api.post<EmployeeCategory[]>('/hr/employee-categories', { name, prefix })
-      cats.reload()
-      const made = out.find((c) => c.name.toLowerCase() === name.toLowerCase())
-      if (made) setSel(made.id)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add the category.')
-    }
+  /* A category made in the Add category dialog: reload the list and select it
+     so its series can be tuned straight away. */
+  function categoryAdded(made: EmployeeCategory) {
+    setAdding(false)
+    cats.reload()
+    setSel(made.id)
   }
 
   async function deleteCategory() {
@@ -275,6 +271,15 @@ function GeneralTab({ editable }: { editable: boolean }) {
 
   return (
     <div className="hs-general">
+      {adding && (
+        <AddCategoryDialog
+          separator={draft.emp_code_separator}
+          digits={draft.emp_code_digits}
+          taken={catList.map((c) => c.name)}
+          onClose={() => setAdding(false)}
+          onAdded={categoryAdded}
+        />
+      )}
       {!editable && (
         <div className="hs-note">Only administrators can change these. You are seeing the current values.</div>
       )}
@@ -289,7 +294,7 @@ function GeneralTab({ editable }: { editable: boolean }) {
           <div className="hs-grid-5">
             <Field label="Category" hint={cat ? `${cat.employees} employee${cat.employees === 1 ? '' : 's'} in this category` : 'Used when no category is picked'}>
               <select value={sel} onChange={(e) => {
-                if (e.target.value === '__new') { void addCategory(); return }
+                if (e.target.value === '__new') { setAdding(true); return }
                 setSel(e.target.value)
               }}>
                 <option value="">General (no category)</option>
@@ -429,5 +434,104 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       {children}
       {hint && <span className="hs-hint">{hint}</span>}
     </label>
+  )
+}
+
+/* ------------------------------------------------------------ add category --- */
+
+/** Three letters from the name: "Consultant" -> "CON". Only a starting point. */
+function prefixFrom(name: string): string {
+  return name.replace(/[^a-z]/gi, '').slice(0, 3).toUpperCase()
+}
+
+/** A proper form for a new employee category, in place of the browser's prompt.
+ *  The prefix follows the name until somebody types in it, and the preview
+ *  shows the first ID the category will issue with the general separator and
+ *  padding, which the category can change afterwards. */
+function AddCategoryDialog({ separator, digits, taken, onClose, onAdded }: {
+  separator: string
+  digits: number
+  taken: string[]
+  onClose: () => void
+  onAdded: (made: EmployeeCategory) => void
+}) {
+  const [name, setName] = useState('')
+  const [prefix, setPrefix] = useState('')
+  const [prefixTouched, setPrefixTouched] = useState(false)
+  const [start, setStart] = useState(1)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  useEffect(() => { nameRef.current?.focus() }, [])
+
+  const trimmed = name.trim()
+  const shownPrefix = prefixTouched ? prefix : prefixFrom(name)
+  const duplicate = taken.some((t) => t.trim().toLowerCase() === trimmed.toLowerCase())
+  const preview = format({ emp_code_prefix: shownPrefix, emp_code_separator: separator, emp_code_digits: digits }, start || 1)
+
+  async function submit(e?: FormEvent) {
+    e?.preventDefault()
+    if (!trimmed || duplicate || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const out = await api.post<EmployeeCategory[]>('/hr/employee-categories', {
+        name: trimmed, prefix: shownPrefix.trim(), separator, digits, next_number: Math.max(1, start || 1),
+      })
+      const made = out.find((c) => c.name.toLowerCase() === trimmed.toLowerCase())
+      if (made) onAdded(made)
+      else onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add the category.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="crm">
+      <Dialog
+        title="Add employee category"
+        subtitle="A group such as Consultant, Intern or Project-based, with its own employee ID series."
+        onClose={onClose}
+        narrow
+        footer={
+          <>
+            <button type="button" className="btn" onClick={onClose}>Cancel</button>
+            <button type="submit" form="add-category-form" className="btn btn-primary" disabled={!trimmed || duplicate || busy}>
+              {busy ? 'Adding…' : 'Add category'}
+            </button>
+          </>
+        }
+      >
+        <form id="add-category-form" className="hs-addcat" onSubmit={submit}>
+          {error && <ErrorNote>{error}</ErrorNote>}
+          <label className="hs-addcat-field">
+            <span>Category name <b className="hs-req">*</b></span>
+            <input ref={nameRef} value={name} maxLength={60} placeholder="e.g. Consultant"
+                   onChange={(e) => { setName(e.target.value); setError(null) }} />
+            {duplicate && <small className="hs-addcat-bad">A category with this name already exists.</small>}
+          </label>
+          <div className="hs-addcat-row">
+            <label className="hs-addcat-field">
+              <span>ID prefix</span>
+              <input value={shownPrefix} maxLength={12} placeholder="CON"
+                     onChange={(e) => { setPrefixTouched(true); setPrefix(e.target.value.toUpperCase()) }} />
+              <small>Filled from the name; blank for plain numbers.</small>
+            </label>
+            <label className="hs-addcat-field">
+              <span>Start from</span>
+              <input type="number" min={1} value={start}
+                     onChange={(e) => setStart(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
+              <small>Set it when migrating.</small>
+            </label>
+          </div>
+          <div className="hs-addcat-preview">
+            <span>First employee ID</span>
+            <code>{preview}</code>
+          </div>
+          <p className="hs-addcat-note">Separator and padding follow the general format. You can change them for this category after it is added.</p>
+        </form>
+      </Dialog>
+    </div>
   )
 }

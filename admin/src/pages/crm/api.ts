@@ -90,6 +90,13 @@ export interface LeadStatus extends Master {
   colour: string
   sort_order: number
   lead_count: number
+  /** Only the roles / people below may move a lead into this status. */
+  restricted?: boolean
+  allowed_role_ids?: string[]
+  allowed_user_ids?: string[]
+  allowed_names?: string[]
+  /** Whether the signed-in person may move a lead here. */
+  can_set?: boolean
 }
 
 export interface LeadSource extends Master {

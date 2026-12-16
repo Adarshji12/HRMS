@@ -1418,6 +1418,7 @@ export interface ApprovalCounts {
   regularization: number
   expense: number
   loan: number
+  performance?: number
   total: number
 }
 

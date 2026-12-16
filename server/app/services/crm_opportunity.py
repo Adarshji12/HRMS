@@ -232,47 +232,77 @@ def _transition(row: CrmOpportunity, stage: str, reason: str | None) -> bool:
     return True
 
 
-def _sync_lead(db: Session, viewer: User, row: CrmOpportunity) -> None:
-    """Won and Lost close the lead as well; leaving them reopens it.
+def _sync_target(db: Session, lead: CrmLead, stage: str) -> CrmLeadStatus | None:
+    """The lead status an opportunity in ``stage`` moves its lead to, if any.
 
-    Without this the board and the lead disagree: a deal in Won on a lead still
-    shown as open. Reopening goes to the first in-progress stage the workspace has.
+    Won and Lost close the lead as well; leaving them reopens it at the first
+    in-progress stage the workspace has. None when the lead need not move.
     """
-    lead = db.get(CrmLead, row.lead_id)
-    if lead is None:
-        return
     current = lead.status.behaviour if lead.status else None
-    wanted = {"won": StatusBehaviour.WON.value, "lost": StatusBehaviour.LOST.value}.get(row.stage)
+    wanted = {"won": StatusBehaviour.WON.value, "lost": StatusBehaviour.LOST.value}.get(stage)
     if wanted is not None:
         if current == wanted:
-            if wanted == StatusBehaviour.LOST.value and row.lost_reason:
-                lead.lost_reason = row.lost_reason
-                db.commit()
-            return
+            return None
         behaviours = [wanted]
     else:
         if current not in (StatusBehaviour.WON.value, StatusBehaviour.LOST.value):
-            return
+            return None
         behaviours = [StatusBehaviour.IN_PROGRESS.value, StatusBehaviour.DEFAULT.value]
     for behaviour in behaviours:
         target = db.scalars(
             select(CrmLeadStatus)
             .where(
-                CrmLeadStatus.org_id == row.org_id,
+                CrmLeadStatus.org_id == lead.org_id,
                 CrmLeadStatus.behaviour == behaviour,
                 CrmLeadStatus.is_active.is_(True),
             )
             .order_by(CrmLeadStatus.sort_order)
         ).first()
         if target is not None:
-            crm_svc.move_status(
-                db, viewer, lead.id,
-                crm_svc.S.LeadStatusMove(
-                    status_id=target.id,
-                    note=row.lost_reason if wanted == StatusBehaviour.LOST.value else None,
-                ),
-            )
-            return
+            return target
+    return None
+
+
+def _guard_stage(db: Session, viewer: User, lead_id: uuid.UUID, stage: str | None) -> None:
+    """Refuse a stage whose lead status the viewer may not move the lead to.
+
+    Checked before anything is written: the opportunity and its lead must not
+    end up disagreeing because the second half of the move was refused.
+    """
+    if not stage:
+        return
+    lead = db.get(CrmLead, lead_id)
+    if lead is None:
+        return
+    target = _sync_target(db, lead, stage)
+    if target is not None:
+        crm_svc.require_status_allowed(db, viewer, target)
+
+
+def _sync_lead(db: Session, viewer: User, row: CrmOpportunity) -> None:
+    """Won and Lost close the lead as well; leaving them reopens it.
+
+    Without this the board and the lead disagree: a deal in Won on a lead still
+    shown as open.
+    """
+    lead = db.get(CrmLead, row.lead_id)
+    if lead is None:
+        return
+    current = lead.status.behaviour if lead.status else None
+    if row.stage == "lost" and current == StatusBehaviour.LOST.value:
+        if row.lost_reason:
+            lead.lost_reason = row.lost_reason
+            db.commit()
+        return
+    target = _sync_target(db, lead, row.stage)
+    if target is not None:
+        crm_svc.move_status(
+            db, viewer, lead.id,
+            crm_svc.S.LeadStatusMove(
+                status_id=target.id,
+                note=row.lost_reason if row.stage == "lost" else None,
+            ),
+        )
 
 
 def _apply(row: CrmOpportunity, payload: S.OpportunityIn) -> None:
@@ -323,6 +353,7 @@ def create(
         raise _refuse(
             "This lead already has an opportunity. Edit that one instead.", "already_exists", 409
         )
+    _guard_stage(db, viewer, lead.id, payload.stage if payload.stage in ("won", "lost") else None)
     row = CrmOpportunity(org_id=viewer.org_id, lead_id=lead.id, created_by=viewer.id)
     _apply(row, payload)
     db.add(row)
@@ -349,6 +380,8 @@ def update(
     row = _get(db, viewer, opportunity_id)
     _check_references(db, viewer.org_id, payload)
     before = row.stage
+    if payload.stage and payload.stage != before:
+        _guard_stage(db, viewer, row.lead_id, payload.stage)
     _apply(row, payload)
     audit(db, org_id=viewer.org_id, actor=viewer, action="crm.opportunity_updated",
           request=request, target_type="crm_opportunity", target_id=str(row.id))
@@ -374,6 +407,8 @@ def set_stage(
     """
     row = _get(db, viewer, opportunity_id)
     previous = row.stage
+    if stage != previous:
+        _guard_stage(db, viewer, row.lead_id, stage)
     if _transition(row, stage, lost_reason):
         lead = db.get(CrmLead, row.lead_id)
         if lead is not None:
