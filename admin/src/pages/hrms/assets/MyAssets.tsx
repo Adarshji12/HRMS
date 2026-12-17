@@ -41,14 +41,6 @@ export default function MyAssets() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">My assets</h1>
-          <p className="page-sub">
-            Company property currently issued to you.
-          </p>
-        </div>
-      </div>
 
       {rows.length === 0 ? (
         <section className="card">

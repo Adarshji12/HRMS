@@ -239,3 +239,90 @@
 .as-reg tbody tr:hover td:last-child { background: linear-gradient(var(--crm-hover), var(--crm-hover)), var(--surface-1); }
 /* An open ⋯ menu lifts its own cell above the pinned cells of the rows below. */
 .as-reg tbody td:last-child:has(.is-open) { z-index: 30; }
+
+/* Asset pages carry no title block: the tab above names the page, so the actions sit alone on the right. */
+.page-head.as-head { justify-content: flex-end; }
+
+/* ---------------------------------------------- All assets toolbar --- */
+/* One card, the same shape as the Employees list: search and filters on the
+   left, columns / import / export / add on the right, all at one height. */
+.as-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap;
+  margin-bottom: 14px; padding: 10px;
+  background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+.as-tools-left { display: flex; align-items: center; gap: 8px; flex: 1 1 640px; min-width: 0; flex-wrap: wrap; }
+.as-tools-right { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+.as-search {
+  flex: 1 1 240px; max-width: 320px; min-width: 200px;
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface-2); color: var(--text-muted);
+}
+.as-search:focus-within { border-color: var(--brand); background: var(--surface-1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 16%, transparent); }
+.as-search input { flex: 1; min-width: 0; height: auto; padding: 0; border: 0; background: none; font-size: 13px; color: var(--text-primary); }
+.as-search input:focus { outline: none; box-shadow: none; }
+.as-tools-left select {
+  height: 36px; width: auto; min-width: 0; max-width: 170px; padding: 0 30px 0 11px;
+  font-size: 13px; border-radius: 10px;
+}
+.as-tools-left .filter-count { font-size: 12.5px; color: var(--text-muted); white-space: nowrap; padding: 0 4px; }
+.as-tools-left .filter-reset { height: 30px; }
+.as-tools-right .btn { height: 36px; min-width: 36px; padding: 0 12px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.as-tools-right .btn-primary { padding: 0 14px; font-weight: 650; }
+@media (max-width: 760px) {
+  .as-search { max-width: none; flex-basis: 100%; }
+  .as-tools-right { margin-left: 0; }
+}
+.page-head.as-head { margin: 0 0 12px; padding: 0; min-height: 0; align-items: center; }
+.as-head .head-actions { display: flex; align-items: center; gap: 8px; }
+.as-head .as-head-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1;
+  box-shadow: none;
+}
+.as-head .as-head-btn svg { flex-shrink: 0; }
+/* Fit one line on a laptop: the search gives way first, then the drop-downs. */
+.as-tools-left { flex: 1 1 0; }
+.as-search { flex: 1 1 180px; min-width: 150px; max-width: 300px; }
+.as-tools-left select { flex: 0 1 auto; max-width: 150px; padding-right: 26px; font-size: 12.5px; }
+.as-toolbar { align-items: flex-start; }
+.as-tools-left, .as-tools-right { min-height: 36px; }
+@media (min-width: 1100px) {
+  .as-tools-left { flex-wrap: nowrap; }
+  .as-search { min-width: 130px; }
+}
+.as-rep-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+.as-rep-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.as-rep-actions .btn { height: 34px; display: inline-flex; align-items: center; justify-content: center; }
+@media print { .as-rep-bar { display: none; } }
+
+/* ---------------------------------------------- Renewals toolbar --- */
+.as-ren-bar { align-items: center; }
+.as-ren-bar .as-tools-left { flex-wrap: wrap; gap: 10px; }
+.as-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); flex: none; }
+.as-seg button {
+  height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: none; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;
+}
+.as-seg button:hover { color: var(--text-primary); }
+.as-seg button.is-on { background: var(--surface-1); color: var(--brand-ink, var(--brand)); box-shadow: var(--shadow-sm); }
+.as-bar-sep { width: 1px; height: 24px; background: var(--border); flex: none; }
+.as-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.as-chip {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 6px 0 12px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface-1); cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;
+}
+.as-chip b {
+  min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center;
+  font-size: 11px; background: var(--surface-2); color: var(--text-secondary);
+}
+.as-chip:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.as-chip.is-on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-ink, var(--brand)); }
+.as-chip.is-on b { background: var(--brand); color: var(--brand-on, #fff); }
+.as-chip.is-alert b { background: color-mix(in srgb, var(--status-critical) 14%, transparent); color: var(--status-critical); }
+.as-bar-actions { display: flex; align-items: center; gap: 8px; }
+.as-bar-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+@media print { .as-bar-actions { display: none; } }

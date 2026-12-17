@@ -9,6 +9,7 @@ import type { Department, Productivity, Team, User } from '../lib/types'
 import { ErrorNote, ProductivityBadge } from '../components/ui'
 import { ExportButton } from '../components/ExportButton'
 import { Dialog } from './crm/parts'
+import { IconFilter, IconSearch } from '../components/Icons'
 
 interface ActivityRow {
   id: string
@@ -98,34 +99,6 @@ export default function AppsWebsites() {
 
   return (
     <div className={refetching ? 'refetching' : undefined}>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Apps &amp; Websites</h1>
-          <p className="page-sub">
-            Every recorded usage, with idle stretches marked rather than hidden.
-          </p>
-        </div>
-        <div className="head-actions">
-          <ExportButton
-            href={`/admin/activity/export.csv?${exportParams.toString()}`}
-            filename={`apps-websites-${start}-to-${end}.csv`}
-            disabled={!data || data.total === 0}
-          />
-        </div>
-      </div>
-
-      <div className="filter-row" style={{ alignItems: 'center' }}>
-        <input
-          type="search"
-          placeholder="Search app, site or title…"
-          value={q}
-          onChange={(e) => reset(setQ)(e.target.value)}
-          style={{ minWidth: 210 }}
-        />
-        <button type="button" className="btn" onClick={() => setFiltersOpen(true)}>
-          Filters{activeCount > 0 && <span className="ts-count">{activeCount}</span>}
-        </button>
-      </div>
       {filtersOpen && (
         <Dialog title="Filters" onClose={() => setFiltersOpen(false)}
           footer={<>
@@ -189,12 +162,30 @@ export default function AppsWebsites() {
 
       {error && <ErrorNote>{error}</ErrorNote>}
 
-      <section className="card">
-        <div className="card-head">
+      <section className="card aw-card">
+        <div className="aw-head">
           <h2 className="card-title">Usage log</h2>
-          <span className="card-note">
-            {loading ? 'Loading…' : `${data?.total.toLocaleString('en-IN') ?? 0} entries`}
-          </span>
+          <span className="aw-count">{loading ? '…' : (data?.total.toLocaleString('en-IN') ?? 0)}</span>
+          <div className="aw-tools">
+            <label className="aw-search">
+              <IconSearch size={15} />
+              <input
+                type="search"
+                placeholder="Search app, site or title…"
+                value={q}
+                onChange={(e) => reset(setQ)(e.target.value)}
+                aria-label="Search usage"
+              />
+            </label>
+            <button type="button" className={`btn aw-btn${activeCount > 0 ? ' is-active' : ''}`} onClick={() => setFiltersOpen(true)}>
+              <IconFilter size={15} /> Filters{activeCount > 0 && <span className="ts-count">{activeCount}</span>}
+            </button>
+            <ExportButton
+              href={`/admin/activity/export.csv?${exportParams.toString()}`}
+              filename={`apps-websites-${start}-to-${end}.csv`}
+              disabled={!data || data.total === 0}
+            />
+          </div>
         </div>
 
         <div className="table-wrap">

@@ -247,3 +247,7 @@
 .crm .qs .qs-style .qs-style-text { display: grid; gap: 4px; }
 .crm .qs .qs-style .qs-style-text > span { font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
 .crm .qs .qs-style > .qs-thumb { display: grid; }
+.crm .qs-bar .qs-bar-space { flex: 1; }
+/* compact style picker: no descriptions */
+.crm .qs .qs-style { align-items: center; padding: 12px 16px; }
+.crm .qs .qs-style > .qs-thumb { transform: scale(.75); transform-origin: right center; margin: -8px 0; }

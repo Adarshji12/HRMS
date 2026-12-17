@@ -52,3 +52,48 @@
   .ts-nav { width: 100%; }
   .ts-nav input[type='date'] { flex: 1; }
 }
+
+/* ------------------------------------------------------- toolbar (v2) --- */
+/* One card: view and period on the left, date navigation and export on the
+   right. Replaces the page title and the loose filter row. */
+.ts-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap;
+  margin-bottom: 14px; padding: 10px;
+  background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+.ts-toolbar > .ts-toggle { margin: 0; }
+.ts-toolbar > .ts-toggle + .ts-toggle { margin-right: auto; }
+.ts-toolbar .ts-nav { gap: 8px; margin-left: auto; }
+.ts-nav-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface-1); color: var(--text-secondary);
+}
+.ts-nav-btn:hover { border-color: var(--brand); color: var(--brand-ink); }
+.ts-toolbar .ts-date {
+  height: 36px; padding: 0 10px; font: inherit; font-size: 13.5px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface-1); color: var(--text-primary);
+}
+.ts-toolbar .ts-date:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 16%, transparent); }
+.ts-toolbar .ts-today { height: 36px; border-radius: 10px; }
+.ts-toolbar .export-wrap .btn { height: 36px; border-radius: 10px; }
+.ts-bar-sep { width: 1px; height: 22px; background: var(--border); margin: 0 2px; }
+.ts-tools-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.ts-toolbar input[type='date'] { height: 36px; border-radius: 10px; }
+
+/* Reports: filters and export in one card; the export stays top right even
+   when the filters wrap onto a second line. */
+.rp-toolbar { align-items: flex-start; }
+.rp-toolbar .ts-tools-left { flex: 1 1 0; }
+.rp-toolbar select, .rp-toolbar .rp-search {
+  height: 36px; border-radius: 10px; font-size: 13.5px;
+}
+.rp-toolbar select { min-width: 150px; }
+.rp-toolbar .rp-search { min-width: 180px; flex: 1 1 180px; max-width: 280px; }
+/* Fill the screen below the toolbar so an empty report is not a short box
+   floating over blank page. */
+.rp-card { min-height: calc(100vh - 290px); display: flex; flex-direction: column; }
+.rp-card > .empty { flex: 1; display: flex; align-items: center; justify-content: center; margin: 0; }

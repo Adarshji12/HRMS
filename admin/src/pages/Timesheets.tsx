@@ -8,7 +8,7 @@ import { todayISO } from '../lib/format'
 import type { Project } from '../lib/types'
 import { Loading, ErrorNote, StatTile } from '../components/ui'
 import { RowMenu } from '../components/RowMenu'
-import { IconTrash } from '../components/Icons'
+import { IconChevronRight, IconTrash } from '../components/Icons'
 import { ExportButton } from '../components/ExportButton'
 import {
   ColumnSettings, FieldSettings, useColumns, useFieldModes,
@@ -190,23 +190,7 @@ export default function Timesheets() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Timesheets</h1>
-          <p className="page-sub">
-            Hours derived from tracked activity plus anything entered by hand.
-          </p>
-        </div>
-        {/* The endpoint takes start and end and this sent neither, so narrowing
-            to one week and exporting silently produced the default 28 days. The
-            file now matches the period on screen. */}
-        <ExportButton
-          href={`/timesheets/export.csv?start=${bounds.start}&end=${bounds.end}`}
-          filename={`timesheets-${bounds.start}-to-${bounds.end}.csv`}
-        />
-      </div>
-
-      <div className="filter-row">
+      <div className="ts-toolbar">
         {canSeeTeam && (
           <div className="ts-toggle" role="group" aria-label="View">
             {(['team', 'mine'] as const).map((v) => (
@@ -235,13 +219,23 @@ export default function Timesheets() {
           ))}
         </div>
 
-        <div className="ts-nav" style={{ marginLeft: 'auto' }}>
-          <button className="btn btn-sm" onClick={() => setDay(shiftPeriod(day, period, -1))} aria-label="Previous period">←</button>
-          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
-          <button className="btn btn-sm" onClick={() => setDay(shiftPeriod(day, period, 1))} aria-label="Next period">→</button>
-          <button className="btn btn-sm" onClick={() => setDay(todayISO())} disabled={day === todayISO()}>
+        <div className="ts-nav">
+          <button className="ts-nav-btn" onClick={() => setDay(shiftPeriod(day, period, -1))} aria-label="Previous period">
+            <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><IconChevronRight size={16} /></span>
+          </button>
+          <input className="ts-date" type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+          <button className="ts-nav-btn" onClick={() => setDay(shiftPeriod(day, period, 1))} aria-label="Next period">
+            <IconChevronRight size={16} />
+          </button>
+          <button className="btn btn-sm ts-today" onClick={() => setDay(todayISO())} disabled={day === todayISO()}>
             Today
           </button>
+          <span className="ts-bar-sep" aria-hidden />
+          {/* The endpoint takes start and end, so the file matches the period on screen. */}
+          <ExportButton
+            href={`/timesheets/export.csv?start=${bounds.start}&end=${bounds.end}`}
+            filename={`timesheets-${bounds.start}-to-${bounds.end}.csv`}
+          />
         </div>
       </div>
 

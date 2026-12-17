@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import '../../../styles/helpdesk.css'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
-import { canViewTeam, useAuth } from '../../../lib/auth'
+import { canAdminister, canViewTeam, useAuth } from '../../../lib/auth'
 import { dateTime, relativeTime } from '../../../lib/format'
 import type { User } from '../../../lib/types'
 import { Empty, EmptyState, ErrorNote, Loading, StatTile } from '../../../components/ui'
@@ -138,6 +138,8 @@ export default function HelpdeskQueue() {
      `can_manage_helpdesk` restricts and never grants, so ticking it on an
      employee must not hand them the queue. */
   const allowed = canViewTeam(user) && permits(user, 'can_manage_helpdesk')
+  /* Owner and admins see every ticket. An engineer sees only the tickets assigned to them (the server enforces it). */
+  const admin = canAdminister(user)
 
   const [params, setParams] = useSearchParams()
   const selected = params.get('t')
@@ -145,7 +147,7 @@ export default function HelpdeskQueue() {
   const [scope, setScope] = useState<'all' | 'mine' | 'unassigned'>('all')
   const [status, setStatus] = useState('')
   const [categoryId, setCategoryId] = useState('')
-  const [openOnly, setOpenOnly] = useState(true)
+  const [openOnly, setOpenOnly] = useState(false)
   const columns = useColumns('hd-queue', QUEUE_COLUMNS)
 
   const key = `hd-queue:${scope}:${status}:${categoryId}:${openOnly}`
@@ -224,29 +226,19 @@ export default function HelpdeskQueue() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Ticket queue</h1>
-          <p className="page-sub">
-            Every ticket in the company, by priority then age.
-          </p>
-        </div>
-      </div>
-
       <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
-        <StatTile label="In this view" value={String(summary.total)} />
-        <StatTile
+        <StatTile label={admin ? 'In this view' : 'Assigned to me'} value={String(summary.total)} />
+        {admin && <StatTile
           label="Unassigned"
           value={String(summary.unassigned)}
-          meta={summary.unassigned ? 'nobody has taken these' : undefined}
           accent={summary.unassigned ? 'var(--status-warn)' : undefined}
-        />
+        />}
         <StatTile label="High or urgent" value={String(summary.urgent)} accent="var(--unprod)" />
-        <StatTile label="Assigned to me" value={String(summary.mine)} accent="var(--brand)" />
+        {admin && <StatTile label="Assigned to me" value={String(summary.mine)} accent="var(--brand)" />}
       </div>
 
-      <div className="filter-row">
-        <select
+      <div className="hdq-bar">
+        {admin && <select
           value={scope}
           onChange={(e) => setScope(e.target.value as 'all' | 'mine' | 'unassigned')}
           aria-label="Scope"
@@ -254,7 +246,7 @@ export default function HelpdeskQueue() {
           <option value="all">Everyone's tickets</option>
           <option value="mine">Assigned to me</option>
           <option value="unassigned">Unassigned</option>
-        </select>
+        </select>}
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           <option value="">Any status</option>
           {Object.entries(TICKET_STATUS_LABEL).map(([value, label]) => (
@@ -282,17 +274,19 @@ export default function HelpdeskQueue() {
             disabled={status !== ''}
             onChange={(e) => setOpenOnly(e.target.checked)}
           />
-          <span>Only open and in progress</span>
+          <span>Open only</span>
         </label>
-        <span className="filter-count">{rows.length} shown</span>
-        <ColumnSettings defs={QUEUE_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
-                        onSave={columns.save} onReset={columns.reset} />
       </div>
 
       <div className="hd-split">
         <section className="card" style={{ opacity: queue.refetching ? 0.6 : 1 }}>
-          <div className="card-head">
+          <div className="hdq-head">
             <h2 className="card-title">Queue</h2>
+            <span className="hdq-count">{rows.length}</span>
+            <div className="hdq-tools">
+              <ColumnSettings defs={QUEUE_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+                              onSave={columns.save} onReset={columns.reset} />
+            </div>
           </div>
           {queue.loading ? (
             <Loading />
@@ -341,6 +335,7 @@ export default function HelpdeskQueue() {
               categories={categories.data ?? []}
               candidates={candidates}
               selfId={user?.id ?? null}
+              admin={admin}
               onChanged={() => queue.reload()}
               onClosePanel={() => select(null)}
             />
@@ -381,9 +376,11 @@ function StaffTicket({
   categories,
   candidates,
   selfId,
+  admin,
   onChanged,
   onClosePanel,
 }: {
+  admin: boolean
   ticketId: string
   categories: StaffCategory[]
   candidates: User[]
@@ -417,7 +414,7 @@ function StaffTicket({
   if (!ticket) return <Empty>That ticket is no longer available.</Empty>
 
   const c = counts(ticket)
-  const takeable = selfId !== null && ticket.assigned_to !== selfId
+  const takeable = admin && selfId !== null && ticket.assigned_to !== selfId
 
   return (
     <div className="hd-detail">
@@ -543,7 +540,7 @@ function StaffTicket({
           Assignee
           <select
             value={ticket.assigned_to ?? ''}
-            disabled={busy}
+            disabled={busy || !admin}
             onChange={(e) =>
               mutate(
                 () =>

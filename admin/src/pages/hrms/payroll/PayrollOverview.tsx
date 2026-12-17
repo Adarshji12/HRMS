@@ -177,12 +177,7 @@ export default function PayrollOverview() {
   return (
     <div className="page pr-page">
       <div className="page-head">
-        <div>
-          <h1 className="page-title">Payroll</h1>
-          <p className="page-sub">
-            Where this month stands, what it costs, and what is waiting on you.
-          </p>
-        </div>
+        <h1 className="page-title">Payroll</h1>
       </div>
 
       {!current ? (
@@ -190,7 +185,7 @@ export default function PayrollOverview() {
           <EmptyState
             icon={<IconCard size={22} />}
             title="No pay run yet"
-            body="Payroll starts by opening a month. Nothing is computed and nobody is paid until you say so — opening it just creates the run."
+            body="Open a month to start payroll."
             action={
               <Link className="btn btn-primary" to="/payroll/runs">
                 Open a month
@@ -203,15 +198,17 @@ export default function PayrollOverview() {
           {/* ------------------------------------------------ this month -- */}
           <section className="card pr-now">
             <div className="pr-now-head">
-              <div>
-                <div className="pr-now-label">Current pay run</div>
-                <h2 className="pr-now-title">
-                  {MONTHS[current.period_month - 1]} {current.period_year}
-                </h2>
-                <p className="pr-now-why">{NEXT_STEP[current.status].why}</p>
+              <div className="pr-now-id">
+                <span className="pr-now-icon"><IconCard size={20} /></span>
+                <div>
+                  <div className="pr-now-label">Current pay run</div>
+                  <h2 className="pr-now-title">
+                    {MONTHS[current.period_month - 1]} {current.period_year}
+                    <span className={`pr-pill is-${current.status}`}>{current.status}</span>
+                  </h2>
+                </div>
               </div>
               <div className="pr-now-side">
-                <span className={`pr-pill is-${current.status}`}>{current.status}</span>
                 <Link className="btn btn-primary" to="/payroll/runs">
                   {NEXT_STEP[current.status].label}
                 </Link>
@@ -219,15 +216,11 @@ export default function PayrollOverview() {
             </div>
 
             <div className="pr-now-figures">
-              <Figure label="Employees" value={String(current.employee_count)} icon={<IconUsers size={15} />} />
+              <Figure label="Employees" value={String(current.employee_count)} icon={<IconUsers size={14} />} />
               <Figure label="Gross" value={money(current.total_gross)} />
               <Figure label="Deductions" value={money(current.total_deductions)} />
               <Figure label="Net payable" value={money(current.total_net)} strong />
-              <Figure
-                label="Employer cost on top"
-                value={money(employerCost)}
-                hint="PF, ESI and gratuity the company pays — on no payslip"
-              />
+              <Figure label="Employer cost" value={money(employerCost)} />
             </div>
           </section>
 
@@ -236,6 +229,10 @@ export default function PayrollOverview() {
             <section className="card">
               <div className="card-head">
                 <h2 className="card-title">Waiting on you</h2>
+                {blocking.length + warnings.length > 0 && (
+                  <span className="pr-head-count">{blocking.length + warnings.length}</span>
+                )}
+                <Link to="/payroll/runs" className="pr-head-link">Full checklist</Link>
               </div>
               {checksQ.loading ? (
                 <Loading />
@@ -254,10 +251,6 @@ export default function PayrollOverview() {
                   <IconCheck size={18} />
                   <div>
                     <div className="pr-title">Nothing is blocking this month</div>
-                    <p className="muted">
-                      Every active employee has a salary and a bank account, and no leave or
-                      attendance decision is outstanding.
-                    </p>
                   </div>
                 </div>
               ) : (
@@ -271,9 +264,6 @@ export default function PayrollOverview() {
                       <span className="pr-waiting-count">{check.count}</span>
                     </li>
                   ))}
-                  <li className="pr-waiting-foot">
-                    <Link to="/payroll/runs">See the full checklist →</Link>
-                  </li>
                 </ul>
               )}
             </section>
@@ -281,10 +271,9 @@ export default function PayrollOverview() {
             <section className="card">
               <div className="card-head">
                 <h2 className="card-title">Statutory this month</h2>
-                <span className="muted">deducted from the payslips above</span>
               </div>
               {statutory.length === 0 ? (
-                <Empty>Nothing computed yet, so there is nothing to remit.</Empty>
+                <Empty>Nothing to remit yet.</Empty>
               ) : (
                 <ul className="pr-statutory">
                   {statutory.map((row) => (
@@ -302,10 +291,11 @@ export default function PayrollOverview() {
           <section className="card">
             <div className="card-head">
               <h2 className="card-title">This financial year</h2>
-              <span className="muted">
-                {thisFy.length} run{thisFy.length === 1 ? '' : 's'} · {money(ytdGross)} gross ·{' '}
-                {money(ytdNet)} paid
-              </span>
+              <div className="pr-fy-chips">
+                <span className="pr-chip">{thisFy.length} run{thisFy.length === 1 ? '' : 's'}</span>
+                <span className="pr-chip">Gross <b>{money(ytdGross)}</b></span>
+                <span className="pr-chip">Net <b>{money(ytdNet)}</b></span>
+              </div>
             </div>
             {runs.length === 0 ? (
               <Empty>No runs yet.</Empty>
@@ -346,7 +336,7 @@ export default function PayrollOverview() {
           {/* Where to go next, named rather than left to the rail. */}
           <section className="card pr-jump">
             <Link to="/payroll/runs" className="pr-jump-link">
-              <IconSheet size={16} /> Pay runs, register and bank file
+              <IconSheet size={16} /> Pay runs
             </Link>
             <Link to="/payroll" className="pr-jump-link">
               <IconCard size={16} /> Employee Salaries

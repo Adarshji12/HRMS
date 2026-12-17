@@ -527,10 +527,12 @@ def export_leads(
     follow_up: str | None = Query(default=None, pattern=r"^(today|overdue|upcoming|none)$"),
     date_from: date | None = None,
     date_to: date | None = None,
+    columns: list[str] | None = Query(default=None, max_length=60),
 ) -> Response:
-    """The current view as an Excel workbook — same scope, same filters, no more rows."""
+    """The current view as an Excel workbook — same scope, same filters, no more rows.
+    ``columns`` (repeatable) keeps only those headers, in that order."""
     content = svc.export_leads_xlsx(
-        db, viewer, q=q, status_id=status_id, source_id=source_id, owner_id=owner_id,
+        db, viewer, columns=columns, q=q, status_id=status_id, source_id=source_id, owner_id=owner_id,
         product_id=product_id, industry_id=industry_id, state_id=state_id,
         district_id=district_id, city_id=city_id, behaviour=behaviour,
         follow_up=follow_up, date_from=date_from, date_to=date_to,
@@ -631,10 +633,11 @@ def export_follow_ups(
     kind: str | None = Query(default=None, pattern=r"^(lead|customer)$"),
     due_from: datetime | None = None,
     due_to: datetime | None = None,
+    columns: list[str] | None = Query(default=None, max_length=60),
 ) -> Response:
     """The current view as CSV — same scope, same filters, no more rows."""
     csv_text = svc.export_follow_ups_csv(
-        db, viewer, status=status_filter, window=window, owner_id=owner_id, q=q,
+        db, viewer, columns=columns, status=status_filter, window=window, owner_id=owner_id, q=q,
         kind=kind, due_from=due_from, due_to=due_to,
     )
     return Response(
@@ -843,10 +846,11 @@ def export_visits(
     priority: str | None = Query(default=None, pattern=_VISIT_PRIORITY),
     date_from: date | None = None,
     date_to: date | None = None,
+    columns: list[str] | None = Query(default=None, max_length=60),
 ) -> Response:
     """The current view as CSV — same scope, same filters, no more rows."""
     csv_text = svc.export_visits_csv(
-        db, viewer, q=q, status=status_filter, visit_type_id=visit_type_id,
+        db, viewer, columns=columns, q=q, status=status_filter, visit_type_id=visit_type_id,
         employee_id=employee_id, priority=priority, date_from=date_from, date_to=date_to,
     )
     return Response(

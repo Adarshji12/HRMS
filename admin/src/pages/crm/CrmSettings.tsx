@@ -151,12 +151,11 @@ function AssignmentCard() {
       <CardHead
         icon={<IconUsers size={16} />}
         title="Lead assignment"
-        hint="Who a lead that arrives on its own is given to. Leads added by hand keep whoever you pick on the form."
         badge={saved ? <span className="crm-state crm-state-good">Saved</span> : undefined}
       />
       {error && <div className="cs-pad"><ErrorNote>{error}</ErrorNote></div>}
       <div className="cs-fields">
-        <CsField label="Assignment rule" hint={RULE_HINTS[current.assignment_rule]}>
+        <CsField label="Assignment rule">
           <select
             value={current.assignment_rule}
             onChange={(event) => patch({ assignment_rule: event.target.value as Settings['assignment_rule'] })}
@@ -326,12 +325,6 @@ function DuplicateCustomerCard() {
   )
 }
 
-const RULE_HINTS: Record<Settings['assignment_rule'], string> = {
-  unassigned: 'New leads wait in the pool until a manager hands them out.',
-  fixed: 'Every lead that arrives on its own goes to one person.',
-  round_robin: 'Distributes incoming leads equally in sequential order.',
-}
-
 /** A label row (with an optional note on the right), the control, and a hint. */
 function CsField({ label, aside, hint, children }: { label: string; aside?: ReactNode; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -433,9 +426,6 @@ function PeopleAccessPanel({ kind }: { kind: 'lead' | 'customer' }) {
       <CardHead
         icon={kind === 'lead' ? <IconShield size={16} /> : <IconUsers size={16} />}
         title={`${kind === 'lead' ? 'Lead' : 'Customer'} Access`}
-        hint={kind === 'lead'
-          ? 'How much of the pipeline each person sees. Nobody loses sight of their own leads.'
-          : 'How much of the customer book each person sees, by account manager. Nobody loses sight of their own accounts.'}
         badge={<span className="muted">{seeAll} of {people.data.length} see all {words.plural}</span>}
       />
       {error && <ErrorNote>{error}</ErrorNote>}
@@ -488,11 +478,6 @@ function PeopleAccessPanel({ kind }: { kind: 'lead' | 'customer' }) {
           </tbody>
         </table>
       </div>
-      <p className="muted cs-foot">
-        Takes effect on the member's next request — no re-login needed.
-        {kind === 'customer' ? ' Covers My Customers, the support desk and every customer report.' : ''}
-        {' '}"{words.all}" lets someone see every {words.noun} but not hand them to anyone else; "{words.assign}" also lets them.
-      </p>
     </section>
   )
 }

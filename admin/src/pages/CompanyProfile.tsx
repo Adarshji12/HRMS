@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
 import '../styles/company.css'
 import '../styles/companyProfile.css'
 import { api, fetchImage, postHtml } from '../lib/api'
@@ -7,7 +6,7 @@ import { useQuery } from '../lib/useQuery'
 import { canAdminister, useAuth } from '../lib/auth'
 import type { CompanyProfile as Profile } from '../lib/types'
 import { ErrorNote, Loading } from '../components/ui'
-import { IconBuilding } from '../components/Icons'
+import { IconBuilding, IconMail, IconPin } from '../components/Icons'
 
 /**
  * Who this company is — and the logo that puts its name on the console.
@@ -54,12 +53,13 @@ const GSTIN_SHAPE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 
 const COUNTRY = { IN: 'India' } as Record<string, string>
 
-function Card({ icon, title, sub, children }: { icon: ReactNode; title: string; sub: ReactNode; children: ReactNode }) {
+function Card({ icon, title, sub, aside, children }: { icon: ReactNode; title: string; sub?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="cp-card">
       <header className="cp-head">
         <i aria-hidden>{icon}</i>
-        <div><h2>{title}</h2><p>{sub}</p></div>
+        <div><h2>{title}</h2>{sub && <p>{sub}</p>}</div>
+        {aside && <div className="cp-head-aside">{aside}</div>}
       </header>
       <div className="cp-body">{children}</div>
     </section>
@@ -79,7 +79,7 @@ function Field({ label, req, hint, badges, wide, children }: {
 }
 
 export default function CompanyProfile() {
-  const { user, organization } = useAuth()
+  const { user } = useAuth()
   const editable = canAdminister(user)
   const q = useQuery<Profile>('company-profile', () => api.get<Profile>('/org/company'))
 
@@ -152,22 +152,9 @@ export default function CompanyProfile() {
 
   return (
     <div className="page cp">
-      <div className="cp-top">
-        <div>
-          <h1 className="page-title">Company profile</h1>
-          <p className="page-sub">
-            {editable
-              ? 'Manage your organisation’s legal identity, console branding, registered address and official contact details.'
-              : 'Your company’s name, address and contact details.'}
-          </p>
-        </div>
-        {editable && (
-          <div className="cp-top-actions">
-            <span className="cp-active"><i aria-hidden />Workspace active</span>
-            <button type="button" className="btn" onClick={() => void previewLetterhead()}>Preview letterhead</button>
-          </div>
-        )}
-      </div>
+      {/* No page heading or action row: the tab above names the page, the
+          workspace badge sits on the identity card and the letterhead preview
+          on the document header card it belongs to. */}
 
       {note && <div className="notice notice-ok" role="status">{note}</div>}
       {failure && <ErrorNote>{failure}</ErrorNote>}
@@ -176,13 +163,13 @@ export default function CompanyProfile() {
         <>
           <div className="cp-grid">
             <div className="cp-col">
-              <Card icon={<IconBuilding size={18} />} title="Identity & registration"
-                    sub="Display name appears across the workspace; legal name, address and GSTIN appear on letters, payslips and Form 16.">
+              <Card icon={<IconBuilding size={16} />} title="Identity & registration"
+                    aside={<span className="cp-active"><i aria-hidden />Workspace active</span>}>
                 <div className="cp-two">
-                  <Field label="Display name" req hint="Used in the top navigation, emails and the employee portal.">
+                  <Field label="Display name" req>
                     <input value={v('name')} placeholder="e.g. Acme" onChange={(e) => set('name', e.target.value)} />
                   </Field>
-                  <Field label="Registered legal name" hint="Falls back to the display name when left empty.">
+                  <Field label="Registered legal name">
                     <input value={v('legal_name')} placeholder="e.g. Acme Industries Pvt Ltd" onChange={(e) => set('legal_name', e.target.value)} />
                   </Field>
                   <Field label="Industry">
@@ -199,26 +186,24 @@ export default function CompanyProfile() {
                        badges={gstin ? <>
                          <span className={`cp-badge ${gstinOk ? 'is-ok' : 'is-bad'}`}>{gstinOk ? 'Valid 15-char GSTIN' : 'Not a valid GSTIN'}</span>
                          {gstState && <span className="cp-badge">{gstin.slice(0, 2)} · {gstState}</span>}
-                       </> : undefined}
-                       hint="15-character tax registration number printed on statutory invoices, Form 16 headers and compliance filings.">
+                       </> : undefined}>
                   <input className="is-mono" maxLength={15} value={v('gstin')} placeholder="22AAAAA0000A1Z5"
                          onChange={(e) => set('gstin', e.target.value.toUpperCase())} />
                 </Field>
               </Card>
 
-              <Card icon={<IconBuilding size={18} />} title="Registered address"
-                    sub={<>Printed on official letters and payslips. Employee work locations and geofences are managed in <Link to="/hrms/settings?tab=attendance">Attendance settings</Link>.</>}>
+              <Card icon={<IconPin size={16} />} title="Registered address">
                 <Field label="Address line 1" wide>
                   <input value={v('address_line1')} placeholder="e.g. 12, MG Road, Fort" onChange={(e) => set('address_line1', e.target.value)} />
                 </Field>
                 <Field label="Address line 2 (optional)" wide>
                   <input value={v('address_line2')} placeholder="e.g. Near City Mall, Landmark" onChange={(e) => set('address_line2', e.target.value)} />
                 </Field>
-                <div className="cp-two">
+                <div className="cp-four">
                   <Field label="City"><input value={v('city')} onChange={(e) => set('city', e.target.value)} /></Field>
                   <Field label="State"><input value={v('state')} onChange={(e) => set('state', e.target.value)} /></Field>
                   <Field label="Post / PIN code"><input value={v('postal_code')} placeholder="6-digit pincode" inputMode="numeric" maxLength={6} onChange={(e) => set('postal_code', e.target.value.replace(/\D/g, '').slice(0, 6))} /></Field>
-                  <Field label="Country" hint="Two-letter ISO code, e.g. IN">
+                  <Field label="Country">
                     <span className="cp-in"><em>{country || '--'}</em>
                       <input maxLength={2} value={v('country')} placeholder="IN" onChange={(e) => set('country', e.target.value.toUpperCase())} />
                       {COUNTRY[country] && <small>{COUNTRY[country]}</small>}
@@ -227,8 +212,7 @@ export default function CompanyProfile() {
                 </div>
               </Card>
 
-              <Card icon={<IconBuilding size={18} />} title="Official contact"
-                    sub={<>Public contact details shown to employees and external recipients. Notification sender credentials are configured in <Link to="/settings/email">Email setup</Link>.</>}>
+              <Card icon={<IconMail size={16} />} title="Official contact">
                 <div className="cp-two">
                   <Field label="Contact email">
                     <input type="email" value={v('contact_email')} placeholder="name@company.com" onChange={(e) => set('contact_email', e.target.value)} />
@@ -243,7 +227,10 @@ export default function CompanyProfile() {
             <aside className="cp-col">
               <LogoCard profile={profile} name={v('name') || profile.name} />
               <section className="cp-card">
-                <header className="cp-head is-slim"><div><h2>Live document header</h2></div><span className="cp-sync">Real-time sync</span></header>
+                <header className="cp-head is-slim">
+                  <div><h2>Live document header</h2><p>Updates as you type</p></div>
+                  <button type="button" className="btn btn-sm cp-preview" onClick={() => void previewLetterhead()}>Preview letterhead</button>
+                </header>
                 <div className="cp-body">
                   <div className="cp-doc">
                     <i aria-hidden><IconBuilding size={16} /></i>
@@ -291,9 +278,6 @@ export default function CompanyProfile() {
               return <div key={String(key)}><dt>{LABELS[key as string]}</dt><dd>{value}</dd></div>
             })}
           </dl>
-          <p className="co-readonly-note">
-            An administrator can change these in Settings. Your workspace timezone is {organization?.timezone ?? profile.timezone}.
-          </p>
         </section>
       )}
     </div>
@@ -379,9 +363,6 @@ function LogoCard({ profile, name }: { profile: Profile; name: string }) {
         <span className="cp-sync">PNG / SVG · 2 MB</span>
       </header>
       <div className="cp-body">
-        <p className="cp-note">
-          Replaces the MyDeskTime mark at the top of the navigation for everyone who signs in. Stored at <b>512px</b> and drawn at <b>30px</b>.
-        </p>
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden
                onChange={(event) => {
                  const file = event.target.files?.[0]
@@ -397,7 +378,6 @@ function LogoCard({ profile, name }: { profile: Profile; name: string }) {
              onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f && !busy) void send(f) }}>
           {src ? <img src={src} alt={`${profile.name} logo`} className="cp-drop-img" /> : <span className="cp-drop-ic" aria-hidden>⬆</span>}
           <b>{busy ? 'Working…' : <>Click to upload <span>or drag &amp; drop</span></>}</b>
-          <small>Transparent PNG or SVG recommended</small>
         </div>
         {profile.has_logo && (
           <button type="button" className="cp-reset" disabled={busy} onClick={() => void remove()}>Reset to empty</button>

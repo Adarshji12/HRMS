@@ -241,3 +241,54 @@
 /* No page title: the tabs and Apply button are the top row. */
 .ld-head { align-items: center; padding-bottom: 0; border-bottom: 0; margin-bottom: 14px; }
 @media (max-width: 800px) { .ld-head { flex-direction: row; } .ld-head .ld-tabs { max-width: 100%; overflow-x: auto; } }
+
+/* ---------------------------------------------- calendar: polished (v3) --- */
+/* Month navigation with arrows and Today, leave drawn as rounded bars inside the
+   cells rather than flooding them, today's column tinted top to bottom, and a
+   legend of the leave types actually shown. */
+.ld-calcard .ld-nav { gap: 6px; }
+.ld-calcard .ld-bar select { height: 36px; border-radius: 10px; font-size: 13px; padding: 0 30px 0 12px; }
+.ld-nav-btn {
+  width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary);
+}
+.ld-nav-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.ld-calcard .ld-today-btn { height: 36px; padding: 0 14px; font-size: 13px; margin-left: 4px; }
+
+.ld-calcard .ld-cal td:first-child, .ld-calcard .ld-cal th:first-child { padding: 8px 14px; min-width: 220px; position: sticky; left: 0; z-index: 1; background: var(--surface-1); }
+.ld-calcard .ld-cal thead th:first-child { background: var(--surface-2); }
+.ld-calcard .ld-cal .ld-d { height: 40px; padding: 0; position: relative; }
+.ld-calcard tbody td.ld-d { padding: 0; }
+.ld-calcard .ld-cal .ld-dh { height: auto; padding: 8px 0; }
+.ld-calcard .ld-cal td.ld-wk, .ld-calcard .ld-cal th.ld-wk { background: color-mix(in srgb, var(--surface-2) 70%, var(--surface-1)); }
+.ld-calcard .ld-cal td.ld-today { background: color-mix(in srgb, var(--brand) 7%, var(--surface-1)); }
+.ld-calcard .ld-cal th.ld-today { background: color-mix(in srgb, var(--brand) 10%, var(--surface-2)); }
+.ld-calcard .ld-cal .ld-today .ld-dn { background: var(--brand); color: var(--brand-on, #fff); }
+.ld-calcard .ld-cal .ld-today .ld-dow { color: var(--brand); font-weight: 700; }
+.ld-calcard tbody tr:hover td.ld-d:not(.ld-today):not(.ld-wk) { background: var(--surface-hover); }
+
+.ld-who-name { font-weight: 600; color: var(--text-primary); font-size: 13px; }
+.ld-who-count {
+  margin-left: auto; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  background: var(--surface-2); color: var(--text-secondary); border: 1px solid var(--border);
+}
+.ld-calcard .ld-who { display: flex; width: 100%; }
+.ld-calcard .ld-av { width: 28px; height: 28px; font-size: 10px; }
+
+.ld-calcard .ld-pill {
+  padding: 0; border: 0;
+  position: absolute; left: 0; right: 0; top: 50%; height: 20px; transform: translateY(-50%);
+  background: var(--c, var(--brand));
+}
+.ld-calcard .ld-pill.is-s { left: 4px; border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+.ld-calcard .ld-pill.is-e { right: 4px; border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+.ld-calcard .ld-pill.is-half { height: 10px; }
+.ld-calcard .ld-pill.is-pend {
+  background: repeating-linear-gradient(135deg, var(--c, var(--brand)) 0 4px, color-mix(in srgb, var(--c, var(--brand)) 25%, #fff) 4px 8px);
+}
+
+.ld-calcard .ld-legend { flex-wrap: wrap; gap: 8px 16px; padding: 10px 20px; font-size: 12.5px; color: var(--text-secondary); }
+.ld-lg { display: inline-flex; align-items: center; gap: 7px; }
+.ld-calcard .ld-pill.ld-lg-sw { position: static; padding: 0; height: 12px; display: inline-block; width: 22px; height: 12px; transform: none; --c: var(--text-muted); }
+.ld-lg-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.ld-lg-sep { width: 1px; height: 16px; background: var(--border); }

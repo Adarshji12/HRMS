@@ -12,6 +12,7 @@
  */
 
 import SampleFile from '../../components/SampleFile'
+import ColumnExport from '../../components/ColumnExport'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import '../../styles/invoice.css'
 import { RowMenu } from '../erp/ErpBilling'
@@ -203,6 +204,7 @@ export default function MyCustomers() {
   const [cityF, setCityF] = useState('')
   const [showFilters, setShowFilters] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const filterRef = useRef<HTMLDivElement>(null)
 
   /* The Filters popover closes on a click outside it or on Escape. */
@@ -251,16 +253,17 @@ export default function MyCustomers() {
     setTypeF(''); setIndustryF(''); setSourceF(''); setStateF(''); setCityF('')
   }
 
-  function exportCsv() {
-    const cols: Array<[string, (c: Customer) => string]> = [
-      ['Customer ID', (c) => c.code], ['Name', (c) => c.name], ['Company', (c) => c.company ?? ''],
-      ['Mobile', (c) => c.mobile], ['Email', (c) => c.email ?? ''], ['Type', (c) => c.customer_type ?? ''],
-      ['Industry', (c) => c.industry_name ?? ''], ['Source', (c) => c.source_name ?? ''],
-      ['City', (c) => c.city_name ?? ''], ['State', (c) => c.state_name ?? ''],
-      ['Manager', (c) => c.manager_name ?? ''], ['Status', (c) => c.status],
-      ['Plan', (c) => c.primary_plan?.product_name ?? ''], ['Renewal', (c) => c.primary_plan?.renewal_on ?? ''],
-      ['Added', (c) => c.created_at.slice(0, 10)],
-    ]
+  const CUSTOMER_EXPORT: Array<[string, (c: Customer) => string]> = [
+    ['Customer ID', (c) => c.code], ['Name', (c) => c.name], ['Company', (c) => c.company ?? ''],
+    ['Mobile', (c) => c.mobile], ['Email', (c) => c.email ?? ''], ['Type', (c) => c.customer_type ?? ''],
+    ['Industry', (c) => c.industry_name ?? ''], ['Source', (c) => c.source_name ?? ''],
+    ['City', (c) => c.city_name ?? ''], ['State', (c) => c.state_name ?? ''],
+    ['Manager', (c) => c.manager_name ?? ''], ['Status', (c) => c.status],
+    ['Plan', (c) => c.primary_plan?.product_name ?? ''], ['Renewal', (c) => c.primary_plan?.renewal_on ?? ''],
+    ['Added', (c) => c.created_at.slice(0, 10)],
+  ]
+  async function exportCsv(picked: string[]) {
+    const cols = picked.map((h) => CUSTOMER_EXPORT.find(([label]) => label === h)).filter((c): c is [string, (c: Customer) => string] => Boolean(c))
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
     const text = [cols.map(([h]) => esc(h)).join(','), ...list.map((c) => cols.map(([, f]) => esc(f(c))).join(','))].join('\r\n')
     const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
@@ -449,10 +452,21 @@ export default function MyCustomers() {
         <span className="crm-push" />
         <ColumnSettings defs={CUSTOMER_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
                         onSave={columns.save} onReset={columns.reset} />
-        <button className="ml-icon-btn" onClick={exportCsv} disabled={list.length === 0}
+        <button className="ml-icon-btn" onClick={() => setExporting(true)} disabled={list.length === 0}
                 title="Export this view as CSV" aria-label="Export this view as CSV">
           <IconDownload size={15} />
         </button>
+        {exporting && (
+          <ColumnExport
+            title="Export customers"
+            columns={CUSTOMER_EXPORT.map(([label]) => label)}
+            storageKey="crm-customers"
+            count={list.length}
+            format="CSV"
+            onDownload={exportCsv}
+            onClose={() => setExporting(false)}
+          />
+        )}
         <button className="ml-icon-btn" onClick={() => setImporting(true)}
                 title="Import customers from a CSV file" aria-label="Import customers from a CSV file">
           <IconUpload size={15} />

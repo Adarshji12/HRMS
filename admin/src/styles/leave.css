@@ -196,3 +196,48 @@
 
 /* Inside the Apply for leave popup the form is the content itself, not a second card within a card. */
 .crm-dialog .lv-form { background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
+
+/* My leave: New application on the Balances header, figures a notch tighter. */
+.lv-head-right { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.lv-new { height: 34px; padding: 0 14px; font-weight: 650; }
+.lv-balances { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+
+/* Team leave — tidy queue */
+.lvq-toggle { margin: 0; }
+.lvq-card { padding: 0; overflow: hidden; }
+.lvq-card-head { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.lvq-card-head .card-title { margin: 0; }
+.lvq-count {
+  min-width: 22px; padding: 1px 8px; border-radius: 999px; text-align: center;
+  background: var(--surface-2); color: var(--text-secondary); font-size: 12px; font-weight: 700;
+}
+.lv-queue > .lvq-item + .lvq-item { border-top: 1px solid var(--border); }
+.lvq-item { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.lvq-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lvq-facts {
+  margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2);
+}
+.lvq-facts dt { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 3px; }
+.lvq-facts dd { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lvq-tag { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--surface-1); border: 1px solid var(--border); color: var(--text-secondary); }
+.lvq-reason span { display: block; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 3px; }
+.lvq-reason p { margin: 0; font-size: 14px; color: var(--text-primary); }
+.lvq-reason-bad p { color: var(--status-bad, #b42318); }
+.lvq-clash { font-size: 13px; padding: 8px 12px; border-radius: 10px; background: #fff7e6; color: #8a5a00; border: 1px solid #f5dfb0; }
+.lvq-clash .lv-chips { margin-top: 6px; }
+.lvq-clash-ok { background: #ecfdf3; color: #146c43; border-color: #c6ecd6; }
+.lvq-decide { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding-top: 12px; border-top: 1px dashed var(--border); }
+.lvq-field { flex: 1 1 320px; display: flex; flex-direction: column; gap: 5px; margin: 0; }
+.lvq-field > span { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.lvq-field input, .lvq-field textarea { width: 100%; }
+.lvq-actions { display: flex; gap: 8px; margin-left: auto; }
+.lvq-actions .btn { height: 34px; padding: 0 16px; font-weight: 600; }
+.lvq-reject { color: var(--status-bad, #b42318); border-color: #f1c4c0; background: #fff; }
+.lvq-reject:hover:not(:disabled) { background: #fef3f2; }
+.card.lvq-card { padding: 0; }
+.lvq-seg { margin-left: auto; display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
+.lvq-seg-btn { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.lvq-seg-btn:hover { color: var(--text-primary); }
+.lvq-seg-btn.is-on { background: var(--surface-1); color: var(--brand); box-shadow: 0 1px 2px rgba(16, 42, 60, .12); }
+.lvq-card-head { padding: 10px 18px; min-height: 56px; }

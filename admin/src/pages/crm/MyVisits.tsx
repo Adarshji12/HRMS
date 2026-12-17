@@ -18,7 +18,9 @@ import { RowMenu } from '../../components/RowMenu'
 import '../../styles/crm.css'
 import '../../styles/visits.css'
 import '../../styles/hrdash.css'
-import { ExportButton } from '../../components/ExportButton'
+import ColumnExport, { withColumns } from '../../components/ColumnExport'
+import { download } from '../../lib/api'
+import { IconDownload } from '../../components/Icons'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import CompleteVisitDialog from './CompleteVisitDialog'
@@ -199,6 +201,7 @@ export default function MyVisits() {
   const [showFilters, setShowFilters] = useState(false)
   const moreRef = useRef<HTMLDivElement>(null)
   const [booking, setBooking] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [editing, setEditing] = useState<Visit | null>(null)
   const [closing, setClosing] = useState<Visit | null>(null)
   const [checkingIn, setCheckingIn] = useState<Visit | null>(null)
@@ -431,13 +434,22 @@ export default function MyVisits() {
           )}
           <ColumnSettings defs={VISIT_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
-          <ExportButton
-            className="btn vs-export"
-            label="Export"
-            href={`/crm/visits/export${qs(query)}`}
-            filename={`visits-${new Date().toISOString().slice(0, 10)}.csv`}
-            disabled={rows.length === 0}
-          />
+          <button type="button" className="btn vs-export" onClick={() => setExporting(true)}
+                  disabled={rows.length === 0} title="Export" aria-label="Export">
+            <IconDownload size={15} />
+          </button>
+          {exporting && (
+            <ColumnExport
+              title="Export visits"
+              columns={['Visit No', 'Scheduled', 'Visit for', 'Name', 'Mobile', 'Contact person', 'Address', 'Visit type', 'Priority', 'Purpose', 'Employee', 'Status', 'Started', 'Completed', 'Duration (min)', 'Outcome', 'Notes']}
+              storageKey="crm-visits"
+              count={rows.length}
+              format="CSV"
+              onDownload={(picked) => download(withColumns(`/crm/visits/export${qs(query)}`, picked),
+                `visits-${new Date().toISOString().slice(0, 10)}.csv`)}
+              onClose={() => setExporting(false)}
+            />
+          )}
           <button className="btn btn-primary vs-new" onClick={() => setBooking(true)}>
             <IconPlus size={14} /> New Visit
           </button>

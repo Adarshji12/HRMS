@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { canViewTeam, useAuth } from '../../../lib/auth'
-import { dateTime, shortDate, todayISO } from '../../../lib/format'
+import { dateTime } from '../../../lib/format'
 import { Empty, EmptyState, ErrorNote, Identity, Loading, StatTile } from '../../../components/ui'
 import {
   StatusPill,
@@ -86,14 +86,7 @@ export default function TeamLeave() {
         <section className="card">
           <EmptyState
             title="You do not approve leave"
-            body={
-              <>
-                Approving leave is a separate permission from approving timesheets — signing off
-                that somebody was at their desk is not the same act as signing off that they may
-                spend nine days of balance. An administrator can switch it on for you on the
-                employee record.
-              </>
-            }
+            body="Ask an administrator to turn on leave approval for you."
           />
         </section>
       </div>
@@ -115,56 +108,49 @@ export default function TeamLeave() {
 
   return (
     <div>
-      <div className="page-head" style={{ justifyContent: 'flex-end' }}>
-        <div className="ts-toggle" role="group" aria-label="Queue">
-          {VIEWS.map((v) => (
-            <button
-              key={v.id}
-              className={`ts-toggle-btn ${view === v.id ? 'ts-toggle-on' : ''}`}
-              onClick={() => { setView(v.id); setNotice(null) }}
-              aria-pressed={view === v.id}
-            >
-              {v.label}
-            </button>
-          ))}
-        </div>
-      </div>
 
       {notice && <div className="notice notice-ok" style={{ marginBottom: 14 }}>{notice}</div>}
 
       {view === 'pending' && (
         <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
-          <StatTile label="Awaiting you" value={String(rows.length)} meta={rows.length ? 'decide these' : 'queue is clear'} />
-          <StatTile label="Days requested" value={days(requested)} meta="frozen at apply time" />
-          <StatTile
-            label="Oldest request"
-            value={oldest ? dateTime(oldest).split(',')[0] : '—'}
-            meta={oldest ? 'still waiting' : 'nothing waiting'}
-          />
+          <StatTile label="Awaiting you" value={String(rows.length)} />
+          <StatTile label="Days requested" value={days(requested)} />
+          <StatTile label="Oldest request" value={oldest ? dateTime(oldest).split(',')[0] : '—'} />
           <StatTile
             label="Would go negative"
             value={String(wouldGoNegative)}
-            meta={wouldGoNegative ? 'approving takes them into arrears' : 'all within balance'}
             accent={wouldGoNegative ? 'var(--unprod)' : undefined}
           />
         </div>
       )}
 
-      <section className="card">
-        <div className="card-head">
+      <section className="card lvq-card">
+        <div className="lvq-card-head">
           <h2 className="card-title">
             {view === 'pending' ? 'Requests' : view === 'approved' ? 'Approved leave' : 'Rejected requests'}
           </h2>
-          <span className="card-note">{rows.length} in your scope</span>
+          <span className="lvq-count">{rows.length}</span>
+          <div className="lvq-seg" role="group" aria-label="Queue">
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                className={`lvq-seg-btn${view === v.id ? ' is-on' : ''}`}
+                onClick={() => { setView(v.id); setNotice(null) }}
+                aria-pressed={view === v.id}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {rows.length === 0 ? (
           <Empty>
             {view === 'pending'
-              ? 'Nothing is waiting on you. New requests from anyone reporting to you land here as soon as they are filed.'
+              ? 'No requests waiting.'
               : view === 'approved'
-                ? 'Nobody in your team has approved leave on record.'
-                : 'You have not rejected anything.'}
+                ? 'No approved leave yet.'
+                : 'No rejected requests.'}
           </Empty>
         ) : (
           <div className={`lv-queue${queue.refetching ? ' refetching' : ''}`}>
@@ -247,13 +233,11 @@ function QueueItem({
           <>
             <b>Approved</b> {dayLabel(updated.duration_milli_days)} for{' '}
             {updated.user_name ?? 'that employee'} ({rangeLabel(updated.start_date, updated.end_date)}).
-            Their balance has been debited by that exact figure.
           </>
         ) : (
           <>
             <b>Rejected</b> {updated.user_name ?? 'that request'}’s{' '}
-            {rangeLabel(updated.start_date, updated.end_date)}. Nothing was debited — a rejection
-            never spends balance, so there is nothing to credit back. They have been told why.
+            {rangeLabel(updated.start_date, updated.end_date)}.
           </>
         ),
       )
@@ -264,162 +248,138 @@ function QueueItem({
     }
   }
 
+  const half = application.is_half_day
+    ? application.half_day_session === 'first_half' ? 'First half' : 'Second half'
+    : null
+
   return (
-    <div className="lv-item">
-      <div className="lv-item-head">
+    <article className="lvq-item">
+      <header className="lvq-head">
         <Identity
           name={application.user_name ?? 'Unknown employee'}
-          meta={
-            <>
-              {application.leave_type_name ?? 'Leave'} ·{' '}
-              <b>{rangeLabel(application.start_date, application.end_date)}</b>
-              {application.is_half_day && (
-                <>
-                  {' '}
-                  ({application.half_day_session === 'first_half' ? 'first half' : 'second half'})
-                </>
-              )}
-            </>
-          }
+          meta={application.leave_type_name ?? 'Leave'}
         />
         <StatusPill status={application.status} />
-      </div>
+      </header>
 
-      <div className="lv-item-facts" style={{ marginTop: 8 }}>
-        <span className="lv-fact">
-          Costs <b>{dayLabel(application.duration_milli_days)}</b>
-          <span className="lv-sub">frozen when they applied</span>
-        </span>
+      <dl className="lvq-facts">
+        <div>
+          <dt>Dates</dt>
+          <dd>
+            {rangeLabel(application.start_date, application.end_date)}
+            {half && <span className="lvq-tag">{half}</span>}
+          </dd>
+        </div>
+        <div>
+          <dt>Duration</dt>
+          <dd>{dayLabel(application.duration_milli_days)}</dd>
+        </div>
         {after !== null && (
-          <span className="lv-fact">
-            Left afterwards{' '}
-            <b className={negative ? 'lv-after-bad' : 'lv-after-ok'}>{days(after)}</b>
-            <span className="lv-sub">
-              {negative ? 'approving puts them into arrears' : 'in this leave type'}
-            </span>
-          </span>
+          <div>
+            <dt>Balance after</dt>
+            <dd className={negative ? 'lv-after-bad' : 'lv-after-ok'}>{days(after)}</dd>
+          </div>
         )}
-        <span className="lv-fact">
-          Filed <b>{dateTime(application.applied_at)}</b>
-        </span>
-        {application.status === 'approved' && (
-          <span className="lv-fact">
-            {application.debited_at ? 'Debited' : 'Approved but not yet debited'}
-            {application.reviewed_by_name && <span className="lv-sub">by {application.reviewed_by_name}</span>}
-          </span>
+        <div>
+          <dt>Applied on</dt>
+          <dd>{dateTime(application.applied_at)}</dd>
+        </div>
+        {application.status === 'approved' && application.reviewed_by_name && (
+          <div>
+            <dt>Approved by</dt>
+            <dd>{application.reviewed_by_name}</dd>
+          </div>
         )}
-      </div>
+      </dl>
 
       {application.reason && (
-        <p className="lv-note" style={{ margin: '8px 0 0' }}>
-          “{application.reason}”
-        </p>
+        <div className="lvq-reason">
+          <span>Reason</span>
+          <p>{application.reason}</p>
+        </div>
       )}
       {application.status === 'rejected' && application.review_note && (
-        <p className="lv-note" style={{ margin: '8px 0 0' }}>
-          <b>Your reason:</b> {application.review_note}
-        </p>
+        <div className="lvq-reason lvq-reason-bad">
+          <span>Rejection reason</span>
+          <p>{application.review_note}</p>
+        </div>
       )}
 
       {decidable && (
-        <div className={`lv-clash${clashes.length === 0 ? ' lv-clash-clear' : ''}`}>
-          {clashes.length === 0 ? (
-            <>Nobody else in your team is off during {rangeLabel(application.start_date, application.end_date)}.</>
-          ) : (
-            <>
-              <b>
-                {clashes.length} other {clashes.length === 1 ? 'person is' : 'people are'} off in
-                the same window.
-              </b>
-              <div className="lv-chips">
-                {clashes.map((other) => (
-                  <span className="badge" key={other.id}>
-                    {other.user_name ?? 'Someone'} · {rangeLabel(other.start_date, other.end_date)}
-                    {other.status === 'pending' && ' (also awaiting you)'}
-                  </span>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+        clashes.length === 0 ? (
+          <div className="lvq-clash lvq-clash-ok">No one else in your team is off on these dates.</div>
+        ) : (
+          <div className="lvq-clash">
+            <b>{clashes.length} other {clashes.length === 1 ? 'person is' : 'people are'} off on these dates</b>
+            <div className="lv-chips">
+              {clashes.map((other) => (
+                <span className="badge" key={other.id}>
+                  {other.user_name ?? 'Someone'} · {rangeLabel(other.start_date, other.end_date)}
+                  {other.status === 'pending' && ' (pending)'}
+                </span>
+              ))}
+            </div>
+          </div>
+        )
       )}
 
       {selfFiled && application.status === 'pending' && (
-        <div className="lv-clash" style={{ marginTop: 10 }}>
-          This is your own request. You cannot decide it — somebody else has to, because approval
-          spends a balance.
-        </div>
+        <div className="lvq-clash">This is your own request — someone else has to approve it.</div>
       )}
 
       {decidable && (
-        <div className="lv-decide">
+        <div className="lvq-decide">
           {error && <ErrorNote>{error}</ErrorNote>}
-          {rejecting && (
-            <label className="setting">
-              Why are you rejecting it?{' '}
-              <span className="setting-hint">
-                Required. The employee is entitled to the reason, and an unexplained rejection is
-                a helpdesk ticket every time.
-              </span>
+          {rejecting ? (
+            <label className="lvq-field">
+              <span>Reason for rejection <b className="lf-req">*</b></span>
               <textarea
-                className="set-textarea"
+                value={note}
+                maxLength={2000}
+                rows={2}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Tell the employee why"
+                autoFocus
+              />
+            </label>
+          ) : (
+            <label className="lvq-field">
+              <span>Note</span>
+              <input
+                placeholder="Optional — the employee will see it"
                 value={note}
                 maxLength={2000}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Two people already off that week; can you move it to the following Monday?"
               />
             </label>
           )}
-          {!rejecting && (
-            <label className="setting">
-              Note <span className="setting-hint">Optional on an approval; the employee sees it.</span>
-              <input placeholder="e.g. Approved, please plan handover" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
-            </label>
-          )}
-          <div className="lv-actions">
-            <button
-              className="btn btn-primary btn-sm"
-              disabled={busy !== null || rejecting}
-              onClick={() => decide(true)}
-            >
-              {busy === 'approve'
-                ? 'Approving…'
-                : `Approve — debit ${dayLabel(application.duration_milli_days)}`}
-            </button>
+          <div className="lvq-actions">
             {rejecting ? (
               <>
+                <button className="btn btn-sm btn-ghost" disabled={busy !== null} onClick={() => setRejecting(false)}>
+                  Cancel
+                </button>
                 <button
-                  className="btn btn-sm"
+                  className="btn btn-sm lvq-reject"
                   disabled={busy !== null || !note.trim()}
                   onClick={() => decide(false)}
                 >
                   {busy === 'reject' ? 'Rejecting…' : 'Confirm rejection'}
                 </button>
-                <button className="btn btn-sm btn-ghost" disabled={busy !== null} onClick={() => setRejecting(false)}>
-                  Back
-                </button>
               </>
             ) : (
-              <button className="btn btn-sm btn-ghost" disabled={busy !== null} onClick={() => setRejecting(true)}>
-                Reject…
-              </button>
+              <>
+                <button className="btn btn-sm lvq-reject" disabled={busy !== null} onClick={() => setRejecting(true)}>
+                  Reject
+                </button>
+                <button className="btn btn-primary btn-sm" disabled={busy !== null} onClick={() => decide(true)}>
+                  {busy === 'approve' ? 'Approving…' : 'Approve'}
+                </button>
+              </>
             )}
           </div>
-          <p className="lv-sub" style={{ margin: 0 }}>
-            Rejecting is not withdrawing. Nothing has been debited yet, so a rejection simply
-            releases the {dayLabel(application.duration_milli_days)} this request is holding;
-            only the employee — or an administrator — can withdraw leave that has already been
-            approved and debited.
-          </p>
         </div>
       )}
-
-      {application.status === 'approved' && application.end_date >= todayISO() && (
-        <p className="lv-sub" style={{ marginTop: 8 }}>
-          Starts {shortDate(application.start_date)}. If they withdraw it you will be told —
-          the credit-back uses the same frozen figure that was debited.
-        </p>
-      )}
-    </div>
+    </article>
   )
 }

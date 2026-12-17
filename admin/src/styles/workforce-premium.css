@@ -215,3 +215,9 @@
 /* Headline cards: smaller type throughout. */
 .wf2-kpi .wf2-chip { font-size: 11px; padding: 2px 8px; }
 .wf2-kpi .wf2-kpi-icon svg { width: 15px; height: 15px; }
+
+/* Year picker lives in the Monthly activity header now, not on a row of its own. */
+.wf2-head-right { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-left: auto; }
+.wf2 .wf2-year { flex-direction: row; align-items: center; gap: 8px; }
+.wf2 .wf2-year .wf-year-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.wf2 .wf2-year select { height: 34px; padding: 0 30px 0 12px; font-size: 13px; border-radius: 10px; width: auto; }

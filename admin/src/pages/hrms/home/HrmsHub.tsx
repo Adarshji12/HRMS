@@ -78,8 +78,7 @@ export default function HrmsHub() {
       <header className="hh-head">
         <i className="hh-logo" aria-hidden><IconUsers size={20} /></i>
         <div className="hh-title">
-          <h1>Human Resources <span className="hh-pill">{visible.length} modules</span></h1>
-          <p>Attendance, payroll, expenses and the people processes that run every working day.</p>
+          <h1>Human Resources</h1>
         </div>
         <nav className="hh-tabs" aria-label="Module groups">
           {TABS.map(([k, label]) => (
@@ -100,7 +99,6 @@ export default function HrmsHub() {
       </section>
 
       <section className="hh-panel">
-        <div className="hh-sub"><span>Modules</span><span>{modules.length} of {visible.length}</span></div>
         <div className="hh-grid">
           {modules.map((m) => {
             const Icon = m.icon
@@ -110,7 +108,6 @@ export default function HrmsHub() {
                 <i className="hh-ic is-brand" aria-hidden><Icon size={17} /></i>
                 <div className="hh-card-body">
                   <h3>{m.label}</h3>
-                  <p>{MODULES[m.to].text}</p>
                   {fig && <span className="hh-chip"><b>{fig[1]}</b>{fig[0]}</span>}
                 </div>
                 <span className="hh-go" aria-hidden><IconChevronRight size={14} /></span>

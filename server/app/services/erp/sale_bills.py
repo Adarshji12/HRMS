@@ -227,21 +227,29 @@ def _quotation(db: Session, viewer: User, bill_id: uuid.UUID) -> ErpSaleBill:
 
 
 def update_quotation(db: Session, viewer: User, bill_id: uuid.UUID, payload: S.SaleBillIn, request: Request | None = None) -> dict:
-    """Save changes to a quotation: its date, validity, narration and lines. The party and the number stay as they were,
-    and nothing moves in stock, so the lines are simply replaced."""
+    """Save changes to a saved document: its date, narration and lines. The party and the number stay as they were.
+
+    A quotation moves nothing, so its lines are simply replaced. A purchase, purchase return, sale return, stock
+    receive or stock issue first takes back what it moved in stock, then moves the new lines, so the item's stock
+    ends up as if the document had been entered this way to begin with. Both happen in one transaction: if the new
+    lines cannot be moved (not enough stock, say) nothing is saved."""
     require(viewer, "can_manage_billing")
     bill = get_owned(db, ErpSaleBill, viewer.org_id, bill_id, "bill")
-    if bill.doc_type not in ("quotation", "purchase"):
-        raise ErpError("not_editable", "Only a quotation or a purchase bill can be changed this way.", 422)
+    if bill.doc_type not in ("quotation", *STOCK_EFFECT):
+        raise ErpError("not_editable", "This document cannot be changed this way.", 422)
     purchase = bill.doc_type == "purchase"
+    #: Documents that moved stock when saved, and so move it again when changed.
+    stocked = bill.doc_type in STOCK_EFFECT
     if not payload.lines:
         raise ErpError("lines_required", "Add at least one item.", 422)
     olds = list(db.scalars(select(ErpSaleBillLine).where(ErpSaleBillLine.bill_id == bill.id)))
     was_draft = bill.status == "draft"
-    if purchase and not was_draft:
-        # Take back what the bill did (its stock and the order quantities it received), then do it again with the new lines.
-        doc_stock.reverse(db, viewer, ref_type="sale_bill", ref_id=bill.id, ref_number=bill.number, reason=f"Purchase {bill.number} edited")
-        _unreceive_orders(db, olds)
+    if stocked and not was_draft:
+        # Take back what the document did (its stock, and for a purchase the order quantities it received), then do
+        # it again with the new lines.
+        doc_stock.reverse(db, viewer, ref_type="sale_bill", ref_id=bill.id, ref_number=bill.number, reason=f"{bill.number} edited")
+        if purchase:
+            _unreceive_orders(db, olds)
     if purchase:
         bill.status = "draft" if payload.draft else "open"
         bill.bill_type = payload.bill_type
@@ -250,8 +258,18 @@ def update_quotation(db: Session, viewer: User, bill_id: uuid.UUID, payload: S.S
         bill.supplier_inv_date = payload.supplier_inv_date or payload.bill_date or bill.bill_date
         ledger = db.get(ErpLedger, bill.ledger_id) if bill.ledger_id else None
         bill.due_date = (bill.supplier_inv_date + timedelta(days=ledger.credit_days or 0)) if ledger and bill.bill_type == "credit" and bill.supplier_inv_date else None
+    elif stocked:
+        bill.warehouse_id = payload.warehouse_id or bill.warehouse_id
+        bill.bill_type = payload.bill_type
+        if bill.doc_type in ("return", "purchase_return"):
+            bill.against_number = (payload.against_number or "").strip() or None
+        if bill.doc_type in ("issue", "receive"):
+            who = (payload.issued_to or "").strip()
+            if not who:
+                raise ErpError("issued_to_required", "Say who the stock is received from." if bill.doc_type == "receive" else "Say who the stock is issued to.", 422)
+            bill.party_name = who
     bill.bill_date = payload.bill_date or bill.bill_date
-    if not purchase:
+    if bill.doc_type == "quotation":
         bill.valid_till = payload.valid_till
     bill.notes = (payload.notes or "").strip() or None
     for old in olds:
@@ -275,9 +293,10 @@ def update_quotation(db: Session, viewer: User, bill_id: uuid.UUID, payload: S.S
         tax += priced["tax_amount"]
         grand += priced["amount"]
     bill.sub_total, bill.discount_total, bill.tax_total, bill.grand_total = money(sub), money(disc), money(tax), money(grand)
-    if purchase and not payload.draft:
+    if stocked and not (purchase and payload.draft):
         db.flush()
-        _receive_against_orders(db, viewer, payload)
+        if purchase:
+            _receive_against_orders(db, viewer, payload)
         _move_stock(db, viewer, bill, payload)
     record_audit(db, viewer, "sale_bill.update", bill, request=request, detail={"number": bill.number, "total": str(bill.grand_total)})
     db.commit()

@@ -1,0 +1,54 @@
+/* Salary slips: one card — view switch, search and month on top, totals, then
+   the table. The card fills the screen so a short list does not float. */
+.ssl .ssl-card { padding: 0; overflow: hidden; min-height: calc(100vh - 104px); display: flex; flex-direction: column; }
+
+.ssl-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap;
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+}
+.ssl-bar-left { display: flex; align-items: center; gap: 10px; flex: 1 1 320px; min-width: 0; flex-wrap: wrap; }
+.ssl-bar .ts-toggle { margin: 0; }
+.ssl-search {
+  flex: 0 1 300px; min-width: 180px; display: flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface-2); color: var(--text-muted);
+}
+.ssl-search:focus-within { border-color: var(--brand); background: var(--surface-1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 16%, transparent); }
+.ssl-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0; height: 100%; box-shadow: none; font-size: 13.5px; color: var(--text-primary); }
+.ssl-select { height: 36px; border-radius: 10px; font-size: 13.5px; min-width: 190px; }
+.ssl-person { min-width: 240px; }
+
+.ssl-totals {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--border); background: var(--surface-2);
+}
+.ssl-total { padding: 12px 16px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ssl-total + .ssl-total { border-left: 1px solid var(--border); }
+.ssl-total span { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.ssl-total b { font-size: 18px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ssl-total-net b { color: var(--brand-ink, var(--brand)); }
+@media (max-width: 720px) {
+  .ssl-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ssl-total:nth-child(3) { border-left: 0; }
+}
+
+.ssl .table-wrap { padding: 0 16px 8px; }
+.ssl .table td { vertical-align: middle; }
+.ssl .table td.num { font-variant-numeric: tabular-nums; }
+.ssl .ssl-card > .empty, .ssl .ssl-card > p { margin: auto; padding: 40px 16px; }
+
+.ssl-who { display: flex; align-items: center; gap: 10px; }
+.ssl-avatar {
+  width: 32px; height: 32px; border-radius: 50%; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: var(--brand-ink, var(--brand));
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+}
+
+.ssl-pill {
+  display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  border: 1px solid var(--border); color: var(--text-secondary); background: var(--surface-2); white-space: nowrap;
+}
+.ssl-pill-computed { color: var(--brand-ink, var(--brand)); background: color-mix(in srgb, var(--brand) 10%, transparent); border-color: color-mix(in srgb, var(--brand) 30%, transparent); }
+.ssl-pill-approved, .ssl-pill-paid { color: var(--success-text); background: color-mix(in srgb, var(--status-good) 10%, transparent); border-color: color-mix(in srgb, var(--status-good) 40%, transparent); }
+.ssl-pill-draft { border-style: dashed; color: var(--text-muted); }

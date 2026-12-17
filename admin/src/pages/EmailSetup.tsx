@@ -139,9 +139,6 @@ export default function EmailSetup() {
       <div className="page-head">
         <div>
           <h1 className="page-title">Email setup</h1>
-          <p className="page-sub">
-            The address company mail is sent from. Only the owner can change it.
-          </p>
         </div>
       </div>
 
@@ -177,7 +174,6 @@ export default function EmailSetup() {
             <i className="es-ic" aria-hidden><IconMail size={18} /></i>
             <div>
               <h2>Your SMTP server</h2>
-              <p>Custom relay credentials for your organisation’s own emails</p>
             </div>
             <div className="es-presets">
               <span>Presets:</span>
@@ -194,7 +190,6 @@ export default function EmailSetup() {
                   <input value={form.smtp_host} placeholder="smtp.office365.com" autoComplete="off"
                          onChange={(e) => setForm({ ...form, smtp_host: e.target.value })} />
                 </Adorn>
-                <span className="es-hint">Leave blank to keep using the platform’s shared server.</span>
               </label>
               <label className="es-f"><span className="es-fl es-fl-row">Port
                 <span className="es-quick">
@@ -203,7 +198,6 @@ export default function EmailSetup() {
                 </span></span>
                 <input className="es-plain is-mono" placeholder="587" type="number" min={1} max={65535} value={form.smtp_port}
                        onChange={(e) => setForm({ ...form, smtp_port: Number(e.target.value) })} />
-                <span className="es-hint">587 for STARTTLS, 465 for implicit TLS.</span>
               </label>
             </div>
             <div className="es-row">
@@ -227,7 +221,6 @@ export default function EmailSetup() {
                   <input value={form.smtp_user} placeholder="alerts@yourcompany.com" autoComplete="off"
                          onChange={(e) => setForm({ ...form, smtp_user: e.target.value })} />
                 </Adorn>
-                <span className="es-hint">Usually your full email address or SMTP key ID.</span>
               </label>
               <label className="es-f"><span className="es-fl es-fl-row">Password <em className="es-aes">AES-256 encrypted</em></span>
                 <span className="es-in is-mono">
@@ -237,7 +230,6 @@ export default function EmailSetup() {
                          onChange={(e) => setPassword(e.target.value)} />
                   <button type="button" className="es-eye" aria-label={showPw ? 'Hide password' : 'Show password'} onClick={() => setShowPw((v) => !v)}>{showPw ? 'Hide' : 'Show'}</button>
                 </span>
-                <span className="es-hint">Stored encrypted and never shown again. Leave untouched to keep it.</span>
               </label>
             </div>
 
@@ -248,7 +240,6 @@ export default function EmailSetup() {
                   <input value={form.email_from} placeholder={`${organization?.name ?? 'Your company'} <alerts@yourcompany.com>`}
                          onChange={(e) => setForm({ ...form, email_from: e.target.value })} />
                 </Adorn>
-                <span className="es-hint">Must be an address your provider lets you send from, or messages bounce. Left blank, the username is used.</span>
               </label>
               <div className="es-preview">
                 <small>Inbox preview</small>
@@ -289,7 +280,6 @@ export default function EmailSetup() {
                       disabled={testing || !testTo.trim() || !data.configured}>
                 {testing ? 'Sending…' : '➤ Send test email'}
               </button>
-              {!data.configured && <span className="es-hint">Save a host first, then the test can run.</span>}
               {test.at && (
                 <div className={`test-result ${test.ok ? 'test-ok' : 'test-bad'}`}>
                   {test.ok ? <IconCheck size={15} /> : <IconAlert size={15} />}

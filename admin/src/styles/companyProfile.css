@@ -72,3 +72,34 @@
 .cp-doc span { display: block; font-size: 12px; color: var(--text-muted); }
 .cp-doc code { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font: 11.5px ui-monospace, Menlo, monospace; }
 .cp-doc em { display: block; font-style: normal; font: 11px ui-monospace, Menlo, monospace; color: var(--text-muted); margin-top: 3px; }
+
+/* ---------------------------------------------- tidy (v2) --- */
+/* The heading is gone (the tab names the page), so the badge and the letterhead
+   button sit in one slim row on the right, and every card is a notch tighter. */
+.cp-top { justify-content: flex-end; align-items: center; padding: 0; border-bottom: 0; margin: 0 0 12px; }
+.cp-top:empty { display: none; }
+.cp-top-actions { gap: 8px; }
+.cp-active { padding: 5px 12px; font-size: 12px; }
+.cp-top-actions .btn { height: 32px; font-size: 13px; }
+
+.cp-grid { gap: 14px; grid-template-columns: minmax(0, 1fr) 360px; }
+.cp-col { gap: 14px; }
+.cp-card { border-radius: 14px; }
+.cp-head { padding: 11px 16px; gap: 10px; }
+.cp-head.is-slim { padding: 11px 16px; }
+.cp-head > i { width: 30px; height: 30px; border-radius: 8px; }
+.cp-head h2 { font-size: 14px; }
+.cp-body { padding: 14px 16px 16px; gap: 12px; }
+.cp-two { gap: 12px; }
+.cp-four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+@media (max-width: 1100px) { .cp-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .cp-four { grid-template-columns: 1fr; } }
+.cp-f { gap: 5px; }
+.cp-fl { font-size: 11.5px; }
+.cp-f input, .cp-in { height: 36px; }
+.cp-drop { padding: 16px 12px; }
+.cp-head-aside { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.cp-head .cp-active { padding: 3px 10px; font-size: 11.5px; gap: 6px; }
+.cp-head .cp-active i { width: 7px; height: 7px; }
+.cp-head p { font-size: 11.5px; }
+.cp-preview { margin-left: auto; height: 30px; font-size: 12.5px; white-space: nowrap; }

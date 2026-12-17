@@ -30,7 +30,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 
 from app.api.deps import (
@@ -181,6 +181,55 @@ def next_number(viewer: CurrentUser, db: DbSession) -> dict:
     return {"next_ticket_no": hd.next_ticket_no(db, viewer.org_id)}
 
 
+@router.get("/asset-lookup")
+def asset_lookup(
+    viewer: CurrentUser,
+    db: DbSession,
+    serial: str = Query(min_length=1, max_length=120),
+) -> dict | None:
+    """The asset with this serial number, for filling the incident form. ``null`` when there is none.
+
+    Helpdesk staff can look up any asset in the company. Anyone else only finds an asset
+    currently issued to them, so the lookup cannot be used to browse the asset register.
+    """
+    from sqlalchemy import func, select
+
+    from app.models import Asset, AssetAssignment
+
+    wanted = serial.strip().lower()
+    if not wanted:
+        return None
+    asset = db.scalars(
+        select(Asset).where(Asset.org_id == viewer.org_id, func.lower(func.trim(Asset.serial_number)) == wanted)
+        .order_by(Asset.created_at.desc())
+    ).first()
+    if asset is None:
+        return None
+    holder = db.execute(
+        select(User)
+        .join(AssetAssignment, AssetAssignment.user_id == User.id)
+        .where(AssetAssignment.org_id == viewer.org_id, AssetAssignment.asset_id == asset.id,
+               AssetAssignment.returned_at.is_(None))
+    ).scalars().first()
+    if not hd.is_helpdesk_staff(viewer) and (holder is None or holder.id != viewer.id):
+        return None
+    return {
+        "category": asset.category,
+        "make": asset.brand,
+        "model_name": asset.model_name,
+        "serial_number": asset.serial_number,
+        "sla": asset.sla,
+        "address": asset.address,
+        "city": asset.city,
+        "state": asset.state,
+        "pincode": asset.pincode,
+        "user_name": asset.user_name,
+        "holder_id": str(holder.id) if holder else None,
+        "holder_name": holder.full_name if holder else None,
+        "holder_email": holder.email if holder else None,
+    }
+
+
 @router.get("/stats")
 def my_stats(viewer: CurrentUser, db: DbSession) -> dict:
     """Average minutes to the first staff reply on the viewer's own tickets, for the header."""
@@ -283,6 +332,21 @@ def close_my_ticket(ticket_id: uuid.UUID, viewer: CurrentUser, db: DbSession) ->
 # --------------------------------------------------------------------------- #
 
 
+def _staff_ticket(db, staff: User, ticket_id: uuid.UUID):
+    """The ticket, if this staff member may work it (admins: any; engineers: their own assigned)."""
+    ticket = hd.get_ticket(db, staff.org_id, ticket_id)
+    hd.require_staff_access(db, staff, ticket)
+    return ticket
+
+
+def _only_admins_reassign(staff: User, ticket, assignee_id: uuid.UUID | None, clearing: bool = False) -> None:
+    """An engineer cannot hand their ticket to someone else or drop it; only an administrator routes tickets."""
+    if hd.sees_every_ticket(staff):
+        return
+    if clearing or (assignee_id is not None and assignee_id != ticket.assigned_to):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an administrator can change who handles a ticket")
+
+
 @router.get("/staff/tickets", response_model=None)
 def list_queue(
     staff: HelpdeskStaff,
@@ -323,14 +387,14 @@ def get_ticket_for_staff(
     refusing would confirm there is something to refuse, and a manager
     triaging the queue has a legitimate reason to read the public thread.
     """
-    return hd.detail_for(db, staff, hd.get_ticket(db, staff.org_id, ticket_id))
+    return hd.detail_for(db, staff, _staff_ticket(db, staff, ticket_id))
 
 
 @router.get("/staff/tickets/{ticket_id}/source", response_model=SourceLinkOut)
 def get_ticket_source_for_staff(
     ticket_id: uuid.UUID, staff: HelpdeskStaff, db: DbSession
 ) -> SourceLinkOut:
-    ticket = hd.get_ticket(db, staff.org_id, ticket_id)
+    ticket = _staff_ticket(db, staff, ticket_id)
     link = hd.resolve_source(db, staff, ticket.source_module, ticket.source_ref)
     return SourceLinkOut(**vars(link))
 
@@ -349,8 +413,9 @@ def update_ticket(
     timestamp a client can set independently of the status it describes will
     eventually disagree with it, and then every SLA report is wrong.
     """
-    ticket = hd.get_ticket(db, staff.org_id, ticket_id)
+    ticket = _staff_ticket(db, staff, ticket_id)
     before = ticket.status
+    _only_admins_reassign(staff, ticket, payload.assigned_to, clearing=bool(getattr(payload, "clear_assignee", False)))
     hd.update_ticket(db, staff, ticket, payload)
     if ticket.status != before:
         audit(db, org_id=staff.org_id, actor=staff, action="helpdesk.ticket.status",
@@ -374,7 +439,8 @@ def assign_ticket(
     one: being the assignee is how a person starts reading a ticket's internal
     notes.
     """
-    ticket = hd.get_ticket(db, staff.org_id, ticket_id)
+    ticket = _staff_ticket(db, staff, ticket_id)
+    _only_admins_reassign(staff, ticket, payload.assignee_id, clearing=payload.assignee_id is None)
     hd.assign(db, staff, ticket, payload.assignee_id)
     audit(db, org_id=staff.org_id, actor=staff, action="helpdesk.ticket.assigned",
           request=request, target_type="helpdesk_ticket", target_id=str(ticket.id),
@@ -387,7 +453,7 @@ def assign_ticket(
 def resolve_ticket(
     ticket_id: uuid.UUID, staff: HelpdeskStaff, db: DbSession
 ) -> TicketStaffOut | TicketOut:
-    ticket = hd.get_ticket(db, staff.org_id, ticket_id)
+    ticket = _staff_ticket(db, staff, ticket_id)
     hd.set_status(db, staff, ticket, TicketStatus.RESOLVED.value)
     return hd.row_for(db, staff, ticket)
 
@@ -396,7 +462,7 @@ def resolve_ticket(
 def close_ticket(
     ticket_id: uuid.UUID, staff: HelpdeskStaff, db: DbSession
 ) -> TicketStaffOut | TicketOut:
-    ticket = hd.get_ticket(db, staff.org_id, ticket_id)
+    ticket = _staff_ticket(db, staff, ticket_id)
     hd.set_status(db, staff, ticket, TicketStatus.CLOSED.value)
     return hd.row_for(db, staff, ticket)
 
@@ -406,7 +472,7 @@ def reopen_ticket(
     ticket_id: uuid.UUID, staff: HelpdeskStaff, db: DbSession
 ) -> TicketStaffOut | TicketOut:
     """Reopening clears ``resolved_at`` as well as ``closed_at`` — see ``_apply_status``."""
-    ticket = hd.get_ticket(db, staff.org_id, ticket_id)
+    ticket = _staff_ticket(db, staff, ticket_id)
     hd.reopen(db, staff, ticket)
     return hd.row_for(db, staff, ticket)
 
@@ -433,7 +499,7 @@ def add_staff_comment(
     already knows what they tried to write, so the 403 tells them nothing about
     what is on the ticket.
     """
-    ticket = hd.get_ticket(db, staff.org_id, ticket_id)
+    ticket = _staff_ticket(db, staff, ticket_id)
     if payload.is_internal:
         hd.require_internal_note_right(staff, ticket)
     # Deliberately no closed-ticket guard here, unlike the employee path. An

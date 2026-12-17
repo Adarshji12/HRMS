@@ -5,7 +5,7 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { canAdminister, useAuth } from '../../../lib/auth'
 import { EmptyState, ErrorNote, Loading, StatTile } from '../../../components/ui'
-import { IconCard, IconClock } from '../../../components/Icons'
+import { IconCard, IconChart, IconClock, IconPlus } from '../../../components/Icons'
 import { RowMenu } from '../../../components/RowMenu'
 import {
   ASSET_STATUS_LABEL,
@@ -20,6 +20,7 @@ import {
   type AssetRenewal,
 } from './assetLib'
 import { permits } from './Assets'
+import { PanelAction } from '../../../components/ModulePanel'
 
 /** Mirrors `AssetDashboardOut`. */
 interface Dashboard {
@@ -82,20 +83,16 @@ export default function AssetDashboard() {
   const d = dash.data
 
   const head = (
-    <div className="page-head">
-      <div>
-        <h1 className="page-title">Asset dashboard</h1>
-        <p className="page-sub">How many assets you have, who holds them, and what is due for renewal.</p>
-      </div>
-      <div className="head-actions">
-        <Link className="btn" to="/assets/report">
-          Assignment report
+    <PanelAction>
+      <div className="as-bar-actions">
+        <Link className="btn btn-sm" to="/assets/report">
+          <IconChart size={15} /> Assignment report
         </Link>
-        <Link className="btn btn-primary" to="/assets?new=1">
-          + Add asset
+        <Link className="btn btn-sm btn-primary" to="/assets?new=1">
+          <IconPlus size={15} /> Add asset
         </Link>
       </div>
-    </div>
+    </PanelAction>
   )
 
   if (d.total === 0) {

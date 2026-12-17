@@ -8,7 +8,8 @@ import { duration } from '../lib/format'
 import type { Department, Project, ProjectReport, User } from '../lib/types'
 import { EmptyState, ErrorNote, Loading, StatTile } from '../components/ui'
 import { ExportButton } from '../components/ExportButton'
-import { IconFolder } from '../components/Icons'
+import { IconFolder, IconPlus, IconSearch } from '../components/Icons'
+import { PanelAction } from '../components/ModulePanel'
 import { FieldSettings, useFieldModes, type FieldDef, type FieldSection } from '../components/ViewSettings'
 
 const PROJECT_FIELDS: FieldDef[] = [
@@ -100,14 +101,8 @@ export default function Projects() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Projects</h1>
-          <p className="page-sub">
-            Tracked time attributed to projects by rule, or by the employee's own choice.
-          </p>
-        </div>
-        <div className="head-actions">
+      <PanelAction>
+        <div className="pj-actions">
           {/* Reuses the Project Report rather than adding a second, subtly
               different definition of "project hours" — one engine, one answer,
               whichever page you asked from. */}
@@ -117,12 +112,12 @@ export default function Projects() {
             disabled={(projects.data ?? []).length === 0}
           />
           {isAdmin && (
-            <button className="btn btn-primary" onClick={() => setAdding((v) => !v)}>
-              {adding ? 'Cancel' : 'New project'}
+            <button className="btn btn-primary btn-sm" onClick={() => setAdding((v) => !v)}>
+              {adding ? 'Cancel' : <><IconPlus size={14} /> New project</>}
             </button>
           )}
         </div>
-      </div>
+      </PanelAction>
 
       {totals && (
         <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
@@ -140,7 +135,6 @@ export default function Projects() {
           <StatTile
             label="Billable value"
             value={rupees(totals.billable_amount)}
-            meta="at project rates"
           />
           <StatTile
             label="Active projects"
@@ -151,14 +145,17 @@ export default function Projects() {
 
       {adding && <NewProject onDone={() => { setAdding(false); projects.reload(); report.reload() }} />}
 
-      <div className="filter-row">
-        <input
-          type="search"
-          placeholder="Search name, code or client…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          style={{ minWidth: 260 }}
-        />
+      <div className="pj-bar">
+        <label className="pj-search">
+          <IconSearch size={15} />
+          <input
+            type="search"
+            placeholder="Search name, code or client…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search projects"
+          />
+        </label>
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           <option value="">Any status</option>
           <option value="active">Active</option>
@@ -183,7 +180,7 @@ export default function Projects() {
           {departments.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
         <select value={billable} onChange={(e) => setBillable(e.target.value)} aria-label="Billing">
-          <option value="">Billable and not</option>
+          <option value="">All billing</option>
           <option value="yes">Billable only</option>
           <option value="no">Non-billable only</option>
         </select>
@@ -195,9 +192,6 @@ export default function Projects() {
           />
           <span>Include archived</span>
         </label>
-        <span className="filter-count">
-          {rows.length} of {(projects.data ?? []).length}
-        </span>
         {(query || status || managerId || departmentId || billable) && (
           <button
             className="filter-reset"
@@ -208,6 +202,9 @@ export default function Projects() {
             Clear filters
           </button>
         )}
+        <span className="pj-count">
+          <b>{rows.length}</b> of {(projects.data ?? []).length}
+        </span>
       </div>
 
       {rows.length === 0 ? (
@@ -218,13 +215,13 @@ export default function Projects() {
             <EmptyState
               icon={<IconFolder size={22} />}
               title="No projects match that search"
-              body={<>Nothing matches “{query}”. Clear the search, or tick “Include archived” if the project has been closed.</>}
+              body={<>Nothing matches “{query}”.</>}
             />
           ) : (
             <EmptyState
               icon={<IconFolder size={22} />}
               title="No projects yet"
-              body="Create one, then add an attribution rule so tracked time lands on it automatically. Until a project exists, tracked time stays unattributed."
+              body="Create a project to start tracking time against it."
               action={
                 isAdmin && (
                   <button className="btn btn-primary" onClick={() => setAdding(true)}>

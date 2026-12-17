@@ -430,8 +430,9 @@ export function FieldSettings({
               {tab === 'show' ? (
                 <>
                   <p className="vw-note">
-                    Which fields the form shows, and which it insists on. Full name and mobile number
-                    can be made neither optional nor hidden.
+                    Which fields the form shows, and which it insists on.
+                    {defs.some((d) => d.fixed) && <> {defs.filter((d) => d.fixed).map((d) => d.label).join(' and ')} can
+                    be made neither optional nor hidden.</>}
                   </p>
                   {sections.map((sec) => {
                     const rows = defs.filter((d) => d.section === sec.id && (!needle || d.label.toLowerCase().includes(needle)))

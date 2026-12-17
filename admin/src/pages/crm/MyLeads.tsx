@@ -83,6 +83,7 @@ import {
   withDialCode,
 } from './parts'
 import { leadDetailsText } from './LeadWhatsApp'
+import ColumnExport, { withColumns } from '../../components/ColumnExport'
 import { RowMenu } from '../../components/RowMenu'
 import { LeadEmailDialog } from './LeadEmail'
 import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
@@ -193,6 +194,7 @@ export default function MyLeads() {
   const [emailing, setEmailing] = useState<Lead | null>(null)
   const navigate = useNavigate()
   const [importing, setImporting] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [banner, setBanner] = useState<string | null>(null)
   const [rowError, setRowError] = useState<string | null>(null)
 
@@ -274,11 +276,9 @@ export default function MyLeads() {
      export that quietly returns more rows than the screen is a data leak with a
      download button on it — the server applies the same scope either way, and
      this keeps the two views of "what I asked for" in step. */
-  async function exportExcel() {
-    setRowError(null)
-    try {
-      await download(
-        `/crm/leads/export${qs({
+  async function exportExcel(picked: string[]) {
+    await download(
+        withColumns(`/crm/leads/export${qs({
           q: debouncedQ,
           status_id: statusId,
           source_id: sourceId,
@@ -291,12 +291,9 @@ export default function MyLeads() {
           follow_up: followUp,
           date_from: from,
           date_to: to,
-        })}`,
+        })}`, picked),
         `leads-${todayISO()}.xlsx`,
       )
-    } catch (err) {
-      setRowError(crmError(err, 'The export could not be produced'))
-    }
   }
 
   async function remove(lead: Lead) {
@@ -443,10 +440,21 @@ export default function MyLeads() {
                 title="Import leads from a file" aria-label="Import leads from a file">
           <IconUpload size={15} />
         </button>
-        <button className="ml-icon-btn" onClick={exportExcel}
+        <button className="ml-icon-btn" onClick={() => setExporting(true)}
                 title="Export this view to Excel" aria-label="Export this view to Excel">
           <IconDownload size={15} />
         </button>
+        {exporting && (
+          <ColumnExport
+            title="Export leads"
+            columns={['ID', 'Created On', 'Expected Closing', 'Opportunity', 'Customer', 'Contact Name', 'Salesperson', 'OEM', 'Activities', 'Next Activity Deadline', 'Expected Revenue', 'Margin', 'Margin %', 'Stage', 'Probability']}
+            storageKey="crm-leads"
+            count={total}
+            format="Excel"
+            onDownload={exportExcel}
+            onClose={() => setExporting(false)}
+          />
+        )}
         <button className="btn btn-primary ml-add" onClick={() => setAdding(true)}>
           <IconPlus size={14} /> Add Lead
         </button>

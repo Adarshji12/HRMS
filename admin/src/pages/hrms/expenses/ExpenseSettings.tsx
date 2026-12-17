@@ -80,17 +80,6 @@ export default function ExpenseSettings() {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>Expense settings</h1>
-          <p className="muted">
-            Categories employees can claim against, and the rules for each.
-          </p>
-        </div>
-        <ColumnSettings defs={CATEGORY_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
-                        onSave={columns.save} onReset={columns.reset} />
-      </header>
-
       {error && <ErrorNote>{error}</ErrorNote>}
 
       <NewCategory busy={busy} onCreate={(body) => run(() =>
@@ -103,7 +92,15 @@ export default function ExpenseSettings() {
       ) : !listQ.data?.length ? (
         <Empty>No categories yet. Add the first one above.</Empty>
       ) : (
-        <>
+        <section className="card ex-cats">
+        <div className="ex-cats-head">
+          <h2 className="card-title">Categories</h2>
+          <span className="ex-cats-count">{listQ.data.length}</span>
+          <div className="ex-cats-tools">
+            <ColumnSettings defs={CATEGORY_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+                            onSave={columns.save} onReset={columns.reset} />
+          </div>
+        </div>
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -146,12 +143,7 @@ export default function ExpenseSettings() {
             </tbody>
           </table>
         </div>
-        <p className="muted">
-          Categories are deactivated rather than deleted — a claim line without
-          a category cannot be reported on, so a category that has ever been
-          claimed against stays for the record.
-        </p>
-        </>
+        </section>
       )}
     </div>
   )
@@ -227,11 +219,7 @@ function NewCategory({
           Add
         </button>
       </div>
-      <p className="muted">
-        Leave the cap blank for no ceiling. Zero is refused — a category capped at
-        zero would refuse every claim in it.
-        {missing && <> Fill in the fields marked <b className="lf-req">*</b>.</>}
-      </p>
+      {missing && <p className="ex-missing">Fill in the fields marked <b className="lf-req">*</b>.</p>}
     </section>
   )
 }

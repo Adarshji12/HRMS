@@ -1,18 +1,59 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Dialog } from '../../crm/parts'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import '../../../styles/helpdesk.css'
 import { api, ApiError } from '../../../lib/api'
-import { canViewTeam, useAuth } from '../../../lib/auth'
+import { canAdminister, useAuth } from '../../../lib/auth'
 import { useQuery } from '../../../lib/useQuery'
 import type { EmployeeProfile, User } from '../../../lib/types'
-import { dateTime, relativeTime } from '../../../lib/format'
+import { dateTime, relativeTime, shortDate } from '../../../lib/format'
 import { Avatar, Empty, EmptyState, ErrorNote, Loading } from '../../../components/ui'
-import { IconCheck, IconInfo, IconPlus } from '../../../components/Icons'
+import { IconInfo, IconPlus, IconSearch } from '../../../components/Icons'
+import { CATEGORY_LABEL } from '../assets/assetLib'
+
+/** Asset types offered on an incident: the same list Asset Management uses. */
+const ASSET_TYPES = Object.values(CATEGORY_LABEL)
+
+interface AssetLookup {
+  category: string; make: string | null; model_name: string | null; serial_number: string | null; sla: string | null
+  address: string | null; city: string | null; state: string | null; pincode: string | null; user_name: string | null
+  holder_id: string | null; holder_name: string | null; holder_email: string | null
+}
 import {
-  ColumnSettings, useColumns,
-  type ColumnDef,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  type ColumnDef, type FieldDef, type FieldSection,
 } from '../../../components/ViewSettings'
+
+/** What the New incident form can show, make mandatory or hide (Settings on the popup, set once for the company).
+ *  The problem becomes the ticket's subject; when it is hidden or left blank the equipment names the ticket instead. */
+const INCIDENT_SECTIONS: FieldSection[] = [{ id: 'incident', label: 'Incident' }]
+const INCIDENT_FIELDS: FieldDef[] = [
+  { key: 'serial_number', label: 'Serial No.', section: 'incident' },
+  { key: 'incident_on', label: 'Date', section: 'incident' },
+  { key: 'make', label: 'Make', section: 'incident' },
+  { key: 'model_name', label: 'Model', section: 'incident' },
+  { key: 'priority', label: 'Priority', section: 'incident', optionalOnly: true },
+  { key: 'problem', label: 'Problem', section: 'incident', initial: 'mandatory' },
+  { key: 'asset_type', label: 'Asset Type', section: 'incident' },
+  { key: 'engineer', label: 'Engineer', section: 'incident' },
+  { key: 'contact_name', label: 'Contact Name', section: 'incident' },
+  { key: 'contact_email', label: 'Contact Email', section: 'incident' },
+  { key: 'contact_phone', label: 'Contact Number', section: 'incident' },
+  { key: 'pincode', label: 'Pincode', section: 'incident' },
+  { key: 'city', label: 'City', section: 'incident' },
+  { key: 'state', label: 'State', section: 'incident' },
+  { key: 'address', label: 'Address', section: 'incident' },
+  { key: 'sla', label: 'SLA', section: 'incident' },
+]
+type IncidentFieldModes = ReturnType<typeof useFieldModes>
+
+/** The settings button for the New incident form: show, mandatory or hide each field, and their order. */
+function IncidentFieldSettings({ fields }: { fields: IncidentFieldModes }) {
+  return (
+    <FieldSettings defs={INCIDENT_FIELDS} sections={INCIDENT_SECTIONS} modes={fields.modes} order={fields.order}
+                   onSave={fields.save} onReset={fields.reset} title="Incident fields" />
+  )
+}
 
 /* ---------------------------------------------------------------- types ---
    Page-local, mirroring app/schemas/helpdesk.py. The audience split in that
@@ -204,22 +245,31 @@ type TicketColumn = ColumnDef & {
   className?: string
 }
 
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
+
 const TICKET_COLUMNS: TicketColumn[] = [
+  { key: 'ticket', label: 'Ticket', locked: true, td: (ticket) => (
+    ticket.ticket_no ? <code className="hd-no">#INC-{ticket.ticket_no}</code> : <span className="hd-muted">—</span>
+  ) },
   { key: 'subject', label: 'Subject', locked: true, td: (ticket, ctx) => (
-    <button className="hd-rowbtn" onClick={() => ctx.select(ticket.id)}>
-      <div className="hd-subject">{ticket.ticket_no ? <code className="hd-no">#INC-{ticket.ticket_no}</code> : null}{ticket.subject}</div>
-      <div className="hd-sub">
-        {ticket.category_name ?? 'Uncategorised'}
-        {' · '}
-        <span className={`hd-ptxt hd-ptxt-${ticket.priority}`}>{PRIORITY_P[ticket.priority] ?? ticket.priority}</span>
-      </div>
+    <button className="hd-rowbtn" onClick={(e) => { e.stopPropagation(); ctx.select(ticket.id) }}>
+      <div className="hd-subject">{ticket.subject}</div>
+      <div className="hd-sub">{ticket.category_name ?? 'Uncategorised'}</div>
     </button>
   ) },
+  { key: 'priority', label: 'Priority', td: (ticket) => (
+    <span className={`hd-prio hd-prio-${ticket.priority}`}><i aria-hidden />{PRIORITY_P[ticket.priority] ?? ticket.priority}</span>
+  ) },
   { key: 'status', label: 'Status', td: (ticket) => <TicketStatusPill value={ticket.status} /> },
-  { key: 'raised', label: 'Raised', className: 'hd-when', td: (ticket) => relativeTime(ticket.created_at) },
-  { key: 'priority', label: 'Priority', initial: false, td: (ticket) => PRIORITY_LABEL[ticket.priority] ?? ticket.priority },
+  { key: 'assignee', label: 'Handled by', td: (ticket) => (
+    ticket.assigned_to_name
+      ? <span className="hd-who"><i aria-hidden>{initials(ticket.assigned_to_name)}</i>{ticket.assigned_to_name}</span>
+      : <span className="hd-muted">Unassigned</span>
+  ) },
+  { key: 'raised', label: 'Raised', td: (ticket) => (
+    <span className="hd-date"><b>{shortDate(ticket.created_at)}</b><small>{relativeTime(ticket.created_at)}</small></span>
+  ) },
   { key: 'category', label: 'Category', initial: false, td: (ticket) => ticket.category_name ?? 'Uncategorised' },
-  { key: 'assignee', label: 'Handled by', initial: false, td: (ticket) => ticket.assigned_to_name ?? '—' },
   { key: 'resolved', label: 'Resolved', initial: false, className: 'hd-when',
     td: (ticket) => (ticket.resolved_at ? relativeTime(ticket.resolved_at) : '—') },
 ]
@@ -235,37 +285,51 @@ export function IncidentDetails({ ticket }: { ticket: Ticket }) {
     ticket.city, ticket.state, ticket.pincode, ticket.incident_on, ticket.serial_number, ticket.make, ticket.model_name,
     ticket.asset_type, ticket.sla].some(Boolean)
   if (!has) return null
-  const rows: Array<[string, string | null | undefined]> = [
-    ['Incident date', ticket.incident_on ? dateTime(ticket.incident_on) : null],
-    ['Priority', PRIORITY_P[ticket.priority] ?? ticket.priority],
-    ['SLA', ticket.sla],
-    ['Customer', ticket.customer_name],
-    ['Engineer', ticket.assigned_to_name],
-    ['Asset type', ticket.asset_type],
-    ['Make', ticket.make],
-    ['Model', ticket.model_name],
-    ['Serial number', ticket.serial_number],
-    ['Contact name', ticket.contact_name],
-    ['Contact email', ticket.contact_email],
-    ['Contact number', ticket.contact_phone],
-    ['Pincode', ticket.pincode],
-    ['City', ticket.city],
-    ['State', ticket.state],
-    ['Address', ticket.address],
-    ['Created by', ticket.raised_by_name],
-    ['Created date', dateTime(ticket.created_at)],
+  const groups: Array<{ title: string; keep?: boolean; rows: Array<[string, string | null | undefined, boolean?]> }> = [
+    { title: 'Incident', keep: true, rows: [
+      ['Incident date', ticket.incident_on ? dateTime(ticket.incident_on) : null],
+      ['Priority', PRIORITY_P[ticket.priority] ?? ticket.priority],
+      ['SLA', ticket.sla],
+      ['Engineer', ticket.assigned_to_name],
+    ] },
+    { title: 'Equipment', rows: [
+      ['Asset type', ticket.asset_type],
+      ['Make', ticket.make],
+      ['Model', ticket.model_name],
+      ['Serial number', ticket.serial_number],
+    ] },
+    { title: 'Customer & contact', rows: [
+      ['Customer', ticket.customer_name],
+      ['Contact name', ticket.contact_name],
+      ['Contact number', ticket.contact_phone],
+      ['Contact email', ticket.contact_email],
+    ] },
+    { title: 'Service location', rows: [
+      ['Address', ticket.address, true],
+      ['City', ticket.city],
+      ['State', ticket.state],
+      ['Pincode', ticket.pincode],
+    ] },
+    { title: 'Record', keep: true, rows: [
+      ['Created by', ticket.raised_by_name],
+      ['Created date', dateTime(ticket.created_at)],
+    ] },
   ]
   return (
     <div className="hd-incident">
-      <h3>Incident details</h3>
-      <div className="hd-incident-grid">
-        {rows.map(([label, value]) => (
-          <div key={label} className={label === 'Address' ? 'is-wide' : undefined}>
-            <span>{label}</span>
-            <b>{value || '-'}</b>
-          </div>
-        ))}
-      </div>
+      {groups.filter((g) => g.keep || g.rows.some(([, v]) => v)).map((g) => (
+        <section key={g.title} className="hd-ig">
+          <h4>{g.title}</h4>
+          <dl className="hd-incident-grid">
+            {g.rows.map(([label, value, wide]) => (
+              <div key={label} className={wide ? 'is-wide' : undefined}>
+                <dt>{label}</dt>
+                <dd className={value ? undefined : 'is-none'}>{value || '—'}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
     </div>
   )
 }
@@ -279,10 +343,11 @@ export default function Helpdesk() {
   const sourceModule = params.get('source_module')
   const sourceRef = params.get('source_ref')
 
-  const navigate = useNavigate()
   const [openOnly, setOpenOnly] = useState(false)
   const [status, setStatus] = useState('')
-  const columns = useColumns('my-tickets', TICKET_COLUMNS)
+  const [creating, setCreating] = useState(false)
+  const columns = useColumns('my-tickets-v2', TICKET_COLUMNS)
+  const categories = useQuery<Category[]>('hd-categories', () => api.get<Category[]>('/helpdesk/categories'))
 
   const key = `my-tickets:${status}:${openOnly}`
   const tickets = useQuery<Ticket[]>(key, () => {
@@ -293,7 +358,7 @@ export default function Helpdesk() {
     api.get<{ avg_first_response_minutes: number | null }>('/helpdesk/stats').catch(() => null),
   )
 
-  const { user: me } = useAuth()
+  const incidentFields = useFieldModes('helpdesk-incident-form', INCIDENT_FIELDS)
   const counts = useMemo(() => {
     const all = tickets.data ?? []
     return {
@@ -314,6 +379,10 @@ export default function Helpdesk() {
   }
 
   const shown = selected
+  const [search, setSearch] = useState('')
+  const needle = search.trim().toLowerCase()
+  const rows = (tickets.data ?? []).filter((t) => !needle || t.subject.toLowerCase().includes(needle)
+    || String(t.ticket_no ?? '').includes(needle.replace(/^#?inc-?/, '')))
 
   // A link from another module ("dispute this rejection") lands on the new incident page with its pair intact.
   if (sourceModule !== null && sourceRef !== null) {
@@ -326,63 +395,43 @@ export default function Helpdesk() {
 
   return (
     <div>
-      <div className="hd-page-head">
-        <i className="hd-page-ic" aria-hidden><IconInfo size={22} /></i>
-        <div className="hd-page-title">
-          <div className="hd-crumb">Support <span>&rsaquo;</span> <b>Incident desk</b></div>
-          <h1>Support &amp; Incident Desk</h1>
-          <p>Log customer incidents, track active tickets and follow the replies.</p>
-        </div>
-        <span className="hd-pill-open">{counts.open} Open</span>
-        {stats.data?.avg_first_response_minutes != null && <span className="hd-pill-avg">Avg response: {minutesText(stats.data.avg_first_response_minutes)}</span>}
-        {/* Staff log incidents from here; an employee raises a ticket from the empty list or their own flow. */}
-        {me?.role !== 'employee' && <button className="btn btn-primary" onClick={() => navigate('/helpdesk/new')}>New incident</button>}
-      </div>
-
-      <div className="filter-row">
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-          <option value="">Any status</option>
-          {Object.entries(TICKET_STATUS_LABEL).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <label className="check-field">
-          <input
-            type="checkbox"
-            checked={openOnly}
-            disabled={status !== ''}
-            onChange={(e) => setOpenOnly(e.target.checked)}
-          />
-          <span>Only the ones still moving</span>
-        </label>
-        <span className="filter-count">
-          {counts.open} open of {counts.total}
-        </span>
-        <ColumnSettings defs={TICKET_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
-                        onSave={columns.save} onReset={columns.reset} />
-      </div>
-
       <div className={shown ? 'hd-split' : undefined}>
-        <section className="card" style={{ opacity: tickets.refetching ? 0.6 : 1 }}>
-          <div className="card-head">
-            <h2 className="card-title">My tickets</h2>
+        <section className="card hd-list-card" style={{ opacity: tickets.refetching ? 0.6 : 1 }}>
+          <div className="hd-bar">
+            <div className="hd-bar-left">
+              <h2 className="hd-list-title">My tickets <span className="hd-count">{counts.total}</span></h2>
+              <div className="hd-seg" role="tablist" aria-label="Filter tickets">
+                {([['all', 'All', !status && !openOnly], ['active', 'Active', !status && openOnly],
+                   ['resolved', 'Resolved', status === 'resolved'], ['closed', 'Closed', status === 'closed']] as const).map(([key, label, on]) => (
+                  <button key={key} type="button" role="tab" aria-selected={on} className={`hd-seg-btn${on ? ' is-on' : ''}`}
+                          onClick={() => { setOpenOnly(key === 'active'); setStatus(key === 'resolved' || key === 'closed' ? key : '') }}>
+                    {label}{key === 'active' && counts.open > 0 && <span className="hd-seg-n">{counts.open}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="hd-bar-right">
+              <label className="hd-search">
+                <IconSearch size={15} />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search ticket or subject" aria-label="Search tickets" />
+              </label>
+              {stats.data?.avg_first_response_minutes != null && <span className="hd-pill-avg">Avg response: {minutesText(stats.data.avg_first_response_minutes)}</span>}
+              <ColumnSettings defs={TICKET_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+                              onSave={columns.save} onReset={columns.reset} />
+              {/* Everyone raises incidents here; only an administrator picks the engineer inside the form. */}
+              <button className="btn btn-primary hd-new-btn" onClick={() => setCreating(true)}><IconPlus size={15} /> New incident</button>
+            </div>
           </div>
           {tickets.loading ? (
             <Loading />
-          ) : (tickets.data ?? []).length === 0 ? (
+          ) : rows.length === 0 ? (
             <EmptyState
               icon={<IconInfo size={22} />}
-              title={status || openOnly ? 'Nothing matches that filter' : 'You have not raised a ticket'}
-              body={
-                status || openOnly
-                  ? 'Clear the filter to see everything you have raised.'
-                  : 'Payroll query, a laptop that will not start, a leave balance that looks wrong — raise it here and it lands in the HR or IT queue with a record of what was said.'
-              }
+              title={status || openOnly || needle ? 'No tickets here' : 'No tickets yet'}
+              body={status || openOnly || needle ? 'Try another filter or search.' : 'Raise a ticket and track it here.'}
               action={
-                !status && !openOnly ? (
-                  <button className="btn btn-primary" onClick={() => navigate('/helpdesk/new')}>
+                !status && !openOnly && !needle ? (
+                  <button className="btn btn-primary" onClick={() => setCreating(true)}>
                     Raise your first ticket
                   </button>
                 ) : undefined
@@ -399,8 +448,8 @@ export default function Helpdesk() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(tickets.data ?? []).map((ticket) => (
-                    <tr key={ticket.id} className={ticket.id === shown ? 'hd-row-selected' : undefined}>
+                  {rows.map((ticket) => (
+                    <tr key={ticket.id} className={`hd-row${ticket.id === shown ? ' hd-row-selected' : ''}`} onClick={() => select(ticket.id)}>
                       {(columns.visible as TicketColumn[]).map((col) => (
                         <td key={col.key} className={col.className}>{col.td(ticket, { select })}</td>
                       ))}
@@ -412,6 +461,21 @@ export default function Helpdesk() {
           )}
         </section>
 
+        {creating && (
+          <Dialog title="New incident" wide className="hd-create-dlg" onClose={() => setCreating(false)}
+                  headAction={<IncidentFieldSettings fields={incidentFields} />}>
+            <RaiseTicket
+              compact
+              fields={incidentFields}
+              categories={categories.data ?? []}
+              sourceModule={null}
+              sourceRef={null}
+              onCancel={() => setCreating(false)}
+              onDone={(id) => { setCreating(false); tickets.reload(); select(id) }}
+            />
+          </Dialog>
+        )}
+
         {shown && (
           <Dialog title="Ticket" wide onClose={() => select(null)}>
           <div className="hd-dialog-body">
@@ -419,7 +483,6 @@ export default function Helpdesk() {
               key={shown}
               ticketId={shown}
               onChanged={() => tickets.reload()}
-              onClose={() => select(null)}
             />
           </div>
           </Dialog>
@@ -438,6 +501,7 @@ export function NewIncident() {
   const sourceModule = params.get('source_module')
   const sourceRef = params.get('source_ref')
   const categories = useQuery<Category[]>('hd-categories', () => api.get<Category[]>('/helpdesk/categories'))
+  const incidentFields = useFieldModes('helpdesk-incident-form', INCIDENT_FIELDS)
   return (
     <div>
       <div className="hd-page-head">
@@ -446,9 +510,11 @@ export function NewIncident() {
           <div className="hd-crumb">Support <span>&rsaquo;</span> <b>Incident desk</b></div>
           <h1>New incident</h1>
         </div>
+        <IncidentFieldSettings fields={incidentFields} />
         <button className="btn" onClick={() => navigate('/helpdesk')}>&larr; Back to incidents</button>
       </div>
       <RaiseTicket
+        fields={incidentFields}
         categories={categories.data ?? []}
         sourceModule={sourceModule}
         sourceRef={sourceRef}
@@ -460,12 +526,17 @@ export function NewIncident() {
 }
 
 function RaiseTicket({
+  compact = false,
+  fields: givenFields,
   categories,
   sourceModule,
   sourceRef,
   onCancel,
   onDone,
 }: {
+  compact?: boolean
+  /** The company's field setup, when the caller also shows the settings button. */
+  fields?: IncidentFieldModes
   categories: Category[]
   sourceModule: string | null
   sourceRef: string | null
@@ -480,15 +551,18 @@ function RaiseTicket({
     address: '', city: '', state: '', pincode: '',
   }
   const [f, setF] = useState(blank)
+  const ownFields = useFieldModes('helpdesk-incident-form', INCIDENT_FIELDS)
+  const fields = givenFields ?? ownFields
+  const fm = fields.mode
+  const rq = (key: string) => fm(key) === 'mandatory'
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [locOpen, setLocOpen] = useState(true)
   const linked = sourceModule !== null && sourceRef !== null
   const { user: formUser } = useAuth()
-  const staffForm = canViewTeam(formUser) && permits(formUser, 'can_manage_helpdesk')
+  /* Only an administrator names the engineer. Anyone else's ticket goes to their manager, and an administrator assigns it. */
+  const staffForm = canAdminister(formUser)
   /* The engineer to send: only helpdesk staff choose one, from the people who may work the helpdesk. */
   const engineersQ = useQuery<User[]>('hd-engineers', () => (staffForm ? api.get<User[]>('/admin/employees').catch(() => [] as User[]) : Promise.resolve([] as User[])))
-  const employees = (engineersQ.data ?? []).filter((p) => p.is_active)
   const engineers = (engineersQ.data ?? []).filter((p) => p.is_active && (p.role === 'owner' || p.role === 'admin' || p.role === 'manager'))
   const nextQ = useQuery<{ next_ticket_no: number } | null>('hd-next-no', () => api.get<{ next_ticket_no: number }>('/helpdesk/tickets/next-number').catch(() => null))
   const set = (patch: Partial<typeof f>) => setF((prev) => ({ ...prev, ...patch }))
@@ -518,24 +592,62 @@ function RaiseTicket({
     })
   }, [mine])
 
-  function resetToProfile() {
-    set({ customer_id: '', ...mine })
-  }
-
-  /* Logging the incident for a colleague: their name and email fill the contact block, which stays editable. */
-  function pickEmployee(id: string) {
-    const p = employees.find((x) => x.id === id)
-    if (!p || p.id === user?.id) { resetToProfile(); return }
-    set({ customer_id: id, customer_name: p.full_name, contact_name: p.full_name, contact_email: p.email, contact_phone: '', address: '', city: '', state: '', pincode: '' })
-  }
+  /* Typing a serial number looks the asset up in Asset Management and fills the equipment, SLA,
+     location and (when it is issued to someone) the contact. Fields the asset leaves blank are kept. */
+  const [assetHit, setAssetHit] = useState<'found' | 'none' | null>(null)
+  useEffect(() => {
+    const serial = f.serial_number.trim()
+    if (serial.length < 3) { setAssetHit(null); return }
+    let cancelled = false
+    const timer = setTimeout(() => {
+      api.get<AssetLookup | null>(`/helpdesk/asset-lookup?serial=${encodeURIComponent(serial)}`)
+        .then((a) => {
+          if (cancelled) return
+          if (!a) { setAssetHit('none'); return }
+          setAssetHit('found')
+          const keep = (v: string | null | undefined, old: string) => (v && v.trim() ? v.trim() : old)
+          setF((prev) => {
+            const next = {
+              ...prev,
+              asset_type: keep(CATEGORY_LABEL[a.category] ?? a.category, prev.asset_type),
+              make: keep(a.make, prev.make),
+              model_name: keep(a.model_name, prev.model_name),
+              sla: keep(a.sla, prev.sla),
+              address: keep(a.address, prev.address),
+              city: keep(a.city, prev.city),
+              state: keep(a.state, prev.state),
+              pincode: keep((a.pincode ?? '').replace(/\D/g, '').slice(0, 6), prev.pincode),
+            }
+            if (a.holder_name) {
+              next.customer_id = staffForm && a.holder_id ? a.holder_id : prev.customer_id
+              next.customer_name = a.holder_name
+              next.contact_name = a.holder_name
+              next.contact_email = keep(a.holder_email, prev.contact_email)
+            } else if (a.user_name) {
+              next.customer_name = a.user_name
+              next.contact_name = a.user_name
+            }
+            return next
+          })
+        })
+        .catch(() => { if (!cancelled) setAssetHit(null) })
+    }, 450)
+    return () => { cancelled = true; clearTimeout(timer) }
+    // Only a change to the serial number triggers a lookup.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f.serial_number])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    const missing = INCIDENT_FIELDS.filter((d) => !d.fixed && rq(d.key) && (d.key !== 'engineer' || staffForm)
+      && !String(f[d.key as keyof typeof f] ?? '').trim()).map((d) => d.label)
+    if (missing.length) { setError(`Please fill in: ${missing.join(', ')}.`); return }
     if (f.pincode.trim() !== '' && !/^\d{6}$/.test(f.pincode.trim())) { setError('Pincode must be 6 digits.'); return }
     setBusy(true)
     setError(null)
     try {
-      const problem = f.problem.trim()
+      const problem = (fm('problem') !== 'hide' ? f.problem.trim() : '')
+        || ['Incident', f.asset_type.trim(), [f.make.trim(), f.model_name.trim()].filter(Boolean).join(' '), f.serial_number.trim()].filter(Boolean).join(' - ')
       const created = await api.post<Ticket>('/helpdesk/tickets', {
         // The problem summary is the subject; the server also wants a description, which is the extra detail or else the same words.
         subject: problem,
@@ -576,16 +688,112 @@ function RaiseTicket({
   const place = [f.address, [f.city, f.state].filter(Boolean).join(', ')].filter(Boolean).join(', ')
   const pickedP = PRIORITIES_DESC.find((p) => p === f.priority) ?? 'normal'
 
+  /* Every field as an element, so the company's order and Show / Mandatory / Hide (Settings) can place them. */
+  const fieldNodes: Record<string, ReactNode> = {
+    serial_number: fm('serial_number') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Serial No. {rq('serial_number') && <b className="lf-req">*</b>}
+              {assetHit === 'found' && <em className="hd-asset-ok">Asset found</em>}
+              {assetHit === 'none' && <em>Not in assets</em>}</span>
+              <input value={f.serial_number} maxLength={120} onChange={(e) => set({ serial_number: e.target.value })} />
+            </label>
+          ),
+    incident_on: fm('incident_on') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Date {rq('incident_on') && <b className="lf-req">*</b>}
+              <button type="button" className="hd-linkbtn" onClick={() => set({ incident_on: nowLocal() })}>Now</button></span>
+              <input type="datetime-local" value={f.incident_on} onChange={(e) => set({ incident_on: e.target.value })} />
+            </label>
+          ),
+    make: fm('make') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Make {rq('make') && <b className="lf-req">*</b>}</span>
+              <input value={f.make} maxLength={120} onChange={(e) => set({ make: e.target.value })} placeholder="e.g., HP, Dell" />
+            </label>
+          ),
+    model_name: fm('model_name') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Model {rq('model_name') && <b className="lf-req">*</b>}</span>
+              <input value={f.model_name} maxLength={120} onChange={(e) => set({ model_name: e.target.value })} />
+            </label>
+          ),
+    priority: fm('priority') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Priority</span>
+              <select value={f.priority} onChange={(e) => set({ priority: e.target.value })}>
+                {PRIORITIES_DESC.map((p) => <option key={p} value={p}>{PRIORITY_P[p]}</option>)}
+              </select>
+            </label>
+          ),
+    problem: fm('problem') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Problem {rq('problem') && <b className="lf-req">*</b>}</span>
+              <textarea rows={3} maxLength={300} autoFocus value={f.problem} onChange={(e) => set({ problem: e.target.value })}
+                        placeholder="Describe the problem" />
+            </label>
+          ),
+    asset_type: fm('asset_type') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Asset Type {rq('asset_type') && <b className="lf-req">*</b>}</span>
+              <select value={f.asset_type} onChange={(e) => set({ asset_type: e.target.value })}>
+                <option value="">Select</option>
+                {f.asset_type && !ASSET_TYPES.includes(f.asset_type) && <option value={f.asset_type}>{f.asset_type}</option>}
+                {ASSET_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </label>
+          ),
+    engineer: staffForm && fm('engineer') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Engineer {rq('engineer') && <b className="lf-req">*</b>}</span>
+              <select value={f.engineer} onChange={(e) => set({ engineer: e.target.value })}>
+                <option value="">Not assigned</option>
+                {engineers.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+              </select>
+            </label>
+          ),
+    contact_name: fm('contact_name') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Contact Name {rq('contact_name') && <b className="lf-req">*</b>}</span>
+              <input value={f.contact_name} maxLength={160} onChange={(e) => set({ contact_name: e.target.value })} />
+            </label>
+          ),
+    contact_email: fm('contact_email') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Contact Email {rq('contact_email') && <b className="lf-req">*</b>}</span>
+              <input type="email" value={f.contact_email} maxLength={200} onChange={(e) => set({ contact_email: e.target.value })} />
+            </label>
+          ),
+    contact_phone: fm('contact_phone') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Contact Number {rq('contact_phone') && <b className="lf-req">*</b>}</span>
+              <input value={f.contact_phone} maxLength={40} inputMode="tel" onChange={(e) => set({ contact_phone: e.target.value })} />
+            </label>
+          ),
+    pincode: fm('pincode') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Pincode {rq('pincode') && <b className="lf-req">*</b>}</span>
+              <input value={f.pincode} maxLength={6} inputMode="numeric" placeholder="6 digits" onChange={(e) => set({ pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })} />
+            </label>
+          ),
+    city: fm('city') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">City {rq('city') && <b className="lf-req">*</b>}</span>
+              <input value={f.city} maxLength={120} onChange={(e) => set({ city: e.target.value })} />
+            </label>
+          ),
+    state: fm('state') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">State {rq('state') && <b className="lf-req">*</b>}</span>
+              <input value={f.state} maxLength={120} onChange={(e) => set({ state: e.target.value })} />
+            </label>
+          ),
+    address: fm('address') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">Address {rq('address') && <b className="lf-req">*</b>}</span>
+              <input value={f.address} maxLength={2000} onChange={(e) => set({ address: e.target.value })} />
+            </label>
+          ),
+    sla: fm('sla') !== 'hide' && (
+            <label className="hd-f"><span className="hd-lab-row">SLA {rq('sla') && <b className="lf-req">*</b>}</span>
+              <input value={f.sla} maxLength={500} onChange={(e) => set({ sla: e.target.value })} placeholder="e.g., 24x7" />
+            </label>
+          ),
+  }
+
   return (
-    <form className="hd-create" onSubmit={submit}>
-      <header className="hd-create-head">
+    <form className={`hd-create${compact ? ' is-compact' : ''}`} onSubmit={submit}>
+      {!compact && <header className="hd-create-head">
         <i className="hd-create-ic" aria-hidden><IconPlus size={18} /></i>
         <div>
           <h2>Create incident</h2>
-          <p>Contact details start from your profile. Edit any field or pick a customer to log the incident on their behalf.</p>
         </div>
         <span className="hd-nextid">Next ID: {nextId}</span>
-      </header>
+      </header>}
 
       <div className="hd-create-grid">
         <div className="hd-create-main">
@@ -594,123 +802,22 @@ function RaiseTicket({
             <div className="hd-source">
               <IconInfo size={14} />
               <span className="hd-source-mod">{sourceModule}</span>
-              <span>This incident will be linked back to the item you came from.</span>
+              <span>Linked to this item</span>
             </div>
           )}
 
-          <div className="hd-sec"><span>1. Incident details</span></div>
-          <div className="hd-lab-row">Priority</div>
-          <div className="hd-prio-cards" role="radiogroup" aria-label="Priority">
-            {PRIORITIES_DESC.map((p) => (
-              <button key={p} type="button" role="radio" aria-checked={f.priority === p}
-                      className={`hd-pc hd-pc-${p}${f.priority === p ? ' is-on' : ''}`} onClick={() => set({ priority: p })}>
-                <i aria-hidden />
-                <span className="hd-pc-t"><b>{PRIORITY_P[p]}</b></span>
-                {f.priority === p && <IconCheck size={14} />}
-              </button>
-            ))}
-          </div>
-
-          <div className="hd-two">
-            <label className="hd-f"><span className="hd-lab-row">Reported date &amp; time
-              <button type="button" className="hd-linkbtn" onClick={() => set({ incident_on: nowLocal() })}>Set to now</button></span>
-              <input type="datetime-local" value={f.incident_on} onChange={(e) => set({ incident_on: e.target.value })} />
-            </label>
-            <label className="hd-f"><span className="hd-lab">Category</span>
-              <select value={f.category_id} onChange={(e) => set({ category_id: e.target.value })}>
-                <option value="">Not sure - let triage decide</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </label>
-          </div>
-          <div className="hd-two">
-            <label className="hd-f"><span className="hd-lab">SLA</span>
-              <input value={f.sla} maxLength={500} onChange={(e) => set({ sla: e.target.value })}
-                     placeholder="e.g., 4 hour response, next business day onsite" /></label>
-            {staffForm && (
-              <label className="hd-f"><span className="hd-lab">Engineer</span>
-                <select value={f.engineer} onChange={(e) => set({ engineer: e.target.value })}>
-                  <option value="">Not assigned yet</option>
-                  {engineers.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
-                </select>
-              </label>
-            )}
-          </div>
-          <label className="hd-f"><span className="hd-lab-row">Problem summary <b className="lf-req">*</b><em>Required to submit</em></span>
-            <textarea rows={3} maxLength={300} required autoFocus value={f.problem} onChange={(e) => set({ problem: e.target.value })}
-                      placeholder="e.g., Unable to process the monthly payroll batch or login timeout" />
-          </label>
-          <label className="hd-f"><span className="hd-lab">Additional description / steps to reproduce <small>(optional)</small></span>
-            <textarea rows={3} maxLength={20000} value={f.details} onChange={(e) => set({ details: e.target.value })}
-                      placeholder="Include error codes, affected employee IDs, or steps leading up to the issue..." />
-          </label>
-
-          <div className="hd-sec"><span>2. Equipment</span></div>
-          <div className="hd-two">
-            <label className="hd-f"><span className="hd-lab">Asset type</span>
-              <input value={f.asset_type} maxLength={120} onChange={(e) => set({ asset_type: e.target.value })} placeholder="e.g., Laptop, Printer" /></label>
-            <label className="hd-f"><span className="hd-lab">Serial number</span>
-              <input value={f.serial_number} maxLength={120} onChange={(e) => set({ serial_number: e.target.value })} /></label>
-            <label className="hd-f"><span className="hd-lab">Make</span>
-              <input value={f.make} maxLength={120} onChange={(e) => set({ make: e.target.value })} placeholder="e.g., HP, Dell" /></label>
-            <label className="hd-f"><span className="hd-lab">Model</span>
-              <input value={f.model_name} maxLength={120} onChange={(e) => set({ model_name: e.target.value })} /></label>
-          </div>
-
-          <div className="hd-sec"><span>3. Customer &amp; point of contact</span>
-            <button type="button" className="hd-linkbtn" onClick={resetToProfile}>Reset to my profile</button></div>
-          {staffForm ? (
-            <label className="hd-f"><span className="hd-lab">Select customer account</span>
-              <select value={f.customer_id || user?.id || ''} onChange={(e) => pickEmployee(e.target.value)}>
-                {employees.map((p) => <option key={p.id} value={p.id}>{p.full_name}{p.id === user?.id ? ' (me)' : ''}</option>)}
-              </select>
-            </label>
-          ) : (
-            <label className="hd-f"><span className="hd-lab">Select customer account</span>
-              <input value={user?.full_name ?? ''} readOnly aria-readonly="true" />
-            </label>
-          )}
-          <div className="hd-two">
-            <label className="hd-f"><span className="hd-lab">Customer name</span>
-              <input value={f.customer_name} maxLength={200} onChange={(e) => set({ customer_name: e.target.value })} /></label>
-            <label className="hd-f"><span className="hd-lab">Contact name</span>
-              <input value={f.contact_name} maxLength={160} onChange={(e) => set({ contact_name: e.target.value })} /></label>
-            <label className="hd-f"><span className="hd-lab">Contact number</span>
-              <input value={f.contact_phone} maxLength={40} inputMode="tel" onChange={(e) => set({ contact_phone: e.target.value })} /></label>
-            <label className="hd-f"><span className="hd-lab">Contact email</span>
-              <input type="email" value={f.contact_email} maxLength={200} onChange={(e) => set({ contact_email: e.target.value })} /></label>
-          </div>
-
-          <div className="hd-loc">
-            <button type="button" className="hd-loc-head" aria-expanded={locOpen} onClick={() => setLocOpen((v) => !v)}>
-              <b>4. Service location</b>
-              {!locOpen && place && <span>- {place}</span>}
-              <i aria-hidden>{locOpen ? '\u25B4' : '\u25BE'}</i>
-            </button>
-            {locOpen && (
-              <div className="hd-loc-body">
-                <label className="hd-f"><span className="hd-lab">Address</span>
-                  <input value={f.address} maxLength={2000} onChange={(e) => set({ address: e.target.value })} /></label>
-                <div className="hd-three">
-                  <label className="hd-f"><span className="hd-lab">City</span>
-                    <input value={f.city} maxLength={120} onChange={(e) => set({ city: e.target.value })} /></label>
-                  <label className="hd-f"><span className="hd-lab">State</span>
-                    <input value={f.state} maxLength={120} onChange={(e) => set({ state: e.target.value })} /></label>
-                  <label className="hd-f"><span className="hd-lab">Pincode</span>
-                    <input value={f.pincode} maxLength={6} inputMode="numeric" placeholder="6-digit pincode" onChange={(e) => set({ pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })} /></label>
-                </div>
-              </div>
-            )}
+          <div className="hd-two hd-flat">
+            {fields.orderOf('incident').map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)}
           </div>
 
           <div className="hd-create-foot">
             <button type="button" className="hd-linkbtn" onClick={() => setF({ ...blank, incident_on: nowLocal(), ...mine })}>Reset</button>
-            <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-            <button className="btn btn-primary" disabled={busy || !f.problem.trim()}>{busy ? 'Creating...' : 'Create incident'}</button>
+            <button type="button" className="btn" onClick={onCancel}>Close</button>
+            <button className="btn btn-primary" disabled={busy || (rq('problem') && !f.problem.trim())}>{busy ? 'Submitting...' : 'Submit'}</button>
           </div>
         </div>
 
-        <aside className="hd-create-side">
+        {!compact && <aside className="hd-create-side">
           <div className="hd-lab hd-live">Ticket preview <em>Live</em></div>
           <div className="hd-pv">
             <div className="hd-pv-top"><code>{nextId}</code><span className={`hd-pv-p hd-pc-${pickedP}`}><i aria-hidden />{PRIORITY_P[pickedP]}</span></div>
@@ -732,7 +839,7 @@ function RaiseTicket({
             </div>
             {place && <div className="hd-pv-loc">{place}{f.pincode ? ` - ${f.pincode}` : ''}</div>}
           </div>
-        </aside>
+        </aside>}
       </div>
     </form>
   )
@@ -743,11 +850,9 @@ function RaiseTicket({
 function MyTicket({
   ticketId,
   onChanged,
-  onClose,
 }: {
   ticketId: string
   onChanged: () => void
-  onClose: () => void
 }) {
   const detail = useQuery<TicketDetail>(`hd-ticket:${ticketId}`, () =>
     api.get<TicketDetail>(`/helpdesk/tickets/${ticketId}`),
@@ -789,9 +894,6 @@ function MyTicket({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
           <TicketStatusPill value={ticket.status} />
-          <button className="btn btn-sm" onClick={onClose}>
-            Close panel
-          </button>
         </div>
       </div>
 

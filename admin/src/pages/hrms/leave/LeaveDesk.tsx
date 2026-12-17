@@ -9,7 +9,7 @@ import { useQuery } from '../../../lib/useQuery'
 import { canAdminister, useAuth } from '../../../lib/auth'
 import { todayISO } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
-import { IconCalendar, IconCheck, IconClose, IconClock, IconPlus, IconReturn } from '../../../components/Icons'
+import { IconCalendar, IconCheck, IconChevronRight, IconClose, IconClock, IconPlus, IconReturn } from '../../../components/Icons'
 import { RowMenu } from '../../../components/RowMenu'
 import { Dialog } from '../../crm/parts'
 import { errorText } from './MyLeave'
@@ -272,14 +272,44 @@ function CalendarTab({ mine }: { mine: boolean }) {
   const last = new Date(year, month, 0).getDate()
   const people = Array.from(new Map(items.map((i) => [i.user_id, i.name])).entries())
   const iso = (d: number) => `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  const today = todayISO()
+  const shift = (by: number) => {
+    const d = new Date(year, month - 1 + by, 1)
+    setYear(d.getFullYear())
+    setMonth(d.getMonth() + 1)
+  }
+  const onThisMonth = year === now.getFullYear() && month === now.getMonth() + 1
+  /* One swatch per leave type actually on the calendar, in its own colour. */
+  const types = Array.from(new Map(items.map((i) => [i.leave_type, i.color])).entries())
+  const firstDay = iso(1)
+  const lastDay = iso(last)
+  /** Days of leave this person has in the month, half days counted as a half. */
+  const daysFor = (uid: string) => {
+    let n = 0
+    for (let d = 1; d <= last; d += 1) {
+      const day = iso(d)
+      const hit = items.find((x) => x.user_id === uid && x.start_date <= day && x.end_date >= day)
+      if (hit) n += hit.is_half_day ? 0.5 : 1
+    }
+    return n
+  }
 
   return (
-    <section className="card ld-card">
+    <section className="card ld-card ld-calcard">
       <div className="ld-bar">
         {mine ? <span /> : <select value={dept} onChange={(e) => setDept(e.target.value)}><option value="">All departments</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>}
-        <div className="ld-bar-right">
-          <select value={month} onChange={(e) => setMonth(Number(e.target.value))}>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select>
-          <select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[year - 2, year - 1, year, year + 1, year + 2].map((y) => <option key={y}>{y}</option>)}</select>
+        <div className="ld-bar-right ld-nav">
+          <button type="button" className="ld-nav-btn" onClick={() => shift(-1)} aria-label="Previous month" title="Previous month">
+            <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><IconChevronRight size={16} /></span>
+          </button>
+          <select value={month} onChange={(e) => setMonth(Number(e.target.value))} aria-label="Month">{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select>
+          <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Year">{[year - 2, year - 1, year, year + 1, year + 2].map((y) => <option key={y}>{y}</option>)}</select>
+          <button type="button" className="ld-nav-btn" onClick={() => shift(1)} aria-label="Next month" title="Next month">
+            <IconChevronRight size={16} />
+          </button>
+          <button type="button" className="btn ld-today-btn" onClick={() => { setYear(now.getFullYear()); setMonth(now.getMonth() + 1) }} disabled={onThisMonth}>
+            Today
+          </button>
         </div>
       </div>
       {q.error ? <ErrorNote>{errorText(q.error)}</ErrorNote> : !q.data ? <Loading /> : people.length === 0 ? (
@@ -289,7 +319,7 @@ function CalendarTab({ mine }: { mine: boolean }) {
           <table className="ld-cal">
             <thead><tr><th>Employee</th>{Array.from({ length: last }, (_, i) => {
               const dow = new Date(year, month - 1, i + 1).getDay()
-              const isToday = iso(i + 1) === todayISO()
+              const isToday = iso(i + 1) === today
               return (
                 <th key={i} className={`ld-d ld-dh${dow === 0 || dow === 6 ? ' ld-wk' : ''}${isToday ? ' ld-today' : ''}`}>
                   <span className="ld-dow">{'SMTWTFS'[dow]}</span>
@@ -298,22 +328,49 @@ function CalendarTab({ mine }: { mine: boolean }) {
               )
             })}</tr></thead>
             <tbody>
-              {people.map(([uid, name]) => (
-                <tr key={uid}>
-                  <td><span className="ld-who"><span className="ld-av">{name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>{name}</span></td>
-                  {Array.from({ length: last }, (_, i) => {
-                    const day = iso(i + 1)
-                    const dow = new Date(year, month - 1, i + 1).getDay()
-                    const hit = items.find((x) => x.user_id === uid && x.start_date <= day && x.end_date >= day)
-                    return <td key={i} className={`ld-d${dow === 0 || dow === 6 ? ' ld-wk' : ''}${hit ? (hit.status === 'pending' ? ' ld-pend' : ' ld-on') : ''}`} style={hit ? { ['--c' as string]: hit.color } : undefined} title={hit ? `${hit.leave_type}${hit.status === 'pending' ? ' (awaiting)' : ''}` : undefined} />
-                  })}
-                </tr>
-              ))}
+              {people.map(([uid, name]) => {
+                const total = daysFor(uid)
+                return (
+                  <tr key={uid}>
+                    <td>
+                      <span className="ld-who">
+                        <span className="ld-av">{name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
+                        <span className="ld-who-name">{name}</span>
+                        <span className="ld-who-count" title="Days of leave this month">{total}d</span>
+                      </span>
+                    </td>
+                    {Array.from({ length: last }, (_, i) => {
+                      const day = iso(i + 1)
+                      const dow = new Date(year, month - 1, i + 1).getDay()
+                      const hit = items.find((x) => x.user_id === uid && x.start_date <= day && x.end_date >= day)
+                      /* Round the ends of a run so a multi-day leave reads as one bar, not a row of tiles. */
+                      const starts = hit && (hit.start_date === day || day === firstDay)
+                      const ends = hit && (hit.end_date === day || day === lastDay)
+                      return (
+                        <td key={i} className={`ld-d${dow === 0 || dow === 6 ? ' ld-wk' : ''}${day === today ? ' ld-today' : ''}`}
+                            title={hit ? `${hit.leave_type}${hit.is_half_day ? ' · half day' : ''}${hit.status === 'pending' ? ' · awaiting approval' : ''}` : undefined}>
+                          {hit && (
+                            <span className={`ld-pill${hit.status === 'pending' ? ' is-pend' : ''}${starts ? ' is-s' : ''}${ends ? ' is-e' : ''}${hit.is_half_day ? ' is-half' : ''}`}
+                                  style={{ ['--c' as string]: hit.color }} />
+                          )}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
       )}
-      <div className="ld-legend"><span className="ld-key ld-on" /> Approved <span className="ld-key ld-pend" /> Awaiting approval <span className="muted-sm">Colours are the leave type’s own.</span></div>
+      <div className="ld-legend">
+        <span className="ld-lg"><span className="ld-pill is-s is-e ld-lg-sw" /> Approved</span>
+        <span className="ld-lg"><span className="ld-pill is-s is-e is-pend ld-lg-sw" /> Awaiting approval</span>
+        {types.length > 0 && <span className="ld-lg-sep" aria-hidden />}
+        {types.map(([type, color]) => (
+          <span key={type} className="ld-lg"><i className="ld-lg-dot" style={{ background: color }} />{type}</span>
+        ))}
+      </div>
     </section>
   )
 }

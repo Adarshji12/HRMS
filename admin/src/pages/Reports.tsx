@@ -118,22 +118,6 @@ export default function Reports() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Reports</h1>
-          <p className="page-sub">
-            {data ? data.description : 'Choose a report, set the range, export what you need.'}
-          </p>
-        </div>
-        <div className="head-actions">
-          <ExportButton
-            href={`/reports/${selected}/export.csv?${query}`}
-            filename={`${selected}-report-${range.start}-to-${range.end}.csv`}
-            disabled={!data || data.row_count === 0}
-          />
-        </div>
-      </div>
-
       <div className="rp-layout">
         <aside className="rp-picker">
           {groups.map(([group, entries]) => (
@@ -154,7 +138,8 @@ export default function Reports() {
         </aside>
 
         <div style={{ minWidth: 0 }}>
-          <div className="filter-row">
+          <div className="ts-toolbar rp-toolbar">
+            <div className="ts-tools-left">
             <DatePresets value={range} onChange={setRange} />
             {/* "All employees" means one person when an employee is looking,
                 so the chooser is hidden rather than shown with a single entry.
@@ -188,13 +173,19 @@ export default function Reports() {
               placeholder="Filter rows…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              style={{ minWidth: 160 }}
+              className="rp-search"
+            />
+            </div>
+            <ExportButton
+              href={`/reports/${selected}/export.csv?${query}`}
+              filename={`${selected}-report-${range.start}-to-${range.end}.csv`}
+              disabled={!data || data.row_count === 0}
             />
           </div>
 
           {error && <ErrorNote>{error}</ErrorNote>}
 
-          <section className={`card ${refetching ? 'refetching' : ''}`}>
+          <section className={`card rp-card ${refetching ? 'refetching' : ''}`}>
             <div className="card-head">
               <h2 className="card-title">{data?.title ?? 'Report'}</h2>
               <span className="card-note">

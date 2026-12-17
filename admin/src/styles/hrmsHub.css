@@ -132,3 +132,46 @@
 @media (min-width: 1440px) { .hh-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .hh-stat b { white-space: nowrap; }
 @media (min-width: 641px) and (max-width: 1439px) { .hh-stat > div { overflow: hidden; } .hh-stat span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hh-stat b + span { display: inline-block; max-width: 100%; vertical-align: baseline; } }
+
+/* ---------------------------------------------- lean (v3) --- */
+/* No blurb, no module count, no card descriptions: a title and the group tabs
+   in one line, the four figures, then the modules as tidy tiles. */
+@media (min-width: 641px) {
+  .hh { gap: 14px; }
+  .hh-head { padding-bottom: 0; border-bottom: 0; gap: 12px; }
+  .hh-logo { width: 38px; height: 38px; border-radius: 10px; }
+  .hh-title h1 { font-size: 20px; }
+  .hh-tabs { height: 36px; }
+  .hh-stats { gap: 12px; }
+  .hh-stat { padding: 14px 16px; border-radius: 12px; }
+  .hh-stat small { font-size: 12px; margin-bottom: 4px; }
+  .hh-stat b { font-size: 22px; }
+}
+.hh-panel { background: none; border: 0; box-shadow: none; overflow: visible; }
+.hh-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.hh-card {
+  margin: 0; min-height: 64px; padding: 12px 14px; gap: 12px; align-items: center;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm);
+  transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.hh-card:hover { background: var(--surface-1); border-color: color-mix(in srgb, var(--brand) 40%, var(--border)); box-shadow: var(--shadow-md, var(--shadow-sm)); transform: translateY(-1px); }
+.hh-card .hh-ic { width: 38px; height: 38px; border-radius: 10px; }
+.hh-card-body { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.hh-card h3 { font-size: 14px; font-weight: 650; }
+.hh-card .hh-chip { margin: 0; }
+
+/* ---------------------------------------------- fill the width (v4) --- */
+/* Same side gutters as every other page (the panel already pads the content),
+   and the module tiles share the row out between them, so a short last row
+   stretches to the edge instead of leaving an empty slot. */
+@media (min-width: 641px) {
+  .hh { max-width: none; padding-left: 0; padding-right: 0; padding-top: 0; }
+}
+.hh-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+.hh-grid > .hh-card { flex: 1 1 calc(25% - 9px); min-width: 240px; min-height: 72px; }
+@media (max-width: 1100px) { .hh-grid > .hh-card { flex-basis: calc(50% - 6px); } }
+@media (max-width: 640px) { .hh-grid > .hh-card { flex-basis: 100%; min-width: 0; } }
+/* Title on top, the figure under it, on every tile alike. */
+.hh-card-body { display: grid; gap: 5px; justify-items: start; align-content: center; }
+.hh-card .hh-chip { margin: 0; padding: 2px 9px; font-size: 11.5px; }
+.hh-card .hh-chip b { font-size: 12px; }

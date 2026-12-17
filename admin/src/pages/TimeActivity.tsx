@@ -66,32 +66,23 @@ export default function TimeActivity() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Time &amp; Activity</h1>
-          <p className="page-sub">
-            Working time, active and idle split, and the timeline of what was on screen.
-          </p>
+      <div className="ts-toolbar">
+        <div className="ts-tools-left">
+          <DatePresets value={range} onChange={(next) => setRange(next)} singleDay />
+          {subject && (
+            <button className="btn btn-sm" onClick={() => setSubject('')}>
+              ← Back to everyone
+            </button>
+          )}
         </div>
-        <div className="head-actions">
-          <ExportButton
-            href={`/admin/reports/export.csv?start=${range.end}&end=${range.end}${
-              subject ? `&user_id=${subject}` : ''
-            }`}
-            filename={`time-activity-${range.end}.csv`}
-            label="Export day"
-            disabled={!dashboard.data || dashboard.data.totals.tracked_s === 0}
-          />
-        </div>
-      </div>
-
-      <div className="filter-row">
-        <DatePresets value={range} onChange={(next) => setRange(next)} singleDay />
-        {subject && (
-          <button className="btn btn-sm" onClick={() => setSubject('')}>
-            ← Back to everyone
-          </button>
-        )}
+        <ExportButton
+          href={`/admin/reports/export.csv?start=${range.end}&end=${range.end}${
+            subject ? `&user_id=${subject}` : ''
+          }`}
+          filename={`time-activity-${range.end}.csv`}
+          label="Export day"
+          disabled={!dashboard.data || dashboard.data.totals.tracked_s === 0}
+        />
       </div>
 
       {subject ? (

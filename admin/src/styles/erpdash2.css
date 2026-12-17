@@ -87,3 +87,26 @@
 .es-card .crm-form { padding: 0; gap: 10px 14px; }
 .es-card .es-head { padding: 0 0 8px; margin: 0 0 8px; }
 .es-card { padding: 14px 16px; }
+
+/* ERP settings — tabs and quick links on one row, two even columns of cards */
+.erps-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.erps-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.erps-links a {
+  display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface-1); color: var(--brand); font-size: 12.5px; font-weight: 600; text-decoration: none;
+}
+.erps-links a:hover { background: var(--surface-hover); }
+.erps-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+@media (max-width: 1000px) { .erps-grid { grid-template-columns: 1fr; } }
+.card.erps-card { margin: 0; padding: 0 0 16px; border-radius: 16px; overflow: hidden; }
+.erps-card > .crm-form, .erps-card > .crm-check, .erps-card > .erp-banks { padding: 0 20px; }
+.erps-head { margin: 0 0 14px; padding: 14px 20px; font-size: 14.5px; font-weight: 700; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.erps-card > .erp-banks { padding: 0; }
+.erps-card .erp-banks-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 0 14px; padding: 9px 20px; min-height: 49px; border-bottom: 1px solid var(--border); background: var(--surface-2);
+}
+.erps-card .erp-banks-head h3 { margin: 0; font-size: 14.5px; font-weight: 700; }
+.erps-card .erp-banks > :not(.erp-banks-head) { margin-left: 20px; margin-right: 20px; }
+.erps-empty { margin: 0; font-size: 13px; }
+.erps-card > .erp-banks { margin: 0 !important; border-top: 0 !important; padding-top: 0 !important; }

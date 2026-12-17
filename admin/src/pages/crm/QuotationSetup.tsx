@@ -20,7 +20,6 @@ import {
   IconAlert,
   IconBuilding,
   IconCard,
-  IconInfo,
   IconMail,
   IconPanel,
   IconSheet,
@@ -142,13 +141,7 @@ export default function QuotationSetupPanel() {
   return (
     <div className="qs">
       <div className="qs-bar">
-        <p className="qs-note">
-          <IconInfo size={15} />
-          <span>
-            These details are copied onto each quotation as it is created — changes here affect{' '}
-            <strong>new</strong> quotations only.
-          </span>
-        </p>
+        <span className="qs-bar-space" />
         {saved && <span className="crm-state crm-state-good">Saved</span>}
         {dirty && (
           <button type="button" className="link-btn" onClick={() => setDraft(original)}>
@@ -165,10 +158,9 @@ export default function QuotationSetupPanel() {
             badge={<span className="qs-active">Active: {original.setup.style === 'detailed' ? 'Detailed / Proposal' : 'Simple'}</span>}>
         <div className="qs-styles" role="radiogroup" aria-label="Quotation style">
           {([
-            ['simple', 'Simple', '1 page', 'Items, totals, terms and payment details on one clean page.'],
-            ['detailed', 'Detailed / Proposal', 'Multi-page',
-              'A multi-page B2B proposal: coloured letterhead from your company details, covering letter, bordered price table with HSN, then terms and bank details.'],
-          ] as const).map(([key, title, pages, body]) => (
+            ['simple', 'Simple', '1 page'],
+            ['detailed', 'Detailed / Proposal', 'Multi-page'],
+          ] as const).map(([key, title, pages]) => (
             <button
               key={key}
               type="button"
@@ -180,7 +172,6 @@ export default function QuotationSetupPanel() {
               <span className="qs-radio" aria-hidden />
               <span className="qs-style-text">
                 <strong>{title} <em className="qs-tag">{pages}</em></strong>
-                <span>{body}</span>
               </span>
               <span className={`qs-thumb is-${key}`} aria-hidden><i /><i /><i /></span>
             </button>
@@ -188,8 +179,7 @@ export default function QuotationSetupPanel() {
         </div>
         {setup.style !== original.setup.style && (
           <p className="qs-switch-note">
-            <IconAlert size={14} /> Save to switch. Quotations already raised keep the details they were
-            created with.
+            <IconAlert size={14} /> Save to switch.
           </p>
         )}
       </Card>
@@ -208,7 +198,6 @@ export default function QuotationSetupPanel() {
             </button>
           ))}
         </nav>
-        <span className="qs-caption">Configured values automatically populate new PDF &amp; web quotations</span>
         </div>
       )}
 
@@ -217,8 +206,7 @@ export default function QuotationSetupPanel() {
 
       {showing === 'basics' && <div className="qs-columns">
         <div className="qs-column">
-          <Card icon={<IconBuilding size={16} />} title="Company details"
-                hint="The letterhead printed at the top of every quotation.">
+          <Card icon={<IconBuilding size={16} />} title="Company details">
             <div className="crm-grid-2">
               <Field label="Company name">
                 <input value={setup.company_name ?? ''} placeholder="Your company's registered name"
@@ -236,8 +224,7 @@ export default function QuotationSetupPanel() {
                 <input value={setup.website ?? ''} placeholder="www.company.com"
                        onChange={(e) => set({ website: e.target.value })} />
               </Field>
-              <Field label="GSTIN" aside={gstState(setup.gstin) && <span className="qs-state">{gstState(setup.gstin)}</span>}
-                     hint="Its first two digits set your GST state. Blank uses the state in Company profile.">
+              <Field label="GSTIN" aside={gstState(setup.gstin) && <span className="qs-state">{gstState(setup.gstin)}</span>}>
                 <input className="qs-mono" value={setup.gstin ?? ''} placeholder="22AAAAA0000A1Z5" maxLength={15}
                        onChange={(e) => set({ gstin: e.target.value.toUpperCase() })} />
               </Field>
@@ -246,27 +233,24 @@ export default function QuotationSetupPanel() {
                           onChange={(e) => set({ address: e.target.value })} />
               </Field>
             </div>
-            <ImageField kind="logo" label="Logo" hint="PNG or JPG, under 2 MB."
+            <ImageField kind="logo" label="Logo"
                         present={settings.data.quotation_setup.has_logo ?? false} version={version} onChange={afterImage} />
           </Card>
 
-          <Card icon={<span className="qs-hash" aria-hidden>#</span>} title="Numbering & defaults"
-                hint="Numbers run in sequence and restart each period. A deleted quotation never gives its number back.">
+          <Card icon={<span className="qs-hash" aria-hidden>#</span>} title="Numbering & defaults">
             <div className="crm-grid-2">
               <Field label="Prefix">
                 <input className="qs-mono" placeholder="QT" value={draft.quotation_prefix} maxLength={12}
                        onChange={(e) => setTop({ quotation_prefix: e.target.value })} />
               </Field>
-              <Field label="Next number looks like"
-                     hint={numberingEdited ? 'The exact number shows after saving.' : undefined}>
+              <Field label="Next number looks like">
                 <span className="qs-affixed">
                   <input className="qs-mono" value={preview} readOnly tabIndex={-1} />
                   <span className="qs-affix qs-affix-tag" aria-hidden>Preview</span>
                 </span>
               </Field>
               <div className="crm-form-wide">
-                <Field label="Number format (optional)"
-                       hint="Blank keeps PREFIX-YEAR-0001. {FY} is the financial year and restarts the count every April.">
+                <Field label="Number format (optional)">
                   <input className="qs-mono" value={setup.number_format ?? ''} maxLength={40}
                          placeholder="{PREFIX}/{FY}/{SEQ}"
                          onChange={(e) => set({ number_format: e.target.value })} />
@@ -280,14 +264,14 @@ export default function QuotationSetupPanel() {
                   ))}
                 </div>
               </div>
-              <Field label="Valid for (days)" hint="Sets the Valid until date on a new quotation.">
+              <Field label="Valid for (days)">
                 <span className="qs-affixed">
                   <input className="qs-mono" placeholder="15" type="number" min={1} max={365} value={draft.quotation_validity_days}
                          onChange={(e) => setTop({ quotation_validity_days: Number(e.target.value) })} />
                   <span className="qs-affix" aria-hidden>days</span>
                 </span>
               </Field>
-              <Field label="Default GST %" hint="Used when a product carries no rate of its own.">
+              <Field label="Default GST %">
                 <span className="qs-affixed">
                   <input className="qs-mono" placeholder="18" type="number" min={0} max={28} step="0.01" value={setup.default_gst}
                          onChange={(e) => set({ default_gst: e.target.value })} />
@@ -299,9 +283,8 @@ export default function QuotationSetupPanel() {
         </div>
 
         <div className="qs-column">
-          <Card icon={<IconCard size={16} />} title="Payment details"
-                hint="How the customer pays. Each block is printed only when it is switched on.">
-            <Toggle label="Bank transfer" hint="Account and IFSC, printed under the totals."
+          <Card icon={<IconCard size={16} />} title="Payment details">
+            <Toggle label="Bank transfer"
                     on={setup.bank_enabled} onChange={(on) => set({ bank_enabled: on })}>
               <div className="crm-grid-2">
                 <Field label="Bank name">
@@ -323,7 +306,7 @@ export default function QuotationSetupPanel() {
                 </Field>
               </div>
             </Toggle>
-            <Toggle label="UPI" hint="A QR code is made from the UPI ID and the quotation total — nothing to upload."
+            <Toggle label="UPI"
                     on={setup.upi_enabled} onChange={(on) => set({ upi_enabled: on })}>
               <div className="crm-grid-2">
                 <Field label="UPI ID">
@@ -337,15 +320,14 @@ export default function QuotationSetupPanel() {
             </Toggle>
           </Card>
 
-          <Card icon={<IconStar size={16} />} title="Terms, footer & stamp"
-                hint="Written once and carried onto every new quotation, where it can still be edited for that one document.">
+          <Card icon={<IconStar size={16} />} title="Terms, footer & stamp">
             <Field label="Terms & conditions" aside={<span className="qs-count">{clauseCount(draft.quotation_terms)} {clauseCount(draft.quotation_terms) === 1 ? 'clause' : 'clauses'}</span>}>
               <textarea rows={4} value={draft.quotation_terms}
                         placeholder={'1. Prices are valid until the date stated above.\n2. 50% advance, balance before delivery.\n3. Taxes as applicable.'}
                         onChange={(e) => setTop({ quotation_terms: e.target.value })} />
             </Field>
             <div className="crm-grid-2">
-              <Field label="Footer message" hint="Printed above the signature.">
+              <Field label="Footer message">
                 <textarea rows={2} value={setup.footer ?? ''}
                           placeholder="Thank you for your interest. We look forward to working with you."
                           onChange={(e) => set({ footer: e.target.value })} />
@@ -356,7 +338,7 @@ export default function QuotationSetupPanel() {
               </Field>
             </div>
             <ImageField kind="stamp" label="Company stamp"
-                        hint="Printed over the signature line. A transparent PNG looks like the real stamp — a JPG brings its white box with it."
+                       
                         present={settings.data.quotation_setup.has_stamp ?? false} version={version} onChange={afterImage} />
           </Card>
         </div>
@@ -378,10 +360,9 @@ function LetterheadPanel({ setup, set }: { setup: QuotationSetup; set: SetFn }) 
   ].filter(Boolean).join('  ·  ')
   return (
     <div className="qs-columns">
-      <Card icon={<IconPanel size={16} />} title="Letterhead"
-            hint="The band across the top of every page of the proposal.">
+      <Card icon={<IconPanel size={16} />} title="Letterhead">
         <div className="crm-grid-2">
-          <Field label="Accent colour" hint="The band, headings and table borders.">
+          <Field label="Accent colour">
             <span className="qs-color">
               <input type="color" value={setup.accent_color}
                      onChange={(e) => set({ accent_color: e.target.value })} aria-label="Accent colour" />
@@ -397,12 +378,12 @@ function LetterheadPanel({ setup, set }: { setup: QuotationSetup; set: SetFn }) 
             </select>
           </Field>
           <div className="crm-form-wide">
-            <Field label="Tagline" hint="One line under the company name.">
+            <Field label="Tagline">
               <input value={setup.tagline ?? ''} maxLength={160} placeholder="What your company does, in a line"
                      onChange={(e) => set({ tagline: e.target.value })} />
             </Field>
           </div>
-          <Field label="CIN" hint="Company Identification Number, 21 characters.">
+          <Field label="CIN">
             <input value={setup.cin ?? ''} maxLength={21} placeholder="U72200MH2020PTC123456"
                    onChange={(e) => set({ cin: e.target.value.toUpperCase() })} />
           </Field>
@@ -418,7 +399,7 @@ function LetterheadPanel({ setup, set }: { setup: QuotationSetup; set: SetFn }) 
         </label>
       </Card>
 
-      <Card icon={<IconSheet size={16} />} title="Preview" hint="From the details on Basics. The logo prints where the mark is.">
+      <Card icon={<IconSheet size={16} />} title="Preview">
         <div className={`qs-letterhead is-${setup.letterhead_align}`} style={{ ['--qs-accent' as string]: setup.accent_color }}>
           <div className="qs-lh-band">
             <span className="qs-lh-mark" aria-hidden>{(setup.company_name ?? 'C').slice(0, 1).toUpperCase()}</span>
@@ -443,8 +424,7 @@ function LetterheadPanel({ setup, set }: { setup: QuotationSetup; set: SetFn }) 
 function LetterPanel({ setup, set }: { setup: QuotationSetup; set: SetFn }) {
   return (
     <div className="qs-columns">
-      <Card icon={<IconMail size={16} />} title="Covering letter"
-            hint="The first page of the proposal, addressed to the customer.">
+      <Card icon={<IconMail size={16} />} title="Covering letter">
         <p className="qs-tokens">
           Fill-ins:{' '}
           {LETTER_TOKENS.map((token) => <code key={token}>{token}</code>)}
@@ -463,14 +443,13 @@ function LetterPanel({ setup, set }: { setup: QuotationSetup; set: SetFn }) {
                     placeholder={'Thank you for the opportunity to propose our services. Based on our discussion, we are pleased to share the scope and pricing below.\n\nWe look forward to working with you.'}
                     onChange={(e) => set({ letter_body: e.target.value })} />
         </Field>
-        <Field label="Closing" hint="The signatory and stamp from Basics print under it.">
+        <Field label="Closing">
           <input value={setup.letter_closing ?? ''} maxLength={120} placeholder="Warm regards,"
                  onChange={(e) => set({ letter_closing: e.target.value })} />
         </Field>
       </Card>
 
-      <Card icon={<IconStar size={16} />} title="Proposal terms"
-            hint="Each prints as its own section after the price table. The general terms on Basics still print too.">
+      <Card icon={<IconStar size={16} />} title="Proposal terms">
         <Field label="Payment terms">
           <textarea rows={3} value={setup.payment_terms ?? ''}
                     placeholder="50% advance with the order, balance before delivery."
@@ -491,14 +470,13 @@ function LetterPanel({ setup, set }: { setup: QuotationSetup; set: SetFn }) {
   )
 }
 
-function Card({ icon, title, hint, badge, children }: { icon: ReactNode; title: string; hint?: string; badge?: ReactNode; children: ReactNode }) {
+function Card({ icon, title, badge, children }: { icon: ReactNode; title: string; badge?: ReactNode; children: ReactNode }) {
   return (
     <section className="card qs-card">
       <div className="qs-card-head">
         <span className="qs-card-icon" aria-hidden>{icon}</span>
         <div className="qs-card-titles">
           <h2>{title}</h2>
-          {hint && <p className="qs-card-hint">{hint}</p>}
         </div>
         {badge}
       </div>
@@ -528,15 +506,14 @@ function gstState(gstin: string | null | undefined): string | null {
   return GST_STATES[code] ? `${code} · ${GST_STATES[code]}` : null
 }
 
-function Toggle({ label, hint, on, onChange, children }: {
-  label: string; hint: string; on: boolean; onChange: (on: boolean) => void; children: ReactNode
+function Toggle({ label, on, onChange, children }: {
+  label: string; on: boolean; onChange: (on: boolean) => void; children: ReactNode
 }) {
   return (
     <div className={`qs-toggle${on ? ' is-on' : ''}`}>
       <div className="qs-toggle-head">
         <span>
           <strong>{label}</strong>
-          <span>{hint}</span>
         </span>
         <button type="button" role="switch" aria-checked={on} aria-label={label}
                 className="qs-switch" onClick={() => onChange(!on)}>
@@ -549,8 +526,8 @@ function Toggle({ label, hint, on, onChange, children }: {
 }
 
 /** Shows the stored image and replaces or removes it on the spot. */
-function ImageField({ kind, label, hint, present, version, onChange }: {
-  kind: 'logo' | 'stamp'; label: string; hint: string; present: boolean
+function ImageField({ kind, label, present, version, onChange }: {
+  kind: 'logo' | 'stamp'; label: string; present: boolean
   version: string | null | undefined; onChange: () => void
 }) {
   const [src, setSrc] = useState<string | null>(null)
@@ -623,7 +600,6 @@ function ImageField({ kind, label, hint, present, version, onChange }: {
           </button>
         )}
       </div>
-      <span className="crm-field-hint">{hint}</span>
       {failure && <ErrorNote>{failure}</ErrorNote>}
     </div>
   )

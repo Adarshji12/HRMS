@@ -348,14 +348,11 @@ export default function MyLeave() {
         </section>
       ) : (
         <>
-          <div className="lv-toolbar">
-            <button className="btn btn-primary" onClick={() => { setApplying(true); setNotice(null) }}>New application</button>
-          </div>
           <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
             <StatTile
               label="Available to apply for"
               value={days(availablePaid)}
-              meta="across paid types, after pending"
+              meta="paid types"
             />
             <StatTile
               label="Awaiting a decision"
@@ -365,7 +362,7 @@ export default function MyLeave() {
                   ? `holding ${dayLabel(
                       pending.reduce((s, a) => s + a.duration_milli_days, 0),
                     )}`
-                  : 'nothing pending'
+                  : undefined
               }
             />
             <StatTile
@@ -374,7 +371,7 @@ export default function MyLeave() {
               meta={
                 approvedAhead.length
                   ? `next: ${rangeLabel(approvedAhead[approvedAhead.length - 1].start_date, approvedAhead[approvedAhead.length - 1].end_date)}`
-                  : 'nothing booked'
+                  : undefined
               }
             />
           </div>
@@ -385,9 +382,13 @@ export default function MyLeave() {
               {/* The comp-off balance carries the sentinel year 0 — it is not
                   year-scoped — so the policy year is the largest one present,
                   never simply the first row's. */}
-              <span className="card-note">
-                {policyYear > 0 ? `Policy year ${policyYear}` : ''}
-              </span>
+              {/* The one action on the page sits on the card it draws from, not on a row of its own. */}
+              <div className="lv-head-right">
+                {policyYear > 0 && <span className="card-note">Policy year {policyYear}</span>}
+                <button className="btn btn-primary btn-sm lv-new" onClick={() => { setApplying(true); setNotice(null) }}>
+                  + New application
+                </button>
+              </div>
             </div>
             <div className={`lv-balances${balances.refetching ? ' refetching' : ''}`}>
               {balances.data.map((balance) => (
@@ -443,7 +444,7 @@ function BalanceCard({ balance, leaveType }: { balance: LeaveBalance; leaveType:
         <span className={`lv-bal-value${balance.available_milli_days <= 0 ? ' lv-bal-none' : ''}`}>
           {days(balance.available_milli_days)}
         </span>
-        <span className="lv-bal-unit">available to apply for</span>
+        <span className="lv-bal-unit">available</span>
       </div>
 
       {/* Against everything granted this year, not against the balance — a bar
@@ -456,7 +457,7 @@ function BalanceCard({ balance, leaveType }: { balance: LeaveBalance; leaveType:
           {balance.pending_milli_days > 0 && ` · ${days(balance.pending_milli_days)} pending`}
         </span>
         <button className="link-btn" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-          {open ? 'Hide the working' : 'Why this number?'}
+          {open ? 'Hide details' : 'Details'}
         </button>
       </div>
 
@@ -584,8 +585,7 @@ function History({
         <Loading />
       ) : applications.length === 0 ? (
         <Empty>
-          You have not applied for any leave yet. Applications you file stay here for good —
-          approved, rejected and withdrawn alike.
+          No leave applications yet.
         </Empty>
       ) : rows.length === 0 ? (
         <Empty>Nothing with that status.</Empty>

@@ -146,15 +146,6 @@ export default function Settings() {
 
   return (
     <div className={changed.length > 0 ? 'has-savebar' : undefined}>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Tracking policy</h1>
-          <p className="page-sub">
-            Applies to every agent. Picked up on the next heartbeat, with no redeploy.
-          </p>
-        </div>
-      </div>
-
       <Tabs
         label="Policy sections"
         items={[
@@ -240,6 +231,7 @@ export default function Settings() {
             </Row>
 
             <Row title="Quality" desc="JPEG quality, 20–95. Lower saves bandwidth and storage.">
+              <span className="set-inline">
               <input placeholder="70"
                 type="number"
                 min={20}
@@ -249,6 +241,8 @@ export default function Settings() {
                 onChange={(e) => set('screenshot_quality', Number(e.target.value))}
                 className="set-input-sm"
               />
+                <span className="set-unit" aria-hidden />
+              </span>
             </Row>
 
             <Row title="Maximum width" desc="Captures are downscaled to this before storage.">

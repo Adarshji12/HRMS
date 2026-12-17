@@ -21,6 +21,7 @@ import {
 } from './assetLib'
 import { permits } from './Assets'
 import { Dialog } from '../../crm/parts'
+import { PanelAction } from '../../../components/ModulePanel'
 
 type View = 'employee' | 'category' | 'stock'
 
@@ -107,9 +108,6 @@ export default function AssetReport() {
   if (assets.error) return <ErrorNote>{errorText(assets.error, 'Could not load the report')}</ErrorNote>
   if (assets.loading && !assets.data) return <Loading />
 
-  const assignedCount = all.filter((a) => a.current_holder_id).length
-  const holderCount = groups.filter((g) => g.assets.length > 0).length
-
   function exportCsv() {
     if (view === 'employee') {
       const rows: Array<Array<string | number | null>> = []
@@ -138,25 +136,7 @@ export default function AssetReport() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Assignment report</h1>
-          <p className="page-sub">
-            {assignedCount} of {all.length} assets assigned to {holderCount}{' '}
-            {holderCount === 1 ? 'person' : 'people'} · {available.length} available to assign
-          </p>
-        </div>
-        <div className="head-actions">
-          <button className="btn" onClick={() => window.print()}>
-            Print
-          </button>
-          <button aria-label="Export" title="Export" className="btn btn-primary" onClick={exportCsv}>
-            <IconDownload size={14} />
-          </button>
-        </div>
-      </div>
-
-      <div className="filter-row">
+      <div className="filter-row as-rep-bar">
         <div className="btn-group">
           <button className={`btn btn-sm${view === 'employee' ? ' btn-primary' : ''}`} onClick={() => setView('employee')}>
             By employee
@@ -183,6 +163,14 @@ export default function AssetReport() {
             </label>
           </>
         )}
+        <PanelAction><div className="as-bar-actions">
+          <button className="btn btn-sm" onClick={() => window.print()}>
+            Print
+          </button>
+          <button aria-label="Export" title="Export" className="btn btn-sm btn-primary" onClick={exportCsv}>
+            <IconDownload size={14} />
+          </button>
+        </div></PanelAction>
       </div>
 
       {view === 'employee' &&

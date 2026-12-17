@@ -7,7 +7,7 @@ import { canAdminister, useAuth } from '../../../lib/auth'
 import { dateTime } from '../../../lib/format'
 import type { User } from '../../../lib/types'
 import { Empty, EmptyState, ErrorNote, Loading } from '../../../components/ui'
-import { IconCard, IconClock, IconDownload, IconEdit, IconReturn, IconSheet, IconTrash, IconUser } from '../../../components/Icons'
+import { IconCard, IconClock, IconDownload, IconSearch, IconEdit, IconReturn, IconSheet, IconTrash, IconUser } from '../../../components/Icons'
 import '../../../styles/invoice.css'
 import { RowMenu, type RowAction } from '../../../components/RowMenu'
 import { Dialog } from '../../crm/parts'
@@ -241,15 +241,71 @@ export default function Assets() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">All assets</h1>
-          <p className="page-sub">
-            Everything the company owns — hardware, licences, subscriptions, vehicles — who has it,
-            and when it is due for renewal.
-          </p>
+      {/* One toolbar, like the Employees list: find on the left, act on the right. */}
+      <div className="as-toolbar">
+        <div className="as-tools-left">
+          <label className="as-search">
+            <IconSearch size={15} />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search assets…" title="Tag, name, serial, holder or vendor"
+              aria-label="Search the register"
+            />
+          </label>
+          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+            <option value="">Any status</option>
+            {Object.entries(ASSET_STATUS_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+            <option value="">All categories</option>
+            {categories.map((value) => (
+              <option key={value} value={value}>
+                {categoryLabel(value)}
+              </option>
+            ))}
+          </select>
+          <select value={holderId} onChange={(e) => setHolderId(e.target.value)} aria-label="Assigned to">
+            <option value="">Assigned to anyone</option>
+            {holders.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select value={renewal} onChange={(e) => setRenewal(e.target.value)} aria-label="Renewal">
+            <option value="">Any renewal</option>
+            <option value="attention">Due + overdue</option>
+            {(['overdue', 'due', 'upcoming', 'ok', 'none'] as const).map((value) => (
+              <option key={value} value={value}>
+                {RENEWAL_STATE_LABEL[value]}
+              </option>
+            ))}
+          </select>
+          <span className="filter-count">
+            {rows.length} of {(assets.data ?? []).length}
+          </span>
+          {filtered && (
+            <button
+              className="filter-reset"
+              onClick={() => {
+                setQ('')
+                setStatus('')
+                setCategory('')
+                setHolderId('')
+                setRenewal('')
+              }}
+            >
+              Clear filters
+            </button>
+          )}
         </div>
-        <div className="head-actions">
+        <div className="as-tools-right">
           <ColumnSettings defs={ASSET_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
           <AssetImport onDone={refresh} />
@@ -323,67 +379,6 @@ export default function Assets() {
           }}
         />
       )}
-
-      <div className="filter-row">
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search tag, name, serial, holder, vendor…"
-          aria-label="Search the register"
-          style={{ minWidth: 240 }}
-        />
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-          <option value="">Any status</option>
-          {Object.entries(ASSET_STATUS_LABEL).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
-          <option value="">All categories</option>
-          {categories.map((value) => (
-            <option key={value} value={value}>
-              {categoryLabel(value)}
-            </option>
-          ))}
-        </select>
-        <select value={holderId} onChange={(e) => setHolderId(e.target.value)} aria-label="Assigned to">
-          <option value="">Assigned to anyone</option>
-          {holders.map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <select value={renewal} onChange={(e) => setRenewal(e.target.value)} aria-label="Renewal">
-          <option value="">Any renewal</option>
-          <option value="attention">Due + overdue</option>
-          {(['overdue', 'due', 'upcoming', 'ok', 'none'] as const).map((value) => (
-            <option key={value} value={value}>
-              {RENEWAL_STATE_LABEL[value]}
-            </option>
-          ))}
-        </select>
-        <span className="filter-count">
-          {rows.length} of {(assets.data ?? []).length}
-        </span>
-        {filtered && (
-          <button
-            className="filter-reset"
-            onClick={() => {
-              setQ('')
-              setStatus('')
-              setCategory('')
-              setHolderId('')
-              setRenewal('')
-            }}
-          >
-            Clear filters
-          </button>
-        )}
-      </div>
 
       {rowError && (
         <div style={{ marginBottom: 12 }}>

@@ -1975,7 +1975,25 @@ def import_follow_ups(db: Session, viewer: User, payload: S.FollowUpImportIn) ->
     return S.FollowUpImportResult(created=created, errors=errors)
 
 
-def export_follow_ups_csv(db: Session, viewer: User, **filters: Any) -> str:
+def pick_export_columns(headers: list[str], wanted: list[str] | None) -> list[int]:
+    """Indexes of the columns to keep, in the order asked for.
+
+    ``wanted`` holds header labels. Unknown labels are ignored, and nothing
+    asked for (or nothing recognised) means every column — an empty file is
+    never the answer to a click on Download.
+    """
+    if not wanted:
+        return list(range(len(headers)))
+    position = {name: index for index, name in enumerate(headers)}
+    picked = [position[name] for name in wanted if name in position]
+    seen: set[int] = set()
+    picked = [i for i in picked if not (i in seen or seen.add(i))]
+    return picked or list(range(len(headers)))
+
+
+def export_follow_ups_csv(
+    db: Session, viewer: User, columns: list[str] | None = None, **filters: Any
+) -> str:
     """The follow-up list as CSV, through the same scope and filters as the
     table it was exported from."""
     import csv
@@ -1984,17 +2002,20 @@ def export_follow_ups_csv(db: Session, viewer: User, **filters: Any) -> str:
     rows = list_follow_ups(db, viewer, **filters)
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow([
+    headers = [
         "Due", "Contact type", "Contact", "Mobile", "Purpose", "Notes",
         "Owner", "Status", "Outcome", "Completed",
-    ])
+    ]
+    keep = pick_export_columns(headers, columns)
+    writer.writerow([headers[i] for i in keep])
     for row in rows:
-        writer.writerow([
+        values = [
             _aware(row.due_at).isoformat(), row.subject_kind, row.subject_name or "",
             row.subject_mobile or "", row.purpose or "", row.notes or "",
             row.owner_name or "", row.status, row.outcome or "",
             _aware(row.completed_at).isoformat() if row.completed_at else "",
-        ])
+        ]
+        writer.writerow([values[i] for i in keep])
     return buffer.getvalue()
 
 
@@ -2630,7 +2651,9 @@ def list_visits(
     return rows
 
 
-def export_visits_csv(db: Session, viewer: User, **filters: Any) -> str:
+def export_visits_csv(
+    db: Session, viewer: User, columns: list[str] | None = None, **filters: Any
+) -> str:
     """The visit list as CSV, through the same scope and filters as the table
     it was exported from."""
     import csv
@@ -2638,21 +2661,24 @@ def export_visits_csv(db: Session, viewer: User, **filters: Any) -> str:
 
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow([
+    headers = [
         "Visit No", "Scheduled", "Visit for", "Name", "Mobile", "Contact person", "Address",
         "Visit type", "Priority", "Purpose", "Employee", "Status", "Started", "Completed",
         "Duration (min)", "Outcome", "Notes",
-    ])
+    ]
+    keep = pick_export_columns(headers, columns)
+    writer.writerow([headers[i] for i in keep])
     stamp = lambda value: _aware(value).isoformat() if value else ""  # noqa: E731
     for row in list_visits(db, viewer, **filters):
-        writer.writerow([
+        values = [
             row.visit_no, stamp(row.scheduled_at), row.subject_kind, row.customer_name or "",
             row.mobile or row.customer_mobile or "", row.contact_person or "", row.address or "",
             row.visit_type_name or "", row.priority, row.purpose or "", row.employee_name or "",
             row.status, stamp(row.started_at), stamp(row.completed_at),
             "" if row.duration_minutes is None else row.duration_minutes,
             row.outcome or "", row.notes or "",
-        ])
+        ]
+        writer.writerow([values[i] for i in keep])
     return buffer.getvalue()
 
 
@@ -3567,7 +3593,9 @@ def dashboard(
     )
 
 
-def export_leads_xlsx(db: Session, viewer: User, **filters: Any) -> bytes:
+def export_leads_xlsx(
+    db: Session, viewer: User, columns: list[str] | None = None, **filters: Any
+) -> bytes:
     """The lead list as an Excel workbook, one row per opportunity.
 
     Built here rather than in the router so the export goes through exactly the
@@ -3643,7 +3671,7 @@ def export_leads_xlsx(db: Session, viewer: User, **filters: Any) -> bytes:
                    "won": "Won", "lost": "Lost"}
 
     # (header, width, number format, alignment)
-    columns = [
+    all_columns = [
         ("ID", 14, None, "left"),
         ("Created On", 18, "dd-mmm-yyyy hh:mm", "left"),
         ("Expected Closing", 16, "dd-mmm-yyyy", "left"),
@@ -3694,18 +3722,23 @@ def export_leads_xlsx(db: Session, viewer: User, **filters: Any) -> bytes:
                 stage_names.get(opp.stage, (opp.stage or "").title()), opp.probability,
             ])
 
+    # Only the columns asked for, in the order asked for.
+    keep = pick_export_columns([title for title, _w, _f, _a in all_columns], columns)
+    columns_kept = [all_columns[i] for i in keep]
+    rows = [[values[i] for i in keep] for values in rows]
+
     # A plain sheet, like the import template: headers on row 1, data below.
     wb = Workbook()
     ws = wb.active
     ws.title = "Leads"
-    ws.append([title for title, _w, _f, _a in columns])
+    ws.append([title for title, _w, _f, _a in columns_kept])
     for values in rows:
         ws.append(values)
         for index, value in enumerate(values, start=1):
-            fmt = columns[index - 1][2]
+            fmt = columns_kept[index - 1][2]
             if fmt and value is not None:
                 ws.cell(row=ws.max_row, column=index).number_format = fmt
-    for index, (_title, width, _fmt, _align) in enumerate(columns, start=1):
+    for index, (_title, width, _fmt, _align) in enumerate(columns_kept, start=1):
         ws.column_dimensions[get_column_letter(index)].width = width
 
     out = io.BytesIO()

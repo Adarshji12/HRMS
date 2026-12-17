@@ -19,6 +19,12 @@ import CompleteVisitDialog from './CompleteVisitDialog'
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
 const STATUS: Record<Visit['status'], string> = { scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' }
 
+/** Two letters for the avatar, from words that start with a letter or digit ("test - 01" → "T0"). */
+function initials(name: string | null): string {
+  const words = (name ?? '').split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w))
+  return (words.map((w) => w[0]).join('').slice(0, 2) || '?').toUpperCase()
+}
+
 function onSite(v: Visit): string {
   if (!v.started_at) return '—'
   const end = v.completed_at ? new Date(v.completed_at).getTime() : Date.now()
@@ -53,7 +59,7 @@ export default function VisitDetail() {
       <div className="vd">
         <section className="card vd-head">
           <button type="button" className="crm-icon-btn" aria-label="Back to visits" onClick={() => nav('/crm/visits')}><IconArrowLeft size={16} /></button>
-          <span className="vs-avatar vd-avatar" aria-hidden>{(v.customer_name ?? '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>
+          <span className="vs-avatar vd-avatar" aria-hidden>{initials(v.customer_name)}</span>
           <div className="vd-title">
             <h1>{v.customer_name ?? 'Visit'} <span className={`vd-pill is-${v.status}`}>{STATUS[v.status]}</span> <span className={`vd-pill vd-prio is-${String(v.priority).toLowerCase()}`}>{v.priority} priority</span></h1>
             <p className="muted-sm">{v.visit_no}{v.visit_type_name ? ` · ${v.visit_type_name}` : ''} · {when(v.scheduled_at)}</p>
@@ -91,13 +97,24 @@ export default function VisitDetail() {
           <section className="card vd-card">
             <header><h3>Visit Activity</h3>
               <button className="btn btn-sm" onClick={() => setDialog('activity')}><IconEdit size={14} /> Edit activity</button></header>
-            {v.purpose && <div className="vd-purpose"><span>Purpose</span><b>{v.purpose}</b></div>}
+            <dl className="vd-meta">
+              <div><dt>Purpose</dt><dd>{v.purpose || '—'}</dd></div>
+              <div><dt>Visit type</dt><dd>{v.visit_type_name || '—'}</dd></div>
+              <div><dt>Contact person</dt><dd>{v.contact_person || '—'}</dd></div>
+            </dl>
+            <h4 className="vd-sub">What happened</h4>
             {v.outcome ? <p className="vd-text">{v.outcome}</p> : (
               <div className="vd-empty">
                 <span className="vd-empty-icon" aria-hidden><IconEdit size={18} /></span>
                 <b>Nothing written up yet</b>
                 <span>Use Edit activity to record what happened, or write it up when completing the visit.</span>
               </div>
+            )}
+            {v.notes && (
+              <>
+                <h4 className="vd-sub">Notes</h4>
+                <p className="vd-notes">{v.notes}</p>
+              </>
             )}
           </section>
           <aside className="vd-side">
@@ -112,7 +129,7 @@ export default function VisitDetail() {
             </section>
             <section className="card vd-card">
               <header><h3>Next Follow-up</h3><button className="btn btn-sm" onClick={() => setDialog('follow')}><IconPlus size={13} /> Book</button></header>
-              <p className="muted-sm">Book a follow-up and it appears in My Follow-ups.</p>
+              <p className="vd-hint">Book the next call or meeting — it shows up in My Follow-ups.</p>
             </section>
           </aside>
         </div>

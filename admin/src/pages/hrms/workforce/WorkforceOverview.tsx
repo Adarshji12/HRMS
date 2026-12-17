@@ -232,22 +232,6 @@ export default function WorkforceOverview() {
 
   return (
     <div className="page wf wf2">
-      <div className="page-head" style={{ justifyContent: 'flex-end' }}>
-        <label className="wf-year">
-          <span className="wf-year-label">Year</span>
-          <select value={year} onChange={(event) => setYear(Number(event.target.value))}>
-            {[year + 1, year, year - 1, year - 2]
-              .filter((value, index, all) => all.indexOf(value) === index)
-              .sort((a, b) => b - a)
-              .map((value) => (
-                <option key={value} value={value}>
-                  Jan {value} – Dec {value}
-                </option>
-              ))}
-          </select>
-        </label>
-      </div>
-
       {/* ------------------------------------------------------- headline cards -- */}
       <div className="wf2-kpis">
         <div className="wf2-kpi">
@@ -298,12 +282,27 @@ export default function WorkforceOverview() {
       <section className="wf2-card">
         <div className="wf2-card-head">
           <div className="wf2-scrub-title">
-            <span className="wf2-eyebrow">Monthly activity scrubber</span>
-            <span className="wf2-sub">Select a month to inspect composition</span>
+            <span className="wf2-eyebrow">Monthly activity</span>
+            <span className="wf2-sub">Pick a month to see its breakdown</span>
           </div>
-          <div className="wf2-key">
-            <span><i className="is-sel" /> Selected</span>
-            <span><i className="is-leave" /> Leave logged</span>
+          <div className="wf2-head-right">
+            <div className="wf2-key">
+              <span><i className="is-sel" /> Selected</span>
+              <span><i className="is-leave" /> Leave logged</span>
+            </div>
+            <label className="wf-year wf2-year" title="Year">
+              <span className="wf-year-label">Year</span>
+              <select value={year} onChange={(event) => setYear(Number(event.target.value))}>
+                {[year + 1, year, year - 1, year - 2]
+                  .filter((value, index, all) => all.indexOf(value) === index)
+                  .sort((a, b) => b - a)
+                  .map((value) => (
+                    <option key={value} value={value}>
+                      Jan {value} – Dec {value}
+                    </option>
+                  ))}
+              </select>
+            </label>
           </div>
         </div>
         <div className="wf2-scrub" role="tablist" aria-label="Month">

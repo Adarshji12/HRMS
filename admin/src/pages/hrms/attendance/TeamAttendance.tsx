@@ -20,6 +20,7 @@ import {
 } from './MyAttendance'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../../components/ViewSettings'
 import { Dialog } from '../../crm/parts'
+import { IconFilter, IconSearch } from '../../../components/Icons'
 import {
   canApproveRegularization,
   DayRegularization,
@@ -119,30 +120,46 @@ export default function TeamAttendance() {
 
   return (
     <div>
-      <div className="page-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <h1 className="page-title">Team attendance</h1>
-          <p className="page-sub">
-            The daily muster for everyone who reports to you.
-          </p>
-        </div>
-        {mayDecide && !subject && (
-        <div className="ts-toggle">
-          <button
-            className={`ts-toggle-btn${panel === 'muster' ? ' ts-toggle-on' : ''}`}
-            onClick={() => setPanel('muster')}
-          >
-            Muster
-          </button>
-          <button
-            className={`ts-toggle-btn${panel === 'corrections' ? ' ts-toggle-on' : ''}`}
-            onClick={() => setPanel('corrections')}
-          >
-            Corrections
-          </button>
+      {/* One toolbar, no page title (the tab names the page): find on the left, the Muster / Corrections switch on the right. */}
+      {!subject && (
+        <div className="ta-toolbar">
+          <div className="ta-tools-left">
+            {panel === 'muster' && (
+              <>
+                <label className="ta-search">
+                  <IconSearch size={15} />
+                  <input
+                    type="search"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder="Search name…"
+                    aria-label="Search people"
+                  />
+                </label>
+                <button type="button" className={`btn ta-filter${filtersOpen ? ' is-on' : ''}`} onClick={() => setFiltersOpen(true)}>
+                  <IconFilter size={14} /> Filters{(day !== today || status) && <span className="ts-count">{(day !== today ? 1 : 0) + (status ? 1 : 0)}</span>}
+                </button>
+              </>
+            )}
+          </div>
+          {mayDecide && (
+            <div className="ts-toggle">
+              <button
+                className={`ts-toggle-btn${panel === 'muster' ? ' ts-toggle-on' : ''}`}
+                onClick={() => setPanel('muster')}
+              >
+                Muster
+              </button>
+              <button
+                className={`ts-toggle-btn${panel === 'corrections' ? ' ts-toggle-on' : ''}`}
+                onClick={() => setPanel('corrections')}
+              >
+                Corrections
+              </button>
+            </div>
+          )}
         </div>
       )}
-      </div>
 
       {mayDecide && panel === 'corrections' && !subject ? (
         <RegularizationQueue timeZone={tz} />
@@ -157,19 +174,6 @@ export default function TeamAttendance() {
         />
       ) : (
         <>
-          <div className="filter-row" style={{ alignItems: 'center' }}>
-            <input
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search name…"
-              aria-label="Search people"
-              style={{ minWidth: 240 }}
-            />
-            <button type="button" className={`btn${filtersOpen ? ' is-on' : ''}`} onClick={() => setFiltersOpen(true)}>
-              Filters{(day !== today || status) && <span className="ts-count">{(day !== today ? 1 : 0) + (status ? 1 : 0)}</span>}
-            </button>
-          </div>
           {filtersOpen && (
             <Dialog title="Filters" onClose={() => setFiltersOpen(false)}
               footer={<>

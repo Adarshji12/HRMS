@@ -398,3 +398,90 @@ button.vs-stat:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .vd-facts dd { font-size: 13.5px; font-weight: 500; color: var(--text-primary); }
 .vd-facts dd small { font-size: 12px; color: var(--text-muted, #64748b); font-weight: 400; }
 .vd-card > p.muted-sm { font-size: 12.5px; }
+
+/* ---------------------------------------------- visit page: tidy (v4) --- */
+.vd .vd-card { padding: 0; }
+.vd .vd-card > header { padding: 12px 18px; min-height: 52px; }
+.vd .vd-card > header > a.vd-open, .vd .vd-card > header .btn { height: 30px; }
+.vd-meta {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 14px 18px 0;
+  border: 1px solid var(--border, #e2e8f0); border-radius: 10px; overflow: hidden;
+}
+.vd-meta > div { padding: 10px 14px; min-width: 0; }
+.vd-meta > div + div { border-left: 1px solid var(--border, #e2e8f0); }
+.vd-meta dt { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted, #64748b); }
+.vd-meta dd { margin: 3px 0 0; font-size: 13.5px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-sub { margin: 16px 18px 0; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted, #64748b); }
+.vd .vd-card > .vd-text { margin: 8px 18px 0; padding: 12px 14px; border-radius: 10px; background: var(--surface-2, #f8fafc); }
+.vd .vd-empty {
+  margin: 8px 18px 0; padding: 20px 16px; border: 1px dashed var(--border, #e2e8f0); border-radius: 10px;
+}
+.vd-notes { margin: 8px 18px 0; padding: 0; white-space: pre-wrap; font-size: 13px; color: var(--text-secondary, #475569); line-height: 1.6; }
+.vd .vd-cols > .vd-card { padding-bottom: 18px; }
+.vd-hint { margin: 0; padding: 12px 18px 16px; font-size: 12.5px; color: var(--text-muted, #64748b); }
+@media (max-width: 700px) {
+  .vd-meta { grid-template-columns: 1fr; }
+  .vd-meta > div + div { border-left: 0; border-top: 1px solid var(--border, #e2e8f0); }
+}
+
+/* ---------------------------------------------- visit page: compact (v5) --- */
+/* Everything one notch smaller: the page read as oversized on ordinary laptops. */
+.vd { gap: 10px; }
+.vd-head { padding: 10px 16px; gap: 10px; }
+.vd-head > .crm-icon-btn { width: 30px; height: 30px; }
+.vd-avatar { width: 34px; height: 34px; font-size: 12.5px; }
+.vd-title h1 { font-size: 16px; gap: 6px; }
+.vd-title p { margin-top: 2px; font-size: 12px; }
+.vd-pill { font-size: 10px; padding: 2px 8px; }
+.vd-actions { gap: 6px; }
+.vd-actions .btn { height: 32px; padding: 0 12px; font-size: 13px; gap: 5px; }
+.vd-actions .btn svg { width: 14px; height: 14px; }
+
+.vd-steps { padding: 12px 16px; }
+.vd-mark { margin-bottom: 7px; }
+.vd-mark i { width: 16px; height: 16px; }
+.vd-mark i svg { width: 10px; height: 10px; }
+.vd-step.is-now .vd-mark i b { width: 6px; height: 6px; }
+.vd-steps > .vd-step { gap: 2px; }
+.vd-steps b { font-size: 10px; }
+.vd-steps strong { font-size: 13px; }
+.vd-steps small { font-size: 11.5px; }
+.vd-steps .vd-site { min-width: 130px; padding: 8px 14px; border-radius: 10px; }
+.vd-steps .vd-site strong { font-size: 16px; }
+
+.vd-cols { grid-template-columns: minmax(0, 1fr) 320px; gap: 10px; }
+.vd-side { gap: 10px; }
+.vd .vd-card > header { padding: 8px 14px; min-height: 42px; }
+.vd-card h3 { font-size: 13.5px; }
+.vd .vd-card > header > a.vd-open, .vd .vd-card > header .btn { height: 28px; font-size: 12.5px; padding: 0 10px; }
+.vd-meta { margin: 10px 14px 0; }
+.vd-meta > div { padding: 8px 12px; }
+.vd-meta dt { font-size: 10px; }
+.vd-meta dd { margin-top: 2px; font-size: 13px; }
+.vd-sub { margin: 12px 14px 0; font-size: 10.5px; }
+.vd .vd-card > .vd-text, .vd-notes { margin: 6px 14px 0; font-size: 13px; }
+.vd .vd-empty { margin: 6px 14px 0; padding: 14px 12px; gap: 4px; }
+.vd-empty-icon { width: 30px; height: 30px; border-radius: 9px; }
+.vd-empty-icon svg { width: 14px; height: 14px; }
+.vd-empty b { font-size: 13px; }
+.vd-empty > span:last-child { font-size: 12px; }
+.vd .vd-cols > .vd-card { padding-bottom: 14px; }
+.vd-card > .vd-facts { padding: 10px 14px; gap: 7px 10px; grid-template-columns: 96px minmax(0, 1fr); }
+.vd-facts dt { font-size: 10px; }
+.vd-facts dd { font-size: 13px; }
+.vd-hint { padding: 10px 14px 12px; font-size: 12px; }
+.vd .vd-card > header > a.vd-open { display: inline-flex; align-items: center; gap: 4px; }
+
+/* ---------------------------------------------- visit page: fill the screen (v6) --- */
+/* The two columns run to the bottom of the window instead of stopping short:
+   the write-up box takes the spare height on the left, the follow-up card on the right. */
+.vd { min-height: calc(100vh - 100px); grid-template-rows: auto auto 1fr; }
+.vd-cols { align-items: stretch; }
+.vd .vd-cols > .vd-card { display: flex; flex-direction: column; min-height: 0; }
+.vd .vd-cols > .vd-card > .vd-empty,
+.vd .vd-cols > .vd-card > .vd-text { flex: 1 1 auto; }
+.vd .vd-cols > .vd-card > .vd-empty { align-content: center; min-height: 160px; }
+.vd .vd-cols > .vd-card > .vd-notes { flex: 0 0 auto; }
+.vd-side { display: flex; flex-direction: column; }
+.vd-side > .vd-card:last-child { flex: 1 1 auto; }
+@media (max-width: 900px) { .vd { min-height: 0; } }

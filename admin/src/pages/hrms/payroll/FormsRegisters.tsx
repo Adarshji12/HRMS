@@ -100,12 +100,12 @@ export default function FormsRegisters() {
     try { await card.action?.run(ctx) } catch (caught) { setError((caught as Error).message) } finally { setBusyN(null) }
   }
 
-  const section = (title: string, blurb: string, cards: Card[]) => {
+  const section = (title: string, cards: Card[]) => {
     const shown = cards.filter(match)
     if (!shown.length) return null
     return (
       <section style={{ marginTop: 22 }}>
-        <h2 className="card-title" style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>{title} <span className="muted-sm" style={{ fontWeight: 400 }}>{blurb}</span></h2>
+        <h2 className="card-title" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{title} <span className="badge">{shown.length}</span></h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14, marginTop: 12 }}>
           {shown.map((card) => {
             const s = card.state(ctx)
@@ -134,7 +134,6 @@ export default function FormsRegisters() {
 
   return (
     <div className="page">
-      <p className="muted" style={{ marginTop: 0 }}>Generate, view and download payroll, tax and statutory forms and registers.</p>
       {error && <ErrorNote>{error}</ErrorNote>}
       <section className="card" style={{ padding: 16 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14 }}>
@@ -159,8 +158,8 @@ export default function FormsRegisters() {
           {run ? `Monthly files use the ${run.period_label} run (${run.status}).` : 'No payroll run matches these filters.'}
         </p>
       </section>
-      {section('Tax & Salary Forms', 'What an employee needs for their own return, a bank or a new employer.', TAX)}
-      {section('Compliance Reports', 'What the company files — PF, ESI, professional tax and TDS.', COMPLIANCE)}
+      {section('Tax & Salary Forms', TAX)}
+      {section('Compliance Reports', COMPLIANCE)}
     </div>
   )
 }

@@ -73,7 +73,7 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import visible_user_ids
@@ -135,6 +135,31 @@ def is_helpdesk_staff(user: User) -> bool:
     one changes, change both.
     """
     return bool(user.is_active and user.role_enum.can_view_team and user.can_manage_helpdesk)
+
+
+def sees_every_ticket(user: User) -> bool:
+    """Owner and admins see the whole queue. Other helpdesk staff (engineers) see only their assigned tickets."""
+    return user.role_enum.can_administer
+
+
+def direct_report_ids(db: Session, manager: User) -> list[uuid.UUID]:
+    """The people who report straight to this person (their manager_id points here)."""
+    return list(db.scalars(
+        select(User.id).where(User.org_id == manager.org_id, User.manager_id == manager.id)
+    ).all())
+
+
+def require_staff_access(db: Session, staff: User, ticket: HelpdeskTicket) -> None:
+    """404 unless this staff member may work this ticket: an administrator, the ticket's assignee,
+    or the manager of the person who raised it (an employee's ticket goes to their manager first).
+
+    Not a 403: an engineer must not learn that a ticket they were not given exists.
+    """
+    if sees_every_ticket(staff) or (ticket.assigned_to is not None and ticket.assigned_to == staff.id):
+        return
+    if ticket.raised_by is not None and ticket.raised_by in direct_report_ids(db, staff):
+        return
+    raise HTTPException(status.HTTP_404_NOT_FOUND, "Ticket not found")
 
 
 def may_read_internal_notes(user: User, ticket: HelpdeskTicket) -> bool:
@@ -724,6 +749,14 @@ def list_queue(
     knowledge.
     """
     stmt = select(HelpdeskTicket).where(HelpdeskTicket.org_id == staff.org_id)
+    if not sees_every_ticket(staff):
+        # An engineer works only the incidents assigned to them. A manager also sees the tickets
+        # their direct reports raised, so they know what the team has asked for.
+        reports = direct_report_ids(db, staff)
+        if reports:
+            stmt = stmt.where(or_(HelpdeskTicket.assigned_to == staff.id, HelpdeskTicket.raised_by.in_(reports)))
+        else:
+            stmt = stmt.where(HelpdeskTicket.assigned_to == staff.id)
     if status_filter:
         stmt = stmt.where(HelpdeskTicket.status == status_filter)
     elif open_only:
@@ -937,9 +970,10 @@ def raise_ticket(db: Session, raiser: User, payload: TicketIn) -> HelpdeskTicket
 
     assignee = _default_assignee(db, raiser.org_id, category)
     if payload.assigned_to is not None:
-        # Naming the engineer is a staff decision, and it goes through the same check as any assignment.
-        if not is_helpdesk_staff(raiser):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only helpdesk staff can choose the engineer")
+        # Naming the engineer is an administrator's decision. An employee's ticket goes to their
+        # manager, and an administrator assigns the engineer from the queue.
+        if not raiser.role_enum.can_administer:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an administrator can choose the engineer")
         assignee = _resolve_assignee(db, raiser.org_id, payload.assigned_to)
     ticket = HelpdeskTicket(
         org_id=raiser.org_id,
@@ -974,7 +1008,25 @@ def raise_ticket(db: Session, raiser: User, payload: TicketIn) -> HelpdeskTicket
 
     if assignee is not None:
         _notify_assigned(db, ticket, assignee, actor=raiser)
+    if raiser.manager_id is not None and not raiser.role_enum.can_administer:
+        _notify_manager(db, ticket, raiser)
     return ticket
+
+
+def _notify_manager(db: Session, ticket: HelpdeskTicket, raiser: User) -> None:
+    """The raiser's manager hears about the ticket; an administrator then assigns the engineer."""
+    manager = db.get(User, raiser.manager_id)
+    if manager is None or not manager.is_active or manager.id == raiser.id:
+        return
+    _notify(
+        db,
+        manager,
+        notif.Kind.TICKET_ASSIGNED,
+        f"ticket-raised:{ticket.id}:{manager.id}",
+        f"Helpdesk ticket from {raiser.full_name}: {ticket.subject}",
+        f"{raiser.full_name}, who reports to you, raised a support ticket.\n\n{ticket.subject}\n\n"
+        "An administrator will assign an engineer to it.\n",
+    )
 
 
 def _resolve_assignee(db: Session, org_id: uuid.UUID, user_id: uuid.UUID) -> User:

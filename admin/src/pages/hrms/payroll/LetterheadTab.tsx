@@ -137,21 +137,20 @@ export default function LetterheadTab() {
   return (
     <div className="page" style={{ paddingBottom: dirty ? 90 : undefined }}>
       {error && <ErrorNote>{error}</ErrorNote>}
-      <section className="card" style={{ padding: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <h2 className="card-title">Letterhead templates</h2>
-          <span className="muted-sm">Prints on every letter — offer, confirmation, experience, relieving</span>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 14, marginTop: 12 }}>
+      <section className="card pd-templates">
+        <h2 className="card-title">Letterhead templates</h2>
+        <div className="pd-grid">
           {data.templates.map((t) => {
             const on = saved.template === t.key
             return (
-              <article key={t.key} style={{ border: `2px solid ${on ? 'var(--status-good, #0f9d8a)' : 'var(--border)'}`, borderRadius: 12, padding: 10, display: 'grid', gap: 8, cursor: 'pointer' }}
-                       onClick={() => void open(t.key)}>
+              <article key={t.key} className={`pd-card ${on ? 'is-on' : ''}`} title={t.blurb} onClick={() => void open(t.key)}>
                 <TemplateThumb html={thumbs[t.key]} title={t.name} />
-                <div><b>{t.name}</b><div className="muted-sm">{t.blurb}</div></div>
-                <button className={`btn small ${on ? '' : 'btn-primary'}`} disabled={on || busy}
-                        onClick={(e) => { e.stopPropagation(); void save({ ...draft, template: t.key }) }}>{on ? 'In use' : 'Use'}</button>
+                <div className="pd-card-foot">
+                  <b>{t.name}</b>
+                  {on ? <span className="pd-inuse">In use</span>
+                    : <button className="btn btn-sm btn-primary" disabled={busy}
+                              onClick={(e) => { e.stopPropagation(); void save({ ...draft, template: t.key }) }}>Use</button>}
+                </div>
               </article>
             )
           })}
@@ -217,7 +216,6 @@ export default function LetterheadTab() {
           <div style={{ height: 560, overflow: 'hidden', background: '#eef2f6', borderRadius: 8 }}>
             <iframe title="Live preview" srcDoc={live} style={{ width: 800, height: 1100, border: 0, transform: 'scale(.4)', transformOrigin: 'top left' }} />
           </div>
-          <p className="muted-sm" style={{ marginBottom: 0 }}>An A4 letter at scale. Open a template above to print a real specimen.</p>
         </aside>
       </div>
 

@@ -84,34 +84,13 @@ export default function Screenshots() {
 
   return (
     <div className={refetching ? 'refetching' : undefined}>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Screenshots</h1>
-          <p className="page-sub">
-            Every capture shows the exact time it was taken. Opening one full-size is recorded in
-            the audit log.
-          </p>
-        </div>
-        <div className="head-actions">
-          {/* Metadata, not the images: a CSV cannot carry JPEGs, and bulk image
-              extraction is a data-protection decision rather than a button. */}
-          <ExportButton
-            href={`/admin/screenshots/export.csv?${qs}`}
-            filename={`screenshots-${from}-to-${to}.csv`}
-            label="Export index"
-            disabled={!data || data.total === 0}
-          />
-        </div>
-      </div>
-
       {settings.data && !settings.data.screenshot_enabled && (
         <div className="notice" style={{ marginBottom: 16 }}>
-          Screenshot capture is currently <b>disabled</b> for this organisation. Existing captures
-          are still listed until their retention period ends.
+          Screenshot capture is <b>disabled</b>.
         </div>
       )}
 
-      <div className="filter-row">
+      <div className="sc-bar">
         {/* The shared control, like every other date-scoped page. It was raw
             From/To inputs cross-constrained with min/max, which locked the page
             shut: both start on today, so the To field's min was today, and a
@@ -134,17 +113,14 @@ export default function Screenshots() {
             the request either way. */}
         {canViewTeam(user) && (
           <>
-            <label className="field">
-              Employee
-              <select value={userFilter} onChange={(e) => setParam('user', e.target.value)}>
-                <option value="">Everyone</option>
-                {employees.data?.map((employee) => (
-                  <option key={employee.id} value={employee.id}>
-                    {employee.full_name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <select value={userFilter} onChange={(e) => setParam('user', e.target.value)} aria-label="Employee">
+              <option value="">All employees</option>
+              {employees.data?.map((employee) => (
+                <option key={employee.id} value={employee.id}>
+                  {employee.full_name}
+                </option>
+              ))}
+            </select>
             <select
               value={teamFilter}
               onChange={(e) => setParam('team', e.target.value)}
@@ -171,14 +147,23 @@ export default function Screenshots() {
             Clear filters
           </button>
         )}
-        <span className="filter-spacer" />
-        {settings.data && (
-          <span className="card-note">
-            interval {Math.round(settings.data.screenshot_interval_s / 60)} min
-            {settings.data.screenshot_randomize ? ', randomised' : ', fixed'} · kept{' '}
-            {settings.data.screenshot_retention_days} days
-          </span>
-        )}
+        <div className="sc-bar-right">
+          {settings.data && (
+            <>
+              <span className="sc-chip" title="Capture interval">
+                <IconCamera size={12} /> {Math.round(settings.data.screenshot_interval_s / 60)} min
+              </span>
+              <span className="sc-chip" title="Kept for">{settings.data.screenshot_retention_days} days</span>
+            </>
+          )}
+          {/* Metadata, not the images: a CSV cannot carry JPEGs. */}
+          <ExportButton
+            href={`/admin/screenshots/export.csv?${qs}`}
+            filename={`screenshots-${from}-to-${to}.csv`}
+            label="Export index"
+            disabled={!data || data.total === 0}
+          />
+        </div>
       </div>
 
       {error && <ErrorNote>{error}</ErrorNote>}
@@ -188,17 +173,15 @@ export default function Screenshots() {
         <section className="card">
           <EmptyState
             icon={<IconCamera size={22} />}
-            title="No screenshots on this day"
-            body="Captures appear here once an enrolled agent runs during working hours. Try another date, or check that the employee's agent is installed and tracking."
+            title="No screenshots for this period"
+            body="Try another date or employee."
           />
         </section>
       )}
 
       {data && data.items.length > 0 && (
         <>
-          <p className="page-sub" style={{ marginTop: 0, marginBottom: 12 }}>
-            {data.total} captures
-          </p>
+          <div className="sc-count"><b>{data.total}</b> captures</div>
           <div className="shot-grid">
             {data.items.map((shot) => (
               <button className="shot-card" key={shot.id} onClick={() => setActive(shot)}>

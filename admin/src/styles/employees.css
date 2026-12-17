@@ -242,3 +242,18 @@
   /* The toolbar wraps onto three lines on a phone, so less room is left. */
   .card.emp-card.emp-start { min-height: max(300px, calc(100dvh - 360px)); }
 }
+
+/* Search: one box only — the browser's own search-field chrome (inner frame,
+   autofill tint, tiny caret) is switched off so the caret and text sit cleanly. */
+.emp-search input,
+.emp-search input:focus,
+.emp-search input:focus-visible {
+  -webkit-appearance: none; appearance: none;
+  height: 100%; line-height: 38px; padding: 0;
+  border: 0 !important; outline: none !important; box-shadow: none !important;
+  background: transparent !important; border-radius: 0;
+  caret-color: var(--brand);
+}
+.emp-search input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px var(--surface-2) inset !important; }
+.emp-search input::-webkit-search-decoration { -webkit-appearance: none; }
+.emp-search input::-webkit-search-cancel-button { cursor: pointer; }

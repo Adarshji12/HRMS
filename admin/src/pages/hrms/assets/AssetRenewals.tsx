@@ -138,15 +138,33 @@ export default function AssetRenewals() {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Renewals</h1>
-          <p className="page-sub">
-            Licences, subscriptions, domains, insurance, AMCs — everything with a renewal date, most
-            urgent first.
-          </p>
+      {/* One toolbar: the two views and the state buckets on the left, columns and export on the right. */}
+      <div className="as-toolbar as-ren-bar">
+        <div className="as-tools-left">
+          <div className="as-seg" role="tablist" aria-label="View">
+            <button type="button" role="tab" aria-selected={tab === 'schedule'} className={tab === 'schedule' ? 'is-on' : ''} onClick={() => setTab('schedule')}>
+              Renewal schedule
+            </button>
+            <button type="button" role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'is-on' : ''} onClick={() => setTab('history')}>
+              Renewal history
+            </button>
+          </div>
+          <span className="as-bar-sep" aria-hidden />
+          <div className="as-chips">
+            {STATES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className={`as-chip${tab === 'schedule' && state === s ? ' is-on' : ''}${s === 'overdue' && (counts[s] ?? 0) > 0 ? ' is-alert' : ''}`}
+                onClick={() => { setTab('schedule'); setParams(s === 'all' ? {} : { state: s }, { replace: true }) }}
+              >
+                {s === 'all' ? 'All tracked' : RENEWAL_STATE_LABEL[s]}
+                <b>{counts[s] ?? 0}</b>
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="head-actions">
+        <div className="as-tools-right">
           {tab === 'schedule' && (
             <ColumnSettings defs={RENEWAL_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
                             onSave={columns.save} onReset={columns.reset} />
@@ -159,30 +177,6 @@ export default function AssetRenewals() {
             <IconDownload size={14} />
           </button>
         </div>
-      </div>
-
-      <div className="filter-row">
-        <div className="btn-group">
-          <button className={`btn btn-sm${tab === 'schedule' ? ' btn-primary' : ''}`} onClick={() => setTab('schedule')}>
-            Renewal schedule
-          </button>
-          <button className={`btn btn-sm${tab === 'history' ? ' btn-primary' : ''}`} onClick={() => setTab('history')}>
-            Renewal history
-          </button>
-        </div>
-        {(
-          <div className="btn-group">
-            {STATES.map((s) => (
-              <button
-                key={s}
-                className={`btn btn-sm${tab === 'schedule' && state === s ? ' btn-primary' : ''}`}
-                onClick={() => { setTab('schedule'); setParams(s === 'all' ? {} : { state: s }, { replace: true }) }}
-              >
-                {s === 'all' ? 'All tracked' : RENEWAL_STATE_LABEL[s]} ({counts[s] ?? 0})
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {renewing && (

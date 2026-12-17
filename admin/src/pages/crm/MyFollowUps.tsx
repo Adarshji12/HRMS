@@ -23,7 +23,9 @@ import { useQuery } from '../../lib/useQuery'
 import { relativeTime } from '../../lib/format'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconAlert, IconBuilding, IconCalendar, IconCheck, IconClock, IconClose, IconEdit, IconPlus, IconSearch, IconSheet, IconTrash, IconUpload, IconUser, IconFilter } from '../../components/Icons'
-import { ExportButton } from '../../components/ExportButton'
+import ColumnExport, { withColumns } from '../../components/ColumnExport'
+import { download } from '../../lib/api'
+import { IconDownload } from '../../components/Icons'
 import { RowMenu } from '../erp/ErpBilling'
 import '../../styles/invoice.css'
 import {
@@ -146,6 +148,7 @@ export default function MyFollowUps() {
   const filterRef = useRef<HTMLDivElement>(null)
   const [adding, setAdding] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [completing, setCompleting] = useState<FollowUp | null>(null)
   const [editing, setEditing] = useState<FollowUp | null>(null)
   const [rowError, setRowError] = useState<string | null>(null)
@@ -354,14 +357,22 @@ export default function MyFollowUps() {
           </div>
           <ColumnSettings defs={FOLLOW_UP_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
-          <ExportButton
-            iconOnly
-            className="btn fu-icon-btn"
-            label="Export follow-ups"
-            href={`/crm/follow-ups/export${qs(query)}`}
-            filename={`follow-ups-${new Date().toISOString().slice(0, 10)}.csv`}
-            disabled={list.length === 0}
-          />
+          <button type="button" className="btn fu-icon-btn" onClick={() => setExporting(true)}
+                  disabled={list.length === 0} title="Export follow-ups" aria-label="Export follow-ups">
+            <IconDownload size={15} />
+          </button>
+          {exporting && (
+            <ColumnExport
+              title="Export follow-ups"
+              columns={['Due', 'Contact type', 'Contact', 'Mobile', 'Purpose', 'Notes', 'Owner', 'Status', 'Outcome', 'Completed']}
+              storageKey="crm-follow-ups"
+              count={list.length}
+              format="CSV"
+              onDownload={(picked) => download(withColumns(`/crm/follow-ups/export${qs(query)}`, picked),
+                `follow-ups-${new Date().toISOString().slice(0, 10)}.csv`)}
+              onClose={() => setExporting(false)}
+            />
+          )}
           <button
             type="button"
             className="btn fu-icon-btn"

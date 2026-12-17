@@ -180,9 +180,6 @@ export default function PlatformMail() {
                 onChange={(e) => setForm({ ...form, email_from: e.target.value })}
                 placeholder="MyDeskTime <no-reply@yourdomain.com>"
               />
-              <span className="setting-hint">
-                Must be an address your provider lets you send from, or messages bounce.
-              </span>
             </label>
           </div>
 

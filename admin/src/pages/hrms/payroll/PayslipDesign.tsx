@@ -113,11 +113,11 @@ function PayslipTab() {
       <input value={String(draft[k] ?? '')} placeholder={opts.placeholder} onChange={(e) => set(k, e.target.value as never)} />
     </label>
   )
-  const check = (label: string, hint: string, k: 'show_bank' | 'show_ids' | 'show_attendance') => (
+  const check = (label: string, k: 'show_bank' | 'show_ids' | 'show_attendance') => (
     <label className="pr-check"><input type="checkbox" checked={draft[k]} onChange={(e) => set(k, e.target.checked)} />
-      <span>{label}<span className="pr-field-hint">{hint}</span></span></label>
+      <span>{label}</span></label>
   )
-  const image = (label: string, kind: 'logo' | 'signature' | 'watermark', has: boolean, hint: string) => (
+  const image = (label: string, kind: 'logo' | 'signature' | 'watermark', has: boolean) => (
     <div style={{ display: 'grid', gap: 6 }}>
       <span className="pr-field-label">{label}</span>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -127,28 +127,26 @@ function PayslipTab() {
         <button className="btn small" onClick={() => fileRef.current[kind]?.click()}>Upload</button>
         {has && <button className="btn small danger" onClick={() => void removeImage(kind)}>Remove</button>}
       </div>
-      <span className="muted-sm">{hint}</span>
     </div>
   )
 
   return (
     <div className="page">
       {error && <ErrorNote>{error}</ErrorNote>}
-      <section className="card" style={{ padding: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <h2 className="card-title">Payslip templates</h2>
-          <span className="muted-sm">Prints on every payslip and payslip email</span>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 14, marginTop: 12 }}>
+      <section className="card pd-templates">
+        <h2 className="card-title">Payslip templates</h2>
+        <div className="pd-grid">
           {data.templates.map((t) => {
             const on = saved.template === t.key
             return (
-              <article key={t.key} style={{ border: `2px solid ${on ? 'var(--status-good, #0f9d8a)' : 'var(--border)'}`, borderRadius: 12, padding: 10, display: 'grid', gap: 8, cursor: 'pointer' }}
-                       onClick={() => void open(t.key)}>
+              <article key={t.key} className={`pd-card ${on ? 'is-on' : ''}`} title={t.blurb} onClick={() => void open(t.key)}>
                 <TemplateThumb html={thumbs[t.key]} title={t.name} />
-                <div><b>{t.name}</b><div className="muted-sm">{t.blurb}</div></div>
-                <button className={`btn small ${on ? '' : 'btn-primary'}`} disabled={on || busy}
-                        onClick={(e) => { e.stopPropagation(); void save({ ...draft, template: t.key }) }}>{on ? 'In use' : 'Use'}</button>
+                <div className="pd-card-foot">
+                  <b>{t.name}</b>
+                  {on ? <span className="pd-inuse">In use</span>
+                    : <button className="btn btn-sm btn-primary" disabled={busy}
+                              onClick={(e) => { e.stopPropagation(); void save({ ...draft, template: t.key }) }}>Use</button>}
+                </div>
               </article>
             )
           })}
@@ -172,7 +170,7 @@ function PayslipTab() {
               <input type="color" value={draft.accent} onChange={(e) => set('accent', e.target.value)} style={{ width: '100%', height: 40 }} /></label>
           </div>
           <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14, display: 'grid', gap: 12 }}>
-            <div><b>Statutory identifiers</b><div className="muted-sm">Printed on Form 16, returns and the payslip for suppliers.</div></div>
+            <b>Statutory identifiers</b>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               {text('Company PAN', 'pan')}{text('Company TAN', 'tan')}
               {text('PF establishment code', 'pf_code')}{text('ESIC employer code', 'esic_code')}
@@ -182,9 +180,9 @@ function PayslipTab() {
 
           <div className="pr-field-label">IMAGES</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
-            {image('Logo', 'logo', data.settings.logo, 'PNG or JPEG')}
-            {image('Signature', 'signature', data.settings.signature, 'A transparent PNG works best')}
-            {image('Watermark', 'watermark', data.settings.watermark_image, 'Used instead of the text below')}
+            {image('Logo', 'logo', data.settings.logo)}
+            {image('Signature', 'signature', data.settings.signature)}
+            {image('Watermark', 'watermark', data.settings.watermark_image)}
           </div>
 
           <div className="pr-field-label">SIGNATURE AND FOOTER</div>
@@ -195,14 +193,14 @@ function PayslipTab() {
 
           <div className="pr-field-label">WHAT PRINTS ON A PAYSLIP</div>
           <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14, display: 'grid', gap: 10 }}>
-            {check('Bank account the salary was paid into', 'Bank name and the last digits of the account.', 'show_bank')}
-            {check('PAN, UAN and ESIC numbers', 'The employee’s own identifiers.', 'show_ids')}
-            {check('Attendance summary', 'Days worked, paid and lost to pay.', 'show_attendance')}
+            {check('Bank account', 'show_bank')}
+            {check('PAN, UAN and ESIC numbers', 'show_ids')}
+            {check('Attendance summary', 'show_attendance')}
           </div>
 
           <div className="pr-field-label">WATERMARK</div>
           <label className="pr-check"><input type="checkbox" checked={draft.watermark_on} onChange={(e) => set('watermark_on', e.target.checked)} />
-            <span>Print a watermark behind the text<span className="pr-field-hint">The uploaded image is used when there is one, otherwise the words below.</span></span></label>
+            <span>Print a watermark</span></label>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             {text('Watermark text', 'watermark_text', { placeholder: 'CONFIDENTIAL' })}
             <label className="pr-field"><span className="pr-field-label">Strength {draft.watermark_strength}%</span>
@@ -215,7 +213,6 @@ function PayslipTab() {
           <div style={{ height: 520, overflow: 'hidden', background: '#eef2f6', borderRadius: 8 }}>
             <iframe title="Live preview" srcDoc={live} style={{ width: 800, height: 1100, border: 0, transform: 'scale(.42)', transformOrigin: 'top left' }} />
           </div>
-          <p className="muted-sm" style={{ marginBottom: 0 }}>Sample figures only. Open a template above for the full page, or use Test PDF there.</p>
         </aside>
       </div>
 
@@ -245,7 +242,6 @@ export default function PayslipDesign() {
             <button className={`ld-tab ${tab === 'payslip' ? 'is-on' : ''}`} onClick={() => setTab('payslip')}>Payslip</button>
             <button className={`ld-tab ${tab === 'letterhead' ? 'is-on' : ''}`} onClick={() => setTab('letterhead')}>Letterhead</button>
           </div>
-          <span className="muted-sm">{tab === 'payslip' ? 'Eight payslip layouts and the settings that print on them.' : 'Eight letterhead layouts, with their own logo, signature and company block.'}</span>
         </div>
       </div>
       {tab === 'payslip' ? <PayslipTab /> : <LetterheadTab />}

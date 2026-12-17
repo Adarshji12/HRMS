@@ -43,46 +43,12 @@ export default function Dashboard() {
   if (loading || !data) return <Loading />
 
   const { totals } = data
-  /* The API says what it actually returned. Guessing "Whole company" from the
-     absence of a filter told an employee — who only ever sees themselves — that
-     they were looking at the organisation. */
-  const scopeLabel =
-    departments.data?.find((d) => d.id === departmentId)?.name ??
-    teams.data?.find((t) => t.id === teamId)?.name ??
-    (data.scope === 'self' ? 'Your activity'
-      : data.scope === 'team' ? 'Your team'
-      : 'Whole company')
-  const isSelf = data.scope === 'self' && !teamId && !departmentId
 
   return (
     <div className={refetching ? 'refetching' : undefined}>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Dashboard</h1>
-          <p className="page-sub">
-            {scopeLabel}
-            {!isSelf && ` · ${data.online_count} of ${data.employee_count} online`}
-            {' · times in '}
-            {data.timezone}
-          </p>
-        </div>
-        <div className="head-actions">
-          {/* The day on screen, but per-employee per-day rows. A dashboard is a
-              summary and a spreadsheet is not, so the file carries the detail
-              behind the tiles rather than a transcript of them. */}
-          <ExportButton
-            href={`/admin/reports/export.csv?start=${range.end}&end=${range.end}${
-              departmentId ? `&department_id=${departmentId}` : ''
-            }${teamId ? `&team_id=${teamId}` : ''}`}
-            filename={`activity-${range.end}.csv`}
-            label="Export day"
-            disabled={totals.tracked_s === 0}
-          />
-        </div>
-      </div>
-
-      {/* One filter row above everything it scopes. */}
-      <div className="filter-row">
+      {/* One toolbar above everything it scopes, with the export beside it. */}
+      <div className="ts-toolbar rp-toolbar">
+        <div className="ts-tools-left">
         <DatePresets value={range} onChange={setRange} singleDay />
         <select
           value={departmentId}
@@ -104,6 +70,18 @@ export default function Dashboard() {
             Clear
           </button>
         )}
+        </div>
+          {/* The day on screen, but per-employee per-day rows. A dashboard is a
+              summary and a spreadsheet is not, so the file carries the detail
+              behind the tiles rather than a transcript of them. */}
+          <ExportButton
+            href={`/admin/reports/export.csv?start=${range.end}&end=${range.end}${
+              departmentId ? `&department_id=${departmentId}` : ''
+            }${teamId ? `&team_id=${teamId}` : ''}`}
+            filename={`activity-${range.end}.csv`}
+            label="Export day"
+            disabled={totals.tracked_s === 0}
+          />
       </div>
 
       {/* Headcount first: who is here. Then how long they worked. Mixing the
