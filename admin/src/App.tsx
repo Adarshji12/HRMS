@@ -84,6 +84,7 @@ import AddEmployee, { EditEmployee } from './pages/hrms/people/hire/AddEmployee'
 import MyExpenses from './pages/hrms/expenses/MyExpenses'
 import { ExpensePayments, ExpenseReview } from './pages/hrms/expenses/ExpenseQueues'
 import ExpenseSettings from './pages/hrms/expenses/ExpenseSettings'
+import DeveloperSettings from './pages/DeveloperSettings'
 import MyLoans, { LoanAdmin, LoanDeductions } from './pages/hrms/loans/Loans'
 import MySalary from './pages/hrms/payroll/MySalary'
 import SalaryStructures from './pages/hrms/payroll/SalaryStructures'
@@ -1156,6 +1157,10 @@ function Shell() {
             <Route
               path="/settings/expenses"
               element={granted("/settings/expenses") ? <ExpenseSettings /> : <Navigate to={settingsHome} replace />}
+            />
+            <Route
+              path="/settings/developer"
+              element={isAdmin ? <DeveloperSettings /> : <Navigate to={settingsHome} replace />}
             />
             <Route path="/settings/payroll" element={<Navigate to="/hrms/settings?tab=payroll" replace />} />
           </Route>

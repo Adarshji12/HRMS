@@ -17,6 +17,7 @@ import { IconCog } from './Icons'
 import '../styles/viewSettings.css'
 import { canAdminister, useAuth } from '../lib/auth'
 import { api } from '../lib/api'
+import { useDeveloperFlags } from '../lib/developer'
 
 /* ------------------------------------------------------------------ storage -- */
 
@@ -374,6 +375,7 @@ export function FieldSettings({
   title?: string
 }) {
   const admin = canAdminister(useAuth().user)
+  const dev = useDeveloperFlags()
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'show' | 'arrange'>('show')
   const [draft, setDraft] = useState(modes)
@@ -522,7 +524,8 @@ export function FieldSettings({
     : null
 
   // Arranging a form is an administrator's tool; for everybody else the form simply has no settings button.
-  if (!admin) return null
+  // Settings > Developer can switch the button off for the whole company; the saved setup of each form still applies.
+  if (!admin || !dev.on('form_settings')) return null
 
   return (
     <>

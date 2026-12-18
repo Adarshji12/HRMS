@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import '../../styles/crm.css'
 import '../../styles/quotation-setup.css'
 import { api, fetchImage } from '../../lib/api'
@@ -66,7 +67,7 @@ function renderNumber(format: string, prefix: string, seq: string): string {
     .replace(/\{SEQ\}/g, seq)
 }
 
-export default function QuotationSetupPanel() {
+export default function QuotationSetupPanel({ actionSlot }: { actionSlot?: HTMLElement | null }) {
   const settings = useQuery<CrmSettings>('crm-settings', () => crm.settings())
   const [draft, setDraft] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
@@ -140,8 +141,9 @@ export default function QuotationSetupPanel() {
 
   return (
     <div className="qs">
+      {(() => {
+        const actions = (
       <div className="qs-bar">
-        <span className="qs-bar-space" />
         {saved && <span className="crm-state crm-state-good">Saved</span>}
         {dirty && (
           <button type="button" className="link-btn" onClick={() => setDraft(original)}>
@@ -152,6 +154,9 @@ export default function QuotationSetupPanel() {
           {busy ? 'Saving…' : 'Save changes'}
         </button>
       </div>
+        )
+        return actionSlot ? createPortal(actions, actionSlot) : actions
+      })()}
       {error && <ErrorNote>{error}</ErrorNote>}
 
       <Card icon={<IconSheet size={16} />} title="Quotation style"

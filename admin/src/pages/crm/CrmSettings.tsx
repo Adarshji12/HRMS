@@ -52,6 +52,8 @@ export default function CrmSettings() {
   const [picked, setTab] = useState<TabKey>('general')
   const tab = shown.some((t) => t.key === picked) ? picked : (shown[0]?.key ?? 'general')
   const [unsaved, setUnsaved] = useState(false)
+  // The Quotation tab puts its Save button here, at the right end of the tab bar.
+  const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null)
 
   if (!canAdminister(user) && row?.access !== true) {
     return (
@@ -92,11 +94,12 @@ export default function CrmSettings() {
             <span className="cs-status-dot" aria-hidden /> {unsaved ? 'Unsaved changes' : 'All changes saved'}
           </span>
         )}
+        {tab === 'quotation' && <div className="cs-top-actions" ref={setActionSlot} />}
       </div>
 
       {tab === 'general' && <GeneralPanel onDirty={setUnsaved} />}
       {tab === 'access' && <AccessPanel />}
-      {tab === 'quotation' && <QuotationSetupPanel />}
+      {tab === 'quotation' && <QuotationSetupPanel actionSlot={actionSlot} />}
     </div>
   )
 }

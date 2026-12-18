@@ -2,6 +2,7 @@ import {
   IconBuilding,
   IconCamera,
   IconCard,
+  IconSliders,
   IconChart,
   IconClock,
   IconDashboard,
@@ -336,6 +337,7 @@ export const NAV: NavGroup[] = [
       // Hidden for now; the /billing page itself is untouched. Restore this line to bring the tab back.
       // { to: '/billing', label: 'Subscription & Billing', icon: IconCard, section: 'Workspace', adminOnly: true },
       { to: '/settings/expenses', label: 'Expenses', icon: IconCard, section: 'Modules', adminOnly: true },
+      { to: '/settings/developer', label: 'Developer', icon: IconSliders, section: 'Modules', adminOnly: true },
     ],
   },
 ]
