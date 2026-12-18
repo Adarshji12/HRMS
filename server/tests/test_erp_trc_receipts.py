@@ -1,0 +1,41 @@
+"""Dispatch Management → Receive from TRC: standalone register — save, turnaround, edit, delete, isolation."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from tests.test_erp import API, acme, globex, ok, refused  # noqa: F401
+
+
+def _r(**extra) -> dict:
+    today = date.today()
+    return {
+        "rma_no": "RMA-7", "incident_id": "INC-42", "company_name": "Acme Hospital", "location": "Indore",
+        "spare_name": "SMPS", "part_number": "PS-500", "serial_number": "SN123", "qty": "1",
+        "handover_date": (today - timedelta(days=12)).isoformat(), "received_date": (today - timedelta(days=2)).isoformat(),
+        "received_by": "Amit", "send_mode": "courier", "docket_no": "DK-9", "repair_status": "repaired",
+        "condition": "ok", "repair_done": "Fuse replaced", "remarks": "OK", **extra,
+    }
+
+
+def test_trc_receipt_saves_with_tat(client, acme):
+    row = ok(client.post(f"{API}/trc-receipts", json=_r(), headers=acme.headers()), 201)
+    assert row["repair_status"] == "repaired" and row["tat_days"] == 10
+    out = ok(client.put(f"{API}/trc-receipts/{row['id']}", json=_r(received_date=None), headers=acme.headers()))
+    assert out["tat_days"] == 12
+    out = ok(client.put(f"{API}/trc-receipts/{row['id']}", json=_r(handover_date=None), headers=acme.headers()))
+    assert out["tat_days"] is None
+
+
+def test_trc_receipt_validation(client, acme):
+    for bad in ({"send_mode": "drone"}, {"repair_status": "lost"}, {"condition": "meh"}, {"qty": "-1"}):
+        refused(client.post(f"{API}/trc-receipts", json=_r(**bad), headers=acme.headers()), 422)
+    ok(client.post(f"{API}/trc-receipts", json={}, headers=acme.headers()), 201)
+
+
+def test_trc_receipt_isolation_and_delete(client, acme, globex):
+    row = ok(client.post(f"{API}/trc-receipts", json=_r(), headers=acme.headers()), 201)
+    assert ok(client.get(f"{API}/trc-receipts", headers=globex.headers())) == []
+    assert client.put(f"{API}/trc-receipts/{row['id']}", json=_r(), headers=globex.headers()).status_code == 404
+    assert client.delete(f"{API}/trc-receipts/{row['id']}", headers=acme.headers()).status_code == 204
+    assert ok(client.get(f"{API}/trc-receipts", headers=acme.headers())) == []

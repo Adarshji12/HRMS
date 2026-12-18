@@ -407,9 +407,6 @@ export default function ErpSalesOrders() {
         <ColumnSettings defs={SO_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
         {seller && (
           <div className="sol-actions">
-            <button className="btn" onClick={() => setConverting(true)} title="Book an order from an accepted CRM quotation">
-              <IconSheet size={15} /> From quotation
-            </button>
             <button className="btn btn-primary" onClick={() => { setFresh((n) => n + 1); setView('new') }}><IconPlus size={15} /> Create</button>
           </div>
         )}

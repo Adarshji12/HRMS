@@ -85,6 +85,11 @@ import MyExpenses from './pages/hrms/expenses/MyExpenses'
 import { ExpensePayments, ExpenseReview } from './pages/hrms/expenses/ExpenseQueues'
 import ExpenseSettings from './pages/hrms/expenses/ExpenseSettings'
 import DeveloperSettings from './pages/DeveloperSettings'
+import SpareDispatches from './pages/masters/SpareDispatches'
+import TrcReceipts from './pages/dispatch/TrcReceipts'
+import DispatchDashboard from './pages/dispatch/DispatchDashboard'
+import SpareReturns from './pages/dispatch/SpareReturns'
+import TrcHandovers from './pages/dispatch/TrcHandovers'
 import MyLoans, { LoanAdmin, LoanDeductions } from './pages/hrms/loans/Loans'
 import MySalary from './pages/hrms/payroll/MySalary'
 import SalaryStructures from './pages/hrms/payroll/SalaryStructures'
@@ -639,6 +644,7 @@ function Shell() {
           </>
           )}
           {mainModuleLink('assets', 'Asset Management')}
+          {mainModuleLink('dispatch', 'Dispatch Management')}
           {mainModuleLink('time', 'Desk Monitors')}
           {mainModuleLink('helpdesk', 'HelpDesk')}
           {mainModuleLink('settings', 'Setting')}
@@ -992,6 +998,14 @@ function Shell() {
             <Route path="/assets/:id" element={granted("/assets") ? <AssetDetailPage /> : <Navigate to="/my-assets" replace />} />
           </Route>
 
+          <Route element={<ModulePanel group={mod('dispatch')} />}>
+            <Route path="/dispatch" element={granted("/dispatch") ? <DispatchDashboard /> : <Navigate to="/" replace />} />
+            <Route path="/dispatch/detail" element={granted("/dispatch/detail") ? <div className="page"><SpareDispatches addLabel="Dispatch" noun="dispatch" full /></div> : <Navigate to="/" replace />} />
+            <Route path="/dispatch/returns" element={granted("/dispatch/returns") ? <div className="page"><SpareReturns /></div> : <Navigate to="/" replace />} />
+            <Route path="/dispatch/trc-handover" element={granted("/dispatch/trc-handover") ? <div className="page"><TrcHandovers /></div> : <Navigate to="/" replace />} />
+            <Route path="/dispatch/trc-receive" element={granted("/dispatch/trc-receive") ? <div className="page"><TrcReceipts /></div> : <Navigate to="/" replace />} />
+          </Route>
+
           <Route element={<ModulePanel group={mod('helpdesk')} />}>
             <Route path="/helpdesk" element={<Helpdesk />} />
             <Route path="/helpdesk/new" element={<NewIncident />} />
@@ -1055,6 +1069,11 @@ function Shell() {
           <Route
             path="/masters/erp/:tab"
             element={mastersOpen ? <ErpMasters /> : <Navigate to="/" replace />}
+          />
+          {/* Dispatch Master → Stock: the fresh spare dispatch register. */}
+          <Route
+            path="/masters/dispatch-stock"
+            element={mastersOpen ? <SpareDispatches /> : <Navigate to="/" replace />}
           />
           {/* Organisation Master's two lists, each on its own page. Keyed so
               moving between them starts the page fresh on the right tab. */}

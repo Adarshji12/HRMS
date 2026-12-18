@@ -893,6 +893,95 @@ class SalesmanIn(_In):
         return v
 
 
+class SpareDispatchIn(_In):
+    """Dispatch Master → Stock. Every field optional: the sheet is filled in as the spare moves."""
+    kind: Literal["stock", "dispatch"] = "stock"
+    #: Dispatch Detail: the Stock entry being sent out. Required on a new dispatch.
+    stock_id: uuid.UUID | None = None
+    spare_code: str | None = Field(default=None, max_length=60)
+    entry_date: date | None = None
+    remarks: str | None = Field(default=None, max_length=2000)
+    dc_number: str | None = Field(default=None, max_length=60)
+    rma_no: str | None = Field(default=None, max_length=60)
+    incident_id: str | None = Field(default=None, max_length=60)
+    company_name: str | None = Field(default=None, max_length=200)
+    location: str | None = Field(default=None, max_length=160)
+    spare_name: str | None = Field(default=None, max_length=200)
+    part_number: str | None = Field(default=None, max_length=80)
+    spare_description: str | None = Field(default=None, max_length=2000)
+    serial_number: str | None = Field(default=None, max_length=120)
+    qty: Decimal | None = Field(default=None, ge=0)
+    rate: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    send_mode: Literal["courier", "by_hand"] | None = None
+    docket_no: str | None = Field(default=None, max_length=80)
+    dispatch_date: date | None = None
+    delivery_date: date | None = None
+    delivery_status: Literal["in_transit", "delivered", "returned"] | None = None
+
+
+class SpareReturnIn(_In):
+    """Dispatch Management → Return Detail. Every field optional, as on the sheet."""
+    pickup_challan: str | None = Field(default=None, max_length=80)
+    rma_no: str | None = Field(default=None, max_length=60)
+    incident_id: str | None = Field(default=None, max_length=60)
+    company_name: str | None = Field(default=None, max_length=200)
+    location: str | None = Field(default=None, max_length=160)
+    spare_code: str | None = Field(default=None, max_length=60)
+    spare_name: str | None = Field(default=None, max_length=200)
+    part_number: str | None = Field(default=None, max_length=80)
+    spare_description: str | None = Field(default=None, max_length=2000)
+    serial_number: str | None = Field(default=None, max_length=120)
+    qty: Decimal | None = Field(default=None, ge=0)
+    send_mode: Literal["courier", "by_hand"] | None = None
+    docket_no: str | None = Field(default=None, max_length=80)
+    booking_date: date | None = None
+    received_by: str | None = Field(default=None, max_length=160)
+    logistics_remarks: str | None = Field(default=None, max_length=2000)
+    handover_date: date | None = None
+
+
+class TrcHandoverIn(_In):
+    """Dispatch Management → Handover to TRC. Every field optional, as on the sheet."""
+    rma_no: str | None = Field(default=None, max_length=60)
+    incident_id: str | None = Field(default=None, max_length=60)
+    company_name: str | None = Field(default=None, max_length=200)
+    location: str | None = Field(default=None, max_length=160)
+    spare_code: str | None = Field(default=None, max_length=60)
+    spare_name: str | None = Field(default=None, max_length=200)
+    part_number: str | None = Field(default=None, max_length=80)
+    spare_description: str | None = Field(default=None, max_length=2000)
+    serial_number: str | None = Field(default=None, max_length=120)
+    qty: Decimal | None = Field(default=None, ge=0)
+    reported_fault: str | None = Field(default=None, max_length=2000)
+    fault_finding: str | None = Field(default=None, max_length=2000)
+    use_spares: str | None = Field(default=None, max_length=300)
+    status: str | None = Field(default=None, max_length=60)
+    final_remarks: str | None = Field(default=None, max_length=2000)
+    returned_date: date | None = None
+
+
+class TrcReceiptIn(_In):
+    """Dispatch Management → Receive from TRC. Every field optional."""
+    spare_code: str | None = Field(default=None, max_length=60)
+    rma_no: str | None = Field(default=None, max_length=60)
+    incident_id: str | None = Field(default=None, max_length=60)
+    company_name: str | None = Field(default=None, max_length=200)
+    location: str | None = Field(default=None, max_length=160)
+    spare_name: str | None = Field(default=None, max_length=200)
+    part_number: str | None = Field(default=None, max_length=80)
+    serial_number: str | None = Field(default=None, max_length=120)
+    qty: Decimal | None = Field(default=None, ge=0)
+    handover_date: date | None = None
+    received_date: date | None = None
+    received_by: str | None = Field(default=None, max_length=160)
+    send_mode: Literal["courier", "by_hand"] | None = None
+    docket_no: str | None = Field(default=None, max_length=80)
+    repair_status: Literal["repaired", "replaced", "not_repairable"] | None = None
+    condition: Literal["ok", "damaged"] | None = None
+    repair_done: str | None = Field(default=None, max_length=2000)
+    remarks: str | None = Field(default=None, max_length=2000)
+
+
 class WalkinIn(_In):
     name: str = Field(min_length=1, max_length=160)
     mobile: str | None = None

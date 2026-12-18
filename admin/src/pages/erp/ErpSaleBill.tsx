@@ -777,7 +777,7 @@ const fromLedger = (l: Ledger): PickRow => ({
 })
 /** The Select Party list. With `customers` it lists those (the invoice form bills customer
  *  records); without, it lists ledgers. Either way a walk-in row sits on top. */
-export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin = true, supplier = false, firstTab, accounts = false }: { onClose: () => void; onPick: (p: PickResult) => void; customers?: CustomerAccount[]; rows?: PickRow[]; noWalkin?: boolean; /** A purchase: suppliers first, titled Select Supplier. */ supplier?: boolean; /** The tab it opens on (a voucher's cash line starts on All Ledgers). */ firstTab?: Tab; /** Every account, with its group and balance: a stock issue goes to any ledger, not just a party. */ accounts?: boolean }) {
+export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin = true, supplier = false, firstTab, accounts = false, title, lastCol = 'Outstanding' }: { onClose: () => void; onPick: (p: PickResult) => void; customers?: CustomerAccount[]; rows?: PickRow[]; noWalkin?: boolean; /** A purchase: suppliers first, titled Select Supplier. */ supplier?: boolean; /** The tab it opens on (a voucher's cash line starts on All Ledgers). */ firstTab?: Tab; /** Every account, with its group and balance: a stock issue goes to any ledger, not just a party. */ accounts?: boolean; /** The heading, when not Select Party / Select Supplier. */ title?: string; /** What the right-hand column (a row's `balance`) holds, e.g. Mobile for CRM customers. */ lastCol?: string }) {
   const fixed = Boolean(given)
   const ledgers = useQuery<Ledger[]>('erp-sb-ledgers', () => erp.ledgers(), { enabled: !fixed })
   const [tab, setTab] = useState<Tab>(accounts ? 'all' : firstTab ?? (supplier ? 'suppliers' : 'customers'))
@@ -786,6 +786,12 @@ export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin 
   const [hot, setHot] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => inputRef.current?.focus(), [])
+  // While the list is open the page behind it stays put, as under every Dialog.
+  useEffect(() => {
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = previous }
+  }, [])
   const needle = q.trim().toLowerCase()
   const loaded = given ?? ledgers.data
   const list: Array<PickRow | typeof WALKIN_ROW> = useMemo(() => {
@@ -825,15 +831,15 @@ export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin 
     <div style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(15,23,42,.45)', display: 'grid', placeItems: 'center' }} onKeyDown={key} onClick={onClose}>
       <div className={`card${accounts ? ' pp-ledgers' : ''}`} style={{ width: accounts ? 'min(900px, 94vw)' : 'min(900px, 94vw)', height: accounts ? 'min(520px, 84vh)' : 'min(560px, 90vh)', padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', borderBottom: '1px solid var(--border)' }}>
-          <b>{accounts ? 'Ledgers' : supplier ? 'Select Supplier' : 'Select Party'}</b>{!fixed && !accounts && <>{tabBtn('all', 'All Ledgers')}{tabBtn('customers', 'Customers')}{tabBtn('suppliers', 'Suppliers')}</>}
+          <b>{title ?? (accounts ? 'Ledgers' : supplier ? 'Select Supplier' : 'Select Party')}</b>{!fixed && !accounts && <>{tabBtn('all', 'All Ledgers')}{tabBtn('customers', 'Customers')}{tabBtn('suppliers', 'Suppliers')}</>}
           <span className="crm-push muted-sm">{list.length} found</span>
           <button type="button" className="crm-icon-btn" style={{ marginLeft: 'auto' }} aria-label="Close" title="Close (Esc)" onClick={onClose}><IconClose size={16} /></button>
         </div>
         <div style={{ padding: '8px 16px' }}><input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); setHot(0) }} placeholder={accounts ? 'Type to search' : 'Search by name, city or mobile'} aria-label="Search the party list" style={{ width: '100%' }} /></div>
         {msg && <div className="note-warn" role="status" style={{ margin: '0 16px 8px', padding: '8px 12px', borderRadius: 8, background: 'var(--warn-soft, #fbf0d6)', fontSize: 13 }}>{msg}</div>}
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
           {!loaded ? <Loading /> : (
-            <table className="itl"><thead style={{ position: 'sticky', top: 0 }}>{accounts ? <tr><th>Ledger name</th><th>Group</th><th style={{ textAlign: 'right' }}>Balance</th></tr> : <tr><th>Party name</th><th>City</th><th>GSTIN</th><th style={{ textAlign: 'right' }}>Outstanding</th></tr>}</thead>
+            <table className="itl"><thead style={{ position: 'sticky', top: 0 }}>{accounts ? <tr><th>Ledger name</th><th>Group</th><th style={{ textAlign: 'right' }}>Balance</th></tr> : <tr><th>Party name</th><th>City</th><th>GSTIN</th><th style={{ textAlign: 'right' }}>{lastCol}</th></tr>}</thead>
               <tbody>
                 {list.map((row, n) => {
                   const r = row === WALKIN_ROW ? null : row
@@ -860,7 +866,7 @@ export function PartyPicker({ onClose, onPick, customers, rows: given, noWalkin 
           </>) : led ? (<>
             <div><div className="muted-sm">Address</div><b>{led.name}</b>{led.address.map((a, i) => a ? <div key={i}>{a}</div> : null)}<div className="muted-sm">Phone: {led.phone || '—'}</div></div>
             <div><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{led.tags.map((t) => <span key={t} className="mh-card-badge">{t}</span>)}</div>
-              <div className="muted-sm" style={{ marginTop: 6 }}>Outstanding: <b>{led.balance}</b></div></div>
+              <div className="muted-sm" style={{ marginTop: 6 }}>{lastCol}: <b>{led.balance || '—'}</b></div></div>
           </>) : <div className="muted-sm">{current === WALKIN_ROW ? 'A cash sale to a customer who has no account. You can take their details on the next screen.' : ''}</div>}
         </div>
         <div className="muted-sm" style={{ display: 'flex', gap: 18, padding: '8px 16px', borderTop: '1px solid var(--border)' }}>

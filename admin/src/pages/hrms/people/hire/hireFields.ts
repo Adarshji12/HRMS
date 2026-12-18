@@ -50,7 +50,6 @@ export const HIRE_FIELDS: FieldDef[] = [
   f('basic-joining', 'employee_code', 'Employee ID'),
   f('basic-joining', 'joined_on', 'Date of joining', { initial: 'mandatory' }),
   f('basic-joining', 'status', 'Status'),
-  f('basic-joining', 'timezone', 'Time zone'),
 
   f('personal-info', 'date_of_birth', 'Date of birth'),
   f('personal-info', 'gender', 'Gender'),

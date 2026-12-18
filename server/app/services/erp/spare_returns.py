@@ -1,0 +1,69 @@
+"""Dispatch Management → Return Detail: faulty spares coming back, kept as a register of their own.
+
+Standalone like spare_dispatches: nothing here reads or moves items or stock. The two
+ageing figures from the sheet are not stored, they are worked out when the list is read:
+
+* ``return_ageing_days`` ("Ageing of Returned"): days since the booking date.
+* ``trc_ageing_days`` ("TRC Ageing (Not Yet Returned)"): days since the spare was handed over.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+
+from fastapi import Request
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import User
+from app.models.erp import ErpSpareReturn
+from app.schemas import erp as S
+from app.services.erp.common import get_owned, record_audit, require, row_dict
+
+
+def _since(day: date | None, today: date) -> int | None:
+    return None if day is None else max((today - day).days, 0)
+
+
+def _out(row: ErpSpareReturn, today: date | None = None) -> dict:
+    today = today or date.today()
+    out = row_dict(row)
+    out["return_ageing_days"] = _since(row.booking_date, today)
+    out["trc_ageing_days"] = _since(row.handover_date, today)
+    return out
+
+
+def list_spare_returns(db: Session, viewer: User) -> list[dict]:
+    rows = db.scalars(
+        select(ErpSpareReturn).where(ErpSpareReturn.org_id == viewer.org_id)
+        .order_by(ErpSpareReturn.created_at.desc())
+    )
+    today = date.today()
+    return [_out(r, today) for r in rows]
+
+
+def save_spare_return(
+    db: Session, viewer: User, payload: S.SpareReturnIn, row_id: uuid.UUID | None = None, request: Request | None = None,
+) -> dict:
+    require(viewer, "can_manage_erp_masters")
+    row = (get_owned(db, ErpSpareReturn, viewer.org_id, row_id, "spare return")
+           if row_id else ErpSpareReturn(org_id=viewer.org_id, created_by=viewer.id))
+    for field, value in payload.model_dump().items():
+        setattr(row, field, value.strip() if isinstance(value, str) else value)
+    db.add(row)
+    db.flush()
+    record_audit(db, viewer, "spare_return.saved", row, request=request,
+                 detail={"spare_name": row.spare_name, "serial_number": row.serial_number})
+    db.commit()
+    db.refresh(row)
+    return _out(row)
+
+
+def delete_spare_return(db: Session, viewer: User, row_id: uuid.UUID, request: Request | None = None) -> None:
+    require(viewer, "can_manage_erp_masters")
+    row = get_owned(db, ErpSpareReturn, viewer.org_id, row_id, "spare return")
+    record_audit(db, viewer, "spare_return.deleted", row, request=request,
+                 detail={"spare_name": row.spare_name, "serial_number": row.serial_number})
+    db.delete(row)
+    db.commit()

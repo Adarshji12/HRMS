@@ -133,7 +133,7 @@ export function ImportDialog<T>({ name, columns, build, save, onClose, onDone }:
 
   return (
     <Dialog title={`Import ${name}`} medium onClose={created !== null && created > 0 ? onDone : onClose}
-            subtitle={`A CSV with a header row. ${columns.filter((c) => c.required).map((c) => c.label).join(', ')} ${columns.filter((c) => c.required).length === 1 ? 'is' : 'are'} required.`}
+            subtitle={`A CSV with a header row.${columns.some((c) => c.required) ? ` ${columns.filter((c) => c.required).map((c) => c.label).join(', ')} ${columns.filter((c) => c.required).length === 1 ? 'is' : 'are'} required.` : ''}`}
             footer={<>
               {created !== null && created > 0
                 ? <button className="btn btn-primary" onClick={onDone}>Done</button>

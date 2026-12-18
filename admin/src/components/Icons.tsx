@@ -114,6 +114,13 @@ export const IconChart = (p: P) => (
   <Svg {...p}><path d="M4 20V4M4 20h16" /><path d="M8 16v-4M12.5 16V7.5M17 16v-6" /></Svg>
 )
 
+export const IconTruck = (p: P) => (
+  <Svg {...p}>
+    <path d="M2.5 6.5h11v9.5h-11z" /><path d="M13.5 9.5h4l3 3.5v3h-7" />
+    <circle cx="6.5" cy="17.5" r="1.8" /><circle cx="16.5" cy="17.5" r="1.8" />
+  </Svg>
+)
+
 export const IconCard = (p: P) => (
   <Svg {...p}>
     <rect x="2.5" y="5" width="19" height="14" rx="2" />

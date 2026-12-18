@@ -1747,6 +1747,140 @@ class ErpWalkinCustomer(UUIDMixin, TimestampMixin, Base):
     created_by: Mapped[uuid.UUID | None] = _user_fk()
 
 
+class ErpSpareDispatch(UUIDMixin, TimestampMixin, Base):
+    """Dispatch Master → Stock: one fresh spare sent out, kept as its own register.
+
+    Deliberately standalone — no link to items, stock, dispatches or tickets. Every
+    field is the text the team writes on the sheet; nothing here moves stock.
+    """
+
+    __tablename__ = "erp_spare_dispatches"
+    #: A D.C number names one dispatch: unique within the company (empty is allowed many times).
+    __table_args__ = (UniqueConstraint("org_id", "dc_number", name="uq_erp_spare_dispatches_org_dc"),)
+
+    org_id: Mapped[uuid.UUID] = _org_fk()
+    #: stock (Master → Stock) | dispatch (Dispatch Management → Dispatch Detail)
+    kind: Mapped[str] = mapped_column(String(10), default="stock", server_default="stock", nullable=False)
+    #: On a dispatch: the Stock entry it was taken from. Its quantity comes off that entry's available qty.
+    stock_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("erp_spare_dispatches.id", ondelete="SET NULL"), nullable=True, index=True)
+    entry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    dc_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    rma_no: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    incident_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    company_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    spare_code: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    spare_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    part_number: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    spare_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    serial_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    qty: Mapped[Decimal | None] = mapped_column(QTY, nullable=True)
+    rate: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    #: courier | by_hand
+    send_mode: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    docket_no: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    dispatch_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    delivery_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    #: in_transit | delivered | returned
+    delivery_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    created_by: Mapped[uuid.UUID | None] = _user_fk()
+
+
+class ErpSpareReturn(UUIDMixin, TimestampMixin, Base):
+    """Dispatch Management → Return Detail: one faulty spare coming back, as on the team's
+    "Faulty Spare Return details" sheet. Standalone like ErpSpareDispatch; the two ageing
+    figures are worked out when the list is read, not stored.
+    """
+
+    __tablename__ = "erp_spare_returns"
+
+    org_id: Mapped[uuid.UUID] = _org_fk()
+    pickup_challan: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    rma_no: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    incident_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    company_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    spare_code: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    spare_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    part_number: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    spare_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    serial_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    qty: Mapped[Decimal | None] = mapped_column(QTY, nullable=True)
+    #: courier | by_hand
+    send_mode: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    docket_no: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    booking_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    received_by: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    logistics_remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    handover_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_by: Mapped[uuid.UUID | None] = _user_fk()
+
+
+class ErpTrcHandover(UUIDMixin, TimestampMixin, Base):
+    """Dispatch Management → Handover to TRC: one faulty spare sent to the TRC, as on the team's
+    "Handover To TRC" sheet. Standalone; the returned ageing is worked out when the list is read.
+    """
+
+    __tablename__ = "erp_trc_handovers"
+
+    org_id: Mapped[uuid.UUID] = _org_fk()
+    rma_no: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    incident_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    company_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    spare_code: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    spare_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    part_number: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    spare_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    serial_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    qty: Mapped[Decimal | None] = mapped_column(QTY, nullable=True)
+    reported_fault: Mapped[str | None] = mapped_column(Text, nullable=True)
+    fault_finding: Mapped[str | None] = mapped_column(Text, nullable=True)
+    use_spares: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    status: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    final_remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    returned_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_by: Mapped[uuid.UUID | None] = _user_fk()
+
+
+class ErpTrcReceipt(UUIDMixin, TimestampMixin, Base):
+    """Dispatch Management → Receive from TRC: one spare coming back from the TRC.
+    Standalone; the TRC turnaround is worked out when the list is read.
+    """
+
+    __tablename__ = "erp_trc_receipts"
+
+    org_id: Mapped[uuid.UUID] = _org_fk()
+    spare_code: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    #: The Stock entry this spare goes back into (matched by spare code, else serial number).
+    #: Counts towards its available qty only when repaired or replaced.
+    stock_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("erp_spare_dispatches.id", ondelete="SET NULL"), nullable=True, index=True)
+    rma_no: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    incident_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    company_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    spare_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    part_number: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    serial_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    qty: Mapped[Decimal | None] = mapped_column(QTY, nullable=True)
+    handover_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    received_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    received_by: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    #: courier | by_hand
+    send_mode: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    docket_no: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    #: repaired | replaced | not_repairable
+    repair_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    #: ok | damaged
+    condition: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    repair_done: Mapped[str | None] = mapped_column(Text, nullable=True)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[uuid.UUID | None] = _user_fk()
+
+
 class ErpLookup(UUIDMixin, TimestampMixin, Base):
     """The small inventory lists: sub categories, units, HSN / SAC codes, racks, bill series.
 

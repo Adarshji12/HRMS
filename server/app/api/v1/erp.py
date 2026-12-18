@@ -13,13 +13,14 @@ cannot. Everything else checks a capability.
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 from datetime import date
 
 from fastapi import APIRouter, Query, Request, Response, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.schemas import erp as S
-from app.services.erp import bill_series, billing, ledgers, lookups, masters, purchase, reports, salesmen, sales, stations, sale_bills, stock, stock_openings, vouchers, walkins
+from app.services.erp import bill_series, billing, ledgers, lookups, masters, purchase, reports, salesmen, sales, stations, sale_bills, spare_dispatches, spare_returns, stock, trc_handovers, trc_receipts, stock_openings, vouchers, walkins
 from app.services.erp.common import capabilities, get_settings, record_audit, require, row_dict
 
 router = APIRouter(prefix="/erp", tags=["erp"])
@@ -263,6 +264,95 @@ def update_quotation(bill_id: uuid.UUID, payload: S.SaleBillIn, viewer: CurrentU
 @router.patch("/sale-bills/{bill_id}/status")
 def set_quotation_status(bill_id: uuid.UUID, payload: dict, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
     return sale_bills.set_quotation_status(db, viewer, bill_id, str(payload.get("status", "")), request=request)
+
+
+# Dispatch Master → Stock: a standalone register of fresh spares sent out.
+@router.get("/spare-dispatches")
+def list_spare_dispatches(viewer: CurrentUser, db: DbSession, kind: Literal["stock", "dispatch"] | None = None) -> list[dict]:
+    return spare_dispatches.list_spare_dispatches(db, viewer, kind)
+
+
+@router.get("/spare-dispatches/next-dc")
+def spare_dispatch_next_dc(viewer: CurrentUser, db: DbSession, on: date | None = None) -> dict:
+    return spare_dispatches.peek_dc_number(db, viewer, on)
+
+
+@router.post("/spare-dispatches", status_code=status.HTTP_201_CREATED)
+def create_spare_dispatch(payload: S.SpareDispatchIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return spare_dispatches.save_spare_dispatch(db, viewer, payload, request=request)
+
+
+@router.put("/spare-dispatches/{row_id}")
+def update_spare_dispatch(row_id: uuid.UUID, payload: S.SpareDispatchIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return spare_dispatches.save_spare_dispatch(db, viewer, payload, row_id, request=request)
+
+
+@router.delete("/spare-dispatches/{row_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+def delete_spare_dispatch(row_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Request) -> None:
+    spare_dispatches.delete_spare_dispatch(db, viewer, row_id, request=request)
+
+
+# Dispatch Management → Return Detail: faulty spares coming back.
+@router.get("/spare-returns")
+def list_spare_returns(viewer: CurrentUser, db: DbSession) -> list[dict]:
+    return spare_returns.list_spare_returns(db, viewer)
+
+
+@router.post("/spare-returns", status_code=status.HTTP_201_CREATED)
+def create_spare_return(payload: S.SpareReturnIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return spare_returns.save_spare_return(db, viewer, payload, request=request)
+
+
+@router.put("/spare-returns/{row_id}")
+def update_spare_return(row_id: uuid.UUID, payload: S.SpareReturnIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return spare_returns.save_spare_return(db, viewer, payload, row_id, request=request)
+
+
+@router.delete("/spare-returns/{row_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+def delete_spare_return(row_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Request) -> None:
+    spare_returns.delete_spare_return(db, viewer, row_id, request=request)
+
+
+# Dispatch Management → Handover to TRC: faulty spares sent to the TRC.
+@router.get("/trc-handovers")
+def list_trc_handovers(viewer: CurrentUser, db: DbSession) -> list[dict]:
+    return trc_handovers.list_trc_handovers(db, viewer)
+
+
+@router.post("/trc-handovers", status_code=status.HTTP_201_CREATED)
+def create_trc_handover(payload: S.TrcHandoverIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return trc_handovers.save_trc_handover(db, viewer, payload, request=request)
+
+
+@router.put("/trc-handovers/{row_id}")
+def update_trc_handover(row_id: uuid.UUID, payload: S.TrcHandoverIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return trc_handovers.save_trc_handover(db, viewer, payload, row_id, request=request)
+
+
+@router.delete("/trc-handovers/{row_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+def delete_trc_handover(row_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Request) -> None:
+    trc_handovers.delete_trc_handover(db, viewer, row_id, request=request)
+
+
+# Dispatch Management → Receive from TRC: spares coming back from the TRC.
+@router.get("/trc-receipts")
+def list_trc_receipts(viewer: CurrentUser, db: DbSession) -> list[dict]:
+    return trc_receipts.list_trc_receipts(db, viewer)
+
+
+@router.post("/trc-receipts", status_code=status.HTTP_201_CREATED)
+def create_trc_receipt(payload: S.TrcReceiptIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return trc_receipts.save_trc_receipt(db, viewer, payload, request=request)
+
+
+@router.put("/trc-receipts/{row_id}")
+def update_trc_receipt(row_id: uuid.UUID, payload: S.TrcReceiptIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return trc_receipts.save_trc_receipt(db, viewer, payload, row_id, request=request)
+
+
+@router.delete("/trc-receipts/{row_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+def delete_trc_receipt(row_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Request) -> None:
+    trc_receipts.delete_trc_receipt(db, viewer, row_id, request=request)
 
 
 @router.get("/walkin-customers")

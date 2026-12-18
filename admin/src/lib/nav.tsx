@@ -3,6 +3,7 @@ import {
   IconCamera,
   IconCard,
   IconSliders,
+  IconTruck,
   IconChart,
   IconClock,
   IconDashboard,
@@ -16,6 +17,8 @@ import {
   IconBriefcase,
   IconMail,
   IconReturn,
+  IconUpload,
+  IconDownload,
   IconGlobe,
   IconLifebuoy,
   IconStar,
@@ -276,6 +279,19 @@ export const NAV: NavGroup[] = [
       { to: '/assets/renewals', label: 'Renewals', icon: IconClock, adminOnly: true },
       { to: '/assets/report', label: 'Assignment report', icon: IconChart, adminOnly: true },
       { to: '/my-assets', label: 'My assets', icon: IconCard, end: true },
+    ],
+  },
+  /* Dispatch Management: goods sent out and coming back, and units sent to and received from the TRC. */
+  {
+    heading: 'Dispatch Management',
+    key: 'dispatch',
+    icon: IconTruck,
+    items: [
+      { to: '/dispatch', label: 'Dashboard', icon: IconDashboard, adminOnly: true, end: true },
+      { to: '/dispatch/detail', label: 'Dispatch Detail', icon: IconTruck, adminOnly: true },
+      { to: '/dispatch/returns', label: 'Return Detail', icon: IconReturn, adminOnly: true },
+      { to: '/dispatch/trc-handover', label: 'Handover to TRC', icon: IconUpload, adminOnly: true },
+      { to: '/dispatch/trc-receive', label: 'Receive from TRC', icon: IconDownload, adminOnly: true },
     ],
   },
   {

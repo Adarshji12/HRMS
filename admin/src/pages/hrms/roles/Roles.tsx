@@ -226,6 +226,7 @@ export default function Roles() {
      the menu matrix is what this page is for. A new role opens straight into
      it, since a role cannot be saved without a name. */
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   function pick(id: string) {
     if (dirty && !window.confirm('Discard the changes you made to this role?')) return
@@ -266,8 +267,7 @@ export default function Roles() {
 
   async function remove() {
     if (!role || role.is_builtin) return
-    const held = role.member_count
-    if (!window.confirm(`Delete the role “${role.name}”?${held ? `\n\n${held} ${held === 1 ? 'person holds' : 'people hold'} it and will fall back to their own permissions.` : ''}`)) return
+    setConfirmDelete(false)
     setBusy(true)
     try {
       await api.del(`/roles/${role.id}`)
@@ -317,8 +317,12 @@ export default function Roles() {
 
       {detailsOpen && (
         <Details draft={draft} setDraft={setDraft} role={role} creating={creating} busy={busy}
-                 onDelete={() => { setDetailsOpen(false); void remove() }}
+                 onDelete={() => { setDetailsOpen(false); setConfirmDelete(true) }}
                  onClose={() => setDetailsOpen(false)} />
+      )}
+
+      {confirmDelete && role && !role.is_builtin && (
+        <DeleteRoleDialog role={role} busy={busy} onCancel={() => setConfirmDelete(false)} onConfirm={() => void remove()} />
       )}
 
       <MenuMatrix
@@ -740,5 +744,79 @@ function TabsPicker({
         document.body,
       )}
     </>
+  )
+}
+
+/** Deleting a role is not undoable and changes what its people can do at once, so it says exactly that
+ *  and asks for the role's name to be typed before the button wakes up. */
+function DeleteRoleDialog({ role, busy, onCancel, onConfirm }: {
+  role: OrgRole
+  busy: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const [typed, setTyped] = useState('')
+  const peopleQ = useQuery<Array<{ id: string; full_name: string; role_id: string | null; is_active: boolean }>>(
+    `rp-role-members:${role.id}`, () => api.get('/admin/employees'))
+  const people = (peopleQ.data ?? []).filter((p) => p.role_id === role.id)
+  const menus = Object.values(role.menu_rights ?? {}).filter((r) => r.access).length
+  const scope = SCOPES.find((o) => o.value === role.data_scope)?.label ?? role.data_scope
+  const level = LEVEL_LABEL[role.base_role] ?? role.base_role
+  const held = role.member_count
+  const ok = typed.trim().toLowerCase() === role.name.trim().toLowerCase()
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+  return (
+    <div className="rp-modal-backdrop" onMouseDown={onCancel}>
+      <section className="rp-modal rp-del" role="alertdialog" aria-modal="true" aria-label={`Delete role ${role.name}`}
+               onMouseDown={(e) => e.stopPropagation()}>
+        <header className="rp-del-head">
+          <i className="rp-del-ic" aria-hidden>!</i>
+          <div>
+            <h2 className="rp-modal-title">Delete the role “{role.name}”?</h2>
+            <p className="rp-modal-sub">This cannot be undone. Please read what will happen.</p>
+          </div>
+        </header>
+        <div className="rp-del-body">
+          <h3>What will be removed</h3>
+          <ul>
+            <li>The role “{role.name}” itself ({level} level, can see {scope.toLowerCase()}).</li>
+            <li>Its menu permissions{menus ? ` — ${menus} ${menus === 1 ? 'menu' : 'menus'} with access` : ''}, including add, edit, delete and other rights set on them.</li>
+            <li>Its special permissions, such as approvals and payroll, that were ticked for this role.</li>
+          </ul>
+          <h3>What happens to its people</h3>
+          {held === 0 ? (
+            <p className="rp-del-ok">Nobody holds this role, so no one is affected.</p>
+          ) : (
+            <>
+              <p className="rp-del-warn">
+                {held} {held === 1 ? 'person holds' : 'people hold'} this role. They will lose everything it gave them right
+                away and go back to their basic account level. They may no longer open pages, see their team's data or
+                approve requests until you give them another role.
+              </p>
+              {people.length > 0 && (
+                <div className="rp-del-people">
+                  {people.map((p) => <span key={p.id} className="rp-chip-static">{p.full_name}</span>)}
+                </div>
+              )}
+            </>
+          )}
+          <p className="rp-del-note">Their own records (attendance, leave, payslips, tickets and so on) are not deleted.</p>
+          <label className="rp-field rp-del-type">
+            <span>Type <b>{role.name}</b> to confirm</span>
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={role.name} autoFocus />
+          </label>
+        </div>
+        <div className="rp-del-foot">
+          <button className="btn btn-sm" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button className="btn btn-sm rp-del-btn" onClick={onConfirm} disabled={!ok || busy}>
+            {busy ? 'Deleting…' : 'Delete role'}
+          </button>
+        </div>
+      </section>
+    </div>
   )
 }

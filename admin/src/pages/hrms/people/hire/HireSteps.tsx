@@ -338,7 +338,7 @@ export function BasicStep(p: StepProps) {
   return (
     <>
       {/* Name and work contact share one row: the five fields fit side by side on a wide screen. */}
-      <Part p={p} id={['basic-name', 'basic-contact']} title="Name and work contact" desc="Name as it appears on their government ID — letters and payslips print it." nodes={{
+      <Part p={p} id={['basic-name', 'basic-contact']} title="Name and work contact" nodes={{
         first_name: <Text p={p} k="first_name" label="First name" required />,
         middle_name: <Text p={p} k="middle_name" label="Middle name" />,
         last_name: <Text p={p} k="last_name" label="Last name" />,
@@ -370,9 +370,6 @@ export function BasicStep(p: StepProps) {
           ]} hint={p.d.status === 'pending_setup'
             ? 'They appear in onboarding, not in attendance, until they join.'
             : undefined} />
-        ),
-        timezone: (
-          <Text p={p} k="timezone" label="Time zone" placeholder="Asia/Kolkata" />
         ),
       }} />
       <JobTerms {...p} />

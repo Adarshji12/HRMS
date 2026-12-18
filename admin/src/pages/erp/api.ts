@@ -141,6 +141,119 @@ export interface Lookup {
   items?: number
 }
 
+/** Dispatch Master → Stock: one fresh spare sent out. Standalone — linked to nothing else. */
+export interface SpareDispatch {
+  id: string
+  /** stock = Master → Stock; dispatch = Dispatch Management → Dispatch Detail. */
+  kind: 'stock' | 'dispatch'
+  spare_code: string | null
+  /** Dispatch Detail: the Stock entry this dispatch was taken from. */
+  stock_id: string | null
+  /** Stock entries only: received (qty) − dispatched + back from the TRC. Worked out by the server. */
+  dispatched_qty?: string
+  returned_qty?: string
+  available_qty?: string
+  entry_date: string | null
+  remarks: string | null
+  dc_number: string | null
+  rma_no: string | null
+  incident_id: string | null
+  company_name: string | null
+  location: string | null
+  spare_name: string | null
+  part_number: string | null
+  spare_description: string | null
+  serial_number: string | null
+  qty: string | null
+  rate: string | null
+  send_mode: 'courier' | 'by_hand' | null
+  docket_no: string | null
+  dispatch_date: string | null
+  delivery_date: string | null
+  delivery_status: 'in_transit' | 'delivered' | 'returned' | null
+  /** Days since dispatch while the spare is not returned; worked out by the server. */
+  ageing_days: number | null
+}
+
+/** Dispatch Management → Return Detail: one faulty spare coming back. Standalone — linked to nothing else. */
+export interface SpareReturn {
+  id: string
+  pickup_challan: string | null
+  rma_no: string | null
+  incident_id: string | null
+  company_name: string | null
+  location: string | null
+  spare_code: string | null
+  spare_name: string | null
+  part_number: string | null
+  spare_description: string | null
+  serial_number: string | null
+  qty: string | null
+  send_mode: 'courier' | 'by_hand' | null
+  docket_no: string | null
+  booking_date: string | null
+  received_by: string | null
+  logistics_remarks: string | null
+  handover_date: string | null
+  /** Days since the booking date; worked out by the server. */
+  return_ageing_days: number | null
+  /** Days since the handover date; worked out by the server. */
+  trc_ageing_days: number | null
+}
+
+/** Dispatch Management → Handover to TRC: one faulty spare sent to the TRC. Standalone — linked to nothing else. */
+export interface TrcHandover {
+  id: string
+  rma_no: string | null
+  incident_id: string | null
+  company_name: string | null
+  location: string | null
+  spare_code: string | null
+  spare_name: string | null
+  part_number: string | null
+  spare_description: string | null
+  serial_number: string | null
+  qty: string | null
+  reported_fault: string | null
+  fault_finding: string | null
+  use_spares: string | null
+  status: string | null
+  final_remarks: string | null
+  returned_date: string | null
+  created_at: string
+  /** Days from the handover (the entry's date) to the returned date, or to today; worked out by the server. */
+  returned_ageing_days: number | null
+}
+
+/** Dispatch Management → Receive from TRC: one spare coming back from the TRC. Standalone — linked to nothing else. */
+export interface TrcReceipt {
+  id: string
+  spare_code: string | null
+  /** The Stock entry it was matched to (spare code, else serial), and whether it adds to that stock. */
+  stock_id: string | null
+  stock_name: string | null
+  adds_to_stock: boolean
+  rma_no: string | null
+  incident_id: string | null
+  company_name: string | null
+  location: string | null
+  spare_name: string | null
+  part_number: string | null
+  serial_number: string | null
+  qty: string | null
+  handover_date: string | null
+  received_date: string | null
+  received_by: string | null
+  send_mode: 'courier' | 'by_hand' | null
+  docket_no: string | null
+  repair_status: 'repaired' | 'replaced' | 'not_repairable' | null
+  condition: 'ok' | 'damaged' | null
+  repair_done: string | null
+  remarks: string | null
+  /** Days from the handover date to the received date (or today); worked out by the server. */
+  tat_days: number | null
+}
+
 export interface Walkin {
   id: string
   name: string
@@ -1109,6 +1222,23 @@ export const erp = {
   saveWalkin: (body: Body, id?: string) =>
     id ? api.put<Walkin>(`${B}/walkin-customers/${id}`, body) : api.post<Walkin>(`${B}/walkin-customers`, body),
   deleteWalkin: (id: string) => api.del(`${B}/walkin-customers/${id}`),
+  spareDispatches: (kind?: 'stock' | 'dispatch') => api.get<SpareDispatch[]>(`${B}/spare-dispatches${kind ? `?kind=${kind}` : ''}`),
+  saveSpareDispatch: (body: Body, id?: string) =>
+    id ? api.put<SpareDispatch>(`${B}/spare-dispatches/${id}`, body) : api.post<SpareDispatch>(`${B}/spare-dispatches`, body),
+  nextSpareDc: (on?: string) => api.get<{ number: string }>(`${B}/spare-dispatches/next-dc${on ? `?on=${on}` : ''}`),
+  deleteSpareDispatch: (id: string) => api.del(`${B}/spare-dispatches/${id}`),
+  spareReturns: () => api.get<SpareReturn[]>(`${B}/spare-returns`),
+  saveSpareReturn: (body: Body, id?: string) =>
+    id ? api.put<SpareReturn>(`${B}/spare-returns/${id}`, body) : api.post<SpareReturn>(`${B}/spare-returns`, body),
+  deleteSpareReturn: (id: string) => api.del(`${B}/spare-returns/${id}`),
+  trcHandovers: () => api.get<TrcHandover[]>(`${B}/trc-handovers`),
+  saveTrcHandover: (body: Body, id?: string) =>
+    id ? api.put<TrcHandover>(`${B}/trc-handovers/${id}`, body) : api.post<TrcHandover>(`${B}/trc-handovers`, body),
+  deleteTrcHandover: (id: string) => api.del(`${B}/trc-handovers/${id}`),
+  trcReceipts: () => api.get<TrcReceipt[]>(`${B}/trc-receipts`),
+  saveTrcReceipt: (body: Body, id?: string) =>
+    id ? api.put<TrcReceipt>(`${B}/trc-receipts/${id}`, body) : api.post<TrcReceipt>(`${B}/trc-receipts`, body),
+  deleteTrcReceipt: (id: string) => api.del(`${B}/trc-receipts/${id}`),
   salesmen: (p: { q?: string; active?: boolean } = {}) => api.get<Salesman[]>(`${B}/salesmen${qs(p)}`),
   saveSalesman: (body: Body, id?: string) =>
     id ? api.put<Salesman>(`${B}/salesmen/${id}`, body) : api.post<Salesman>(`${B}/salesmen`, body),

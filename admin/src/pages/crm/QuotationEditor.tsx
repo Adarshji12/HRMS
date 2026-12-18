@@ -37,7 +37,8 @@ import {
   type QuotationLine,
 } from './api'
 import { CrmPage, Field, StateText } from './parts'
-import { erp, type Item } from '../erp/api'
+import { erp, type Item, type Ledger } from '../erp/api'
+import { PartyPicker } from '../erp/ErpSaleBill'
 
 interface DraftLine extends QuotationLine {
   key: string
@@ -150,25 +151,21 @@ export default function QuotationEditor() {
     )
   }, [existing.data])
 
-  /* Picking a customer from My Customers fills the party block from them;
-     clearing the pick leaves what is typed, but no longer tied to anyone. */
-  function pickCustomer(id: string) {
-    const c = (myCustomers.data ?? []).find((x) => x.id === id) ?? null
-    if (!c) {
-      setCustomerId(null)
-      setEditingParty(true)
-      return
-    }
-    setCustomerId(c.id)
-    setCustomerName(c.name)
-    setCompanyName(c.company ?? '')
-    setGstin(c.gstin ?? '')
-    applyContact(c.mobile, c.whatsapp)
-    setEmail(c.email ?? '')
-    setCity(c.city_name ?? '')
-    setState(c.state_name ?? '')
-    setPincode(c.pincode ?? '')
-    setBilling(c.address ?? '')
+  /* Picking a ledger (customer or supplier) from the Select Party popup fills the
+     party block from the ledger. It is tied to a CRM customer only when one
+     carries the ledger's code; nothing new is created. */
+  function pickLedger(l: Ledger) {
+    const crmMatch = (myCustomers.data ?? []).find((c) => c.code === l.code) ?? null
+    setCustomerId(crmMatch?.id ?? null)
+    setCustomerName(l.name)
+    setCompanyName(crmMatch?.company ?? '')
+    setGstin(l.gstin ?? '')
+    applyContact(l.mobile ?? '', l.whatsapp)
+    setEmail(l.email ?? '')
+    setCity(l.city ?? '')
+    setState(l.state ?? '')
+    setPincode(l.pincode ?? '')
+    setBilling([l.address1, l.address2, l.address3].filter(Boolean).join(', '))
     setEditingParty(false)
   }
 
@@ -481,7 +478,6 @@ export default function QuotationEditor() {
       <section className="card qe-card">
         <div className="crm-panel-head">
           <h2 className="crm-panel-title">Customer details</h2>
-          {!leadId && !customerId && <span className="crm-field-hint">Type a name to pick from My Customers, or fill the details by hand.</span>}
           {state && (
             <span className={`qe-tax${interstate ? ' is-inter' : ''}`}>
               {interstate ? 'IGST · inter-state' : homeState ? 'CGST + SGST · same state' : 'Set your company state for the tax split'}
@@ -514,20 +510,19 @@ export default function QuotationEditor() {
             </dl>
           </div>
         ) : (
-        <div className="crm-grid-4 qe-body">
+        <div className="crm-grid-4 qe-body qe-party-form">
           <Field label="Customer name">
             {leadId || decided ? (
               <input placeholder="e.g. Rahul Sharma" value={customerName} onChange={(e) => setCustomerName(e.target.value)} disabled={decided} />
             ) : (
               <NameCombo
                 value={customerName}
-                customers={myCustomers.data ?? []}
                 onType={(text) => {
                   setCustomerName(text)
                   // A typed name is no longer the picked customer.
                   if (customerId) setCustomerId(null)
                 }}
-                onPick={pickCustomer}
+                onPick={pickLedger}
               />
             )}
           </Field>
@@ -543,17 +538,22 @@ export default function QuotationEditor() {
                    style={phoneTouched.mobile && mobileBad ? { borderColor: 'var(--danger-text, #c0392b)' } : undefined} />
             {phoneTouched.mobile && mobileBad && <span className="crm-field-warn">Enter a valid 10-digit mobile number.</span>}
           </Field>
-          <Field label="WhatsApp">
-            <input placeholder={sameWa ? 'Uses the mobile number' : '9876543210'} value={sameWa ? mobile : whatsapp} inputMode="tel" maxLength={14}
+          {/* A div, not Field's <label>: the "Same as mobile" checkbox sits in the
+              label row, and inside a <label> a click on "WhatsApp" would toggle it. */}
+          <div className="crm-field">
+            <span className="crm-field-label qe-label-row">
+              <span>WhatsApp</span>
+              <label className="qe-same">
+                <input type="checkbox" checked={sameWa} disabled={decided} onChange={(e) => setSameWa(e.target.checked)} /> Same as mobile
+              </label>
+            </span>
+            <input placeholder={sameWa ? 'Same as mobile' : '9876543210'} value={sameWa ? mobile : whatsapp} inputMode="tel" maxLength={14}
                    aria-invalid={phoneTouched.whatsapp && whatsappBad ? true : undefined}
                    onChange={(e) => setWhatsapp(e.target.value.replace(/[^\d+\s-]/g, ''))} onBlur={() => setPhoneTouched((t) => ({ ...t, whatsapp: true }))}
                    disabled={decided || sameWa}
                    style={phoneTouched.whatsapp && whatsappBad ? { borderColor: 'var(--danger-text, #c0392b)' } : undefined} />
             {phoneTouched.whatsapp && whatsappBad && <span className="crm-field-warn">Enter a valid 10-digit WhatsApp number.</span>}
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 6, fontSize: 12.5, color: 'var(--text-secondary)', cursor: decided ? 'default' : 'pointer' }}>
-              <input type="checkbox" checked={sameWa} disabled={decided} onChange={(e) => setSameWa(e.target.checked)} /> Same as mobile
-            </label>
-          </Field>
+          </div>
           <Field label="Email">
             <input placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} disabled={decided} />
           </Field>
@@ -570,7 +570,7 @@ export default function QuotationEditor() {
             <textarea value={billing} onChange={(e) => setBilling(e.target.value)} rows={1} disabled={decided}
               placeholder="Building, street, area" />
           </Field>
-          <div className="crm-field crm-form-wide">
+          <div className="crm-field crm-form-wide qe-ship">
             <label className="crm-check">
               <input
                 type="checkbox"
@@ -580,7 +580,6 @@ export default function QuotationEditor() {
               />
               <span>
                 Shipping address is the same
-                <span className="crm-field-hint"> Turn off to print a separate Ship To block.</span>
               </span>
             </label>
             {!sameShipping && (
@@ -599,9 +598,6 @@ export default function QuotationEditor() {
       <section className="card qe-card">
         <div className="crm-panel-head">
           <h2 className="crm-panel-title">Items</h2>
-          <span className="crm-field-hint">
-            Rate and GST come from the master; changing them here does not move it.
-          </span>
           <button
             className="btn btn-sm crm-panel-link"
             onClick={() => setLines((current) => [...current, emptyLine(defaultGst)])}
@@ -874,82 +870,38 @@ export default function QuotationEditor() {
 }
 
 
-/** The Customer name field: type freely, or pick one of My Customers from the
- *  list that opens under it — picking fills the rest of the party block. */
-function NameCombo({ value, customers, onType, onPick }: {
+/** The Customer name field. A click opens the Select Party popup — every ledger,
+ *  with All Ledgers / Customers / Suppliers tabs, as on the ERP bills — so a
+ *  quotation can be raised for a customer or a supplier from here. Search, arrow
+ *  keys, Enter to pick, Esc to close, F4 to switch tabs. The name can still be
+ *  typed by hand: Tab into the field, or close the popup and type. */
+function NameCombo({ value, onType, onPick }: {
   value: string
-  customers: Customer[]
   onType: (text: string) => void
-  onPick: (id: string) => void
+  onPick: (ledger: Ledger) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [at, setAt] = useState(0)
-  const q = value.trim().toLowerCase()
-  const shown = customers
-    .filter((c) => !q || [c.name, c.company, c.mobile, c.code, c.city_name].some((v) => v?.toLowerCase().includes(q)))
-  const pick = (c: Customer) => { onPick(c.id); setOpen(false) }
-  const box = useRef<HTMLDivElement>(null)
-  const list = useRef<HTMLUListElement>(null)
-  // Keep the highlighted option in view as the arrow keys walk a long list.
-  useEffect(() => {
-    if (!open) return
-    list.current?.querySelector<HTMLElement>('li.is-at')?.scrollIntoView({ block: 'nearest' })
-  }, [at, open, shown.length])
   const input = useRef<HTMLInputElement>(null)
-  // A click anywhere outside closes the list, whatever has focus.
-  useEffect(() => {
-    if (!open) return
-    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
-  }, [open])
   return (
-    <div className={`qe-combo${open ? ' is-open' : ''}`} ref={box}>
+    <>
       <input
         ref={input}
         value={value}
-        placeholder="Type or pick a customer"
-        // Not "off": Chrome ignores that and lays its saved-address popup over the list.
+        placeholder="Click to select a party"
+        // Not "off": Chrome ignores that and lays its saved-address popup over the field.
         autoComplete="one-time-code"
         name="qe-customer-search"
-        role="combobox"
-        aria-expanded={open}
-        aria-autocomplete="list"
-        onChange={(e) => { onType(e.target.value); setOpen(true); setAt(0) }}
-        onFocus={() => setOpen(true)}
+        aria-haspopup="dialog"
+        onChange={(e) => onType(e.target.value)}
         onClick={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' || e.key === 'Tab') { if (open && e.key === 'Escape') e.preventDefault(); setOpen(false); return }
-          if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); return }
-          if (!open || !shown.length) return
-          if (e.key === 'ArrowDown') { e.preventDefault(); setAt((n) => Math.min(n + 1, shown.length - 1)) }
-          if (e.key === 'ArrowUp') { e.preventDefault(); setAt((n) => Math.max(n - 1, 0)) }
-          if (e.key === 'Enter') { e.preventDefault(); pick(shown[at]) }
-        }}
+        onKeyDown={(e) => { if (e.key === 'F2' || (e.key === 'ArrowDown' && e.altKey)) { e.preventDefault(); setOpen(true) } }}
       />
-      <button type="button" className="qe-combo-caret" tabIndex={-1} aria-label={open ? 'Close the list' : 'Open the list'}
-        onMouseDown={(e) => {
-          // Keep focus in the box; the arrow only opens and closes the list.
-          e.preventDefault()
-          if (open) { setOpen(false); return }
-          input.current?.focus()
-          setOpen(true)
-        }} />
       {open && (
-        <ul className="qe-combo-list" role="listbox" ref={list} style={{ maxHeight: 280, overflowY: 'auto' }}>
-          {shown.length === 0 ? (
-            <li className="qe-combo-empty">{customers.length ? 'No match — the name is used as typed' : 'No customers yet — add them in My Customers'}</li>
-          ) : shown.map((c, n) => (
-            <li key={c.id} role="option" aria-selected={n === at} className={n === at ? 'is-at' : ''}
-              onMouseEnter={() => setAt(n)} onMouseDown={(e) => { e.preventDefault(); pick(c) }}>
-              <b>{c.name}</b>
-              <small>{[c.code, c.company, c.mobile, c.city_name].filter(Boolean).join(' · ')}</small>
-            </li>
-          ))}
-        </ul>
+        <PartyPicker firstTab="all"
+          onClose={() => { setOpen(false); input.current?.focus() }}
+          onPick={(p) => { setOpen(false); if (p.kind === 'ledger') onPick(p.ledger) }} />
       )}
-    </div>
+    </>
   )
 }
 

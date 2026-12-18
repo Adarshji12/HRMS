@@ -1057,6 +1057,13 @@ export const MASTER_GROUPS: MasterGroup[] = [
       { label: 'Holiday', to: '/holidays' },
     ],
   },
+  {
+    key: 'dispatch',
+    title: 'Dispatch Master',
+    description: 'Fresh spares sent out — a register of its own.',
+    kinds: [],
+    links: [{ label: 'Stock', to: '/masters/dispatch-stock' }],
+  },
 ]
 
 /** A list's label without the trailing "Master", for use on a card. */
