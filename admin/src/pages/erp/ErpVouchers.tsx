@@ -6,7 +6,7 @@
    payment is the reverse. The lines are free, so the same form records an expense, a transfer or an adjustment. */
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import '../../styles/erp-voucher.css'
 import { useQuery } from '../../lib/useQuery'
 import { todayISO } from '../../lib/format'
@@ -104,7 +104,7 @@ export function VoucherBook({ type }: { type: VoucherType }) {
                     <tbody>
                       {rows.map((r) => (
                         <tr key={r.id} className={`${current?.id === r.id ? 'is-on' : ''}${r.status === 'cancelled' ? ' is-void' : ''}`}
-                            onClick={() => { setPicked(r.id); setOpened(r.id) }}>
+                            onClick={() => { setPicked(r.id); if (manage && r.status === 'posted') navigate(`${t.base}/${r.id}`); else setOpened(r.id) }}>
                           <td><span className="crm-nowrap">{r.voucher_date.split('-').reverse().join('/')}</span></td>
                           <td className="vc-num">{r.number}</td>
                           <td><b>{r.party}</b>{r.status === 'cancelled' && <span className="vc-tag">Cancelled</span>}</td>
@@ -123,13 +123,17 @@ export function VoucherBook({ type }: { type: VoucherType }) {
                         </tr>
                       ))}
                     </tbody>
+                    <tfoot>
+                      <tr>
+                        <td colSpan={4}>Total · {rows.length} voucher{rows.length === 1 ? '' : 's'}</td>
+                        <td className="num">{money(debit)}</td>
+                        <td className="num">{money(credit)}</td>
+                        <td />
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               )}
-              <footer className="vc-foot">
-                <span>{rows.length} voucher{rows.length === 1 ? '' : 's'}{current && <> <i className="vc-dot" aria-hidden /> Selected: <b className="vc-mono">{current.number}</b></>}</span>
-                <span className="vc-foot-total">Voucher total <b>{money(debit)}</b> <b>{money(credit)}</b></span>
-              </footer>
             </section>
 
             {viewing && (
@@ -208,17 +212,19 @@ interface Line { entry: 'dr' | 'cr'; ledger: string; amount: string; narration: 
 
 const blank = (entry: 'dr' | 'cr'): Line => ({ entry, ledger: '', amount: '', narration: '' })
 
-function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: () => void; onSaved: () => void }) {
+function VoucherForm({ type, editing, onClose, onSaved }: { type: VoucherType; /** A saved voucher, opened filled in for changes. */ editing?: Voucher; onClose: () => void; onSaved: () => void }) {
   const t = TITLE[type]
-  const [date, setDate] = useState(todayISO)
-  const [lines, setLines] = useState<Line[]>(type === 'receipt' ? [blank('cr'), blank('dr')] : [blank('dr'), blank('cr')])
-  const [narration, setNarration] = useState('')
+  const [date, setDate] = useState(() => editing?.voucher_date.slice(0, 10) ?? todayISO())
+  const [lines, setLines] = useState<Line[]>(() => editing
+    ? editing.postings.map((p) => ({ entry: p.entry, ledger: p.ledger_id, amount: Number(p.entry === 'dr' ? p.debit : p.credit).toFixed(2), narration: p.narration ?? '' }))
+    : type === 'receipt' ? [blank('cr'), blank('dr')] : [blank('dr'), blank('cr')])
+  const [narration, setNarration] = useState(editing?.narration ?? '')
   const [focus, setFocus] = useState(0)
   const [balances, setBalances] = useState<Record<string, string>>({})
   /** Each ledger's balance as a signed number (debit positive), for "after this voucher". */
   const [signed, setSigned] = useState<Record<string, number>>({})
   const ledgers = useQuery<Ledger[]>('voucher-ledgers', () => erp.ledgers({}))
-  const number = useQuery(`voucher-number-${type}-${date}`, () => erp.voucherNumber(type, date))
+  const number = useQuery(`voucher-number-${type}-${date}`, () => editing ? Promise.resolve({ number: editing.number }) : erp.voucherNumber(type, date))
   const save = useRun()
 
   /* The party is the first line (a receipt credits the customer, a payment debits the supplier). Its pending bills are
@@ -226,6 +232,11 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
   const party = lines[0]
   const [pendingDocs, setPendingDocs] = useState<VoucherPending[] | null>(null)
   const [settle, setSettle] = useState<Record<string, string>>({})
+  /* An edited voucher opens with the bills it settled; they apply only while its party is unchanged. */
+  const firstSettle = useRef<{ ledger: string; settle: Record<string, string> } | null>(editing ? {
+    ledger: lines[0]?.ledger ?? '',
+    settle: Object.fromEntries((editing.allocations ?? []).map((a) => [`${a.doc_type}:${a.doc_id}`, Number(a.amount).toFixed(2)])),
+  } : null)
   const [picking, setPicking] = useState(false)
   /* The line whose Particulars is being chosen: the Select Party list opens for it. */
   const [pickFor, setPickFor] = useState<number | null>(null)
@@ -233,12 +244,14 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
   const settled = (pendingDocs ?? []).reduce((n, d) => n + Number(settle[docKey(d)] || 0), 0)
   const partyAmount = Number(party.amount || 0)
   useEffect(() => {
-    setSettle({})
+    const kept = firstSettle.current && firstSettle.current.ledger === party.ledger ? firstSettle.current.settle : null
+    firstSettle.current = null
+    setSettle(kept ?? {})
     if (!party.ledger) { setPendingDocs(null); return }
     let live = true
     setPendingDocs(null)
     // Choosing the party brings up its pending bills, if it has any, so they can be settled straight away.
-    erp.voucherPending(type, party.ledger).then((rows) => { if (live) { setPendingDocs(rows); if (rows.length) setPicking(true) } }).catch(() => { if (live) setPendingDocs([]) })
+    erp.voucherPending(type, party.ledger, editing?.id).then((rows) => { if (live) { setPendingDocs(rows); if (rows.length && !kept) setPicking(true) } }).catch(() => { if (live) setPendingDocs([]) })
     return () => { live = false }
   }, [party.ledger, type])
 
@@ -257,6 +270,8 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
   useEffect(() => {
     if (cashDone.current || !ledgers.data) return
     cashDone.current = true
+    // An edited voucher already has its ledgers: fetch their balances instead of picking cash.
+    if (editing) { lines.forEach((l, i) => { if (l.ledger) void choose(i, l.ledger) }); setFocus(0); return }
     // The ledger named for cash, or failing that the first one under the Cash-in-hand group.
     const open = ledgers.data.filter((l) => l.is_active !== false)
     const cash = open.find((l) => /^cash/i.test(l.name.trim())) ?? open.find((l) => /cash[\s-]*in[\s-]*hand/i.test(l.account_group ?? '')) ?? open.find((l) => /cash/i.test(l.name))
@@ -297,12 +312,13 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
   const focused = lines[focus]?.ledger ? byId.get(lines[focus].ledger) : undefined
 
   async function submit() {
-    const saved = await save.run(() => erp.createVoucher(type, {
+    const body = {
       voucher_date: date,
       narration: narration.trim() || null,
       lines: lines.map((l) => ({ ledger_id: l.ledger, entry: l.entry, amount: Number(l.amount).toFixed(2), narration: l.narration.trim() || null })),
       allocations: (pendingDocs ?? []).filter((d) => Number(settle[docKey(d)]) > 0).map((d) => ({ doc_type: d.doc_type, doc_id: d.id, amount: Number(settle[docKey(d)]).toFixed(2) })),
-    }), `That ${type} could not be saved`)
+    }
+    const saved = await save.run(() => editing ? erp.updateVoucher(editing.id, body) : erp.createVoucher(type, body), `That ${type} could not be saved`)
     if (saved) onSaved()
   }
 
@@ -310,18 +326,13 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
   const side = (n: number) => `${money(Math.abs(n))} ${n < 0 ? 'Cr' : 'Dr'}`
   /* The focused line's ledger, and where its balance lands once this voucher is posted. */
   const fl = lines[focus]
-  const after = fl?.ledger && signed[fl.ledger] !== undefined ? signed[fl.ledger] + (fl.entry === 'dr' ? 1 : -1) * Number(fl.amount || 0) : null
+  /* An edited voucher is already in the ledger's balance: take its saved lines out before adding the new ones. */
+  const already = (ledger: string) => (editing?.postings ?? []).filter((p) => p.ledger_id === ledger).reduce((n, p) => n + Number(p.debit) - Number(p.credit), 0)
+  const after = fl?.ledger && signed[fl.ledger] !== undefined ? signed[fl.ledger] - already(fl.ledger) + (fl.entry === 'dr' ? 1 : -1) * Number(fl.amount || 0) : null
   const hint = type === 'receipt' ? 'Money in: Cr the party (or income), Dr the cash / bank it landed in.' : 'Money out: Dr the party (or expense), Cr the cash / bank it left from.'
 
   return (
-    <div className="vcp-page vcp-classic" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (complete && !save.busy) void submit() } }}>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Create {type}</h1>
-          <p className="page-sub">{type === 'receipt' ? 'Money in: credit the party (or income) and debit the cash or bank it landed in.' : 'Money out: debit the party (or expense) and credit the cash or bank it left.'}</p>
-        </div>
-        <div className="head-actions"><button type="button" className="btn" onClick={onClose}>&larr; Back to {type === 'receipt' ? 'receipts' : 'payments'}</button></div>
-      </div>
+    <div className="vcp-page vcp-classic vcp-tally" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (complete && !save.busy) void submit() } }}>
       {ledgers.loading ? <Loading /> : ledgers.error ? <ErrorNote>{ledgers.error}</ErrorNote> : (
         <div className="vcp">
           <section className="vcp-main">
@@ -373,10 +384,10 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
                         <td colSpan={6}>
                           <div className="vc-ag">
                             {against.map((d) => (
-                              <span key={docKey(d)}><em className="is-bill">Against bill</em> {d.number} <b>{money(Number(settle[docKey(d)]))}</b> {sideText(l.entry)}</span>
+                              <span key={docKey(d)}><em>{type === 'receipt' ? 'Adj. Out' : 'Adj. In'}</em><i>{d.number}</i><b>{money(Number(settle[docKey(d)]))} {sideText(l.entry)}</b></span>
                             ))}
-                            {(against.length === 0 || partyAmount - settled > 0.005) && (
-                              <span><em>On account</em> Not against a bill <b>{money(against.length ? partyAmount - settled : partyAmount)}</b> {sideText(l.entry)}</span>
+                            {(against.length === 0 || partyAmount - settled > 0.005) && partyAmount > 0 && (
+                              <span><em>On account</em><i>—</i><b>{money(against.length ? partyAmount - settled : partyAmount)} {sideText(l.entry)}</b></span>
                             )}
                             {pendingDocs && pendingDocs.length > 0 && (
                               <button type="button" className="vw-link" onClick={() => setPicking(true)}>
@@ -389,12 +400,17 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
                     )}
                   </Fragment>
                 ))}
-                {Array.from({ length: Math.max(0, 6 - lines.length) }, (_, k) => (
+                <tr className="vcp-addrow">
+                  <td />
+                  <td colSpan={6}>
+                    <button type="button" className="vcp-addlink" onClick={() => setLines((rows) => [...rows, blank(totals.dr > totals.cr ? 'cr' : 'dr')])}><IconPlus size={13} /> Add line</button>
+                  </td>
+                </tr>
+                {Array.from({ length: Math.max(0, 5 - lines.length) }, (_, k) => (
                   <tr key={`pad${k}`} className="vcp-pad" aria-hidden><td /><td /><td /><td /><td /><td /><td /></tr>
                 ))}
               </tbody>
             </table>
-            <button type="button" className="btn vc-add vcp-add" onClick={() => setLines((rows) => [...rows, blank(totals.dr > totals.cr ? 'cr' : 'dr')])}><IconPlus size={14} /> Add line</button>
 
             <div className="vcp-foot">
               <label className="vcp-narr"><span>Narration :</span>
@@ -439,7 +455,7 @@ function VoucherForm({ type, onClose, onSaved }: { type: VoucherType; onClose: (
         {save.error && <span className="error">{save.error}</span>}
         {!save.error && !complete && <span className="muted-sm">{settledTooMuch ? 'The bills settled add up to more than the voucher amount' : 'Pick a ledger and an amount on every line, and balance debit with credit'}</span>}
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn btn-primary" disabled={!complete || save.busy} onClick={submit}>{save.busy ? 'Saving…' : 'Save'}</button>
+        <button type="button" className="btn btn-primary" disabled={!complete || save.busy} onClick={submit}>{save.busy ? 'Saving…' : editing ? 'Save changes' : 'Save'}</button>
       </div>
       {pickFor !== null && (
         <PartyPicker firstTab={pickFor === 0 ? (type === 'receipt' ? 'customers' : 'suppliers') : 'all'} supplier={pickFor === 0 && type === 'payment'}
@@ -535,6 +551,12 @@ function SettleBills({ title, docs, initial, keyOf, onClose, onApply }: {
 /* The entry is a page of its own: Create on the book comes here, and saving or cancelling goes back to the book. */
 export function VoucherEntry({ type }: { type: VoucherType }) {
   const navigate = useNavigate()
+  const { voucherId } = useParams()
   const back = () => navigate(TITLE[type].base)
-  return <VoucherForm type={type} onClose={back} onSaved={back} />
+  const found = useQuery(`voucher-${voucherId ?? 'new'}`, () => voucherId ? erp.voucher(voucherId) : Promise.resolve(null))
+  if (!voucherId) return <VoucherForm type={type} onClose={back} onSaved={back} />
+  if (found.error) return <ErrorNote>{found.error}</ErrorNote>
+  if (!found.data) return <Loading />
+  if (found.data.status !== 'posted' || found.data.voucher_type !== type) return <ErrorNote>This {type} cannot be edited.</ErrorNote>
+  return <VoucherForm key={found.data.id} type={type} editing={found.data} onClose={back} onSaved={back} />
 }

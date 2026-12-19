@@ -79,7 +79,7 @@ export default function ExpenseSettings() {
   }
 
   return (
-    <div className="page">
+    <div className="page ex-catset">
       {error && <ErrorNote>{error}</ErrorNote>}
 
       <NewCategory busy={busy} onCreate={(body) => run(() =>
@@ -207,7 +207,7 @@ function NewCategory({
 
   return (
     <section className="card ex-newclaim">
-      <h2 className="card-title" style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <h2 className="card-title" style={{ marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         Add a category
         <FieldSettings defs={CATEGORY_FIELDS} sections={CATEGORY_SECTIONS} modes={fields.modes} order={fields.order}
                        onSave={fields.save} onReset={fields.reset} title="Category fields" />

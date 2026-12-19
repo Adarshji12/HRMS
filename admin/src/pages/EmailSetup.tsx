@@ -136,32 +136,21 @@ export default function EmailSetup() {
 
   return (
     <div className="es">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Email setup</h1>
-        </div>
-      </div>
-
-      <div className={`notice${data.configured ? '' : ' notice-warn'}`} style={{ marginBottom: 16 }}>
+      <div className={`notice${data.configured ? '' : ' notice-warn'}`} style={{ marginBottom: 12 }}>
         {data.configured ? <IconCheck size={15} /> : <IconAlert size={15} />}{' '}
         {data.effective_source === 'workspace' && (
           <>
-            <b>Sending through your own server — {data.effective_host}.</b> Staff receive
-            mail from your domain.
+            <b>Sending through your own server — {data.effective_host}.</b>
           </>
         )}
         {usingPlatform && (
           <>
-            <b>Using the platform's shared mail server.</b> This works, and you can leave
-            it as is. Set your own below if you would rather mail reached your staff from
-            your own domain.
+            <b>Using the platform's shared mail server.</b>
           </>
         )}
         {data.effective_source === 'none' && (
           <>
-            <b>No mail server available.</b> Nothing is being delivered — alerts and
-            password resets are written to the server log instead. Set one below, or ask
-            your provider to configure the platform default.
+            <b>No mail server available.</b> Nothing is being delivered.
           </>
         )}
       </div>
@@ -204,9 +193,7 @@ export default function EmailSetup() {
               <i aria-hidden><IconCheck size={15} /></i>
               <div>
                 <b>Use STARTTLS</b>
-                <span>{form.smtp_port === 465
-                  ? 'Ignored on port 465, which is encrypted from the start.'
-                  : `Upgrades a plain connection to encrypted TLS on port ${form.smtp_port}`}</span>
+                {form.smtp_port === 465 && <span>Ignored on port 465.</span>}
               </div>
               <button type="button" role="switch" aria-checked={form.smtp_use_tls && form.smtp_port !== 465} aria-label="Use STARTTLS"
                       disabled={form.smtp_port === 465}
@@ -260,13 +247,8 @@ export default function EmailSetup() {
             <header className="es-head">
               <i className="es-ic is-blue" aria-hidden><IconMail size={18} /></i>
               <div><h2>Send a test message</h2></div>
-              <span className="es-live">Live verification</span>
             </header>
             <div className="es-body">
-              <div className="es-warn">
-                <IconAlert size={15} />
-                <p><b>Saving only proves the form is valid</b> — send a real test email to verify credentials, the TLS handshake and inbox delivery.</p>
-              </div>
               <label className="es-f"><span className="es-fl">Recipient email</span>
                 <input className="es-plain is-mono" type="email" value={testTo} placeholder="admin@yourcompany.com"
                        onChange={(e) => setTestTo(e.target.value)} />
@@ -296,12 +278,11 @@ export default function EmailSetup() {
             <header className="es-head">
               <i className="es-ic is-green" aria-hidden><IconCheck size={18} /></i>
               <div><h2>Deliverability checklist</h2></div>
-              <span className="es-dns">DNS best practices</span>
             </header>
             <ul className="es-list">
-              <li><b>SPF record</b><span>Authorise your mail server’s IP in the domain’s TXT records.</span></li>
-              <li><b>DKIM signing</b><span>Cryptographically sign payslip and HR letter headers.</span></li>
-              <li><b>From-domain match</b><span>Make sure the From domain matches the authenticated SMTP user.</span></li>
+              <li><b>SPF record</b><span>Mail server IP in the domain's TXT record</span></li>
+              <li><b>DKIM signing</b><span>Sign outgoing mail headers</span></li>
+              <li><b>From-domain match</b><span>From domain matches the SMTP user</span></li>
             </ul>
           </section>
         </aside>

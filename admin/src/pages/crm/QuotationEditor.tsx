@@ -18,7 +18,6 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import QuotationSwitch from '../../components/QuotationSwitch'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import '../../styles/crm.css'
 import { useQuery } from '../../lib/useQuery'
@@ -398,7 +397,6 @@ export default function QuotationEditor() {
   return (
     <CrmPage>
       <div className="qe">
-      <QuotationSwitch active="crm" />
       {error && (
         <div style={{ marginBottom: 12 }}>
           <ErrorNote>{error}</ErrorNote>

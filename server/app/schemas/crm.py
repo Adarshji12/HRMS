@@ -498,11 +498,35 @@ class QuotationSetup(CrmBase):
 
     # --- Detailed / Proposal only: the letterhead ---------------------------
     accent_color: str = Field(default="#0b3a66", pattern=r"^#[0-9a-fA-F]{6}$")
-    letterhead_align: str = Field(default="left", pattern=r"^(left|center)$")
+    #: Where the logo sits in the header (Formal always centres it, Minimal keeps it small on the left).
+    letterhead_align: str = Field(default="left", pattern=r"^(left|center|right)$")
     tagline: str | None = Field(default=None, max_length=160)
     cin: str | None = Field(default=None, pattern=r"^[A-Z0-9]{21}$")
     pan: str | None = Field(default=None, pattern=r"^[A-Z]{5}[0-9]{4}[A-Z]$")
     show_gstin_in_header: bool = True
+    #: One of the letterhead layouts drawn by the preview and the e-mail.
+    letterhead_template: str = Field(default="classic", pattern=r"^(banded|classic|stripe|formal|minimal)$")
+    #: The header on every printed page, or only at the top of the first.
+    header_show_on: str = Field(default="first", pattern=r"^(all|first)$")
+    #: Which company details the header prints (GSTIN uses show_gstin_in_header).
+    show_tagline: bool = True
+    show_cin: bool = True
+    show_pan: bool = True
+    show_address: bool = True
+    show_phone: bool = True
+    show_email: bool = True
+    show_website: bool = True
+    #: The footer: a colour band, a rule with text, or nothing.
+    footer_style: str = Field(default="none", pattern=r"^(band|line|none)$")
+    #: On every printed page, or once at the end.
+    footer_show_on: str = Field(default="all", pattern=r"^(all|last)$")
+    footer_align: str = Field(default="center", pattern=r"^(left|center|right)$")
+    #: Up to four lines; the first prints bold.
+    footer_lines: str | None = Field(default=None, max_length=600)
+    #: Adds phone · e-mail · website as a last footer line.
+    footer_contact: bool = False
+    footer_color: str = Field(default="#0b3a66", pattern=r"^#[0-9a-fA-F]{6}$")
+    page_border: str = Field(default="none", pattern=r"^(none|thin|double)$")
 
     # --- Detailed / Proposal only: the covering letter and terms ------------
     #: {customer}, {company}, {number} and {date} are filled in per quotation.
@@ -517,7 +541,7 @@ class QuotationSetup(CrmBase):
     _blank = field_validator(
         "company_name", "phone", "email", "website", "gstin", "address", "number_format",
         "bank_name", "account_name", "account_number", "ifsc", "branch", "upi_id",
-        "upi_name", "footer", "signatory", "tagline", "cin", "pan", "letter_subject",
+        "upi_name", "footer", "signatory", "tagline", "cin", "pan", "footer_lines", "letter_subject",
         "letter_greeting", "letter_body", "letter_closing", "payment_terms",
         "delivery_terms", "warranty_terms", mode="before",
     )(_blank_to_none)
@@ -526,6 +550,16 @@ class QuotationSetup(CrmBase):
     @classmethod
     def _upper(cls, value):
         return value.strip().upper() if isinstance(value, str) and value.strip() else value
+
+    @field_validator("footer_lines")
+    @classmethod
+    def _four_lines(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        lines = [line.rstrip() for line in value.splitlines()]
+        if len([line for line in lines if line.strip()]) > 4:
+            raise ValueError("The footer takes up to 4 lines.")
+        return "\n".join(lines).strip("\n") or None
 
     @field_validator("number_format")
     @classmethod

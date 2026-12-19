@@ -1,0 +1,65 @@
+/* The Detailed / Proposal letterhead (QuotationLetterhead.tsx): header layouts, footer, page decor,
+   and the scaled sample page used by the thumbnails and the live preview. Colours come from
+   --lh-accent (header) and --lh-foot (footer). */
+
+.lh-head { color: #1f2937; font: 12px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+.lh-logo { max-height: 56px; max-width: 150px; object-fit: contain; flex: none; }
+.lh-logo.is-small { max-height: 30px; max-width: 90px; }
+.lh-name { font-size: 20px; font-weight: 700; line-height: 1.25; color: var(--lh-accent); }
+.lh-name.is-caps { letter-spacing: .25em; font-size: 17px; }
+.lh-tag { font-size: 11.5px; font-style: italic; color: #6b7280; }
+.lh-line { font-size: 11px; color: #6b7280; white-space: pre-line; }
+
+/* Banded / Classic / Stripe: logo and the company block in a row, placed left, centre or right. */
+.lh-row { display: flex; align-items: center; gap: 14px; }
+.lh-head.is-center .lh-row { flex-direction: column; text-align: center; gap: 6px; }
+.lh-head.is-right .lh-row { flex-direction: row-reverse; text-align: right; }
+.lh-block { min-width: 0; }
+
+.lh-head.is-banded { background: var(--lh-accent); color: #fff; padding: 26px 14mm 22px; }
+.lh-head.is-banded .lh-name { color: #fff; }
+.lh-head.is-banded .lh-tag, .lh-head.is-banded .lh-line { color: rgba(255, 255, 255, .86); }
+
+.lh-head.is-classic, .lh-head.is-stripe, .lh-head.is-formal, .lh-head.is-minimal { padding: 12mm 14mm 0; }
+.lh-head.is-stripe { padding-left: calc(14mm + 4mm); }
+.lh-rule { border-top: 2px solid var(--lh-accent); margin-top: 12px; }
+.lh-rule2 { border-top: 1px solid #d9dee5; margin-top: 3px; }
+.lh-short { width: 64px; border-top: 3px solid var(--lh-accent); margin-top: 12px; }
+.lh-head.is-right .lh-short { margin-left: auto; }
+.lh-head.is-center .lh-short { margin-inline: auto; }
+
+.lh-head.is-formal { display: grid; justify-items: center; text-align: center; gap: 3px; }
+.lh-double { width: 100%; border-top: 3px double var(--lh-accent); margin-top: 10px; }
+
+.lh-head.is-minimal { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.lh-mini-left { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--lh-accent); }
+.lh-mini-right { font-size: 10px; color: #6b7280; text-align: right; }
+
+/* Footer. */
+.lh-foot { font: 10.5px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; padding: 8px 14mm; }
+.lh-foot .is-first { font-weight: 700; }
+.lh-foot.is-left { text-align: left; }
+.lh-foot.is-center { text-align: center; }
+.lh-foot.is-right { text-align: right; }
+.lh-foot.is-band { background: var(--lh-foot); color: #fff; }
+.lh-foot.is-line { color: #4b5563; }
+.lh-foot.is-line::before { content: ''; display: block; border-top: 2px solid var(--lh-foot); margin-bottom: 6px; }
+
+/* Page decor: absolute on screen, repeated on every printed page. */
+.lh-decor { position: absolute; pointer-events: none; z-index: 0; }
+.lh-stripe { left: 0; top: 0; bottom: 0; width: 4mm; background: var(--lh-accent); }
+.lh-border { inset: 6mm; }
+.lh-border.is-thin { border: 1px solid var(--lh-accent); }
+.lh-border.is-double { border: 4px double var(--lh-accent); }
+.lh-decor, .lh-head, .lh-foot { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* The sample page: drawn at A4 pixel size and scaled down. */
+.lh-scaled { position: relative; overflow: hidden; flex: none; }
+.lh-page { position: absolute; left: 0; top: 0; width: 794px; height: 1123px; transform-origin: 0 0; background: #fff; display: flex; flex-direction: column; overflow: hidden; }
+.lh-page > .lh-head, .lh-page > .lh-foot, .lh-page > .lh-body { position: relative; z-index: 1; }
+.lh-body { flex: 1; padding: 18px 14mm; display: grid; align-content: start; gap: 16px; font: 12px/1.5 system-ui, sans-serif; color: #1f2937; }
+.lh-meta { display: flex; justify-content: space-between; font-size: 11px; color: #6b7280; }
+.lh-sample { display: grid; gap: 6px; font-size: 12px; }
+.lh-sample i, .lh-bars i { display: block; height: 8px; border-radius: 4px; background: #e8edf1; }
+.lh-bars { display: grid; gap: 9px; padding-left: 16px; }
+.lh-sign { margin-top: 18px; padding-left: 16px; }

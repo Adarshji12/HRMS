@@ -152,12 +152,27 @@ def test_the_proposal_letterhead_and_letter_round_trip(client, acme):
     assert saved["letterhead_align"] == "center" and saved["show_gstin_in_header"] is False
     assert saved["cin"] == "U72200MH2020PTC123456" and saved["pan"] == "AAACA1234B"
     assert saved["letter_greeting"] == "Dear {customer}," and saved["warranty_terms"] == "One year"
-    for bad in ({"accent_color": "navy"}, {"letterhead_align": "right"},
-                {"pan": "1234"}, {"cin": "SHORT"}):
+    for bad in ({"accent_color": "navy"}, {"letterhead_align": "middle"},
+                {"pan": "1234"}, {"cin": "SHORT"}, {"letterhead_template": "fancy"},
+                {"footer_style": "stripe"}, {"footer_lines": "1\n2\n3\n4\n5"}, {"page_border": "thick"}):
         response = client.put(
             "/api/v1/crm/settings", json={"quotation_setup": bad}, headers=acme.headers()
         )
         assert response.status_code == 422, bad
+
+
+def test_the_letterhead_design_round_trips(client, acme):
+    saved = _save_setup(
+        client, acme, style="detailed", letterhead_template="banded", letterhead_align="right",
+        header_show_on="all", show_cin=False, show_website=False, footer_style="band",
+        footer_show_on="last", footer_align="left", footer_lines="Sales & Service\nBranches: Pune",
+        footer_contact=True, footer_color="#B91C1C", page_border="double",
+    )["quotation_setup"]
+    assert saved["letterhead_template"] == "banded" and saved["letterhead_align"] == "right"
+    assert saved["header_show_on"] == "all" and saved["show_cin"] is False and saved["show_website"] is False
+    assert saved["footer_style"] == "band" and saved["footer_show_on"] == "last" and saved["footer_align"] == "left"
+    assert saved["footer_lines"] == "Sales & Service\nBranches: Pune" and saved["footer_contact"] is True
+    assert saved["footer_color"] == "#B91C1C" and saved["page_border"] == "double"
 
 
 def test_a_quotation_keeps_the_style_it_was_raised_in(client, acme):

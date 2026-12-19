@@ -241,3 +241,48 @@
 .lvq-seg-btn:hover { color: var(--text-primary); }
 .lvq-seg-btn.is-on { background: var(--surface-1); color: var(--brand); box-shadow: 0 1px 2px rgba(16, 42, 60, .12); }
 .lvq-card-head { padding: 10px 18px; min-height: 56px; }
+
+/* My leave, compact: slim tiles, tighter balance cards, a shorter table. */
+.lv-tiles .tile { padding: 12px 16px; }
+.lv-tiles .tile-value { font-size: 24px; line-height: 1.15; margin-top: 4px; }
+.lv-tiles .tile-meta { margin-top: 2px; font-size: 12px; }
+.lv-page .card { padding: 14px 18px; }
+.lv-page .card > .card-head { margin-bottom: 10px; align-items: center; }
+.lv-page .card-title { font-size: 14px; margin: 0; }
+.lv-page .card-head .btn { height: 32px; }
+.lv-balances { gap: 10px; }
+.lv-page .lv-bal { padding: 12px 14px; gap: 6px; border-radius: 12px; }
+.lv-bal-value { font-size: 22px; }
+.lv-page table th { padding-top: 9px; padding-bottom: 9px; }
+.lv-page table td { padding-top: 9px; padding-bottom: 9px; }
+
+/* My applications: flush card, a slim head that wraps instead of overflowing, rows edge to edge. */
+.lv-page .card.lv-apps { padding: 0; overflow: hidden; }
+.lv-apps > .card-head { margin: 0 !important; padding: 10px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
+.lv-apps .lv-hist-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.lv-apps .ts-toggle-btn { height: 28px; padding: 0 11px; font-size: 12.5px; }
+.lv-apps .lv-hist-tools .btn { height: 30px; padding: 0 11px; font-size: 12.5px; }
+.lv-apps .table-wrap { margin: 0; border: 0; border-radius: 0; }
+.lv-apps table th:first-child, .lv-apps table td:first-child { padding-left: 16px; }
+.lv-apps table th:last-child, .lv-apps table td:last-child { padding-right: 16px; }
+.lv-apps table tbody tr:last-child td { border-bottom: 0; }
+.lv-apps > .empty, .lv-apps > .empty-state { padding: 24px 16px; }
+
+/* Team leave queue, compact: slimmer items, facts strip and decision row. */
+.lvq-card-head { min-height: 0; padding: 10px 16px; }
+.lvq-seg-btn { height: 28px; padding: 0 12px; font-size: 12.5px; }
+.lvq-item { padding: 12px 16px; gap: 8px; }
+.lvq-head .avatar { width: 32px; height: 32px; font-size: 12px; }
+.lvq-facts { padding: 8px 12px; gap: 8px; border-radius: 10px; }
+.lvq-facts dt { font-size: 10.5px; margin-bottom: 1px; }
+.lvq-facts dd { font-size: 13px; }
+.lvq-reason { display: flex; align-items: baseline; gap: 8px; }
+.lvq-reason span { display: inline; margin: 0; font-size: 10.5px; flex: none; }
+.lvq-reason p { font-size: 13px; }
+.lvq-clash { padding: 6px 10px; font-size: 12.5px; }
+.lvq-decide { padding-top: 8px; gap: 10px; align-items: center; }
+.lvq-field { flex-direction: row; align-items: center; gap: 8px; }
+.lvq-field > span { flex: none; }
+.lvq-field input { height: 34px; }
+.lvq-field textarea { min-height: 34px; }
+.lvq-actions .btn { height: 34px; }

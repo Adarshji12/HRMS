@@ -327,7 +327,7 @@ export interface Voucher {
   debit: string; credit: string; entered_at: string | null; entered_by: string | null
   cancel_reason: string | null; postings: VoucherPosting[]
   /** The bills this voucher settled. */
-  allocations?: Array<{ doc_type: string; doc_number: string | null; amount: string }>
+  allocations?: Array<{ doc_type: 'invoice' | 'sale_bill'; doc_id: string; doc_number: string | null; amount: string }>
 }
 
 /** A bill a receipt or payment can still settle. */
@@ -1252,9 +1252,11 @@ export const erp = {
   accountGroups: () => api.get<AccountGroup[]>(`${B}/account-groups`),
   addAccountGroup: (body: Body) => api.post<AccountGroup>(`${B}/account-groups`, body),
   vouchers: (type: VoucherType, p: { start?: string; end?: string } = {}) => api.get<Voucher[]>(`${B}/vouchers/${type}${qs(p)}`),
-  voucherPending: (type: VoucherType, ledgerId: string) => api.get<VoucherPending[]>(`${B}/vouchers/${type}/pending${qs({ ledger_id: ledgerId })}`),
+  voucherPending: (type: VoucherType, ledgerId: string, voucherId?: string) => api.get<VoucherPending[]>(`${B}/vouchers/${type}/pending${qs({ ledger_id: ledgerId, voucher_id: voucherId })}`),
   voucherNumber: (type: VoucherType, on: string) => api.get<{ number: string }>(`${B}/vouchers/${type}/next-number${qs({ on })}`),
   createVoucher: (type: VoucherType, body: VoucherBody) => api.post<Voucher>(`${B}/vouchers/${type}`, body),
+  voucher: (id: string) => api.get<Voucher>(`${B}/vouchers/item/${id}`),
+  updateVoucher: (id: string, body: VoucherBody) => api.put<Voucher>(`${B}/vouchers/item/${id}`, body),
   cancelVoucher: (id: string, reason: string) => api.post<Voucher>(`${B}/vouchers/item/${id}/cancel`, { reason }),
   ledgerBalance: (id: string) => api.get<{ ledger_id: string; name: string; balance: string; side: 'dr' | 'cr' }>(`${B}/vouchers/ledger-balance/${id}`),
   ledgers: (p: { q?: string } = {}) => api.get<Ledger[]>(`${B}/ledgers${qs(p)}`),

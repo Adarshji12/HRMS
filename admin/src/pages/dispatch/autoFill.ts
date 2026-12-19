@@ -9,13 +9,13 @@
  *   Handover to TRC  ← Return Detail, Dispatch Detail, Stock
  *   Receive from TRC ← Handover to TRC, Return Detail, Dispatch Detail, Stock
  *
- * By Spare Code, Stock is read first and only the spare's name, part number and
- * description are filled.
+ * By Spare Code, Stock is read first and only the spare's name, part number,
+ * serial number and description are filled.
  *
  * Sources are read in order; a field is taken from the first source that has it,
  * so e.g. a receipt's Handover Date comes from the return when the handover has none.
  * The serial number of a fresh spare (Dispatch Detail, Stock) is not the faulty
- * unit's, so those sources never fill Serial Number. */
+ * unit's, so those sources fill Serial Number only when looked up by Spare Code. */
 
 import { useRef, useState } from 'react'
 
@@ -35,7 +35,7 @@ const KEY_LABEL: Record<string, string> = { rma_no: 'RMA No', incident_id: 'Inci
 
 /* A spare code names a kind of spare, not a job: looked up by it, only the spare's own
    details are filled — never the RMA, incident, company or anything else of another job. */
-const ONLY: Record<string, string[]> = { spare_code: ['spare_name', 'part_number', 'spare_description'] }
+const ONLY: Record<string, string[]> = { spare_code: ['spare_name', 'part_number', 'serial_number', 'spare_description'] }
 
 export const isLookupKey = (key: string) => (LOOKUP_KEYS as readonly string[]).includes(key)
 
@@ -73,7 +73,8 @@ export function useAutoFill(
       for (const f of fields) {
         if (f === key || patch[f] !== undefined || values[f]?.trim()) continue
         if (allowed && !allowed.includes(f)) continue
-        if (f === 'serial_number' && src.noSerial) continue
+        // By Spare Code the spare's own serial is wanted, so Stock / Dispatch Detail may give it.
+        if (f === 'serial_number' && src.noSerial && key !== 'spare_code') continue
         const v = hit[f]
         if (v === null || v === undefined || v === '') continue
         patch[f] = f === 'qty' || f === 'rate' ? String(Number(v)) : String(v)

@@ -450,6 +450,8 @@ export interface CrmSettings {
   allow_duplicate_customer_mobile: boolean
 }
 
+export type LetterheadTemplate = 'banded' | 'classic' | 'stripe' | 'formal' | 'minimal'
+
 /** CRM Settings → Quotation, as one document (schemas/crm.py QuotationSetup). */
 export interface QuotationSetup {
   style: 'simple' | 'detailed'
@@ -474,11 +476,27 @@ export interface QuotationSetup {
   signatory: string | null
   /* Detailed / Proposal: the letterhead. */
   accent_color: string
-  letterhead_align: 'left' | 'center'
+  letterhead_align: 'left' | 'center' | 'right'
   tagline: string | null
   cin: string | null
   pan: string | null
   show_gstin_in_header: boolean
+  letterhead_template: LetterheadTemplate
+  header_show_on: 'all' | 'first'
+  show_tagline: boolean
+  show_cin: boolean
+  show_pan: boolean
+  show_address: boolean
+  show_phone: boolean
+  show_email: boolean
+  show_website: boolean
+  footer_style: 'band' | 'line' | 'none'
+  footer_show_on: 'all' | 'last'
+  footer_align: 'left' | 'center' | 'right'
+  footer_lines: string | null
+  footer_contact: boolean
+  footer_color: string
+  page_border: 'none' | 'thin' | 'double'
   /* Detailed / Proposal: the covering letter and terms. {customer}, {company},
      {number} and {date} are filled in per quotation. */
   letter_subject: string | null

@@ -4796,3 +4796,48 @@ table.sol .crm-icon-btn:disabled { opacity: .35; cursor: not-allowed; }
 .crm .cs-top-actions { display: flex; align-items: center; flex: none; padding-right: 2px; }
 .crm .cs-top-actions .qs-bar { display: flex; align-items: center; gap: 10px; }
 .crm .cs-top-actions .btn { height: 34px; }
+
+/* CRM settings > General: compact switch rows */
+.crm.cs-page .cs-stack { gap: 12px; }
+.crm.cs-page .cs-card-head { padding: 10px 16px; min-height: 0; }
+.crm.cs-page .cs-card-titles h2 { font-size: 14px; }
+.crm.cs-page .cs-fields { padding: 12px 16px 14px; gap: 12px; }
+.crm.cs-page .cs-fields select { max-width: 520px; }
+.crm .cs-switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px; padding: 12px 16px 14px; }
+.crm .cs-switch-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); }
+.crm .cs-switch-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; flex: none; background: var(--brand-soft, #e5f7fc); color: var(--brand, #004070); }
+.crm .cs-switch-text { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; flex-wrap: wrap; }
+.crm .cs-switch-text b { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+.crm .cs-switch-state { font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-muted); }
+.crm .cs-switch-state.is-on { background: color-mix(in srgb, var(--success-text, #12805c) 12%, var(--surface-1)); color: var(--success-text, #12805c); }
+
+/* CRM settings > General: Duplicate Lead and Duplicate Customer side by side, each a clean list of switches. */
+.crm .cs-dup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+@media (max-width: 900px) { .crm .cs-dup-grid { grid-template-columns: 1fr; } }
+.crm .cs-dup-grid .cs-card-head { padding: 10px 16px; gap: 10px; min-height: 0; border-bottom: 1px solid var(--border); }
+.crm .cs-dup-grid .cs-card-icon { width: 30px; height: 30px; border-radius: 8px; }
+.crm .cs-dup-grid .cs-card-icon svg { width: 15px; height: 15px; }
+.crm .cs-dup-grid .cs-card-titles h2 { font-size: 14px; font-weight: 650; }
+.crm .cs-dup-grid .cs-switches { display: block; padding: 0; }
+.crm .cs-dup-grid .cs-switch-row { border: 0; border-radius: 0; background: transparent; padding: 10px 16px; gap: 10px; }
+.crm .cs-dup-grid .cs-switch-row + .cs-switch-row { border-top: 1px solid var(--border); }
+.crm .cs-dup-grid .cs-switch-row:hover { background: var(--surface-2); }
+.crm .cs-dup-grid .cs-switch-icon { display: none; }
+.crm .cs-dup-grid .cs-switch-text b { font-size: 13px; font-weight: 500; }
+.crm .cs-dup-grid .cs-switch-text { justify-content: space-between; }
+.crm .cs-dup-grid .cs-switch-state { font-size: 10px; }
+/* Same slim head on the Lead assignment card, so all three match. */
+.crm .cs-stack > .cs-card > .cs-card-head { padding: 10px 16px; gap: 10px; min-height: 0; }
+.crm .cs-stack > .cs-card > .cs-card-head .cs-card-icon { width: 30px; height: 30px; border-radius: 8px; }
+.crm .cs-stack > .cs-card > .cs-card-head .cs-card-icon svg { width: 15px; height: 15px; }
+.crm .cs-stack > .cs-card > .cs-card-head h2 { font-size: 14px; }
+.crm .cs-stack > .cs-card > .cs-fields { padding: 10px 16px 12px; }
+/* Duplicate Lead + Duplicate Customer read as one card: shared frame, equal height, a divider between. */
+.crm .cs-dup-grid { gap: 0; align-items: stretch; background: var(--surface-1, #fff); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(20, 18, 31, .05); }
+.crm .cs-dup-grid > .cs-card { border: 0; border-radius: 0; box-shadow: none; margin: 0; animation: none; }
+.crm .cs-dup-grid > .cs-card + .cs-card { border-left: 1px solid var(--border); }
+@media (max-width: 900px) { .crm .cs-dup-grid > .cs-card + .cs-card { border-left: 0; border-top: 1px solid var(--border); } }
+/* Final: the two duplicate cards stack vertically, full width, each its own card. */
+.crm .cs-dup-grid { grid-template-columns: 1fr; gap: 12px; background: transparent; border: 0; border-radius: 0; overflow: visible; box-shadow: none; }
+.crm .cs-dup-grid > .cs-card { border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 1px 3px rgba(20, 18, 31, .05); overflow: hidden; }
+.crm .cs-dup-grid > .cs-card + .cs-card { border-left: 1px solid var(--border); border-top: 1px solid var(--border); }

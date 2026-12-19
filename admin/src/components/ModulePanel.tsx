@@ -45,7 +45,7 @@ export default function ModulePanel({ group }: { group: NavGroup }) {
   if (total <= 1) return <Outlet />
 
   return (
-    <div className={`page pnl-shell${group.key === 'crm' ? ' pnl-crm-shell' : ''}${group.key === 'payroll' ? ' pnl-side' : ''}`}>
+    <div className={`page pnl-shell${group.key === 'crm' ? ' pnl-crm-shell' : ''}${group.key === 'payroll' ? ' pnl-grid' : ''}${group.key === 'workforce' ? ' pnl-workforce' : ''}`}>
       <nav className="pnl-bar" aria-label={`${group.heading} pages`}>
         {sections.map((section, index) => (
           /* The group's name is carried by role+aria-label rather than a caps

@@ -444,3 +444,60 @@ p.hd-sla-bad { margin: 0; padding: 8px 12px; border-radius: 8px; font-size: 12.5
 /* New incident: one flat two-column grid, fields in the client's order */
 .hd-two.hd-flat { gap: 14px 20px; align-items: start; }
 .hd-flat .hd-lab, .hd-flat .hd-lab-row { color: var(--text); font-weight: 600; font-size: 12.5px; min-height: 18px; }
+
+/* Ticket popup: compact — actions in the head, the four fields on one row. */
+.hd-detail .hd-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.hd-detail .hd-detail-head .hd-toolbar { flex: none; justify-content: flex-end; }
+.hd-detail .hd-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.hd-detail .hd-fields .setting { gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+@media (max-width: 900px) { .hd-detail .hd-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hd-composer .hd-aud { align-items: center; }
+
+/* My tickets: a slimmer toolbar and table. */
+.hd-list-card .hd-bar { padding: 10px 16px; gap: 10px; }
+.hd-list-card .hd-bar-left { gap: 12px; }
+.hd-list-card .hd-list-title { font-size: 14px; }
+.hd-list-card .hd-count { font-size: 11px; padding: 1px 7px; }
+.hd-list-card .hd-seg { padding: 2px; border-radius: 9px; }
+.hd-list-card .hd-seg-btn { height: 28px; padding: 0 12px; font-size: 12.5px; border-radius: 7px; }
+.hd-list-card .hd-seg-n { min-width: 16px; height: 16px; font-size: 10px; }
+.hd-list-card .hd-search { height: 32px; width: 220px; }
+.hd-list-card .hd-search input { font-size: 12.5px; }
+.hd-list-card .hd-pill-avg { font-size: 12px; padding: 5px 12px; }
+.hd-list-card .hd-bar .btn { height: 32px; padding: 0 12px; font-size: 12.5px; }
+.hd-list-card table th { padding-top: 9px; padding-bottom: 9px; font-size: 10.5px; }
+.hd-list-card table td { padding-top: 9px; padding-bottom: 9px; font-size: 13px; }
+.card.hd-list-card { padding: 0; }
+.hd-list-card .hd-search { width: 200px; }
+
+/* Ticket queue: filters live in the card head, one slim toolbar above a compact table. */
+.card.hdq-card { padding: 0; overflow: hidden; }
+.hdq-card .hdq-head { margin: 0; padding: 10px 16px; gap: 10px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.hdq-card .hdq-head .card-title { font-size: 14px; }
+.hdq-card .hdq-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 0 8px; padding: 0; border: 0; background: none; box-shadow: none; flex-wrap: wrap; }
+.hdq-card .hdq-bar select { height: 32px; width: 170px; border-radius: 8px; font-size: 12.5px; }
+.hdq-card .hdq-bar .check-field { height: 32px; border-radius: 8px; font-size: 12.5px; padding: 0 10px; }
+.hdq-card .hdq-tools .btn { height: 32px; padding: 0 12px; font-size: 12.5px; }
+.hdq-card table th { padding-top: 9px; padding-bottom: 9px; font-size: 10.5px; }
+.hdq-card table td { padding-top: 9px; padding-bottom: 9px; font-size: 13px; }
+.hdq-card table th:first-child, .hdq-card table td:first-child { padding-left: 16px; }
+.hdq-card table td:not(:first-child), .hdq-card table th { white-space: nowrap; }
+
+/* Ticket popup: compact */
+.hd-detail { gap: 10px; }
+.hd-detail .hd-detail-head { padding-bottom: 10px; }
+.hd-detail .hd-detail-title { font-size: 16px; gap: 8px; margin: 0; }
+.hd-detail .hd-detail-meta { margin-top: 4px; gap: 8px; font-size: 12px; }
+.hd-detail .hd-strip { padding: 7px 12px; gap: 10px; border-radius: 9px; font-size: 12.5px; }
+.hd-detail .hd-incident { border-radius: 10px; }
+.hd-detail .hd-ig { padding: 9px 16px 10px; }
+.hd-detail .hd-ig h4 { margin: 0 0 6px; font-size: 10.5px; }
+.hd-detail .hd-incident .hd-incident-grid { gap: 6px 20px; }
+.hd-detail .hd-incident .hd-incident-grid dt { font-size: 11px; margin-bottom: 1px; }
+.hd-detail .hd-incident .hd-incident-grid dd { font-size: 13px; }
+.hd-detail .hd-facts { padding: 8px 16px; border-radius: 10px; gap: 8px 20px; }
+.hd-detail .hd-fact-label { font-size: 10.5px; }
+.hd-detail .hd-body { margin: 0; }
+/* Ticket popup: no gap between the popup title and the ticket */
+.hd-dialog-body { padding-top: 6px; }
+.crm-dialog:has(> .hd-dialog-body) > .crm-dialog-head { padding-bottom: 8px; }

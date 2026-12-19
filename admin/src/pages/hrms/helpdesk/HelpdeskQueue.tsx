@@ -237,52 +237,51 @@ export default function HelpdeskQueue() {
         {admin && <StatTile label="Assigned to me" value={String(summary.mine)} accent="var(--brand)" />}
       </div>
 
-      <div className="hdq-bar">
-        {admin && <select
-          value={scope}
-          onChange={(e) => setScope(e.target.value as 'all' | 'mine' | 'unassigned')}
-          aria-label="Scope"
-        >
-          <option value="all">Everyone's tickets</option>
-          <option value="mine">Assigned to me</option>
-          <option value="unassigned">Unassigned</option>
-        </select>}
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-          <option value="">Any status</option>
-          {Object.entries(TICKET_STATUS_LABEL).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <select
-          value={categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
-          aria-label="Category"
-        >
-          <option value="">All categories</option>
-          {(categories.data ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} ({c.open_ticket_count} open)
-            </option>
-          ))}
-        </select>
-        <label className="check-field">
-          <input
-            type="checkbox"
-            checked={openOnly}
-            disabled={status !== ''}
-            onChange={(e) => setOpenOnly(e.target.checked)}
-          />
-          <span>Open only</span>
-        </label>
-      </div>
-
       <div className="hd-split">
-        <section className="card" style={{ opacity: queue.refetching ? 0.6 : 1 }}>
+        <section className="card hdq-card" style={{ opacity: queue.refetching ? 0.6 : 1 }}>
           <div className="hdq-head">
             <h2 className="card-title">Queue</h2>
             <span className="hdq-count">{rows.length}</span>
+            <div className="hdq-bar">
+                {admin && <select
+                  value={scope}
+                  onChange={(e) => setScope(e.target.value as 'all' | 'mine' | 'unassigned')}
+                  aria-label="Scope"
+                >
+                  <option value="all">Everyone's tickets</option>
+                  <option value="mine">Assigned to me</option>
+                  <option value="unassigned">Unassigned</option>
+                </select>}
+                <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+                  <option value="">Any status</option>
+                  {Object.entries(TICKET_STATUS_LABEL).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                  aria-label="Category"
+                >
+                  <option value="">All categories</option>
+                  {(categories.data ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.open_ticket_count} open)
+                    </option>
+                  ))}
+                </select>
+                <label className="check-field">
+                  <input
+                    type="checkbox"
+                    checked={openOnly}
+                    disabled={status !== ''}
+                    onChange={(e) => setOpenOnly(e.target.checked)}
+                  />
+                  <span>Open only</span>
+                </label>
+            </div>
             <div className="hdq-tools">
               <ColumnSettings defs={QUEUE_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
                               onSave={columns.save} onReset={columns.reset} />
@@ -337,7 +336,6 @@ export default function HelpdeskQueue() {
               selfId={user?.id ?? null}
               admin={admin}
               onChanged={() => queue.reload()}
-              onClosePanel={() => select(null)}
             />
           </div>
           </Dialog>
@@ -378,7 +376,6 @@ function StaffTicket({
   selfId,
   admin,
   onChanged,
-  onClosePanel,
 }: {
   admin: boolean
   ticketId: string
@@ -386,7 +383,6 @@ function StaffTicket({
   candidates: User[]
   selfId: string | null
   onChanged: () => void
-  onClosePanel: () => void
 }) {
   const detail = useQuery<QueueDetail>(`hd-staff-ticket:${ticketId}`, () =>
     api.get<QueueDetail>(`/helpdesk/staff/tickets/${ticketId}`),
@@ -430,141 +426,6 @@ function StaffTicket({
             </span>
           </div>
         </div>
-        <button className="btn btn-sm" onClick={onClosePanel}>
-          Close panel
-        </button>
-      </div>
-
-      <SourceBackLink path={`/helpdesk/staff/tickets/${ticket.id}/source`} />
-
-      {ticket.description !== ticket.subject && <p className="hd-body">{ticket.description}</p>}
-
-      <IncidentDetails ticket={ticket} />
-
-      {/* Two independent timestamps. Reopening clears `resolved_at`; a ticket
-          closed as a duplicate or withdrawn by the raiser never had one. */}
-      <div className="hd-facts">
-        <Fact label="Category" value={ticket.category_name} none="Uncategorised" />
-        <Fact label="Assignee" value={ticket.assigned_to_name} none="Nobody yet" />
-        <Fact
-          label="Resolved"
-          value={ticket.resolved_at ? dateTime(ticket.resolved_at) : null}
-          none="Not resolved"
-        />
-        <Fact
-          label="Closed"
-          value={ticket.closed_at ? dateTime(ticket.closed_at) : null}
-          none="Not closed"
-        />
-        {c && (
-          <Fact
-            label="Comments"
-            value={`${c.comment_count} total · ${c.internal_comment_count} internal`}
-            none=""
-          />
-        )}
-      </div>
-
-      {error && <ErrorNote>{error}</ErrorNote>}
-
-      <div className="settings-grid">
-        <label className="setting">
-          Status
-          <select
-            value={ticket.status}
-            disabled={busy}
-            onChange={(e) =>
-              mutate(
-                () => api.patch(`/helpdesk/staff/tickets/${ticket.id}`, { status: e.target.value }),
-                'Could not change the status',
-              )
-            }
-          >
-            {Object.entries(TICKET_STATUS_LABEL).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <span className="setting-hint">
-            Resolving stamps a resolution date; closing does not. Reopening clears both.
-          </span>
-        </label>
-        <label className="setting">
-          Priority
-          <select
-            value={ticket.priority}
-            disabled={busy}
-            onChange={(e) =>
-              mutate(
-                () => api.patch(`/helpdesk/staff/tickets/${ticket.id}`, { priority: e.target.value }),
-                'Could not change the priority',
-              )
-            }
-          >
-            {PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {PRIORITY_LABEL[p]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="setting">
-          Category
-          <select
-            value={ticket.category_id ?? ''}
-            disabled={busy || categories.length === 0}
-            onChange={(e) => {
-              const value = e.target.value
-              if (!value) return
-              void mutate(
-                () => api.patch(`/helpdesk/staff/tickets/${ticket.id}`, { category_id: value }),
-                'Could not move the ticket',
-              )
-            }}
-          >
-            <option value="">Uncategorised</option>
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name}
-              </option>
-            ))}
-          </select>
-          <span className="setting-hint">
-            {categories.length === 0
-              ? 'No categories exist yet.'
-              : 'A ticket cannot be moved back to uncategorised once it has a category.'}
-          </span>
-        </label>
-        <label className="setting">
-          Assignee
-          <select
-            value={ticket.assigned_to ?? ''}
-            disabled={busy || !admin}
-            onChange={(e) =>
-              mutate(
-                () =>
-                  api.post(`/helpdesk/staff/tickets/${ticket.id}/assign`, {
-                    assignee_id: e.target.value || null,
-                  }),
-                'Could not assign the ticket',
-              )
-            }
-          >
-            <option value="">Unassigned</option>
-            {candidates.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.full_name}
-              </option>
-            ))}
-          </select>
-          <span className="setting-hint">
-            Only people who may work the helpdesk can be assigned — taking a ticket is what grants
-            the right to read its internal notes.
-          </span>
-        </label>
-      </div>
-
       <div className="hd-toolbar">
         {takeable && (
           <button
@@ -624,6 +485,125 @@ function StaffTicket({
           </button>
         )}
       </div>
+      </div>
+
+      <SourceBackLink path={`/helpdesk/staff/tickets/${ticket.id}/source`} />
+
+      {ticket.description !== ticket.subject && <p className="hd-body">{ticket.description}</p>}
+
+      <IncidentDetails ticket={ticket} />
+
+      {/* Two independent timestamps. Reopening clears `resolved_at`; a ticket
+          closed as a duplicate or withdrawn by the raiser never had one. */}
+      <div className="hd-facts">
+        <Fact label="Category" value={ticket.category_name} none="Uncategorised" />
+        <Fact label="Assignee" value={ticket.assigned_to_name} none="Nobody yet" />
+        <Fact
+          label="Resolved"
+          value={ticket.resolved_at ? dateTime(ticket.resolved_at) : null}
+          none="Not resolved"
+        />
+        <Fact
+          label="Closed"
+          value={ticket.closed_at ? dateTime(ticket.closed_at) : null}
+          none="Not closed"
+        />
+        {c && (
+          <Fact
+            label="Comments"
+            value={`${c.comment_count} total · ${c.internal_comment_count} internal`}
+            none=""
+          />
+        )}
+      </div>
+
+      {error && <ErrorNote>{error}</ErrorNote>}
+
+      <div className="settings-grid hd-fields">
+        <label className="setting">
+          Status
+          <select
+            value={ticket.status}
+            disabled={busy}
+            onChange={(e) =>
+              mutate(
+                () => api.patch(`/helpdesk/staff/tickets/${ticket.id}`, { status: e.target.value }),
+                'Could not change the status',
+              )
+            }
+          >
+            {Object.entries(TICKET_STATUS_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="setting">
+          Priority
+          <select
+            value={ticket.priority}
+            disabled={busy}
+            onChange={(e) =>
+              mutate(
+                () => api.patch(`/helpdesk/staff/tickets/${ticket.id}`, { priority: e.target.value }),
+                'Could not change the priority',
+              )
+            }
+          >
+            {PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {PRIORITY_LABEL[p]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="setting">
+          Category
+          <select
+            value={ticket.category_id ?? ''}
+            disabled={busy || categories.length === 0}
+            onChange={(e) => {
+              const value = e.target.value
+              if (!value) return
+              void mutate(
+                () => api.patch(`/helpdesk/staff/tickets/${ticket.id}`, { category_id: value }),
+                'Could not move the ticket',
+              )
+            }}
+          >
+            <option value="">Uncategorised</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="setting">
+          Assignee
+          <select
+            value={ticket.assigned_to ?? ''}
+            disabled={busy || !admin}
+            onChange={(e) =>
+              mutate(
+                () =>
+                  api.post(`/helpdesk/staff/tickets/${ticket.id}/assign`, {
+                    assignee_id: e.target.value || null,
+                  }),
+                'Could not assign the ticket',
+              )
+            }
+          >
+            <option value="">Unassigned</option>
+            {candidates.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.full_name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       <div>
         <div className="card-head">
@@ -634,14 +614,6 @@ function StaffTicket({
         ) : (
           <>
             <PublicThread comments={ticket.comments} />
-            {/* Said plainly rather than hidden. The redacted shape is a fact
-                about the reader, not about the ticket — it carries no count and
-                no hint of whether there is anything to withhold, so saying so
-                discloses nothing. */}
-            <p className="hd-note" style={{ marginTop: 10 }}>
-              You are seeing the public thread. Internal notes need an administrator, or this
-              ticket assigned to you.
-            </p>
           </>
         )}
       </div>
@@ -775,9 +747,6 @@ function StaffComposer({ ticketId, onDone }: { ticketId: string; onDone: () => v
           />
           <span>
             <span className="hd-aud-label">Reply to the employee</span>
-            <span className="hd-aud-hint">
-              Appears on their ticket and they are notified. This is an answer.
-            </span>
           </span>
         </label>
         <label className="hd-aud">
@@ -789,9 +758,6 @@ function StaffComposer({ ticketId, onDone }: { ticketId: string; onDone: () => v
           />
           <span>
             <span className="hd-aud-label">Internal note</span>
-            <span className="hd-aud-hint">
-              Never shown to the employee. Needs an administrator, or this ticket assigned to you.
-            </span>
           </span>
         </label>
       </div>
@@ -802,11 +768,6 @@ function StaffComposer({ ticketId, onDone }: { ticketId: string; onDone: () => v
         >
           {busy ? 'Posting…' : 'Post comment'}
         </button>
-        {audience === null && (
-          <span className="hd-unknown" style={{ marginLeft: 10 }}>
-            Choose who can read this to continue.
-          </span>
-        )}
       </div>
     </form>
   )

@@ -19,7 +19,7 @@
  * which is why the save bar names how many people that is.
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
@@ -27,8 +27,8 @@ import { ErrorNote, Loading } from '../../../components/ui'
 import { ERP_PERMISSIONS, PERMISSIONS } from '../../../lib/employeeFields'
 import type { MenuRight, MenuRights } from '../../../lib/types'
 import {
-  IconBuilding, IconCard, IconClock, IconDashboard, IconGear, IconGrid, IconLifebuoy,
-  IconPlus, IconSearch, IconShield, IconStar, IconUsers,
+  IconBuilding, IconCard, IconClock, IconDashboard, IconGear, IconGrid, IconLifebuoy, IconTruck,
+  IconChevronDown, IconPlus, IconSearch, IconShield, IconStar, IconUsers,
 } from '../../../components/Icons'
 import '../../../styles/roles.css'
 import '../../../styles/viewSettings.css'
@@ -88,7 +88,7 @@ const LEVEL_LABEL: Record<string, string> = {
 const GROUP_ICON: Record<string, (p: { size?: number }) => JSX.Element> = {
   overview: IconDashboard, people: IconUsers, masters: IconGrid, hrms: IconUsers,
   time: IconClock, assets: IconBuilding, helpdesk: IconLifebuoy, crm: IconStar,
-  erp: IconCard, settings: IconGear,
+  erp: IconCard, dispatch: IconTruck, settings: IconGear,
 }
 
 /* Chip labels: the permission's own label is a sentence, too long for a chip.
@@ -445,6 +445,27 @@ function Details({
 
 /* -------------------------------------------------------------- matrix --- */
 
+/** The Master menu's lists, grouped as the cards on the Master page are, so a role can be given a whole
+ *  family of lists (say every Inventory master) in one click. Keys not listed here show after the groups. */
+const MASTER_SECTIONS: Array<{ key: string; label: string; menus: string[] }> = [
+  { key: 'lead', label: 'Lead Master', menus: ['/masters/statuses', '/masters/sources', '/masters/industries', '/masters/requirement-types'] },
+  { key: 'geography', label: 'Geography', menus: ['/masters/countries', '/masters/states', '/masters/districts', '/masters/cities', '/masters/erp/stations'] },
+  { key: 'inventory', label: 'Inventory Masters', menus: ['/masters/erp/items', '/masters/erp/companies', '/masters/item-categories', '/masters/erp/subcategories', '/masters/erp/units', '/masters/erp/hsn', '/masters/erp/warehouses', '/masters/erp/racks'] },
+  { key: 'ledger', label: 'Ledger Master', menus: ['/masters/erp/ledgers', '/masters/erp/accounts'] },
+  { key: 'update', label: 'Update Master', menus: ['/masters/erp/ledger-openings', '/masters/erp/stock-openings'] },
+  { key: 'service', label: 'Service Master', menus: ['/masters/dispositions', '/masters/visit-types'] },
+  { key: 'organisation', label: 'Organisation Master', menus: ['/departments', '/designations', '/branches', '/locations', '/holidays'] },
+  { key: 'dispatch', label: 'Dispatch Master', menus: ['/masters/dispatch-stock'] },
+]
+
+/** The order groups show in the matrix. Groups not named here follow, in the server's order. */
+const GROUP_ORDER = ['overview', 'people', 'masters', 'crm', 'hrms', 'erp', 'assets', 'dispatch']
+
+function rank(key: string, groups: MenuGroup[]): number {
+  const fixed = GROUP_ORDER.indexOf(key)
+  return fixed >= 0 ? fixed : GROUP_ORDER.length + groups.findIndex((g) => g.key === key)
+}
+
 function MenuMatrix({
   groups, draft, setDraft, locked, onCommit,
 }: {
@@ -455,6 +476,13 @@ function MenuMatrix({
   onCommit?: (next: Draft) => void
 }) {
   const [q, setQ] = useState('')
+  /** Groups folded shut from the arrow in their header row. */
+  const [closed, setClosed] = useState<Set<string>>(new Set())
+  const fold = (key: string) => setClosed((now) => {
+    const next = new Set(now)
+    if (next.has(key)) next.delete(key); else next.add(key)
+    return next
+  })
   const menus = allMenus(groups)
 
   function setRow(menu: MenuDef, row: MenuRight, perms?: Record<string, boolean>) {
@@ -470,6 +498,19 @@ function MenuMatrix({
     const next = { ...draft, rights: { ...draft.rights, [menu.key]: row } }
     setDraft(next)
     onCommit?.(next)
+  }
+
+  /** Change several rows at once (a Master section): `change` gives each row's new value, or null to leave it. */
+  function setMany(list: MenuDef[], change: (m: MenuDef, row: MenuRight) => { row: MenuRight; perms?: Record<string, boolean> } | null) {
+    const rights = { ...draft.rights }
+    const permissions = { ...draft.permissions }
+    for (const m of list) {
+      const out = change(m, rights[m.key] ?? { access: false })
+      if (!out) continue
+      rights[m.key] = out.row
+      if (out.perms) Object.assign(permissions, out.perms)
+    }
+    setDraft({ ...draft, rights, permissions })
   }
 
   function setRowAll(menu: MenuDef, value: boolean) {
@@ -504,8 +545,14 @@ function MenuMatrix({
   const matches = (m: MenuDef) =>
     !needle || m.label.toLowerCase().includes(needle) || m.key.includes(needle) ||
     m.rights.some((k) => (SHORT[k] ?? k).toLowerCase().includes(needle))
-  const shown = groups
-    .map((g) => ({ ...g, menus: g.menus.filter(matches) }))
+  // Master, CRM, HRMS, ERP, Asset Management, Dispatch first; the rest keep the server's order.
+  const ordered = [...groups].sort((a, b) => rank(a.key, groups) - rank(b.key, groups))
+  // Searching a group's name (HRMS, CRM…) or a Master family (Lead Master…) brings up all of it.
+  const sectionOf = (key: string) => MASTER_SECTIONS.find((sec) => sec.menus.includes(key))?.label.toLowerCase() ?? ''
+  const shown = ordered
+    .map((g) => (needle && g.label.toLowerCase().includes(needle)
+      ? g
+      : { ...g, menus: g.menus.filter((m) => matches(m) || (needle !== '' && sectionOf(m.key).includes(needle))) }))
     .filter((g) => g.menus.length > 0)
 
   return (
@@ -535,7 +582,7 @@ function MenuMatrix({
           const Icon = GROUP_ICON[g.key] ?? IconGrid
           const opened = g.menus.filter((m) => draft.rights[m.key]?.access).length
           return (
-            <div className="rp-group is-open" key={g.key}>
+            <div className={`rp-group${closed.has(g.key) ? ' is-closed' : ' is-open'}`} key={g.key}>
               <div className="rp-group-title">
                 <span className="rp-group-icon" aria-hidden><Icon size={16} /></span>
                 <span className="rp-group-text">
@@ -554,12 +601,66 @@ function MenuMatrix({
                   <span role="columnheader" className="c">Edit</span>
                   <span role="columnheader" className="c">Delete</span>
                   <span role="columnheader">Other rights</span>
-                  <span role="columnheader" className="r">Select all</span>
+                  <span role="columnheader" className="r rp-head-last">
+                    {(() => {
+                      // Every row of this group that the role's level allows, fully ticked → the box is ticked.
+                      const usable = g.menus.filter((m) => !whyBlocked(m, draft.base_role, draft.data_scope))
+                      const full = (m: MenuDef) => {
+                        const r = draft.rights[m.key]
+                        return Boolean(r?.access) && m.actions.every((a) => r?.[a]) && m.rights.every((k) => draft.permissions[k])
+                      }
+                      const done = usable.filter(full).length
+                      const all = usable.length > 0 && done === usable.length
+                      const some = !all && usable.some((m) => draft.rights[m.key]?.access)
+                      return (
+                        <label className={`rp-selall${locked || usable.length === 0 ? ' is-off' : ''}`}
+                               title={all ? `Unselect all of ${g.label}` : `Select all of ${g.label}`}>
+                          <input type="checkbox" className="rp-check" checked={all} disabled={locked || usable.length === 0}
+                                 ref={(el) => { if (el) el.indeterminate = some }}
+                                 onChange={() => setMany(g.menus, (m) => {
+                                   const on = !all
+                                   if (on && whyBlocked(m, draft.base_role, draft.data_scope)) return null
+                                   return { row: fullRow(m, on, true), perms: Object.fromEntries(m.rights.map((k) => [k, on])) }
+                                 })} />
+                          Select all
+                        </label>
+                      )
+                    })()}
+                    <button type="button" className="rp-fold" aria-expanded={!closed.has(g.key)}
+                            aria-label={`${closed.has(g.key) ? 'Open' : 'Close'} ${g.label}`} title={closed.has(g.key) ? 'Open' : 'Close'}
+                            onClick={() => fold(g.key)}><IconChevronDown size={14} /></button>
+                  </span>
                 </div>
-                {g.menus.map((m) => (
-                  <MenuRow key={m.key} baseRole={draft.base_role} scope={draft.data_scope} menu={m} icon={<Icon size={15} />} row={draft.rights[m.key] ?? { access: false }}
-                           perms={draft.permissions} locked={locked} setRow={setRow} setRowAll={setRowAll} commitRow={commitRow} />
-                ))}
+                {(!closed.has(g.key) || needle !== '') && (() => {
+                  const row = (m: MenuDef, deep = false) => (
+                    <MenuRow key={m.key} baseRole={draft.base_role} scope={draft.data_scope} menu={m} icon={<Icon size={15} />} row={draft.rights[m.key] ?? { access: false }}
+                             perms={draft.permissions} locked={locked} setRow={setRow} setRowAll={setRowAll} commitRow={commitRow} deep={deep} />
+                  )
+                  if (g.key !== 'masters') return g.menus.map((m) => row(m))
+                  // Master: its page first, then each family of lists under its own heading row.
+                  const byKey = new Map(g.menus.map((m) => [m.key, m]))
+                  const placed = new Set<string>()
+                  const sections = MASTER_SECTIONS.map((sec) => {
+                    const list = sec.menus.map((k) => byKey.get(k)).filter((m): m is MenuDef => Boolean(m))
+                    list.forEach((m) => placed.add(m.key))
+                    return { ...sec, list }
+                  }).filter((sec) => sec.list.length > 0)
+                  const top = g.menus.filter((m) => !placed.has(m.key) && !m.parent)
+                  const rest = g.menus.filter((m) => !placed.has(m.key) && m.parent)
+                  return (
+                    <>
+                      {top.map((m) => row(m))}
+                      {sections.map((sec) => (
+                        <Fragment key={sec.key}>
+                          <SectionRow label={sec.label} menus={sec.list} rights={draft.rights} baseRole={draft.base_role} scope={draft.data_scope}
+                                      locked={locked} icon={<Icon size={15} />} setMany={setMany} />
+                          {sec.list.map((m) => row(m, true))}
+                        </Fragment>
+                      ))}
+                      {rest.map((m) => row(m))}
+                    </>
+                  )
+                })()}
               </div>
             </div>
           )
@@ -569,9 +670,78 @@ function MenuMatrix({
   )
 }
 
+/** A heading row for one family of Master lists: its switch and ticks act on every list under it. A tick is
+ *  shown ticked when every list that has that action has it, and half-ticked when only some do. */
+function SectionRow({ label, menus, rights, baseRole, scope, locked, icon, setMany }: {
+  label: string
+  menus: MenuDef[]
+  rights: MenuRights
+  baseRole: string
+  scope: string
+  locked: boolean
+  icon: ReactNode
+  setMany: (list: MenuDef[], change: (m: MenuDef, row: MenuRight) => { row: MenuRight; perms?: Record<string, boolean> } | null) => void
+}) {
+  const open = menus.filter((m) => !whyBlocked(m, baseRole, scope))
+  const rowOf = (m: MenuDef) => rights[m.key] ?? { access: false }
+  const on = open.filter((m) => rowOf(m).access).length
+  const allOn = open.length > 0 && on === open.length
+  const someOn = on > 0 && !allOn
+  const switchAll = (value: boolean) => setMany(menus, (m, r) => {
+    if (value && whyBlocked(m, baseRole, scope)) return null
+    return value ? { row: { ...r, access: true } } : { row: fullRow(m, false), perms: Object.fromEntries(m.rights.map((k) => [k, false])) }
+  })
+  const fillAll = (value: boolean) => setMany(menus, (m) => {
+    if (value && whyBlocked(m, baseRole, scope)) return null
+    return { row: fullRow(m, value, true), perms: Object.fromEntries(m.rights.map((k) => [k, value])) }
+  })
+  return (
+    <div className={`rp-row is-child rp-section${on === 0 ? ' is-off' : ''}`} role="row">
+      <span className="rp-menu" role="cell">
+        <span className="rp-menu-icon" aria-hidden>{icon}</span>
+        <span className="rp-menu-text">
+          <span className="rp-menu-name">{label}</span>
+          <span className="rp-menu-path">{on}/{menus.length} lists</span>
+        </span>
+      </span>
+      <span className="c" role="cell">
+        <button type="button" role="switch" aria-checked={allOn} aria-label={`Access to every ${label} list`}
+                className={`rp-switch${allOn ? ' is-on' : someOn ? ' is-some' : ''}`} disabled={locked || open.length === 0}
+                onClick={() => switchAll(!allOn)}>
+          <span className="rp-switch-knob" />
+        </button>
+      </span>
+      <span className="c" role="cell">
+        <input type="checkbox" className="rp-check" checked={allOn} ref={(el) => { if (el) el.indeterminate = someOn }} disabled readOnly
+               aria-label={`View every ${label} list`} title="Comes with Access" />
+      </span>
+      {ACTIONS.map((a) => {
+        const has = open.filter((m) => m.actions.includes(a))
+        const ticked = has.filter((m) => rowOf(m).access && rowOf(m)[a]).length
+        if (has.length === 0) return <span className="c" role="cell" key={a}><span className="rp-na">—</span></span>
+        return (
+          <span className="c" role="cell" key={a}>
+            <input type="checkbox" className="rp-check" checked={ticked === has.length}
+                   ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < has.length }}
+                   disabled={locked || on === 0} aria-label={`${a} in every ${label} list`}
+                   onChange={(e) => setMany(has, (_m, r) => (r.access ? { row: { ...r, [a]: e.target.checked } } : null))} />
+          </span>
+        )
+      })}
+      <span className="rp-rights" role="cell"><span className="rp-na">—</span></span>
+      <span className="r rp-selectall" role="cell">
+        <button type="button" className="rp-mini" disabled={locked || open.length === 0} onClick={() => fillAll(true)}>All</button>
+        <button type="button" className="rp-mini" disabled={locked} onClick={() => fillAll(false)}>None</button>
+      </span>
+    </div>
+  )
+}
+
 function MenuRow({
-  menu, icon, row, perms, locked, setRow, setRowAll, commitRow, baseRole, scope,
+  menu, icon, row, perms, locked, setRow, setRowAll, commitRow, baseRole, scope, deep = false,
 }: {
+  /** A list under a Master section heading: indented one step further. */
+  deep?: boolean
   baseRole: string
   scope: string
   commitRow: (menu: MenuDef, row: MenuRight) => void
@@ -588,7 +758,7 @@ function MenuRow({
   // A menu above the role's level is shown off whatever was ticked before: it cannot take effect.
   const off = !row.access || blocked
   return (
-    <div className={`rp-row${menu.parent ? ' is-child' : ''}${off ? ' is-off' : ''}${blocked ? ' is-blocked' : ''}`} role="row">
+    <div className={`rp-row${menu.parent ? ' is-child' : ''}${deep ? ' is-deep' : ''}${off ? ' is-off' : ''}${blocked ? ' is-blocked' : ''}`} role="row">
       <span className="rp-menu" role="cell">
         <span className="rp-menu-icon" aria-hidden>{icon}</span>
         <span className="rp-menu-text">

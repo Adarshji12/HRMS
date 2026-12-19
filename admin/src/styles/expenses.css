@@ -259,3 +259,57 @@
 .ex-cats-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .ex-cats-head { padding: 10px 18px; min-height: 56px; }
 .ex-newclaim .card-title .btn { margin: 0; }
+
+/* Expense categories settings, compact. */
+.ex-catset .card.ex-newclaim { padding: 12px 16px; border-radius: 12px; margin-bottom: 12px; }
+.ex-catset .ex-newclaim .card-title { font-size: 14px; }
+.ex-catset .ex-newclaim .card-title .btn { height: 30px; font-size: 12.5px; }
+.ex-catset .ex-row input:not([type=checkbox]) { height: 36px; font-size: 13px; }
+.ex-catset .ex-row .btn { height: 36px; }
+.ex-catset .card.ex-cats { padding: 0; border-radius: 12px; }
+.ex-catset .ex-cats-head { min-height: 0; padding: 8px 16px; }
+.ex-catset .ex-cats-head .card-title { font-size: 14px; }
+.ex-catset .ex-cats-tools .btn { height: 30px; font-size: 12.5px; }
+.ex-catset .ex-cats .table th { padding-top: 8px; padding-bottom: 8px; }
+.ex-catset .ex-cats .table td { padding-top: 8px; padding-bottom: 8px; }
+.ex-catset .ex-cats .table th:first-child, .ex-catset .ex-cats .table td:first-child { padding-left: 16px; }
+.ex-catset .ex-cats .table td .muted { font-size: 12px; }
+
+/* New conveyance claim popup: compact, every box as wide as its column */
+.ecv-dlg-body { gap: 12px; padding-top: 2px; }
+.ecv-card { border-radius: 12px; }
+.ecv-card > header { padding: 8px 14px; }
+.ecv-fields { gap: 10px 12px; padding: 12px 14px 14px; }
+.ecv-fields .ecv-f > input, .ecv-fields .ecv-f > select,
+.ecv-dlg-body > .ecv-f > input { width: 100% !important; max-width: none !important; height: 36px; }
+.ecv-dlg-body > .ecv-f > input { height: 38px; }
+
+/* --- A claim in a popup (My expenses) ----------------------------------------------
+   Status and counts under the title, four figures on top, the lines in a bordered table, and the claim's actions in a
+   bar pinned to the bottom of the popup. The body scrolls on its own so the bar never leaves the screen. */
+.ex-dlg.crm-dialog { width: min(920px, 100%); }
+.ex-dlg-sub { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-muted); }
+.ex-dlg-sub > span + span::before { content: '·'; margin-right: 10px; color: var(--border-strong, var(--border)); }
+.ex-card-body.ex-dlg-body {
+  display: flex; flex-direction: column; gap: 14px;
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px 24px 0; border-top: 0;
+}
+.ex-dlg-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ex-dlg-stats > div {
+  display: flex; flex-direction: column; gap: 3px; min-width: 0;
+  padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2);
+}
+.ex-dlg-stats span { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+.ex-dlg-stats b { font-size: 15px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ex-dlg-body .table-wrap { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.ex-dlg-body .table-wrap .table { margin: 0; }
+.ex-dlg-body .table-wrap thead th { background: var(--surface-2); }
+.ex-dlg-body .ex-addline { margin-top: 0; padding: 12px; border: 1px dashed var(--border); border-radius: 12px; }
+.ex-dlg-body .ex-actions {
+  position: sticky; bottom: 0; z-index: 1; margin: auto -24px 0; padding: 12px 24px;
+  background: var(--surface-1); border-top: 1px solid var(--border);
+}
+.ex-dlg-body > p { margin: 0; }
+@media (max-width: 720px) { .ex-dlg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

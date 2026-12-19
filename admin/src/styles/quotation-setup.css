@@ -251,3 +251,92 @@
 /* compact style picker: no descriptions */
 .crm .qs .qs-style { align-items: center; padding: 12px 16px; }
 .crm .qs .qs-style > .qs-thumb { transform: scale(.75); transform-origin: right center; margin: -8px 0; }
+
+/* Compact pass: slimmer heads, style choice, fields and toggles. */
+.crm .cs-page .qs, .crm .qs { gap: 12px; }
+.crm .qs .qs-columns, .crm .qs .qs-column { gap: 12px; }
+.crm .qs .qs-card { border-radius: 12px; }
+.crm .qs .qs-card-head { padding: 10px 16px; gap: 10px; }
+.crm .qs .qs-card-icon { width: 28px; height: 28px; border-radius: 7px; }
+.crm .qs .qs-card-icon svg { width: 15px; height: 15px; }
+.crm .qs .qs-card-head h2 { font-size: 14px; font-weight: 650; }
+.crm .qs .qs-active { padding: 2px 9px; font-size: 11px; font-family: inherit; }
+.crm .qs .qs-card-body { padding: 12px 16px 14px; gap: 12px; }
+.crm .qs .qs-card .crm-grid-2 { gap: 10px 14px; }
+.crm .qs .crm-field { gap: 4px; }
+.crm .qs .crm-field-label { font-size: 11px; }
+.crm .qs input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+.crm .qs select { height: 36px; padding: 0 12px; font-size: 13px; border-radius: 8px; }
+.crm .qs textarea { padding: 8px 12px; font-size: 13px; border-radius: 8px; }
+.crm .qs .qs-styles { gap: 12px; }
+.crm .qs .qs-style { padding: 8px 14px; border-radius: 10px; gap: 10px; }
+.crm .qs .qs-style strong { font-size: 13.5px; }
+.crm .qs .qs-style > .qs-thumb { transform: scale(.6); margin: -12px -4px; }
+.crm .qs .qs-toggle { border-radius: 10px; }
+.crm .qs .qs-toggle-head { padding: 8px 14px; }
+.crm .qs .qs-toggle-head strong { font-size: 13.5px; }
+.crm .qs .qs-toggle-body { padding: 0 14px 12px; }
+.crm .qs .qs-image { padding-top: 10px; }
+.crm .qs .qs-image-row { padding: 8px; border-radius: 10px; }
+.crm .qs .qs-image-box { height: 48px; }
+.crm .qs .qs-affixed { width: 100%; } .crm .qs .qs-affixed input { width: 100% !important; max-width: none !important; }
+
+/* Detailed / Proposal → Letterhead: template cards, then settings beside a live preview. */
+.crm .qs .lh-panel { display: grid; gap: 12px; }
+.crm .qs .lht-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding: 12px 16px 14px; }
+@media (max-width: 1200px) { .crm .qs .lht-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .crm .qs .lht-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.crm .qs .lht-item { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface-1); transition: border-color .15s, box-shadow .15s; }
+.crm .qs .lht-item:hover { border-color: color-mix(in srgb, var(--brand) 40%, var(--border)); }
+.crm .qs .lht-item.is-on { border-color: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 22%, transparent); }
+.crm .qs .lht-thumb { position: relative; display: grid; place-items: center; padding: 12px 0; border: 0; border-bottom: 1px solid var(--border); background: var(--surface-2); cursor: pointer; }
+.crm .qs .lht-thumb .lh-scaled { box-shadow: 0 1px 4px rgba(15, 23, 42, .14); border-radius: 2px; }
+.crm .qs .lht-eye { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; background: rgba(15, 23, 42, .38); color: #fff; font-size: 12.5px; font-weight: 600; opacity: 0; transition: opacity .15s; }
+.crm .qs .lht-thumb:hover .lht-eye, .crm .qs .lht-thumb:focus-visible .lht-eye { opacity: 1; }
+.crm .qs .lht-tick { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--brand); color: #fff; }
+.crm .qs .lht-text { display: grid; gap: 2px; padding: 10px 12px 6px; }
+.crm .qs .lht-text b { font-size: 13.5px; }
+.crm .qs .lht-text span { font-size: 11.5px; line-height: 1.4; color: var(--text-muted); }
+.crm .qs .lht-actions { display: flex; gap: 6px; align-items: center; padding: 6px 12px 12px; margin-top: auto; }
+.crm .qs .lht-actions .btn { flex: 1; height: 30px; }
+.crm .qs .lht-actions .crm-icon-btn { width: 30px; height: 30px; flex: none; }
+
+.crm .qs .lhs-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; padding: 12px 16px 16px; align-items: start; }
+@media (max-width: 1000px) { .crm .qs .lhs-body { grid-template-columns: 1fr; } }
+.crm .qs .lhs-form { display: grid; gap: 12px; min-width: 0; }
+.crm .qs .lhs-sec { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); padding-top: 4px; }
+.crm .qs .lhs-form .lhs-sec:not(:first-child) { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--border); }
+.crm .qs .lhs-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.crm .qs .lhs-row .lhs-lbl + .lhs-seg + .lhs-lbl { margin-left: 14px; }
+.crm .qs .lhs-lbl { font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+.crm .qs .lhs-field { display: grid; gap: 6px; }
+.crm .qs .lhs-seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); }
+.crm .qs .lhs-seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 12.5px; color: var(--text-secondary); cursor: pointer; }
+.crm .qs .lhs-seg button.is-on { background: var(--surface-1); color: var(--brand); font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, .12); }
+.crm .qs .lhs-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.crm .qs .lhs-check { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; }
+.crm .qs .lhs-check input { width: 15px; height: 15px; accent-color: var(--brand); }
+.crm .qs .lhs-inputs { gap: 10px 14px; }
+.crm .qs .lhs-swatches { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.crm .qs .lhs-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--border); cursor: pointer; padding: 0; }
+.crm .qs .lhs-swatch.is-on { box-shadow: 0 0 0 2px var(--text-primary); }
+.crm .qs .lhs-custom { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 4px; border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; color: var(--text-secondary); cursor: pointer; }
+.crm .qs .lhs-custom.is-on { border-color: var(--brand); color: var(--brand); }
+.crm .qs .lhs-custom input[type="color"] { width: 22px !important; height: 18px !important; padding: 0 !important; border: 0 !important; background: none; cursor: pointer; }
+.crm .qs .lhs-preview { position: sticky; top: 12px; display: grid; gap: 8px; justify-items: center; }
+.crm .qs .lhs-preview .lhs-sec { justify-self: start; }
+.crm .qs .lhs-preview .lh-scaled { border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 14px rgba(15, 23, 42, .08); }
+
+.lhp-view { display: grid; place-items: center; padding: 16px; background: var(--surface-2); max-height: calc(100vh - 220px); overflow: auto; }
+.lhp-view .lh-scaled { box-shadow: 0 6px 24px rgba(15, 23, 42, .18); }
+
+/* Download: print just the chosen letterhead, at A4. */
+@media print {
+  @page { size: A4; margin: 0; }
+  body.lhp-open * { visibility: hidden !important; }
+  body.lhp-open .lhp-print, body.lhp-open .lhp-print * { visibility: visible !important; }
+  body.lhp-open .lhp-print { position: fixed; left: 0; top: 0; }
+  body.lhp-open .lhp-print .lh-scaled { width: 210mm !important; height: 297mm !important; box-shadow: none !important; }
+  body.lhp-open .lhp-print .lh-page { transform: none !important; }
+}
+.crm .qs .lhs-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } @media (max-width: 760px) { .crm .qs .lhs-inputs { grid-template-columns: 1fr; } }

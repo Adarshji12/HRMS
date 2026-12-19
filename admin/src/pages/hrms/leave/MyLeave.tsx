@@ -324,9 +324,9 @@ export default function MyLeave() {
   const policyYear = balances.data.reduce((max, b) => Math.max(max, b.year), 0)
 
   return (
-    <div>
+    <div className="lv-page">
       {notice && (
-        <div className="notice notice-ok" style={{ marginBottom: 14 }}>
+        <div className="notice notice-ok" style={{ marginBottom: 12 }}>
           {notice}
         </div>
       )}
@@ -348,11 +348,10 @@ export default function MyLeave() {
         </section>
       ) : (
         <>
-          <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
+          <div className="grid grid-tiles ms-tiles lv-tiles" style={{ marginBottom: 12 }}>
             <StatTile
               label="Available to apply for"
               value={days(availablePaid)}
-              meta="paid types"
             />
             <StatTile
               label="Awaiting a decision"
@@ -560,7 +559,7 @@ function History({
   const rows = applications.filter((a) => !filter || a.status === filter)
 
   return (
-    <section className="card">
+    <section className="card lv-apps">
       <div className="card-head">
         <h2 className="card-title">My applications</h2>
         <div className="lv-hist-tools">
@@ -646,9 +645,7 @@ function DecisionCell({ application }: { application: LeaveApplication }) {
   const note = application.review_note?.trim()
   if (application.status === 'pending') {
     return (
-      <span className="lv-sub">
-        Holding {dayLabel(application.duration_milli_days)} until it is decided.
-      </span>
+      <span className="lv-sub">—</span>
     )
   }
   if (application.status === 'rejected') {
@@ -656,8 +653,6 @@ function DecisionCell({ application }: { application: LeaveApplication }) {
       <span className="lv-sub">
         {application.reviewed_by_name ? `${application.reviewed_by_name}: ` : ''}
         {note || 'No reason recorded'}
-        <br />
-        Nothing was debited — a rejection never spends balance.
       </span>
     )
   }
@@ -669,9 +664,7 @@ function DecisionCell({ application }: { application: LeaveApplication }) {
     const wasApproved = application.reviewed_at !== null
     return (
       <span className="lv-sub">
-        {wasApproved
-          ? `Withdrawn after approval — ${dayLabel(application.duration_milli_days)} was credited back.`
-          : 'Withdrawn before it was decided — it had not been debited.'}
+        {wasApproved ? `${dayLabel(application.duration_milli_days)} credited back` : 'Withdrawn'}
         {note && (
           <>
             <br />
@@ -685,10 +678,12 @@ function DecisionCell({ application }: { application: LeaveApplication }) {
     <span className="lv-sub">
       {application.reviewed_by_name ? `by ${application.reviewed_by_name}` : 'Auto-approved'}
       {application.reviewed_at && <> · {dateTime(application.reviewed_at)}</>}
-      <br />
-      {application.debited_at
-        ? `${dayLabel(application.duration_milli_days)} debited.`
-        : 'Approved, but the debit has not landed — tell an administrator.'}
+      {!application.debited_at && (
+        <>
+          <br />
+          Approved, but the debit has not landed — tell an administrator.
+        </>
+      )}
     </span>
   )
 }

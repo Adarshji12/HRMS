@@ -102,10 +102,9 @@ function Policy() {
   }
 
   return (
-    <section className="card hs-card">
+    <section className="card hs-card lp-card">
       <header className="hs-card-head lp-head">
         <h2>Leave year and balances</h2>
-        <span className="lp-note">Saved now, used by Leave</span>
       </header>
       <div className="hs-card-body">
         {error && <ErrorNote>{error}</ErrorNote>}

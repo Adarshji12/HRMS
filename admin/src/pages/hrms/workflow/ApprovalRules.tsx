@@ -85,17 +85,11 @@ export default function ApprovalRules() {
 
   return (
     <>
-      <section className="card hs-card">
+      <section className="card hs-card ar-card">
         <header className="hs-card-head ar-head">
           <h2>Approval rules</h2>
-          <span className="lp-note">Saved now, used by every request type below</span>
         </header>
         <div className="hs-card-body">
-          <p className="ar-intro">
-            Each request type follows the levels configured here, in order. A level says <i>which role</i> approves — who that turns
-            out to be is read from the employee’s own Reporting Manager and Head of Department in Employees. A level with nobody
-            assigned is skipped when Auto-skip is on, so one flow covers people who have both, one, or neither.
-          </p>
           {error && <ErrorNote>{error}</ErrorNote>}
           <div className="ar-list">
             {overview.data.map((row) => (

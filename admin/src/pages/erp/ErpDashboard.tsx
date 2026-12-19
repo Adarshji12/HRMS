@@ -51,7 +51,7 @@ export default function ErpDashboard() {
 }
 
 /** A dashboard card: icon, title with its meaning on hover, and a link to the screen behind it. */
-function Card({ icon, title, info, to, className = '', children }: {
+function Card({ icon, title, to, className = '', children }: {
   icon: ReactNode; title: string; info: string; to?: string; className?: string; children: ReactNode
 }) {
   return (
@@ -59,7 +59,6 @@ function Card({ icon, title, info, to, className = '', children }: {
       <header className="edx-card-head">
         <span className="edx-chip" aria-hidden>{icon}</span>
         <h2>{title}</h2>
-        <span className="edx-info" title={info} aria-label={info}>i</span>
         {to && <Link className="edx-go" to={to} aria-label={`Open ${title}`}><IconChevronRight size={16} /></Link>}
       </header>
       {children}

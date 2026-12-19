@@ -886,6 +886,10 @@ function AssetForm({
       wide
       title={asset ? `Edit ${asset.asset_tag}` : 'Add an asset'}
       onClose={onCancel}
+      headAction={
+        <FieldSettings defs={ASSET_FIELDS} sections={ASSET_SECTIONS} modes={fields.modes} order={fields.order}
+                       onSave={fields.save} onReset={fields.reset} />
+      }
       footer={
         <>
           {missing && <span className="lf-foot-note lf-foot-link">Fill in the fields marked <b className="lf-req">*</b></span>}
@@ -896,46 +900,41 @@ function AssetForm({
         </>
       }
     >
-      <form id="asset-form" className="as-dialog-body" onSubmit={submit}>
-        <div className="lf-settings" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-          <FieldSettings defs={ASSET_FIELDS} sections={ASSET_SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} />
-        </div>
-      {error && (
-        <div style={{ marginBottom: 12 }}>
-          <ErrorNote>{error}</ErrorNote>
-        </div>
-      )}
+      <form id="asset-form" className="as-dialog-body asf" onSubmit={submit}>
+        {error && <ErrorNote>{error}</ErrorNote>}
 
-      <h3 className="as-subhead">Asset details</h3>
-      <div className="settings-grid as-fields">
-        {fieldsOf('basic')}
-        <label className="setting">
-          <span>Renewal</span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 38 }}>
-            <input type="checkbox" checked={tracksRenewal} onChange={(e) => setTracksRenewal(e.target.checked)} style={{ width: 'auto' }} />
-            Track renewal
-          </span>
-        </label>
-      </div>
-      {tracksRenewal && (
-        <div className="settings-grid as-fields" style={{ marginTop: 12 }}>
-          <label className="setting"><span>Renewal due<span className="lf-req"> *</span></span>
-            <input type="date" value={form.renewal_date} onChange={(e) => set({ renewal_date: e.target.value })} /></label>
-          <label className="setting"><span>Renewal cycle</span>
-            <select value={form.renewal_cycle} onChange={(e) => set({ renewal_cycle: e.target.value })}>
-              {Object.entries(CYCLE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select></label>
-          <label className="setting"><span>Renewal cost (₹)</span>
-            <input value={form.renewal_cost} inputMode="decimal" onChange={(e) => set({ renewal_cost: e.target.value })} /></label>
-          <label className="setting"><span>Remind before (days)</span>
-            <input value={form.reminder_days} inputMode="numeric" onChange={(e) => set({ reminder_days: e.target.value.replace(/\D/g, '') })} /></label>
-        </div>
-      )}
+        <section className="asf-section">
+          <h3 className="asf-title">Asset details</h3>
+          <div className="settings-grid as-fields">{fieldsOf('basic')}</div>
 
-      <h3 className="as-subhead">Site</h3>
-      <div className="settings-grid as-fields">{fieldsOf('site')}</div>
+          {/* Renewal is a switch on its own row; its four fields open beneath it, inside the same box. */}
+          <label className={`asf-toggle${tracksRenewal ? ' is-on' : ''}`}>
+            <input type="checkbox" checked={tracksRenewal} onChange={(e) => setTracksRenewal(e.target.checked)} />
+            <span className="asf-toggle-text">
+              <b>Track renewal</b>
+              <small>Remind before a warranty, AMC or licence runs out</small>
+            </span>
+          </label>
+          {tracksRenewal && (
+            <div className="settings-grid as-fields asf-renewal">
+              <label className="setting"><span>Renewal due<span className="lf-req"> *</span></span>
+                <input type="date" value={form.renewal_date} onChange={(e) => set({ renewal_date: e.target.value })} /></label>
+              <label className="setting"><span>Renewal cycle</span>
+                <select value={form.renewal_cycle} onChange={(e) => set({ renewal_cycle: e.target.value })}>
+                  {Object.entries(CYCLE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select></label>
+              <label className="setting"><span>Renewal cost (₹)</span>
+                <input value={form.renewal_cost} inputMode="decimal" placeholder="0.00" onChange={(e) => set({ renewal_cost: e.target.value })} /></label>
+              <label className="setting"><span>Remind before (days)</span>
+                <input value={form.reminder_days} inputMode="numeric" onChange={(e) => set({ reminder_days: e.target.value.replace(/\D/g, '') })} /></label>
+            </div>
+          )}
+        </section>
 
+        <section className="asf-section">
+          <h3 className="asf-title">Site</h3>
+          <div className="settings-grid as-fields">{fieldsOf('site')}</div>
+        </section>
       </form>
     </Dialog>
   )
@@ -992,57 +991,58 @@ function AssignForm({
         </>
       }
     >
-      <form id="assign-form" className="as-dialog-body" onSubmit={submit}>
-        <p className="as-panel-sub" style={{ marginTop: 0 }}>
-          Opens a custody row. Only one can be open per asset, so this asset cannot be issued
-          again until it is returned.
-        </p>
-        {error && (
-          <div style={{ marginBottom: 12 }}>
-            <ErrorNote>{error}</ErrorNote>
-          </div>
-        )}
-        <div className="settings-grid">
-          <label className="setting">
-            Assign to
-            <select value={userId} onChange={(e) => setUserId(e.target.value)} required>
-              <option value="">Choose an employee…</option>
-              {people
-                .filter((p) => p.is_active)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label className="setting">
-            Handed over
-            <input
-              type="datetime-local"
-              value={assignedAt}
-              onChange={(e) => setAssignedAt(e.target.value)}
-            />
-            <span className="setting-hint">
-              Leave blank for now. Set it to record a handover that physically happened earlier —
-              it cannot be dated in the future.
-            </span>
-          </label>
-          <label className="setting" style={{ gridColumn: '1 / -1' }}>
-            Condition at handover
-            <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={3}
-              maxLength={2000}
-              placeholder="Charger and sleeve included, screen unmarked…"
-            />
-            <span className="setting-hint">
-              The holder can read this for as long as they hold the asset — it is what they will be
-              asked about when it comes back.
-            </span>
-          </label>
+      <form id="assign-form" className="as-dialog-body asf" onSubmit={submit}>
+        {/* Which asset is being issued, so nobody assigns the wrong one. */}
+        <div className="asf-asset">
+          <span className="asf-asset-tag">{asset.asset_tag}</span>
+          <span className="asf-asset-name">
+            {[asset.brand, asset.model_name].filter(Boolean).join(' ') || asset.name || categoryLabel(asset.category)}
+          </span>
+          <span className="asf-asset-meta">
+            {categoryLabel(asset.category)}{asset.serial_number ? ` · S/N ${asset.serial_number}` : ''}
+          </span>
         </div>
+
+        {error && <ErrorNote>{error}</ErrorNote>}
+
+        <section className="asf-section">
+          <h3 className="asf-title">Handover</h3>
+          <div className="settings-grid asf-two">
+            <label className="setting">
+              <span>Assign to<span className="lf-req"> *</span></span>
+              <select value={userId} onChange={(e) => setUserId(e.target.value)} required>
+                <option value="">Choose an employee…</option>
+                {people
+                  .filter((p) => p.is_active)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="setting">
+              <span>Handed over on</span>
+              <input
+                type="datetime-local"
+                value={assignedAt}
+                onChange={(e) => setAssignedAt(e.target.value)}
+              />
+              <span className="setting-hint">Blank means now. Cannot be in the future.</span>
+            </label>
+            <label className="setting" style={{ gridColumn: '1 / -1' }}>
+              <span>Condition at handover</span>
+              <textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                rows={3}
+                maxLength={2000}
+                placeholder="Charger and sleeve included, screen unmarked…"
+              />
+              <span className="setting-hint">The employee sees this note and is checked against it on return.</span>
+            </label>
+          </div>
+        </section>
       </form>
     </Dialog>
   )

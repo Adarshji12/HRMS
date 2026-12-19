@@ -176,12 +176,9 @@ export default function PayrollOverview() {
 
   return (
     <div className="page pr-page">
-      <div className="page-head">
-        <h1 className="page-title">Payroll</h1>
-      </div>
-
       {!current ? (
         <section className="card">
+          <h1 className="page-title" style={{ margin: '0 0 8px' }}>Payroll</h1>
           <EmptyState
             icon={<IconCard size={22} />}
             title="No pay run yet"
@@ -201,7 +198,7 @@ export default function PayrollOverview() {
               <div className="pr-now-id">
                 <span className="pr-now-icon"><IconCard size={20} /></span>
                 <div>
-                  <div className="pr-now-label">Current pay run</div>
+                  <div className="pr-now-label">Payroll · Current pay run</div>
                   <h2 className="pr-now-title">
                     {MONTHS[current.period_month - 1]} {current.period_year}
                     <span className={`pr-pill is-${current.status}`}>{current.status}</span>

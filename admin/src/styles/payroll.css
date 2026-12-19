@@ -776,3 +776,317 @@ tr.is-off td { opacity: 0.55; }
 .pd-card-foot b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pd-card-foot .btn-sm { padding: 4px 14px; }
 .pd-inuse { font-size: 12px; font-weight: 600; color: var(--status-good, #0f9d8a); background: rgba(15, 157, 138, .1); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+
+/* ------------------------------------------ payroll month view: polish --- */
+.pr-page { gap: 12px; }
+/* month strip: no scrollbar, slim arrows, all twelve months in view */
+.pr-page .pr-strip-card { padding: 10px 12px 8px; }
+.pr-page .pr-strip { align-items: center; }
+.pr-page .pr-strip-step {
+  width: 30px; height: 30px; border-radius: 50%; padding: 0;
+  display: grid; place-items: center; background: var(--surface-1);
+}
+.pr-page .pr-strip-months { grid-auto-columns: minmax(62px, 1fr); gap: 4px; scrollbar-width: none; }
+.pr-page .pr-strip-months::-webkit-scrollbar { display: none; }
+.pr-page .pr-month { padding: 7px 4px; border-radius: 10px; }
+.pr-page .pr-month-name { font-size: 13.5px; }
+.pr-page .pr-month-year { font-size: 11px; }
+.pr-page .pr-month-state, .pr-page .pr-month-now {
+  margin-top: 3px; padding: 0 6px; border-radius: 999px; line-height: 16px;
+  font-size: 9.5px; background: color-mix(in srgb, var(--brand) 10%, var(--surface-1));
+}
+.pr-page .pr-month-now { background: color-mix(in srgb, var(--status-warn) 12%, var(--surface-1)); }
+.pr-page .pr-month.is-on .pr-month-state,
+.pr-page .pr-month.is-on .pr-month-now { background: rgba(255, 255, 255, .2); opacity: 1; }
+.pr-page .pr-strip-foot { margin-top: 4px; font-size: 11px; }
+
+/* the month heading */
+.pr-page .pr-period { padding: 14px 20px; }
+.pr-page .pr-period-name { font-size: 18px; font-weight: 700; }
+.pr-page .pr-period-meta { margin-top: 2px; font-size: 12.5px; color: var(--text-muted); }
+
+/* three panels: same height, lighter figure box, tighter rows */
+.pr-page .pr-overview { gap: 12px; align-items: stretch; }
+.pr-page .pr-panel { padding: 14px 18px; }
+.pr-page .pr-panel > .card-title { margin: 0 0 10px; font-size: 13px; font-weight: 700; }
+.pr-page .pr-panel .pr-figure {
+  margin: 0 0 4px; padding: 10px 14px; gap: 2px;
+  border: 0; border-left: 3px solid var(--brand); border-radius: 8px;
+  background: color-mix(in srgb, var(--brand) 5%, var(--surface-1));
+}
+.pr-page .pr-panel .pr-figure-value { font-size: 20px; color: var(--brand); }
+.pr-page .pr-panel .pr-figure-label { font-size: 10.5px; }
+.pr-page .pr-facts > div { padding: 8px 0; }
+.pr-page .pr-facts > div:first-child { border-top: 0; }
+.pr-page .pr-facts dt, .pr-page .pr-facts dd { font-size: 13px; }
+.pr-page .pr-stage { padding-bottom: 12px; }
+.pr-page .pr-stage-name { font-size: 13px; }
+.pr-page .pr-stage-state { padding: 0 7px; border-radius: 999px; line-height: 16px; font-size: 9.5px; background: var(--surface-2); }
+.pr-page .pr-stage.is-done .pr-stage-state { background: color-mix(in srgb, var(--brand) 10%, var(--surface-1)); }
+.pr-page .pr-stage.is-next .pr-stage-state { background: color-mix(in srgb, var(--status-warn) 14%, var(--surface-1)); }
+.pr-page .pr-stage-meta { font-size: 12px; line-height: 1.4; }
+.pr-page .pr-panel .pr-facts { margin: 6px 0 0; }
+.pr-page > .pr-run-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
+.pr-page > .pr-run-head .page-title { margin: 0; line-height: 1.2; }
+.pr-page > .pr-run-head { padding: 2px 4px 0; min-height: 34px; }
+.pr-page > .pr-run-head .page-title { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+
+/* Page header on the payroll screens: the title and its one action sit on the card edges below, centred on one line,
+   with no padding of their own (they used to borrow .pr-run-head, a list row, and were pushed in and down). */
+.pr-page > .page-head.pr-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0; padding: 0; min-height: 36px;
+}
+.pr-head .page-title { margin: 0; line-height: 1.2; }
+.pr-head .pr-head-back {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 34px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+
+/* The strip card's top row: page title and financial year on the left, back to the list on the right, with a hairline
+   between it and the months below. */
+.pr-strip-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 2px 6px 10px; margin-bottom: 8px; border-bottom: 1px solid var(--border);
+}
+.pr-strip-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.pr-strip-title .page-title { margin: 0; font-size: 20px; line-height: 1.2; }
+.pr-strip-fy { font-size: 12.5px; color: var(--text-muted, #64748b); font-weight: 500; }
+
+/* --- Payslip (the popup on a pay run) --------------------------------------
+   Who and which month on top, three figures that answer "what did I get", then earnings and deductions as two
+   compact panels: the name of each head first, its code small beneath, the amount on the right. */
+/* The dialog body gives no padding or scrolling of its own: the payslip brings both, so it lines up with the title
+   and the footer buttons always stay in view. */
+.psl {
+  display: grid; gap: 14px; align-content: start;
+  padding: 4px 24px 20px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+}
+.psl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.psl-name { font-size: 18px; font-weight: 700; color: var(--text-primary); line-height: 1.25; }
+.psl-period { margin-top: 2px; font-size: 12.5px; color: var(--text-muted); }
+
+.psl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.psl-stat {
+  display: flex; flex-direction: column; gap: 4px; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2);
+}
+.psl-stat span { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+.psl-stat b { font-size: 18px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.psl-stat.is-net { border-color: color-mix(in srgb, var(--success-text, #0f9d6a) 35%, transparent);
+  background: color-mix(in srgb, var(--success-text, #0f9d6a) 8%, var(--surface-1)); }
+.psl-stat.is-net b { color: var(--success-text, #0f9d6a); }
+.psl .is-deduct { color: var(--danger-text, #c0262b); }
+
+.psl-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; align-items: start; }
+.psl-panel { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface-1); }
+.psl-panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; background: var(--surface-2); border-bottom: 1px solid var(--border);
+}
+.psl-panel-head span { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.psl-panel-head b { font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.psl-panel-head.is-sub { border-top: 1px solid var(--border); }
+.psl-line {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 7px 14px; border-bottom: 1px solid var(--border);
+}
+.psl-line:last-child { border-bottom: none; }
+.psl-line-name { display: flex; flex-direction: column; min-width: 0; }
+.psl-line-name > span:first-child { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.psl-line-code { font-size: 10.5px; letter-spacing: 0.03em; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.psl-line-amt { font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.psl-line-amt.is-deduct { color: var(--danger-text, #c0262b); }
+.psl-line-amt.is-employer { color: var(--text-muted); }
+.psl-empty { margin: 0; padding: 18px 14px; font-size: 12.5px; color: var(--text-muted); text-align: center; }
+.psl-foot { margin: 0; font-size: 11.5px; color: var(--text-muted); }
+
+/* open a month: compact */
+.pr-page .card.pr-open2 { display: block; padding: 0; }
+.pr-open2-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.pr-open2-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--brand) 10%, var(--surface-1)); color: var(--brand); }
+.pr-open2-titles { flex: 1; min-width: 0; }
+.pr-open2-titles .card-title { margin: 0; font-size: 14.5px; }
+.pr-open2 .pr-open-note { margin: 2px 0 0; font-size: 12.5px; color: var(--text-muted); max-width: none; }
+.pr-open2 .pr-open2-settings { margin: 0; flex: none; }
+.pr-open2-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 14px 18px 16px; }
+.pr-open2-row .pr-field { width: 260px; max-width: 100%; margin: 0; }
+.pr-open2-row .btn { height: 38px; }
+.pr-page .pr-open2 .pr-open2-row .pr-field { flex: 0 0 260px; width: 260px; }
+
+/* run with no payslips yet */
+.pr-page .card.pr-empty-run { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+.pr-empty-run-icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--brand) 10%, var(--surface-1)); color: var(--brand); }
+.pr-empty-run-text { flex: 1; min-width: 0; }
+.pr-empty-run-text h3 { margin: 0; font-size: 14.5px; font-weight: 650; color: var(--text-primary); }
+.pr-empty-run-text p { margin: 2px 0 0; font-size: 12.5px; color: var(--text-muted); }
+.pr-page .pr-empty-run + .pr-actions { border-top: 0; padding-top: 0; margin-top: 0; }
+.pr-page .pr-empty-run .pr-cancel { margin-left: 0; }
+
+/* Employee Salaries list */
+.card.ess-card { padding: 0; overflow: hidden; }
+.ess-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.ess-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ess-title .card-title { margin: 0; font-size: 15px; }
+.ess-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.ess-chip { padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--surface-2); color: var(--text-secondary); border: 1px solid var(--border); }
+.ess-chip.is-good { background: color-mix(in srgb, var(--success-text, #12805c) 10%, var(--surface-1)); color: var(--success-text, #12805c); border-color: transparent; }
+.ess-chip.is-warn { background: #fff6e5; color: #b26a00; border-color: transparent; }
+.ess-search { display: flex; align-items: center; gap: 8px; width: 280px; max-width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); color: var(--text-muted); }
+.ess-search:focus-within { border-color: var(--brand); }
+.ess-search input { flex: 1; min-width: 0; border: 0 !important; outline: 0; box-shadow: none !important; padding: 0 !important; background: transparent; font-size: 13px; height: 100%; }
+.ess-table th { padding: 10px 18px; font-size: 11px; background: var(--surface-2); }
+.ess-table td { padding: 9px 18px; font-size: 13px; vertical-align: middle; }
+.ess-table tbody tr:hover td { background: color-mix(in srgb, var(--brand) 3%, var(--surface-1)); }
+.ess-person { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ess-person-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.ess-person-text b { font-size: 13.5px; font-weight: 600; }
+.ess-person-text .muted-sm { font-size: 11.5px; }
+.ess-notset { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #fff6e5; color: #b26a00; }
+
+/* Pay run: reports & files */
+.card.pr-outputs2 { padding: 0; overflow: hidden; }
+.pr-outputs2-head { padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.pr-outputs2-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.pr-outputs2-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 18px 16px; }
+.pr-out { display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-align: left; font: inherit; cursor: pointer; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); transition: border-color .15s, box-shadow .15s; }
+.pr-out:hover:not(:disabled) { border-color: color-mix(in srgb, var(--brand) 40%, var(--border)); box-shadow: 0 3px 10px rgba(15, 23, 42, .06); }
+.pr-out:disabled { opacity: .6; cursor: default; }
+.pr-out.is-on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 5%, var(--surface-1)); }
+.pr-out-icon { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--brand) 10%, var(--surface-1)); color: var(--brand); }
+.pr-out-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.pr-out-text b { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.pr-out-text small { font-size: 11px; color: var(--text-muted); }
+@media (max-width: 700px) { .pr-outputs2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Set / revise salary dialog */
+.sd-body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 20px; padding: 8px 24px 20px; flex: 1; min-height: 0; overflow-y: auto; align-items: stretch; }
+.sd-form { display: grid; gap: 18px; align-content: start; }
+.sd-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.sd-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.sd-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; }
+.sd-label { font-size: 13.5px; font-weight: 500; color: var(--text-primary); text-transform: none; letter-spacing: 0; }
+.sd-field input, .sd-field select { height: 42px; border-radius: 10px; font-size: 14px; }
+.sd-hint { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
+.sd-box { border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+.sd-box-title { margin: 0 0 12px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.sd-breakdown { border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--surface-2); min-height: 100%; }
+.sd-empty { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+.sd-lines { margin: 0; display: flex; flex-direction: column; }
+.sd-lines > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 0; }
+.sd-lines dt { font-size: 13.5px; color: var(--text-secondary); }
+.sd-lines dd { margin: 0; font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.sd-lines > .is-total { border-top: 1px solid var(--border); margin-top: 2px; }
+.sd-lines > .is-total dt { font-weight: 700; color: var(--text-primary); }
+.sd-lines > .is-total dd { font-weight: 700; }
+.sd-lines dd.is-minus { color: #e5484d; }
+.sd-lines dd.is-net { color: #0f9d6a; }
+.sd-note { margin: 8px 0 0; font-size: 11.5px; color: var(--text-muted); }
+@media (max-width: 760px) { .sd-body { grid-template-columns: 1fr; } .sd-row3 { grid-template-columns: 1fr; } }
+.pr-register-pop { padding: 4px 20px 16px; overflow: auto; max-height: 70vh; }
+
+/* Employee Salaries: Set / Revise (and History) as buttons on the row's right edge. */
+.pr-row-btns { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
+.pr-row-btns .btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 26px; min-height: 0; padding: 0 9px; border-radius: 7px;
+  font-size: 11.5px; font-weight: 600; line-height: 1; box-shadow: none;
+}
+.pr-row-btns .btn svg { width: 12px; height: 12px; }
+
+/* Salary history (one employee) */
+.sh-page { display: flex; flex-direction: column; gap: 14px; }
+.sh-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; }
+.sh-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sh-who h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.sh-who p { margin: 2px 0 0; font-size: 12.5px; color: var(--text-muted); }
+.sh-page .pr-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.sh-page .pr-tile { padding: 12px 16px; border-radius: 12px; }
+.sh-page .pr-tile-label { font-size: 10.5px; }
+.sh-page .pr-tile-value { font-size: 20px; margin: 4px 0 2px; }
+.sh-page .pr-tile:first-child .pr-tile-value { color: var(--brand); }
+.sh-page .pr-tile-meta { font-size: 11.5px; }
+.sh-page .pr-head-row { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 0; }
+.sh-page .pr-head-row .btn { height: 36px; padding: 0 16px; }
+.sh-page .card.pr-revision { padding: 0; overflow: hidden; border-left-width: 1px; }
+.sh-page .pr-revision.is-current { border: 1px solid color-mix(in srgb, var(--brand) 35%, var(--border)); border-top: 3px solid var(--brand); }
+.sh-page .pr-revision-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--border); background: var(--surface-2); margin: 0; }
+.sh-page .pr-revision-head .pr-title { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.sh-page .pr-revision-head .muted { font-size: 12px; margin-top: 2px; }
+.sh-page .pr-revision-head .pr-pill { font-size: 10px; }
+.sh-page .pr-revision .btn.small { height: 30px; font-size: 12px; }
+.sh-page .pr-components th { padding: 9px 18px; font-size: 10.5px; }
+.sh-page .pr-components td { padding: 8px 18px; font-size: 13px; vertical-align: middle; }
+.sh-page .pr-components .c { text-align: center; }
+.sh-comp { font-weight: 600; color: var(--text-primary); }
+.sh-code { font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text-muted); letter-spacing: .02em; }
+.sh-rule { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; background: var(--surface-2); color: var(--text-secondary); }
+.sh-yes { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 11px; font-weight: 700; background: color-mix(in srgb, var(--success-text, #12805c) 12%, var(--surface-1)); color: var(--success-text, #12805c); }
+.sh-no { color: var(--text-muted); opacity: .6; }
+.sh-page .pr-total-row td { padding: 10px 18px; font-weight: 700; background: color-mix(in srgb, var(--brand) 4%, var(--surface-1)); }
+@media (max-width: 900px) { .sh-page .pr-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sh-page .pr-head-row { margin: 2px 0 -4px; padding: 0 2px; min-height: 32px; }
+.sh-page .pr-head-row .card-title { margin: 0; font-size: 14px; font-weight: 700; }
+.sh-page .pr-head-row .btn.sh-new { height: 32px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; box-shadow: none; }
+
+/* Payroll register popup: wide enough, compact, no sideways scroll */
+.crm-dialog.dlg-register { width: min(1320px, 96vw); max-width: 96vw; }
+.dlg-register .pr-register-pop { padding: 4px 18px 14px; }
+.dlg-register .pr-register { overflow-x: auto; border-radius: 10px; }
+.dlg-register .pr-register .table { width: 100%; table-layout: auto; }
+.dlg-register .pr-register th { padding: 9px 8px; font-size: 10px; line-height: 1.25; white-space: normal; vertical-align: bottom; letter-spacing: .03em; }
+.dlg-register .pr-register td { padding: 9px 8px; font-size: 12px; white-space: nowrap; }
+.dlg-register .pr-register th:first-child, .dlg-register .pr-register td:first-child { padding-left: 14px; }
+.dlg-register .pr-register th:last-child, .dlg-register .pr-register td:last-child { padding-right: 14px; }
+.dlg-register .pr-register .pr-title { font-size: 12.5px; }
+.dlg-register .pr-register .muted { font-size: 11px; }
+
+/* Year end: the FY picker sits in the head of the employees card. */
+.card.ye-card { padding: 0; overflow: hidden; }
+.ye-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.ye-head-title { display: flex; align-items: center; gap: 8px; }
+.ye-head-title h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.ye-count { padding: 1px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-ink); font-size: 11.5px; font-weight: 650; }
+.ye-head select.ye-fy { height: 34px; width: auto; padding: 0 32px 0 12px; border-radius: 9px; font-size: 13px; font-weight: 600; }
+.ye-card .table-wrap { border: 0; border-radius: 0; box-shadow: none; margin: 0; }
+.ye-card > .empty, .ye-card > .loading { padding: 28px 16px; }
+.ye-note { margin: 0; padding: 10px 16px 12px; font-size: 12px; border-top: 1px solid var(--border); }
+
+/* --- Payroll Runs list ------------------------------------------------------
+   Title with counts, three figures that answer "where are we", then one row a month: what it cost, where it stands,
+   and the last thing that happened to it. */
+.prl { padding: 18px 20px 8px; }
+.prl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.prl-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+.prl-title h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text-primary); }
+.prl-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.prl-chip {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; color: var(--text-secondary); background: var(--surface-2); border: 1px solid var(--border);
+}
+.prl-chip.is-ok { color: var(--success-text, #0f7a52); background: color-mix(in srgb, var(--success-text, #0f9d6a) 10%, var(--surface-1)); border-color: transparent; }
+.prl-chip.is-warn { color: #a35a00; background: color-mix(in srgb, #f59e0b 14%, var(--surface-1)); border-color: transparent; }
+.prl-run.btn { height: 34px; padding: 0 14px; font-size: 13px; font-weight: 600; box-shadow: none; }
+
+.prl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.prl-stat {
+  display: flex; flex-direction: column; gap: 2px; padding: 11px 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2);
+}
+.prl-stat span { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+.prl-stat b { font-size: 18px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.prl-stat small { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.prl-table-wrap { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+.prl-table { margin: 0; }
+.prl-table thead th { background: var(--surface-2); font-size: 11px; letter-spacing: 0.05em; padding-top: 10px; padding-bottom: 10px; }
+.prl-table tbody tr { cursor: pointer; transition: background var(--duration-fast, .12s) ease; }
+.prl-table tbody tr:hover { background: var(--surface-hover); }
+.prl-table td { padding-top: 10px; padding-bottom: 10px; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.prl-period { font-size: 13.5px; font-weight: 700; color: var(--text-primary); }
+.prl-sub { margin-top: 1px; font-size: 11.5px; color: var(--text-muted); }
+.prl-ded { color: var(--danger-text, #c0262b); }
+.prl-table tr.is-empty td { color: var(--text-muted); }
+.prl-table tr.is-empty .prl-ded, .prl-table tr.is-empty strong { color: var(--text-muted); font-weight: 600; }
+.prl-go { width: 28px; text-align: right; font-size: 18px; color: var(--text-muted); }
+.prl-table tbody tr:hover .prl-go { color: var(--brand); }

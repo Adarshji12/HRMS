@@ -72,6 +72,8 @@ def render(q: S.QuotationOut, s: S.QuotationSetup, company: str, intro: str, ima
     th = f"padding:8px 10px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:{MUTED};border-bottom:1px solid {LINE};"
     has_discount = any(float(l.discount or 0) > 0 for l in q.lines)
 
+    if detailed:
+        head = _letterhead(q, s, name, "logo" in images)
     org_lines = []
     if detailed and s.tagline:
         org_lines.append(f"<div style='font-style:italic;color:{MUTED}'>{escape(s.tagline)}</div>")
@@ -85,15 +87,16 @@ def render(q: S.QuotationOut, s: S.QuotationSetup, company: str, intro: str, ima
         org_lines.append(f"<div style='color:{MUTED}'>GSTIN {escape(s.gstin)}{extra}</div>")
     logo = "<img src='cid:qlogo' width='64' style='display:block;max-width:64px' alt=''>" if "logo" in images else ""
 
-    head = (
-        f"<table width='100%' cellpadding='0' cellspacing='0' style='border-bottom:2px solid {accent};padding-bottom:12px'><tr>"
-        f"<td width='72' valign='top'>{logo}</td>"
-        f"<td valign='top'><div style='font-size:20px;font-weight:700;color:{accent}'>{escape(name)}</div>{''.join(org_lines)}</td>"
-        f"<td valign='top' align='right' style='white-space:nowrap'><div style='font-size:22px;font-weight:700;letter-spacing:.12em;color:{accent}'>QUOTATION</div>"
-        f"<div style='color:{MUTED}'>No. <b style='color:#102a3c'>{escape(q.number)}</b></div>"
-        f"<div style='color:{MUTED}'>Date <b style='color:#102a3c'>{_long(q.quote_date)}</b></div>"
-        f"<div style='color:{MUTED}'>Valid till <b style='color:#102a3c'>{_long(q.valid_until)}</b></div></td></tr></table>"
-    )
+    if not detailed:
+        head = (
+            f"<table width='100%' cellpadding='0' cellspacing='0' style='border-bottom:2px solid {accent};padding-bottom:12px'><tr>"
+            f"<td width='72' valign='top'>{logo}</td>"
+            f"<td valign='top'><div style='font-size:20px;font-weight:700;color:{accent}'>{escape(name)}</div>{''.join(org_lines)}</td>"
+            f"<td valign='top' align='right' style='white-space:nowrap'><div style='font-size:22px;font-weight:700;letter-spacing:.12em;color:{accent}'>QUOTATION</div>"
+            f"<div style='color:{MUTED}'>No. <b style='color:#102a3c'>{escape(q.number)}</b></div>"
+            f"<div style='color:{MUTED}'>Date <b style='color:#102a3c'>{_long(q.quote_date)}</b></div>"
+            f"<div style='color:{MUTED}'>Valid till <b style='color:#102a3c'>{_long(q.valid_until)}</b></div></td></tr></table>"
+        )
 
     place = ", ".join(x for x in (q.city, q.state, q.pincode) if x)
     bill = [f"<div style='font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:{MUTED}'>Bill to</div>",
@@ -182,12 +185,82 @@ def render(q: S.QuotationOut, s: S.QuotationSetup, company: str, intro: str, ima
             f"<div style='font-weight:700'>{escape(s.signatory or 'Authorised signatory')}</div></td></tr></table>")
 
     cover = "".join(f"<p style='margin:0 0 10px'>{escape(p)}</p>" for p in (intro or "").split("\n\n") if p.strip())
+    frame = "1px solid " + LINE
+    if detailed and s.page_border == "thin":
+        frame = f"1px solid {accent}"
+    elif detailed and s.page_border == "double":
+        frame = f"4px double {accent}"
+    footer = _letterhead_footer(s, name) if detailed else ""
     return (
         "<div style='font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#102a3c;max-width:760px'>"
         f"{cover}"
-        "<div style='border:1px solid " + LINE + ";border-radius:10px;padding:22px;background:#fff'>"
-        f"{head}{parties}{letter}{items}{summary}{terms}{foot}</div></div>"
+        f"<div style='border:{frame};border-radius:10px;padding:22px;background:#fff'>"
+        f"{head}{parties}{letter}{items}{summary}{terms}{foot}{footer}</div></div>"
     )
+
+
+def _letterhead(q: S.QuotationOut, s: S.QuotationSetup, name: str, has_logo: bool) -> str:
+    """The Detailed / Proposal letterhead in the chosen layout, then the quotation's number and dates.
+    E-mail clients ignore most layout CSS, so each layout is approximated with tables and inline styles."""
+    accent = s.accent_color
+    tpl = s.letterhead_template
+    contact = "  &middot;  ".join(escape(x) for x in (s.show_phone and s.phone, s.show_email and s.email, s.show_website and s.website) if x)
+    ids = "  &middot;  ".join(x for x in (
+        f"GSTIN {escape(s.gstin)}" if s.show_gstin_in_header and s.gstin else "",
+        f"CIN {escape(s.cin)}" if s.show_cin and s.cin else "",
+        f"PAN {escape(s.pan)}" if s.show_pan and s.pan else "",
+    ) if x)
+    banded = tpl == "banded"
+    muted = "rgba(255,255,255,.86)" if banded else MUTED
+    ink = "#fff" if banded else accent
+    lines = []
+    if s.show_tagline and s.tagline:
+        lines.append(f"<div style='font-style:italic;color:{muted}'>{escape(s.tagline)}</div>")
+    if s.show_address and s.address:
+        lines.append(f"<div style='color:{muted}'>{_pre(s.address)}</div>")
+    for extra in (contact, ids):
+        if extra:
+            lines.append(f"<div style='color:{muted}'>{extra}</div>")
+    logo = "<img src='cid:qlogo' width='64' style='display:block;max-width:64px' alt=''>" if has_logo else ""
+    align = "center" if tpl == "formal" else ("right" if s.letterhead_align == "right" else "center" if s.letterhead_align == "center" else "left")
+    shown = escape(name.upper()) if tpl == "formal" else escape(name)
+    spacing = "letter-spacing:.2em;" if tpl == "formal" else ""
+    block = f"<div style='font-size:20px;font-weight:700;{spacing}color:{ink}'>{shown}</div>{''.join(lines)}"
+
+    if tpl == "minimal":
+        one = "  &middot;  ".join(x for x in (escape(s.address) if s.show_address and s.address else "", contact, ids) if x)
+        top = (f"<table width='100%' cellpadding='0' cellspacing='0'><tr><td valign='middle' style='font-size:15px;font-weight:700;color:{accent}'>{escape(name)}</td>"
+               f"<td valign='middle' align='right' style='font-size:11px;color:{MUTED}'>{one}</td></tr></table>")
+    elif align == "center":
+        top = f"<div style='text-align:center'>{logo.replace('display:block', 'display:inline-block')}{block}</div>"
+    else:
+        cells = [f"<td width='72' valign='top'>{logo}</td>" if logo else "", f"<td valign='top' align='{align}'>{block}</td>"]
+        top = f"<table width='100%' cellpadding='0' cellspacing='0'><tr>{''.join(reversed(cells) if align == 'right' else cells)}</tr></table>"
+
+    rule = {"classic": f"border-bottom:2px solid {accent};", "formal": f"border-bottom:3px double {accent};"}.get(tpl, "")
+    box = {"banded": f"background:{accent};color:#fff;padding:18px 20px;border-radius:8px;",
+           "stripe": f"border-left:6px solid {accent};padding-left:14px;"}.get(tpl, "")
+    title = (f"<table width='100%' cellpadding='0' cellspacing='0' style='margin-top:14px;border-bottom:1px solid {LINE};padding-bottom:8px'><tr>"
+             f"<td valign='bottom' style='font-size:20px;font-weight:700;letter-spacing:.12em;color:{accent}'>QUOTATION</td>"
+             f"<td valign='bottom' align='right' style='color:{MUTED}'>No. <b style='color:#102a3c'>{escape(q.number)}</b>"
+             f"  &middot;  Date <b style='color:#102a3c'>{_long(q.quote_date)}</b>  &middot;  Valid till <b style='color:#102a3c'>{_long(q.valid_until)}</b></td></tr></table>")
+    return f"<div style='{box}{rule}padding-bottom:12px'>{top}</div>{title}"
+
+
+def _letterhead_footer(s: S.QuotationSetup, name: str) -> str:
+    """The letterhead footer: a colour band or a rule, with up to four lines (the first bold)."""
+    if s.footer_style == "none":
+        return ""
+    lines = [line.strip() for line in (s.footer_lines or "").splitlines() if line.strip()][:4]
+    contact = "  &middot;  ".join(escape(x) for x in (s.phone, s.email, s.website) if x)
+    rows = [f"<div style='{'font-weight:700' if i == 0 else ''}'>{escape(line)}</div>" for i, line in enumerate(lines)]
+    if s.footer_contact and contact:
+        rows.append(f"<div>{contact}</div>")
+    if not rows:
+        rows = [f"<div style='font-weight:700'>{escape(name)}</div>"]
+    style = (f"background:{s.footer_color};color:#fff;padding:10px 14px;border-radius:6px;" if s.footer_style == "band"
+             else f"border-top:2px solid {s.footer_color};color:{MUTED};padding-top:8px;")
+    return f"<div style='margin-top:18px;font-size:12px;text-align:{s.footer_align};{style}'>{''.join(rows)}</div>"
 
 
 def send_quotation(db: Session, org_id: uuid.UUID, q: S.QuotationOut, *, to: str, subject: str, message: str,

@@ -329,19 +329,9 @@
 .nt-edit { display: grid; gap: 12px; padding: 4px 0 18px; }
 .nt-edit input, .nt-edit textarea { width: 100%; max-width: none; }
 
-/* The areas run down the left; the chosen one fills the right. (Sub-tabs inside a panel stay horizontal.) */
-.hs { flex-direction: row; align-items: flex-start; gap: 20px; }
-.hs > .hs-tabs {
-  flex: none; flex-direction: column; align-self: flex-start; width: 220px; gap: 2px;
-  position: sticky; top: 16px; overflow: visible;
-}
-.hs > .hs-tabs .hs-tab { height: 42px; width: 100%; justify-content: flex-start; }
-.hs > .hs-panel { flex: 1; min-width: 0; }
-@media (max-width: 800px) {
-  .hs { flex-direction: column; }
-  .hs > .hs-tabs { flex-direction: row; width: auto; align-self: stretch; position: static; overflow-x: auto; }
-  .hs > .hs-tabs .hs-tab { width: auto; }
-}
+/* The areas sit as tabs in one row across the top; the chosen one sits below, held to a readable width rather than
+   stretched across a wide screen. */
+.hs { max-width: 1120px; }
 
 /* The company GPS tracking switch row. */
 .hs-gps-row { display: flex; align-items: center; gap: 14px; padding: 16px 20px; }
@@ -413,3 +403,103 @@
 }
 .hs-addcat-note { margin: 0; font-size: 12.5px; color: var(--text-muted); }
 @media (max-width: 520px) { .hs-addcat-row { grid-template-columns: 1fr; } }
+
+/* Settings > Developer: one compact card, switches beside their text. */
+.dev-page .dev-card { padding: 0; overflow: hidden; }
+.dev-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.dev-head-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--brand-soft); color: var(--brand); flex: none; }
+.dev-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.dev-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--text-muted); }
+.dev-list { list-style: none; margin: 0; padding: 0; }
+.dev-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 18px; }
+.dev-row + .dev-row { border-top: 1px solid var(--border); }
+.dev-row:hover { background: var(--surface-hover); }
+.dev-text { display: grid; gap: 2px; min-width: 0; }
+.dev-text b { font-size: 13.5px; font-weight: 600; }
+.dev-text span { font-size: 12.5px; color: var(--text-muted); }
+
+/* General settings: compact cards, every input the full width of its column. */
+.hs-general { gap: 14px; }
+.hs-general .hs-card-head { padding: 13px 20px; }
+.hs-general .hs-card-body { padding: 16px 20px 18px; }
+.hs-general .hs-field { gap: 6px; }
+.hs-general .hs-field input, .hs-general .hs-field input[type='number'], .hs-general .hs-field select { width: 100%; max-width: none; height: 40px; }
+.hs-general .hs-preview { margin-top: 14px; }
+.hs { max-width: none; width: 100%; }
+
+/* Attendance methods: a compact head, the options as a row of tiles. */
+.hs-method .hs-method-head { padding: 14px 20px; }
+.hs-method .hs-method-icon { width: 36px; height: 36px; }
+.hs-method .hs-method-body { padding: 16px 20px 18px; }
+.hs-opt-grid { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.hs-opt-grid .hs-method-row {
+  align-items: center; gap: 12px; padding: 12px 16px; margin: 0; border: 0; border-bottom: 1px solid var(--border);
+  background: var(--surface-1); transition: background .12s;
+}
+.hs-opt-grid .hs-method-row:last-of-type { border-bottom: 0; }
+.hs-opt-grid .hs-method-row:hover { background: var(--surface-2); }
+.hs-opt-grid .hs-method-row b { font-size: 13.5px; font-weight: 500; }
+
+/* Settings tabs: one quieter type scale for all three rows. */
+.hs-tabs { padding: 4px; border-radius: 12px; gap: 2px; }
+.hs-tab { height: 32px; padding: 0 13px; gap: 7px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--text-secondary); letter-spacing: -0.005em; }
+.hs-tab svg { width: 15px; height: 15px; opacity: .7; }
+.hs-tab:hover { color: var(--text-primary); }
+.hs-tab.is-on { color: var(--brand-ink, var(--brand)); font-weight: 600; }
+.hs-tab.is-on svg { opacity: 1; color: var(--brand-accent, var(--brand)); }
+.hs-subtabs { margin-bottom: 12px; }
+.hs-methodtabs { padding: 4px; gap: 2px; border-radius: 12px; margin-bottom: 12px; }
+.hs-methodtab { height: 32px; padding: 0 12px; gap: 8px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+.hs-methodtab.is-on { color: var(--brand-ink, var(--brand)); font-weight: 600; }
+.hs-methodtabs .hs-step { width: 18px; height: 18px; border-radius: 5px; font-size: 10.5px; font-weight: 700; display: inline-grid; place-items: center; color: var(--text-muted); }
+/* The method card owns its edges: no card padding, so the head rule and the list line up with the card. */
+.card.hs-method { padding: 0; }
+.card.hs-method .hs-method-head { padding: 14px 20px; }
+.card.hs-method .hs-method-body { padding: 16px 20px; }
+.hs-opt-grid .hs-method-row { padding: 11px 16px; }
+.hs-methods-foot { margin-top: 4px; padding: 10px 2px; }
+
+/* Leave policy card: flush edges, the switches as one bordered list, actions as the card's footer. */
+.card.lp-card { padding: 0; overflow: hidden; }
+.lp-card .hs-card-head { padding: 14px 20px; }
+.lp-card .hs-card-body { padding: 16px 20px; }
+.lp-card .hs-field select, .lp-card .hs-field input { height: 40px; }
+.lp-card .lp-checks { display: flex; flex-direction: column; gap: 0; margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.lp-card .lp-checks .crm-check { display: flex; align-items: center; gap: 12px; margin: 0; padding: 11px 16px; border-bottom: 1px solid var(--border); font-size: 13.5px; font-weight: 500; color: var(--text-primary); cursor: pointer; }
+.lp-card .lp-checks .crm-check:last-child { border-bottom: 0; }
+.lp-card .lp-checks .crm-check:hover { background: var(--surface-2); }
+.lp-card .hs-actions { margin: 0; padding: 12px 20px; border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; background: var(--surface-2); }
+
+/* Approval rules: flush card, the request types as one bordered list. */
+.card.ar-card { padding: 0; overflow: hidden; }
+.ar-card .hs-card-head { padding: 14px 20px; }
+.ar-card .hs-card-body { padding: 16px 20px; }
+.ar-card .ar-list { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.ar-card .ar-kind { border: 0; border-radius: 0; border-bottom: 1px solid var(--border); }
+.ar-card .ar-kind:last-child { border-bottom: 0; }
+.ar-card .ar-kind-head { padding: 9px 16px; gap: 12px; }
+.ar-card .ar-kind-head:hover { background: var(--surface-2); }
+.ar-card .ar-kind.is-open > .ar-kind-head { background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.ar-card .ar-kind-name { font-size: 13.5px; font-weight: 600; }
+.ar-card .ar-count { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); }
+.ar-card .ar-toggle { height: 30px; padding: 0 12px; font-size: 12.5px; }
+.ar-card .ar-body { padding: 14px 16px 16px; }
+
+/* Sales target card: the switch row as a slim bordered line. */
+.st-target .hs-card-body { display: grid; gap: 12px; }
+.st-target .hs-ot-box { display: flex; align-items: center; gap: 12px; margin: 0; padding: 11px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); cursor: pointer; }
+.st-target .hs-ot-box:hover { background: var(--surface-2); }
+.st-target .hs-ot-box b { font-size: 13.5px; font-weight: 500; }
+
+/* Email notifications, compact: flush list, one line per event. */
+.card.nt-card { padding: 0; }
+.nt-card .nt-head { padding: 12px 18px; min-height: 0; }
+.nt-card .hs-card-body { padding: 0; }
+.nt-card .nt-intro { margin: 0; padding: 8px 18px; font-size: 12.5px; color: var(--warning, #b45309); background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.nt-card .nt-event { padding: 0 18px; }
+.nt-card .nt-event:first-of-type { border-top: 0; }
+.nt-card .nt-row { padding: 9px 0; gap: 10px; }
+.nt-card .nt-title b { font-size: 13.5px; }
+.nt-card .nt-chip { font-size: 11px; padding: 1px 7px; }
+.nt-card .nt-manage { height: 28px; font-size: 12.5px; }
+.nt-card .nt-edit { gap: 10px; padding: 2px 0 14px; }

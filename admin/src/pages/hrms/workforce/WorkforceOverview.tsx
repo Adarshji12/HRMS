@@ -248,9 +248,7 @@ export default function WorkforceOverview() {
             <span className="wf2-kpi-icon is-teal"><IconCheck size={17} /></span>
           </div>
           <div className="wf2-kpi-value">{monthTotal} {monthTotal === 1 ? 'day' : 'days'}</div>
-          <div className="wf2-kpi-meta">
-            {monthTotal === 0 ? 'Zero absences logged' : `Approved leave in ${MONTH_LONG[month - 1]}`}
-          </div>
+          {monthTotal === 0 && <div className="wf2-kpi-meta">Zero absences logged</div>}
         </div>
         <div className="wf2-kpi">
           <div className="wf2-kpi-top">
@@ -283,7 +281,6 @@ export default function WorkforceOverview() {
         <div className="wf2-card-head">
           <div className="wf2-scrub-title">
             <span className="wf2-eyebrow">Monthly activity</span>
-            <span className="wf2-sub">Pick a month to see its breakdown</span>
           </div>
           <div className="wf2-head-right">
             <div className="wf2-key">
@@ -334,7 +331,6 @@ export default function WorkforceOverview() {
           <div className="wf2-card-head">
             <div>
               <h2 className="wf2-title"><i className="wf2-dot" /> Leave Composition</h2>
-              <p className="wf2-sub">Category distribution for selected period</p>
             </div>
             <span className="wf2-chip is-indigo is-mono">{MONTH_LONG[month - 1]} {year}</span>
           </div>
@@ -405,7 +401,6 @@ export default function WorkforceOverview() {
                 <span className="wf2-icon is-indigo"><IconClock size={16} /></span>
                 <div>
                   <h2 className="wf2-title">Annual Leave Velocity · {year}</h2>
-                  <p className="wf2-sub">Leave taken through {year} (days per month)</p>
                 </div>
               </div>
               <div className="wf2-chips">
@@ -462,7 +457,6 @@ export default function WorkforceOverview() {
                 <span className="wf2-icon is-green"><IconBell size={16} /></span>
                 <div>
                   <h2 className="wf2-title">Optional Holiday Participation</h2>
-                  <p className="wf2-sub">People on each optional holiday</p>
                 </div>
               </div>
               <span className="wf2-chip is-slate is-mono">people</span>
@@ -532,7 +526,6 @@ export default function WorkforceOverview() {
                   <i /> {awayPeople === 0 ? 'Full team present' : `${awayPeople} away`}
                 </span>
               </h2>
-              <p className="wf2-sub">Live team availability &amp; scheduled leave radar</p>
             </div>
           </div>
           <div className="wf2-away-tools">
@@ -556,7 +549,6 @@ export default function WorkforceOverview() {
           <div className="wf2-away-empty">
             <span className="wf2-away-orb"><IconClock size={22} /></span>
             <b>Nobody is away</b>
-            <span>Everyone you can see is expected in for this period.</span>
           </div>
         ) : (
           <div className="table-wrap">

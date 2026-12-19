@@ -153,15 +153,6 @@ function zoneList(current: string): string[] {
   return known.includes(current) ? known : [current, ...known]
 }
 
-/** The date, as yyyy-mm-dd, in a given zone right now. */
-function dateIn(zone: string): string {
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date())
-  } catch {
-    return '—'
-  }
-}
-
 function GeneralTab({ editable }: { editable: boolean }) {
   const { organization } = useAuth()
   const stored = organization?.timezone ?? 'UTC'
@@ -288,11 +279,10 @@ function GeneralTab({ editable }: { editable: boolean }) {
       <section className="hs-card">
         <header className="hs-card-head">
           <h2>Employee ID format</h2>
-          <p>Pick a category to set its own ID series. General is used when no category is picked.</p>
         </header>
         <div className="hs-card-body">
           <div className="hs-grid-5">
-            <Field label="Category" hint={cat ? `${cat.employees} employee${cat.employees === 1 ? '' : 's'} in this category` : 'Used when no category is picked'}>
+            <Field label="Category" hint={cat ? `${cat.employees} employee${cat.employees === 1 ? '' : 's'} in this category` : undefined}>
               <select value={sel} onChange={(e) => {
                 if (e.target.value === '__new') { setAdding(true); return }
                 setSel(e.target.value)
@@ -307,7 +297,7 @@ function GeneralTab({ editable }: { editable: boolean }) {
             </Field>
             {cat ? (
               <>
-                <Field label="Prefix" hint="Blank for plain numbers">
+                <Field label="Prefix">
                   <input value={cat.prefix} maxLength={12} placeholder="PRJ" disabled={!editable}
                          onChange={(e) => setCat({ prefix: e.target.value.toUpperCase() })} />
                 </Field>
@@ -315,18 +305,18 @@ function GeneralTab({ editable }: { editable: boolean }) {
                   <input value={cat.separator} maxLength={3} placeholder="-" disabled={!editable}
                          onChange={(e) => setCat({ separator: e.target.value })} />
                 </Field>
-                <Field label="Digits" hint="0 turns padding off">
+                <Field label="Digits">
                   <input placeholder="4" type="number" min={0} max={10} value={cat.digits} disabled={!editable}
                          onChange={catNum('digits', 0)} />
                 </Field>
-                <Field label="Next number" hint="Set it when migrating">
+                <Field label="Next number">
                   <input placeholder="1" type="number" min={1} value={cat.next_number} disabled={!editable}
                          onChange={catNum('next_number', 1)} />
                 </Field>
               </>
             ) : (
               <>
-                <Field label="Prefix" hint="Blank for plain numbers">
+                <Field label="Prefix">
                   <input value={draft.emp_code_prefix} maxLength={12} placeholder="EMP" disabled={!editable}
                          onChange={(e) => set('emp_code_prefix', e.target.value.toUpperCase())} />
                 </Field>
@@ -334,11 +324,11 @@ function GeneralTab({ editable }: { editable: boolean }) {
                   <input value={draft.emp_code_separator} maxLength={3} placeholder="-" disabled={!editable}
                          onChange={(e) => set('emp_code_separator', e.target.value)} />
                 </Field>
-                <Field label="Digits" hint="0 turns padding off">
+                <Field label="Digits">
                   <input placeholder="4" type="number" min={0} max={10} value={draft.emp_code_digits} disabled={!editable}
                          onChange={num('emp_code_digits')} />
                 </Field>
-                <Field label="Next number" hint="Set it when migrating">
+                <Field label="Next number">
                   <input placeholder="101" type="number" min={1} value={draft.emp_code_next} disabled={!editable}
                          onChange={num('emp_code_next')} />
                 </Field>
@@ -360,24 +350,20 @@ function GeneralTab({ editable }: { editable: boolean }) {
               </button>
             </div>
           )}
-          <p className="hs-foot-note">
-            A code is minted once and never changes. Changing the format only affects employees added from now on,
-            and moving somebody to another category keeps the ID they have.
-          </p>
         </div>
       </section>
 
       <section className="hs-card">
         <header className="hs-card-head">
-          <h2>Defaults and reminders</h2>
+          <h2>Defaults</h2>
         </header>
         <div className="hs-card-body">
-          <div className="hs-grid-3">
+          <div className="hs-grid-4">
             <Field label="Default probation (months)">
               <input placeholder="6" type="number" min={0} max={36} value={draft.default_probation_months} disabled={!editable}
                      onChange={num('default_probation_months')} />
             </Field>
-            <Field label="Warn before probation ends (days)" hint="0 = never">
+            <Field label="Warn before probation ends (days)">
               <input placeholder="30" type="number" min={0} max={365} value={draft.probation_warn_days} disabled={!editable}
                      onChange={num('probation_warn_days')} />
             </Field>
@@ -385,32 +371,15 @@ function GeneralTab({ editable }: { editable: boolean }) {
               <input placeholder="30" type="number" min={0} max={365} value={draft.birthday_lookahead_days} disabled={!editable}
                      onChange={num('birthday_lookahead_days')} />
             </Field>
+            <Field label="Time zone">
+              <select value={zone} disabled={!editable} onChange={(e) => { setZone(e.target.value); setSaved(false) }}>
+                {zoneList(stored).map((z) => <option key={z} value={z}>{z}</option>)}
+              </select>
+            </Field>
           </div>
         </div>
       </section>
 
-      <section className="hs-card">
-        <header className="hs-card-head">
-          <h2>Time zone</h2>
-        </header>
-        <div className="hs-card-body">
-          <div className="hs-zone">
-            <label className="hs-field">
-              <span className="hs-label">The office clock</span>
-              <select value={zone} disabled={!editable} onChange={(e) => { setZone(e.target.value); setSaved(false) }}>
-                {zoneList(stored).map((z) => <option key={z} value={z}>{z}</option>)}
-              </select>
-            </label>
-            <div className="hs-preview hs-zone-now">
-              It is <code className="hs-code">{dateIn(zone)}</code> there now.
-            </div>
-          </div>
-          <p className="hs-foot-note">
-            Attendance uses this to decide whether a working day has finished — which is what turns an unmarked day
-            into an absence. Getting it wrong leaves the register a day out of step with the office.
-          </p>
-        </div>
-      </section>
 
       {editable && (
         <div className="hs-actions">

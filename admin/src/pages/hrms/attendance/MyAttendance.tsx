@@ -6,7 +6,7 @@ import { ApiError, api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { useAuth } from '../../../lib/auth'
 import { clockTime } from '../../../lib/format'
-import { Empty, ErrorNote, StatTile } from '../../../components/ui'
+import { ErrorNote, StatTile } from '../../../components/ui'
 import {
   IconArrowLeft,
   IconCalendar,
@@ -727,7 +727,7 @@ function PunchCard({
                   ? `Checked in on ${openNightShift.date} — a night shift still open. Punching out closes that day, not today.`
                   : today?.check_in_at
                     ? `Checked in today${today.shift_name ? ` · ${today.shift_name} ${today.shift_start_time}–${today.shift_end_time}` : ''}`
-                    : 'Punch in when you start. Your location is attached if the browser gives it, and the punch works either way.'}
+                    : null}
               </div>
 
               {/* Asked before the buttons, and only while a check-in is still
@@ -749,9 +749,6 @@ function PunchCard({
                     disabled={busy}
                   />
                   <IconEdit size={15} />
-                </span>
-                <span className="att-notefield-hint">
-                  Attached to the punch. Cheaper for everyone than asking for a correction later.
                 </span>
               </label>
 
@@ -792,9 +789,6 @@ function PunchCard({
               <div className="att-pair-value">
                 {today ? <StatusPill status={today.status} /> : <span>No record yet</span>}
               </div>
-              <div className="att-pair-meta">
-                {today ? 'Finalised after the day ends.' : 'A row appears at your first punch.'}
-              </div>
             </div>
             <div className="att-info">
               <div className="att-info-head">
@@ -802,11 +796,9 @@ function PunchCard({
                 <span className="att-info-icon att-tone-indigo"><IconClock size={16} /></span>
               </div>
               <div className="att-pair-value">{today?.shift_name ?? 'Unassigned'}</div>
-              <div className="att-pair-meta">
-                {today?.shift_start_time
-                  ? `${today.shift_start_time} – ${today.shift_end_time}`
-                  : 'No shift on the rota for today, so nothing counts as late.'}
-              </div>
+              {today?.shift_start_time && (
+                <div className="att-pair-meta">{today.shift_start_time} – {today.shift_end_time}</div>
+              )}
             </div>
             <div className="att-info">
               <div className="att-info-head">
@@ -822,7 +814,6 @@ function PunchCard({
                 <span className="att-info-icon att-tone-good"><IconGauge size={16} /></span>
               </div>
               <div className="att-pair-value">{hm(today?.worked_minutes ?? 0)}</div>
-              <div className="att-pair-meta">Counted when you punch out.</div>
             </div>
           </div>
 
@@ -1068,13 +1059,6 @@ function MonthCalendar({
               replaced by the note: an empty month is precisely when somebody
               needs to open a day and ask for it to be corrected, and a page
               that swaps the calendar for a sentence takes that away. */}
-          {days.length === 0 && (
-            <Empty>
-              No attendance recorded in {monthLabel(month)}. Days appear here once you punch, and
-              the nightly job fills in absences, weekly offs and holidays after each day ends. You
-              can still open a past day below to ask for it to be corrected.
-            </Empty>
-          )}
           {
             <>
               <div className="att-cal-grid" role="grid" aria-label={`Attendance for ${monthLabel(month)}`}>

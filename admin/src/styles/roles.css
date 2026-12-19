@@ -677,3 +677,22 @@
 .rp-del .btn.rp-del-btn { background: #dc2626; border-color: #dc2626; color: #fff; }
 .rp-del .btn.rp-del-btn:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
 .rp-del .btn.rp-del-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Master: a heading row per family of lists (Lead Master, Inventory Masters…), the lists one step further in. */
+.rp-row.rp-section { background: color-mix(in srgb, var(--brand) 4%, var(--surface-1)); }
+.rp-row.rp-section .rp-menu-name { font-weight: 650; }
+.rp-row.rp-section .rp-menu-path { font-size: 11px; }
+.rp-row.is-deep .rp-menu { padding-left: 52px; }
+.rp-row.is-deep .rp-menu::before { left: 34px; }
+.rp-switch.is-some { background: color-mix(in srgb, var(--brand) 45%, var(--surface-2)); }
+.rp-switch.is-some .rp-switch-knob { transform: translateX(8px); }
+
+/* The arrow at the end of a group's header row folds its menus away. */
+.rp-head-last { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.rp-fold { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-1); color: var(--text-secondary); cursor: pointer; transition: transform .15s ease, color .15s ease; }
+.rp-fold:hover { color: var(--brand); border-color: var(--brand); }
+.rp-group.is-closed .rp-fold { transform: rotate(-90deg); }
+.rp-selall { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+.rp-selall.is-off { cursor: default; opacity: .6; }
+.rp-selall .rp-check { cursor: inherit; }
+.rp-selall { white-space: nowrap; }

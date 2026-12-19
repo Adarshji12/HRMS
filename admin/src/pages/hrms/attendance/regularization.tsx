@@ -838,7 +838,6 @@ export function MyRegularizations({
       <div className="card-head">
         <div>
           <h2 className="card-title">My correction requests</h2>
-          <p className="att-card-sub">Ask for a fix when a punch is missing or wrong. A manager decides each one.</p>
         </div>
         <div className="att-req-tools">
         <ColumnSettings defs={MY_REG_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
@@ -867,7 +866,7 @@ export function MyRegularizations({
             <EmptyState
               icon={<IconSheet size={24} />}
               title="No correction requests yet"
-              body="Your attendance correction requests will appear here once submitted. To ask for one, pick a day on the calendar above and use “Ask for a correction” — only an approval changes the record."
+              body="Pick a day on the calendar to ask for one."
             />
           ) : shown.length === 0 ? (
             <Empty>Nothing with that status.</Empty>
@@ -1007,7 +1006,7 @@ function ReviewCard({
           so somebody above you has to.
         </p>
       ) : (
-        <>
+        <div className={`att-reg-decide${rejecting ? ' is-rejecting' : ''}`}>
           {rejecting && (
             <label className="setting" style={{ marginTop: 10 }}>
               Why are you rejecting it?
@@ -1020,10 +1019,6 @@ function ReviewCard({
                 placeholder="The gate log has you arriving at 09:40, not 08:30."
                 disabled={busy !== null}
               />
-              <span className="setting-hint">
-                Required. Without it the same request arrives again tomorrow, and the audit row
-                cannot answer the only question ever asked of it.
-              </span>
             </label>
           )}
 
@@ -1037,9 +1032,6 @@ function ReviewCard({
                 placeholder="Confirmed against the visitor book."
                 disabled={busy !== null}
               />
-              <span className="setting-hint">
-                Shown to the employee, and it becomes the day’s note on the record.
-              </span>
             </label>
           )}
 
@@ -1070,13 +1062,7 @@ function ReviewCard({
               </button>
             )}
           </div>
-
-          <p className="setting-hint" style={{ marginTop: 8, marginBottom: 0 }}>
-            Approving overwrites only the halves that were asked for, re-classifies the day, and
-            clears the location evidence on the punches it moves — a coordinate captured at the
-            original time is not proof of a time you decided. Rejecting changes nothing at all.
-          </p>
-        </>
+        </div>
       )}
     </div>
   )
@@ -1141,8 +1127,8 @@ export function RegularizationQueue({ timeZone }: { timeZone: string | undefined
   }
 
   return (
-    <div>
-      <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
+    <div className="rq-queue">
+      <div className="grid grid-tiles ms-tiles" style={{ marginBottom: 12 }}>
         <StatTile
           label={view === 'pending' ? 'Awaiting you' : `${REG_STATUS[view].short} by your line`}
           value={String(rows.length)}
@@ -1152,11 +1138,6 @@ export function RegularizationQueue({ timeZone }: { timeZone: string | undefined
         <StatTile
           label={view === 'pending' ? 'Oldest waiting' : 'Oldest filed'}
           value={oldest ? since(oldest) : '—'}
-          meta={
-            view === 'pending'
-              ? 'Corrections have a deadline nobody in the queue can see — the payroll run.'
-              : 'Decided requests stay on record permanently.'
-          }
         />
       </div>
 

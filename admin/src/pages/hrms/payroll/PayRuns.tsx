@@ -10,7 +10,7 @@ import { useQuery } from '../../../lib/useQuery'
 import { money } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { RowMenu } from '../../../components/RowMenu'
-import { IconPrinter, IconSheet } from '../../../components/Icons'
+import { IconBuilding, IconChart, IconDownload, IconFolder, IconPrinter, IconSheet, IconShield } from '../../../components/Icons'
 import type { PayRun, PayRunDetail, PayrollRegister, Payslip } from '../../../lib/types'
 import { FieldSettings, useFieldModes, type FieldDef, type FieldSection } from '../../../components/ViewSettings'
 import { Dialog } from '../../crm/parts'
@@ -105,6 +105,17 @@ function fyOf(year: number, month: number): number {
   return month >= 4 ? year : year - 1
 }
 
+/** The line under a run's month: the last thing that happened to it, when and by whom. */
+function runNote(r: PayRun): string {
+  const on = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+  const by = (name: string | null) => name ? ` by ${name}` : ''
+  if (r.status === 'paid') return `Paid ${on(r.paid_at)}${by(r.paid_by_name)}`
+  if (r.status === 'approved') return `Approved ${on(r.approved_at)}${by(r.approved_by_name)} · awaiting payment`
+  if (r.status === 'computed') return `Computed ${on(r.computed_at)}${by(r.computed_by_name)} · awaiting approval`
+  if (r.status === 'cancelled') return 'Cancelled'
+  return 'Draft · not computed yet'
+}
+
 /** The runs list: one row a month, and a dialog to run a new one. */
 function RunsList({ runs, loading, error, onOpen, onReload }: {
   runs: PayRun[]; loading: boolean; error: string | null
@@ -137,31 +148,73 @@ function RunsList({ runs, loading, error, onOpen, onReload }: {
     }
   }
 
+  const paidRuns = runs.filter((r) => r.status === 'paid')
+  const openRuns = runs.filter((r) => r.status === 'draft' || r.status === 'computed' || r.status === 'approved')
+  const lastPaid = [...paidRuns].sort((a, b) => b.period_year - a.period_year || b.period_month - a.period_month)[0] ?? null
+  const fyNow = fyOf(now.getFullYear(), now.getMonth() + 1)
+  const paidThisFy = paidRuns.filter((r) => fyOf(r.period_year, r.period_month) === fyNow).reduce((sum, r) => sum + r.total_net, 0)
+
   return (
     <div className="page pr-page">
       {error && <ErrorNote>{error}</ErrorNote>}
-      <section className="card">
-        <div className="card-head" style={{ justifyContent: 'space-between' }}>
-          <div>
-            <h2 className="card-title">Payroll Runs</h2>
-            <p className="muted-sm">One per month. A locked run stops listening to attendance.</p>
+      <section className="card prl">
+        <div className="prl-head">
+          <div className="prl-title">
+            <h2>Payroll Runs</h2>
+            {runs.length > 0 && (
+              <div className="prl-chips">
+                <span className="prl-chip">{runs.length} run{runs.length === 1 ? '' : 's'}</span>
+                {paidRuns.length > 0 && <span className="prl-chip is-ok">{paidRuns.length} paid</span>}
+                {openRuns.length > 0 && <span className="prl-chip is-warn">{openRuns.length} in progress</span>}
+              </div>
+            )}
           </div>
-          <button className="btn btn-primary" onClick={() => setDlg(true)}>Run Payroll</button>
+          <button className="btn btn-primary prl-run" onClick={() => setDlg(true)}>+ Run Payroll</button>
         </div>
+
+        {runs.length > 0 && (
+          <div className="prl-stats">
+            <div className="prl-stat">
+              <span>Last paid</span>
+              <b>{lastPaid ? money(lastPaid.total_net) : '—'}</b>
+              <small>{lastPaid ? `${periodName(lastPaid)} · ${lastPaid.employee_count} employee${lastPaid.employee_count === 1 ? '' : 's'}` : 'No run paid yet'}</small>
+            </div>
+            <div className="prl-stat">
+              <span>Paid this financial year</span>
+              <b>{money(paidThisFy)}</b>
+              <small>FY {fyNow}–{String(fyNow + 1).slice(2)}</small>
+            </div>
+            <div className="prl-stat">
+              <span>Waiting for action</span>
+              <b>{openRuns.length}</b>
+              <small>{openRuns.length ? openRuns.map((r) => MONTH_SHORT[r.period_month - 1] + ' ' + r.period_year).slice(0, 3).join(', ') + (openRuns.length > 3 ? '…' : '') : 'Everything is settled'}</small>
+            </div>
+          </div>
+        )}
+
         {loading ? <Loading /> : runs.length === 0 ? (
           <Empty>No payroll has been run. Set salaries first, then run a month.</Empty>
         ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead><tr><th>Period</th><th className="num">People</th><th className="num">Gross</th><th className="num">Net</th><th>Status</th></tr></thead>
+          <div className="table-wrap prl-table-wrap">
+            <table className="table prl-table">
+              <thead><tr>
+                <th>Period</th><th className="num">Employees</th><th className="num">Gross</th>
+                <th className="num">Deductions</th><th className="num">Net pay</th><th>Status</th><th aria-label="Open" />
+              </tr></thead>
               <tbody>
                 {runs.map((r) => (
-                  <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => onOpen(r.period_year, r.period_month)}>
-                    <td><b>{periodName(r)}</b></td>
+                  <tr key={r.id} className={r.employee_count === 0 ? 'is-empty' : undefined}
+                      onClick={() => onOpen(r.period_year, r.period_month)}>
+                    <td>
+                      <div className="prl-period">{periodName(r)}</div>
+                      <div className="prl-sub">{runNote(r)}</div>
+                    </td>
                     <td className="num">{r.employee_count}</td>
                     <td className="num">{money(r.total_gross)}</td>
+                    <td className={`num${r.total_deductions ? ' prl-ded' : ''}`}>{r.total_deductions ? `−${money(r.total_deductions)}` : money(0)}</td>
                     <td className="num"><strong>{money(r.total_net)}</strong></td>
                     <td><StatusPill status={r.status} /></td>
+                    <td className="prl-go" aria-hidden>›</td>
                   </tr>
                 ))}
               </tbody>
@@ -234,21 +287,18 @@ export default function PayRuns() {
 
   return (
     <div className="page pr-page">
-      <div className="page-head">
-        <div>
-          <button className="btn small" onClick={() => setView('list')}>← All payroll runs</button>
-          <h1 className="page-title">Payroll</h1>
-          <p className="page-sub">
-            One run a month: open it, compute, review, approve, then record the payment.
-            Everything on this page is about {longLabel}.
-          </p>
-        </div>
-      </div>
-
       {error && <ErrorNote>{error}</ErrorNote>}
 
       {/* ------------------------------------------------------- the strip -- */}
+      {/* The page title, the financial year and the way back to the list sit inside the strip's card, on its top row. */}
       <section className="card pr-strip-card">
+        <div className="pr-strip-head">
+          <div className="pr-strip-title">
+            <h1 className="page-title">Payroll</h1>
+            <span className="pr-strip-fy">Financial year {fy}–{String(fy + 1).slice(2)}</span>
+          </div>
+          <button className="btn btn-sm pr-head-back" onClick={() => setView('list')}>← All payroll runs</button>
+        </div>
         <div className="pr-strip">
           <button
             className="pr-strip-step"
@@ -293,7 +343,6 @@ export default function PayRuns() {
             ›
           </button>
         </div>
-        <p className="pr-strip-foot">Financial year {fy}–{String(fy + 1).slice(2)}</p>
       </section>
 
       {/* ------------------------------------------------------ the period -- */}
@@ -483,26 +532,23 @@ function OpenMonth({
   }
 
   return (
-    <section className="card pr-open">
-      <div className="pr-open-body">
-        <h2 className="card-title">{label} is not open yet</h2>
-        <p className="pr-open-note">
-          Opening a month creates the run. Nothing is computed and nobody is paid until you
-          say so.
-        </p>
+    <section className="card pr-open pr-open2">
+      <div className="pr-open2-head">
+        <span className="pr-open2-icon" aria-hidden="true"><IconSheet size={18} /></span>
+        <div className="pr-open2-titles">
+          <h2 className="card-title">{label} is not open yet</h2>
+          <p className="pr-open-note">Open the month to start its payroll run.</p>
+        </div>
+        <div className="lf-settings pr-open2-settings">
+          <FieldSettings defs={OPEN_FIELDS} sections={OPEN_SECTIONS} modes={fields.modes} order={fields.order}
+                         onSave={fields.save} onReset={fields.reset} />
+        </div>
       </div>
-      <div className="lf-settings">
-        <FieldSettings defs={OPEN_FIELDS} sections={OPEN_SECTIONS} modes={fields.modes} order={fields.order}
-                       onSave={fields.save} onReset={fields.reset} />
-      </div>
-      <div className="pr-row">
+      <div className="pr-open2-row">
         {fm('pay_date') !== 'hide' && (
           <label className="pr-field">
             <span className="pr-field-label">Pay date{fm('pay_date') === 'mandatory' ? <span className="lf-req"> *</span> : null}</span>
             <input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
-            <span className="pr-field-hint">
-              When salaries are credited — often the 1st of the next month. Can be set later.
-            </span>
           </label>
         )}
         <button className="btn btn-primary" disabled={busy || missing} onClick={create}>
@@ -575,10 +621,25 @@ function RunBody({
       {run.payslips.length > 0 && run.status !== 'paid' && <Variance runId={run.id} />}
 
       {!run.payslips.length ? (
-        <Empty>
-          Nothing computed yet. Compute builds a payslip for everybody with a
-          salary structure covering this month.
-        </Empty>
+        <section className="card pr-empty-run">
+          <span className="pr-empty-run-icon" aria-hidden="true"><IconSheet size={20} /></span>
+          <div className="pr-empty-run-text">
+            <h3>No payslips yet</h3>
+            <p>Compute builds a payslip for everyone with a salary structure this month.</p>
+          </div>
+          {run.can_cancel && (
+            <button className="btn danger pr-cancel" disabled={busy}
+                    onClick={() => act(() => api.post(`/payruns/${run.id}/cancel`))}>
+              Cancel run
+            </button>
+          )}
+          {run.can_compute && (
+            <button className="btn btn-primary" disabled={busy}
+                    onClick={() => act(() => api.post(`/payruns/${run.id}/compute`, { overrides: [] }))}>
+              {busy ? 'Computing…' : 'Compute payslips'}
+            </button>
+          )}
+        </section>
       ) : (
         <div className="table-wrap">
           <table className="table">
@@ -615,8 +676,8 @@ function RunBody({
                   <td className="row-actions">
                     <RowMenu vertical label={`More actions for ${slip.user_name}`} items={[
                       {
-                        label: openSlip === slip.id ? 'Hide' : 'Payslip', icon: <IconSheet size={14} />,
-                        onClick: () => setOpenSlip(openSlip === slip.id ? null : slip.id),
+                        label: 'Payslip', icon: <IconSheet size={14} />,
+                        onClick: () => setOpenSlip(slip.id),
                       },
                       {
                         label: 'Print', icon: <IconPrinter size={14} />,
@@ -636,12 +697,21 @@ function RunBody({
         </div>
       )}
 
-      {openSlip && <PayslipDetail payslipId={openSlip} onError={onError} />}
+      {openSlip && (
+        <Dialog wide title={`Payslip · ${run.payslips.find((slip) => slip.id === openSlip)?.user_name ?? ''}`} onClose={() => setOpenSlip(null)}
+          footer={<>
+            <button className="btn" onClick={() => setOpenSlip(null)}>Close</button>
+            <button className="btn btn-primary" onClick={() => void openPrintable(`/payruns/payslips/${openSlip}/print`)
+              .catch((caught) => onError((caught as Error).message))}>Print</button>
+          </>}>
+          <PayslipDetail payslipId={openSlip} onError={onError} />
+        </Dialog>
+      )}
 
       <div className="pr-actions">
         {actionError && <ErrorNote>{actionError}</ErrorNote>}
         <div className="pr-actions-row">
-          {run.can_compute && (
+          {run.can_compute && run.payslips.length > 0 && (
             <button className="btn primary" disabled={busy}
                     onClick={() => act(() =>
                       api.post(`/payruns/${run.id}/compute`, { overrides: [] }))}>
@@ -666,7 +736,7 @@ function RunBody({
               </button>
             </>
           )}
-          {run.can_cancel && (
+          {run.can_cancel && run.payslips.length > 0 && (
             <button className="btn danger pr-cancel" disabled={busy}
                     onClick={() => act(() => api.post(`/payruns/${run.id}/cancel`))}>
               Cancel run
@@ -1035,107 +1105,63 @@ export function PayslipCard({ slip }: { slip: Payslip }) {
      person costs. */
   const employer = slip.lines.filter((line) => line.kind === 'employer')
 
+  const days = slip.payable_days !== slip.month_days ? `${slip.payable_days} of ${slip.month_days} days paid` : `${slip.month_days} days paid`
+  const lines = (rows: typeof earnings, tone: 'earn' | 'deduct' | 'employer') => rows.map((line) => (
+    <div key={line.id} className="psl-line">
+      <div className="psl-line-name">
+        <span>{line.name}</span>
+        <span className="psl-line-code">{line.code}{line.detail ? ` · ${line.detail}` : ''}</span>
+      </div>
+      <span className={`psl-line-amt is-${tone}`}>{tone === 'deduct' ? '−' : ''}{money(line.amount)}</span>
+    </div>
+  ))
+
   return (
-    <section className="card pr-payslip">
-      <div className="pr-revision-head">
+    <div className="psl">
+      <div className="psl-head">
         <div>
-          <div className="pr-title">{slip.user_name}</div>
-          <div className="muted">
-            {slip.period_label}
-            {slip.payable_days !== slip.month_days
-              ? ` · ${slip.payable_days} of ${slip.month_days} days paid`
-              : ''}
-            {slip.note ? ` · ${slip.note}` : ''}
+          <div className="psl-name">{slip.user_name}</div>
+          <div className="psl-period">
+            {slipPeriod(slip.period_label)} · {days}{slip.note ? ` · ${slip.note}` : ''}
           </div>
         </div>
       </div>
 
-      <div className="pr-payslip-cols">
-        <div>
-          <h3 className="pr-subhead">Earnings</h3>
-          <table className="table pr-components">
-            <tbody>
-              {earnings.map((line) => (
-                <tr key={line.id}>
-                  <td>
-                    <div className="pr-code">{line.code}</div>
-                    <div className="muted">{line.name}{line.detail ? ` · ${line.detail}` : ''}</div>
-                  </td>
-                  <td className="num">{money(line.amount)}</td>
-                </tr>
-              ))}
-              <tr className="pr-total-row">
-                <td>Gross</td><td className="num">{money(slip.gross)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div>
-          <h3 className="pr-subhead">Deductions</h3>
-          {deductions.length ? (
-            <table className="table pr-components">
-              <tbody>
-                {deductions.map((line) => (
-                  <tr key={line.id}>
-                    <td>
-                      <div className="pr-code">{line.code}</div>
-                      <div className="muted">
-                        {line.name}{line.detail ? ` · ${line.detail}` : ''}
-                      </div>
-                    </td>
-                    <td className="num">{money(line.amount)}</td>
-                  </tr>
-                ))}
-                <tr className="pr-total-row">
-                  <td>Total</td><td className="num">{money(slip.total_deductions)}</td>
-                </tr>
-              </tbody>
-            </table>
-          ) : (
-            <p className="muted">Nothing deducted this month.</p>
-          )}
-        </div>
-        {employer.length > 0 && (
-          <div>
-            <h3 className="pr-subhead">Paid by the company</h3>
-            <table className="table pr-components">
-              <tbody>
-                {employer.map((line) => (
-                  <tr key={line.id}>
-                    <td>
-                      <div className="pr-code">{line.code}</div>
-                      <div className="muted">
-                        {line.name}{line.detail ? ` · ${line.detail}` : ''}
-                      </div>
-                    </td>
-                    <td className="num">{money(line.amount)}</td>
-                  </tr>
-                ))}
-                <tr className="pr-total-row">
-                  <td>Total</td>
-                  <td className="num">{money(slip.employer_contributions)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <div className="pr-net">
-        Net pay <strong>{money(slip.net)}</strong>
+      <div className="psl-stats">
+        <div className="psl-stat"><span>Gross earnings</span><b>{money(slip.gross)}</b></div>
+        <div className="psl-stat"><span>Deductions</span><b className={slip.total_deductions ? 'is-deduct' : undefined}>{slip.total_deductions ? `−${money(slip.total_deductions)}` : money(0)}</b></div>
+        <div className="psl-stat is-net"><span>Net pay</span><b>{money(slip.net)}</b></div>
         {slip.employer_contributions > 0 && (
-          <div className="pr-ctc">
-            Cost to company {money(slip.gross + slip.employer_contributions)}
-          </div>
+          <div className="psl-stat"><span>Cost to company</span><b>{money(slip.gross + slip.employer_contributions)}</b></div>
         )}
       </div>
-      <p className="muted">
-        Income tax (TDS) is not computed yet. This payslip is gross less the
-        deductions shown.
-      </p>
-    </section>
+
+      <div className="psl-cols">
+        <section className="psl-panel">
+          <header className="psl-panel-head"><span>Earnings</span><b>{money(slip.gross)}</b></header>
+          {lines(earnings, 'earn')}
+        </section>
+        <section className="psl-panel">
+          <header className="psl-panel-head"><span>Deductions</span><b className={slip.total_deductions ? 'is-deduct' : undefined}>{money(slip.total_deductions)}</b></header>
+          {deductions.length ? lines(deductions, 'deduct') : <p className="psl-empty">Nothing deducted this month.</p>}
+          {employer.length > 0 && (
+            <>
+              <header className="psl-panel-head is-sub"><span>Paid by the company</span><b>{money(slip.employer_contributions)}</b></header>
+              {lines(employer, 'employer')}
+            </>
+          )}
+        </section>
+      </div>
+
+      <p className="psl-foot">Income tax (TDS) is not computed yet. This payslip is gross less the deductions shown.</p>
+    </div>
   )
+}
+
+/** "2026-12" → "December 2026"; anything else is shown as it came. */
+function slipPeriod(label: string | null): string {
+  const m = /^(\d{4})-(\d{1,2})$/.exec(label ?? "")
+  return m ? periodName({ period_year: Number(m[1]), period_month: Number(m[2]) }) : (label ?? "")
 }
 
 /** Everything a signed-off run produces.
@@ -1167,46 +1193,66 @@ function Outputs({
 
   return (
     <>
-      <div className="pr-outputs">
-        <button className="btn small" onClick={() => setShowRegister((v) => !v)}>
-          {showRegister ? 'Hide register' : 'Register'}
-        </button>
-        <button className="btn small"
-                onClick={() =>
-                  download(`/payruns/${run.id}/register.csv`,
-                           `payroll-register-${stamp}.csv`).catch(fail)}>
-          Register CSV
-        </button>
-        <button className="btn small"
-                onClick={() =>
-                  downloadPost(`/payruns/${run.id}/bank-file`,
-                               `bank-transfer-${stamp}.csv`).catch(fail)}>
-          Bank file
-        </button>
-        <button className="btn small"
-                onClick={() =>
-                  download(`/payruns/${run.id}/pf-ecr`, `pf-ecr-${stamp}.txt`)
-                    .catch(fail)}>
-          PF ECR
-        </button>
-        <button className="btn small"
-                onClick={() =>
-                  download(`/payruns/${run.id}/esi-return`, `esi-${stamp}.csv`)
-                    .catch(fail)}>
-          ESI return
-        </button>
-        <button className="btn small" disabled={busy}
-                onClick={() => act(() =>
-                  api.post(`/payruns/${run.id}/file-payslips`))}>
-          File payslips
-        </button>
-        <p className="muted-sm pr-note">
-          Filing puts a copy of each payslip in that employee’s documents. Running
-          it twice is harmless.
-        </p>
-      </div>
+      <section className="card pr-outputs2">
+        <div className="pr-outputs2-head">
+          <h3>Reports &amp; files</h3>
+        </div>
+        <div className="pr-outputs2-grid">
+          <button className="pr-out" onClick={() => setShowRegister(true)}>
+            <span className="pr-out-icon"><IconChart size={16} /></span>
+            <span className="pr-out-text"><b>Register</b><small>View on screen</small></span>
+          </button>
+          <button className="pr-out"
+                  onClick={() =>
+                    download(`/payruns/${run.id}/register.csv`,
+                             `payroll-register-${stamp}.csv`).catch(fail)}>
+            <span className="pr-out-icon"><IconDownload size={16} /></span>
+            <span className="pr-out-text"><b>Register CSV</b><small>Download</small></span>
+          </button>
+          <button className="pr-out"
+                  onClick={() =>
+                    downloadPost(`/payruns/${run.id}/bank-file`,
+                                 `bank-transfer-${stamp}.csv`).catch(fail)}>
+            <span className="pr-out-icon"><IconBuilding size={16} /></span>
+            <span className="pr-out-text"><b>Bank file</b><small>Salary transfer</small></span>
+          </button>
+          <button className="pr-out"
+                  onClick={() =>
+                    download(`/payruns/${run.id}/pf-ecr`, `pf-ecr-${stamp}.txt`)
+                      .catch(fail)}>
+            <span className="pr-out-icon"><IconSheet size={16} /></span>
+            <span className="pr-out-text"><b>PF ECR</b><small>Download</small></span>
+          </button>
+          <button className="pr-out"
+                  onClick={() =>
+                    download(`/payruns/${run.id}/esi-return`, `esi-${stamp}.csv`)
+                      .catch(fail)}>
+            <span className="pr-out-icon"><IconShield size={16} /></span>
+            <span className="pr-out-text"><b>ESI return</b><small>Download</small></span>
+          </button>
+          <button className="pr-out" disabled={busy}
+                  onClick={() => act(() =>
+                    api.post(`/payruns/${run.id}/file-payslips`))}>
+            <span className="pr-out-icon"><IconFolder size={16} /></span>
+            <span className="pr-out-text"><b>File payslips</b><small>To employee documents</small></span>
+          </button>
+        </div>
+      </section>
 
-      {showRegister && <RegisterTable runId={run.id} onError={onError} />}
+      {showRegister && (
+        <Dialog wide className="dlg-register" title={`Payroll register · ${run.period_label}`} onClose={() => setShowRegister(false)}
+          footer={<>
+            <button className="btn" onClick={() => setShowRegister(false)}>Close</button>
+            <button className="btn btn-primary"
+                    onClick={() => download(`/payruns/${run.id}/register.csv`, `payroll-register-${stamp}.csv`).catch(fail)}>
+              Download CSV
+            </button>
+          </>}>
+          <div className="pr-register-pop">
+            <RegisterTable runId={run.id} onError={onError} />
+          </div>
+        </Dialog>
+      )}
     </>
   )
 }
@@ -1246,12 +1292,12 @@ function RegisterTable({
           <thead>
             <tr>
               <th>Employee</th><th className="num">Days</th>
-              {reg.earning_codes.map((code) => <th key={code} className="num">{code}</th>)}
+              {reg.earning_codes.map((code) => <th key={code} className="num">{code.replace(/_/g, ' ')}</th>)}
               <th className="num">Gross</th>
-              {reg.deduction_codes.map((code) => <th key={code} className="num">{code}</th>)}
+              {reg.deduction_codes.map((code) => <th key={code} className="num">{code.replace(/_/g, ' ')}</th>)}
               <th className="num">Deductions</th><th className="num">Net</th>
               {reg.employer_codes.map((code) => (
-                <th key={code} className="num is-employer">{code}</th>
+                <th key={code} className="num is-employer">{code.replace(/_/g, " ")}</th>
               ))}
             </tr>
           </thead>

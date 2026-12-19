@@ -63,31 +63,7 @@
 .att-title-icon svg { color: var(--a-primary); }
 .att-card-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--a-text-2); }
 
-/* ----------------------------------------------------------- tab bar --- */
-/* Only on the attendance pages: the bar is the shared module panel, so it is
-   reached through the page it wraps rather than restyled for every module. */
-.pnl-shell:has(.att2) > .pnl-bar {
-  padding: 6px;
-  border-radius: 14px;
-  column-gap: 4px;
-  box-shadow: 0 1px 2px rgba(23, 43, 77, 0.05), 0 6px 18px rgba(23, 43, 77, 0.04);
-  overflow-x: auto;
-  flex-wrap: nowrap;
-  scrollbar-width: none;
-}
-.pnl-shell:has(.att2) > .pnl-bar::-webkit-scrollbar { display: none; }
-.pnl-shell:has(.att2) .pnl-tab {
-  padding: 8px 14px;
-  border-radius: 10px;
-  font-size: 13.5px;
-  transition: background 180ms var(--a-ease, ease), color 180ms ease, box-shadow 180ms ease;
-}
-.pnl-shell:has(.att2) .pnl-tab[aria-current='page'] {
-  background: #1769aa;
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(23, 105, 170, 0.28);
-}
-.pnl-shell:has(.att2) .pnl-tab[aria-current='page'] svg { color: #fff; opacity: 1; }
+/* The tab bar's look lives in panel.css under .pnl-workforce, so every Attendance / Leave tab shares it. */
 
 /* ------------------------------------------------------- punch panel --- */
 
@@ -531,3 +507,88 @@
 .att2 .att-kpis .tile-label { margin-bottom: 4px; }
 .att2 .att-kpis .tile-value { font-size: 24px; line-height: 1.15; }
 .att2 .att-kpis .tile-meta { padding-top: 2px; }
+
+/* ---- Punch card, compact: no helper lines, smaller clock, tiles and offices sit together ---- */
+.att2 .att-clock-sub:empty { display: none; }
+.att2 .wm-choice-hint { display: none; }
+.att2 .att-hero-bar { padding: 10px 22px; }
+.att2 .att-hero-main { padding: 18px 22px 20px; }
+.att2 .att-hero-side { padding: 18px 20px; }
+.att2 .att-clock { font-size: 30px; line-height: 1.15; }
+.att2 .wm-set { margin-top: 14px; }
+.att2 .wm-choice { flex-direction: row; align-items: center; }
+.att2 .wm-choice svg { margin-bottom: 0; }
+.att2 .wm-choice-label { font-size: 13.5px; }
+.att2 .att-notefield { margin-top: 14px; }
+.att2 .att-note-input { height: 38px; }
+.att2 .att-actions { margin-top: 14px; }
+.att2 .att-actions .btn { height: 38px; }
+.att2 .att-hero-side .att-pairs { gap: 10px; }
+.att2 .att-info { padding: 12px 14px; border-radius: 12px; }
+.att-info-head { margin-bottom: 8px; }
+.att2 .att-info-icon { width: 28px; height: 28px; border-radius: 8px; }
+.att2 .att-pair-value { font-size: 15px; }
+.att2 .att-hero-side .att-offices { margin-top: 10px; padding: 10px 14px; border-radius: 12px; }
+.att2 .wm-choice { display: flex !important; align-items: center; gap: 10px !important; padding: 10px 14px !important; }
+.att2 .wm-choice svg { flex: none; margin: 0 !important; }
+
+/* Tighter still: the greeting bar runs edge to edge, tiles hug their content. */
+.att2 .att-hero { padding: 0 !important; overflow: hidden; }
+.att2 .att-hero > .att-hero-bar { margin: 0 !important; padding: 8px 18px; }
+.att2 .att-hero-main { padding: 14px 18px 16px; }
+.att2 .att-hero-side { padding: 14px 16px; }
+.att2 .att-clock { font-size: 26px; }
+.att2 .wm-set { margin-top: 10px; }
+.att2 .wm-legend, .att2 .att-notefield-label { font-size: 11px; margin-bottom: 6px; }
+.att2 .wm-choice { padding: 8px 12px !important; }
+.att2 .wm-choice svg { width: 26px; height: 26px; padding: 5px; }
+.att2 .att-notefield { margin-top: 10px; }
+.att2 .att-note-input { height: 36px; }
+.att2 .att-actions { margin-top: 12px; }
+.att2 .att-actions .btn { height: 36px; }
+.att2 .att-hero-side .att-pairs { gap: 8px; }
+.att2 .att-info { padding: 10px 12px; }
+.att-info-head { margin-bottom: 4px; align-items: center; }
+.att2 .att-pair-label { font-size: 10.5px; }
+.att2 .att-info-icon { width: 24px; height: 24px; border-radius: 7px; }
+.att2 .att-info-icon svg { width: 13px; height: 13px; }
+.att2 .att-pair-value { font-size: 14px; }
+.att2 .att-hero-side .att-offices { margin-top: 8px; padding: 8px 12px; font-size: 12.5px; }
+.att-offices-head { margin-bottom: 4px; }
+.att2 section.att-hero > div.att-hero-bar { margin: 0 !important; }
+/* Work-mode cards keep their description: icon on the left, name over the line. */
+.att2 .wm-choice-hint { display: block; grid-column: 2; font-size: 12px; line-height: 1.4; color: var(--a-text-2); }
+.att2 .wm-choice { display: grid !important; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px !important; row-gap: 1px !important; align-items: center; align-content: center; padding: 9px 12px !important; }
+.att2 .wm-choice svg { grid-row: 1 / span 2; align-self: center; }
+.att2 .wm-choice-label { grid-column: 2; }
+
+/* Calendar card, compact: slim totals, shorter day cells, less air. */
+.att2 .att-calcard { padding: 14px 18px 16px; }
+.att2 .att-calcard > .card-head { margin-bottom: 10px; }
+.att2 .att-calcard .card-title { font-size: 14.5px; }
+.att2 .att-cal-nav .btn { height: 28px; }
+.att2 .att-cal-month { font-size: 13px; min-width: 120px; }
+.att2 .att-kpis { gap: 8px; margin-bottom: 12px; }
+.att2 .att-kpis .tile { padding: 10px 12px; }
+.att2 .att-kpis .tile-value { font-size: 20px; margin-top: 2px; }
+.att2 .att-kpis .tile-meta { margin-top: 2px; font-size: 11.5px; }
+.att2 .att-cal-grid { gap: 5px; }
+.att2 .att-cal-dow { padding: 2px 0 4px; font-size: 10.5px; }
+.att2 .att-cell { min-height: 50px; padding: 6px 8px; border-radius: 9px; gap: 3px; }
+.att2 .att-daynum { font-size: 12.5px; }
+.att2 .att-kpis .tile-label { margin-bottom: 4px; }
+
+/* Correction requests: a slim head and a short empty state. */
+.att2 .att-reqcard { padding: 14px 18px 16px; }
+.att2 .att-reqcard > .card-head { margin-bottom: 10px; align-items: center; }
+.att2 .att-reqcard .card-title { font-size: 14.5px; margin: 0; }
+.att2 .att-reqcard .att-req-tools .btn { height: 30px; }
+.att2 .att-reqcard .empty-state { padding: 22px 16px; gap: 6px; }
+.att2 .att-reqcard .empty-state svg { width: 20px; height: 20px; }
+.att2 .att-reqcard .empty-icon { width: 40px; height: 40px; margin-bottom: 4px; }
+
+/* Side panel fills its column: the four tiles share the spare height, offices sit at the bottom. */
+.att2 .att-hero-side { display: flex; flex-direction: column; }
+.att2 .att-hero-side .att-pairs { flex: 1 1 auto; grid-auto-rows: 1fr; }
+.att2 .att-hero-side .att-info { display: flex; flex-direction: column; justify-content: space-between; }
+.att2 .att-hero-side .att-offices { margin-top: 8px !important; flex: none; }

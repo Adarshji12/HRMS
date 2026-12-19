@@ -62,7 +62,6 @@ export default function YearEnd() {
   )
 
   const rows = rowsQ.data ?? []
-  const partial = rows.some((row) => row.months_covered < 12)
   const totals = rows.reduce(
     (sum, row) => ({
       gross: sum.gross + row.gross_salary,
@@ -74,15 +73,25 @@ export default function YearEnd() {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>Year end</h1>
-          <p className="muted">
-            What was deducted against what was finally due, and the Form 16 that
-            states it.
-          </p>
+      {error && <ErrorNote>{error}</ErrorNote>}
+
+      {rows.length > 0 && (
+        <div className="pr-tiles">
+          <Tile label="Salary paid" value={money(totals.gross)}
+                meta={`${rows.length} employees`} />
+          <Tile label="TDS deducted" value={money(totals.tds)} meta="across the year" />
+          <Tile label="Tax due" value={money(totals.due)}
+                meta="on the months covered" />
         </div>
-        <select value={year} onChange={(e) => setYear(Number(e.target.value))}
+      )}
+
+      <section className="card ye-card">
+        <header className="ye-head">
+          <div className="ye-head-title">
+            <h3>Employees</h3>
+            {rows.length > 0 && <span className="ye-count">{rows.length}</span>}
+          </div>
+        <select className="ye-fy" value={year} onChange={(e) => setYear(Number(e.target.value))}
                 aria-label="Financial year">
           {[year + 1, year, year - 1, year - 2].map((value) => (
             <option key={value} value={value}>
@@ -90,15 +99,7 @@ export default function YearEnd() {
             </option>
           ))}
         </select>
-      </header>
-
-      {error && <ErrorNote>{error}</ErrorNote>}
-
-      {partial && (
-        <p className="pr-warn">
-            Some cover fewer than twelve months — a mid-year joiner’s certificate starts at their join date.
-          </p>
-      )}
+        </header>
 
       {rowsQ.loading ? (
         <Loading />
@@ -108,14 +109,6 @@ export default function YearEnd() {
         <Empty>No approved payroll in that year.</Empty>
       ) : (
         <>
-          <div className="pr-tiles">
-            <Tile label="Salary paid" value={money(totals.gross)}
-                  meta={`${rows.length} employees`} />
-            <Tile label="TDS deducted" value={money(totals.tds)} meta="across the year" />
-            <Tile label="Tax due" value={money(totals.due)}
-                  meta="on the months covered" />
-          </div>
-
           <div className="table-wrap">
             <table className="table">
               <thead>
@@ -170,12 +163,13 @@ export default function YearEnd() {
                 ))}
               </tbody>
             </table>
-            <p className="muted">
-            “To take” is what March payroll still has to deduct; “ahead” means more was taken than due.
-          </p>
+            <p className="muted ye-note">
+              “To take” is what March payroll still has to deduct; “ahead” means more was taken than due.
+            </p>
           </div>
         </>
       )}
+      </section>
     </div>
   )
 }

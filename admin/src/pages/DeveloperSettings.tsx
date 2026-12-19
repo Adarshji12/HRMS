@@ -15,36 +15,36 @@ export default function DeveloperSettings() {
   if (!dev.ready) return <Loading />
 
   return (
-    <div className="page">
-      <div className="hs-org">
-        {error && <ErrorNote>{error}</ErrorNote>}
-        <section className="card hs-card">
-          <header className="hs-card-head lp-head nt-head">
-            <h2><IconSliders size={15} /> Developer</h2>
-          </header>
-          <div className="hs-card-body">
-            {SWITCHES.map((s) => {
-              const on = dev.on(s.flag)
-              return (
-                <div className="nt-event" key={s.flag}>
-                  <div className="nt-row">
-                    <div className="nt-main">
-                      <div className="nt-title"><b>{s.label}</b></div>
-                      <p className="muted-sm">{s.desc}</p>
-                    </div>
-                    <button type="button" role="switch" aria-checked={on} aria-label={`${s.label} on or off`}
-                            className={`hs-switch${on ? ' is-on' : ''}`}
-                            onClick={() => {
-                              setError(null)
-                              dev.set(s.flag, !on).catch(() => setError('That could not be saved. Please try again.'))
-                            }}><span /></button>
-                  </div>
-                </div>
-              )
-            })}
+    <div className="page dev-page">
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <section className="card dev-card">
+        <header className="dev-head">
+          <span className="dev-head-icon" aria-hidden><IconSliders size={15} /></span>
+          <div>
+            <h2>Developer</h2>
+            <p>Company-wide switches for builder tools on the screens.</p>
           </div>
-        </section>
-      </div>
+        </header>
+        <ul className="dev-list">
+          {SWITCHES.map((s) => {
+            const on = dev.on(s.flag)
+            return (
+              <li className="dev-row" key={s.flag}>
+                <div className="dev-text">
+                  <b>{s.label}</b>
+                  <span>{s.desc}</span>
+                </div>
+                <button type="button" role="switch" aria-checked={on} aria-label={`${s.label} on or off`}
+                        className={`hs-switch${on ? ' is-on' : ''}`}
+                        onClick={() => {
+                          setError(null)
+                          dev.set(s.flag, !on).catch(() => setError('That could not be saved. Please try again.'))
+                        }}><span /></button>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
     </div>
   )
 }

@@ -774,8 +774,10 @@ function Shell() {
           <Route path="/erp/purchase-returns" element={<ErpPurchaseReturn />} />
           <Route path="/erp/receipt-voucher" element={<VoucherBook type="receipt" />} />
           <Route path="/erp/receipt-voucher/new" element={<VoucherEntry type="receipt" />} />
+          <Route path="/erp/receipt-voucher/:voucherId" element={<VoucherEntry type="receipt" />} />
           <Route path="/erp/payment-voucher" element={<VoucherBook type="payment" />} />
           <Route path="/erp/payment-voucher/new" element={<VoucherEntry type="payment" />} />
+          <Route path="/erp/payment-voucher/:voucherId" element={<VoucherEntry type="payment" />} />
           <Route path="/erp/masters" element={<ErpMasters />} />
           <Route path="/erp/settings" element={<ErpSettingsPage />} />
           {/* The old placeholder. The general ledger is a later phase; billing

@@ -55,15 +55,14 @@ function Events() {
     <div className="hs-org">
       {error && <ErrorNote>{error}</ErrorNote>}
 
-      <section className="card hs-card">
+      <section className="card hs-card nt-card">
         <header className="hs-card-head lp-head nt-head">
           <h2><IconMail size={15} /> Email Notifications</h2>
         </header>
         <div className="hs-card-body">
-          <p className="nt-intro">
-            Sends from the account’s configured mail settings. Subject and body are yours to write.
-            {!data.email_configured && <> <b>No mail server is configured yet</b>, so messages are not delivered yet.</>}
-          </p>
+          {!data.email_configured && (
+            <p className="nt-intro"><b>No mail server is configured yet</b>, so messages are not delivered yet.</p>
+          )}
           {data.events.map((ev) => (
             <EventCard key={ev.key} ev={ev} placeholders={data.placeholders} open={open === ev.key}
                        onOpen={() => setOpen(open === ev.key ? null : ev.key)}
@@ -96,7 +95,6 @@ function EventCard({ ev, placeholders, open, onOpen, onToggle, onSave }: {
             <span className="nt-chip">{WHO[ev.audience]}</span>
             {ev.schedule && <span className="nt-chip">{ev.schedule}</span>}
           </div>
-          <p className="muted-sm">{ev.description}</p>
         </div>
         <button type="button" className="btn btn-sm nt-manage" onClick={onOpen} aria-expanded={open}>{open ? 'Hide' : 'Manage'} {open ? '▴' : '▾'}</button>
         <button type="button" role="switch" aria-checked={ev.is_enabled} aria-label={`${ev.label} on or off`}

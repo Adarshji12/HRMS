@@ -149,7 +149,7 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) 
   )
 }
 
-function Card({ icon, tone, title, sub, toggle, children }: {
+function Card({ icon, tone, title, toggle, children }: {
   icon: ReactNode
   tone: 'teal' | 'green' | 'blue' | 'amber' | 'purple'
   title: string
@@ -161,7 +161,7 @@ function Card({ icon, tone, title, sub, toggle, children }: {
     <section className="st-card">
       <header className="st-card-head">
         <i className={`st-ic is-${tone}`} aria-hidden>{icon}</i>
-        <div><h2>{title}</h2><p>{sub}</p></div>
+        <div><h2>{title}</h2></div>
         {toggle && (
           <label className="st-tog"><span>{toggle.label}</span><Switch on={toggle.on} onChange={toggle.onChange} label={toggle.label} /></label>
         )}
@@ -171,21 +171,20 @@ function Card({ icon, tone, title, sub, toggle, children }: {
   )
 }
 
-function Row({ title, hint, on, onChange }: { title: string; hint: string; on: boolean; onChange: (on: boolean) => void }) {
+function Row({ title, on, onChange }: { title: string; hint: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <div className="st-row">
-      <div><b>{title}</b><span>{hint}</span></div>
+      <div><b>{title}</b></div>
       <Switch on={on} onChange={onChange} label={title} />
     </div>
   )
 }
 
-function Field({ label, hint, bad, children }: { label: string; hint?: string; bad?: boolean; children: ReactNode }) {
+function Field({ label, bad, children }: { label: string; hint?: string; bad?: boolean; children: ReactNode }) {
   return (
     <label className={`st-f${bad ? ' is-bad' : ''}`}>
       <span className="st-fl">{label}</span>
       {children}
-      {hint && <span className="st-hint">{hint}</span>}
     </label>
   )
 }
@@ -362,7 +361,6 @@ function ConfigForm({
           exit screen so there is one place the company decides what a day of leave is worth. */}
       <Card icon={<IconGauge size={18} />} tone="purple" title="Exit & Full-and-Final Settlement"
             sub="Leave encashment divisor and statutory gratuity calculation rules">
-        <p className="st-note">Nothing below affects a monthly payslip. It is read only when a full-and-final settlement is computed.</p>
         <div className="st-two">
           <Field label="Leave encashment: days in a month" hint="26 and 30 are both common, and they differ by 15%.">
             <input className="st-plain" type="number" min={1} max={31} value={draft.encashment_month_days}
@@ -380,7 +378,6 @@ function ConfigForm({
           <div className="st-box-head">
             <div>
               <b>Compute gratuity</b>
-              <span>Payment of Gratuity Act, 1972. Due after five years of continuous service; a part-year of six months or more counts as a full year.</span>
             </div>
             <Switch on={draft.gratuity_enabled} onChange={(v) => set('gratuity_enabled', v)} label="Compute gratuity" />
           </div>
@@ -406,7 +403,6 @@ function ConfigForm({
           {busy ? 'Saving…' : 'Save settings'}
         </button>
         {saved && <span className="ok-note">Saved</span>}
-        <span className="muted">Applies to the next pay run computed. Runs already approved keep their own frozen figures.</span>
       </div>
     </>
   )
@@ -614,7 +610,6 @@ function Preview({
           <h2><i aria-hidden><IconGauge size={16} /></i> What would come off</h2>
           <span className="st-live">Live simulator</span>
         </div>
-        <p>Runs the same computation a pay run runs. Check it against your circular right here.</p>
       </header>
 
       <div className="st-sim-body">

@@ -148,6 +148,7 @@ export default function MyExpenses() {
             open={open}
             onToggle={(id) => setOpen(open === id ? null : id)}
             onChanged={reload}
+            popup
           />
         )}
       </section>
@@ -223,14 +224,13 @@ function JourneyFields({ r, today, onChange }: { r: JourneyRow; today: string; o
             ) : (
               <input type="number" min={0} step="any" value={r.fare} placeholder="0" onChange={(e) => onChange({ fare: e.target.value })} />
             )}
-            <small className="ecv-hint">{a.computed !== null ? `Calculated: ${r.km} km x ${r.rate} per km` : 'Type the fare, or give a distance and rate'}</small></label>
+            {a.computed !== null && <small className="ecv-hint">{r.km} km x {r.rate} per km</small>}</label>
           <label className="ecv-f">Food bill
             <input type="number" min={0} step="any" value={r.food} placeholder="0" onChange={(e) => onChange({ food: e.target.value })} /></label>
           <label className="ecv-f">Parking / toll
             <input type="number" min={0} step="any" value={r.parking} placeholder="0" onChange={(e) => onChange({ parking: e.target.value })} /></label>
           <label className="ecv-f">Grand total
-            <input readOnly value={a.grand ? money(a.grand) : ''} placeholder="0.00" className="ecv-ro" />
-            <small className="ecv-hint">Fare + food + parking</small></label>
+            <input readOnly value={a.grand ? money(a.grand) : ''} placeholder="0.00" className="ecv-ro" /></label>
 
           <label className="ecv-f ecv-w4">Remarks
             <input value={r.remarks} maxLength={300} onChange={(e) => onChange({ remarks: e.target.value })} /></label>
@@ -283,7 +283,7 @@ function NewClaim({
   }
 
   return (
-    <Dialog title="New conveyance claim" subtitle="Add a card for every journey. Your name, code, grade and location come from your profile." wide onClose={onCancel}
+    <Dialog title="New conveyance claim" wide onClose={onCancel}
             footer={<>
               <span className="ecv-dlg-total">Total claim <strong>{money(total)}</strong></span>
               <button className="btn" onClick={onCancel}>Cancel</button>
@@ -324,17 +324,33 @@ export function ClaimList({
   onToggle,
   onChanged,
   showOwner = false,
+  popup = false,
 }: {
   claims: ExpenseClaim[]
   open: string | null
   onToggle: (id: string) => void
   onChanged: () => void
   showOwner?: boolean
+  /** Open a claim in a popup instead of unfolding it in the list. The review and payment queues keep the inline
+   *  form, because their decision panel sits under the open claim. */
+  popup?: boolean
 }) {
+  const opened = popup ? claims.find((c) => c.id === open) ?? null : null
   return (
     <div className="ex-list">
+      {opened && (
+        <Dialog wide className="ex-dlg" title={opened.title}
+                subtitle={<span className="ex-dlg-sub"><StatusPill status={opened.status} />
+                  <span>{opened.line_count} {opened.line_count === 1 ? 'item' : 'items'}</span>
+                  {opened.submitted_at && <span>Submitted {new Date(opened.submitted_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
+                  {opened.project_name && <span>{opened.project_name}</span>}
+                </span>}
+                onClose={() => onToggle(opened.id)}>
+          <ClaimDetail claimId={opened.id} onChanged={onChanged} inDialog />
+        </Dialog>
+      )}
       {claims.map((claim) => (
-        <div key={claim.id} className={`ex-card${open === claim.id ? ' is-open' : ''}`}>
+        <div key={claim.id} className={`ex-card${!popup && open === claim.id ? ' is-open' : ''}`}>
           <button className="ex-card-head" onClick={() => onToggle(claim.id)}>
             <div className="ex-card-title">
               <div className="ex-title">{claim.title}</div>
@@ -348,14 +364,14 @@ export function ClaimList({
             <div className="ex-card-amount">{money(claim.total_amount, claim.currency)}</div>
             <StatusPill status={claim.status} />
           </button>
-          {open === claim.id && <ClaimDetail claimId={claim.id} onChanged={onChanged} />}
+          {!popup && open === claim.id && <ClaimDetail claimId={claim.id} onChanged={onChanged} />}
         </div>
       ))}
     </div>
   )
 }
 
-function ClaimDetail({ claimId, onChanged }: { claimId: string; onChanged: () => void }) {
+function ClaimDetail({ claimId, onChanged, inDialog = false }: { claimId: string; onChanged: () => void; inDialog?: boolean }) {
   const detailQ = useQuery<ExpenseClaimDetail>(`claim-${claimId}`, () =>
     api.get<ExpenseClaimDetail>(`/expenses/${claimId}`),
   )
@@ -386,14 +402,26 @@ function ClaimDetail({ claimId, onChanged }: { claimId: string; onChanged: () =>
     [detailQ, onChanged],
   )
 
-  if (detailQ.loading) return <div className="ex-card-body"><Loading /></div>
-  if (detailQ.error) return <div className="ex-card-body"><ErrorNote>{detailQ.error}</ErrorNote></div>
+  const bodyClass = inDialog ? 'ex-card-body ex-dlg-body' : 'ex-card-body'
+  if (detailQ.loading) return <div className={bodyClass}><Loading /></div>
+  if (detailQ.error) return <div className={bodyClass}><ErrorNote>{detailQ.error}</ErrorNote></div>
   if (!detailQ.data) return null
   const claim = detailQ.data
 
   return (
-    <div className="ex-card-body">
+    <div className={bodyClass}>
       {error && <ErrorNote>{error}</ErrorNote>}
+
+      {/* In the popup the claim opens with its figures, so the amount and where it stands are read first. */}
+      {inDialog && (
+        <div className="ex-dlg-stats">
+          <div><span>Claimed</span><b>{money(claim.total_amount, claim.currency)}</b></div>
+          <div><span>Approved</span><b>{claim.approved_amount !== null ? money(claim.approved_amount, claim.currency) : '—'}</b></div>
+          <div><span>Status</span><b>{statusLabel(claim.status)}</b></div>
+          <div><span>{claim.reviewer_name ? 'Reviewed by' : 'Created'}</span>
+            <b>{claim.reviewer_name ?? new Date(claim.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</b></div>
+        </div>
+      )}
 
       {claim.review_note && (
         <p className={claim.status === 'rejected' ? 'ex-warn' : 'muted'}>

@@ -221,3 +221,32 @@
 .wf2 .wf2-year { flex-direction: row; align-items: center; gap: 8px; }
 .wf2 .wf2-year .wf-year-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
 .wf2 .wf2-year select { height: 34px; padding: 0 30px 0 12px; font-size: 13px; border-radius: 10px; width: auto; }
+
+/* ---- Compact pass: less padding, smaller ring and charts, tighter gaps ---- */
+.wf2 { gap: 12px; }
+.wf2-kpis { gap: 12px; }
+.wf2-kpi { padding: 12px 14px !important; gap: 6px !important; border-radius: 14px !important; }
+.wf2-kpi-icon { width: 28px; height: 28px; border-radius: 8px; }
+.wf2-kpi-value { font-size: 18px; }
+.wf2-card { padding: 14px 18px; border-radius: 16px; }
+.wf2-card-head { margin-bottom: 12px; align-items: center; }
+.wf2-title { font-size: 15px; }
+.wf2-grid, .wf2-stack { gap: 12px; }
+.wf2-month { padding: 8px 4px !important; min-height: 0 !important; gap: 2px !important; border-radius: 12px !important; }
+.wf2-month-name { font-size: 12.5px; }
+.wf2-ring-wrap { padding: 12px 0; margin-bottom: 12px; border-radius: 14px; }
+.wf2-ring { width: 140px; height: 140px; }
+.wf2-ring-center b { font-size: 28px; }
+.wf2-breakdown { gap: 8px; }
+.wf2-breakdown li { padding: 8px 12px; border-radius: 10px; }
+.wf2-bk-value { font-size: 17px; }
+.wf2-velocity { max-height: 230px; }
+.wf2-hol { gap: 12px; }
+.wf2-hol-bars { padding: 12px 12px 10px; border-radius: 12px; }
+.wf2-hol-plot { min-height: 100px; }
+.wf2-hol-col { height: 100px; }
+.wf2-hol-card { padding: 12px 14px !important; border-radius: 12px !important; }
+.wf2-hol-card h3 { margin: 6px 0 2px; font-size: 15px; }
+.wf2-away-empty { padding: 20px 16px 16px; gap: 4px; }
+.wf2-away-empty b { margin-top: 4px; font-size: 14px; }
+.wf2-away-orb { transform: scale(.75); }

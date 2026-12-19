@@ -21,14 +21,21 @@ import {
   IconAlert,
   IconBuilding,
   IconCard,
+  IconCheck,
+  IconDownload,
+  IconEdit,
   IconMail,
   IconPanel,
+  IconSearch,
   IconSheet,
+  IconSliders,
   IconStar,
   IconUpload,
 } from '../../components/Icons'
-import { crm, crmError, type CrmSettings, type QuotationSetup } from './api'
-import { Field } from './parts'
+import { crm, crmError, type CrmSettings, type LetterheadTemplate, type QuotationSetup } from './api'
+import { Dialog, Field } from './parts'
+import { LETTERHEAD_TEMPLATES, LetterheadPage, withLetterheadDefaults } from './QuotationLetterhead'
+import { useImage } from './QuotationPreview'
 
 type Draft = {
   quotation_prefix: string
@@ -354,72 +361,185 @@ export default function QuotationSetupPanel({ actionSlot }: { actionSlot?: HTMLE
 
 type SetFn = (patch: Partial<QuotationSetup>) => void
 
-/** Detailed / Proposal → Letterhead: how the top of every page looks, with a
- *  live preview built from the company details on Basics. */
-function LetterheadPanel({ setup, set }: { setup: QuotationSetup; set: SetFn }) {
-  const contact = [setup.phone, setup.email, setup.website].filter(Boolean).join('  ·  ')
-  const ids = [
-    setup.show_gstin_in_header && setup.gstin ? `GSTIN ${setup.gstin}` : null,
-    setup.cin ? `CIN ${setup.cin}` : null,
-    setup.pan ? `PAN ${setup.pan}` : null,
-  ].filter(Boolean).join('  ·  ')
-  return (
-    <div className="qs-columns">
-      <Card icon={<IconPanel size={16} />} title="Letterhead">
-        <div className="crm-grid-2">
-          <Field label="Accent colour">
-            <span className="qs-color">
-              <input type="color" value={setup.accent_color}
-                     onChange={(e) => set({ accent_color: e.target.value })} aria-label="Accent colour" />
-              <input placeholder="#3882F6" className="qs-mono" value={setup.accent_color} maxLength={7}
-                     onChange={(e) => set({ accent_color: e.target.value })} />
-            </span>
-          </Field>
-          <Field label="Logo position">
-            <select value={setup.letterhead_align}
-                    onChange={(e) => set({ letterhead_align: e.target.value as 'left' | 'center' })}>
-              <option value="left">Left, details on the right</option>
-              <option value="center">Centred, details below</option>
-            </select>
-          </Field>
-          <div className="crm-form-wide">
-            <Field label="Tagline">
-              <input value={setup.tagline ?? ''} maxLength={160} placeholder="What your company does, in a line"
-                     onChange={(e) => set({ tagline: e.target.value })} />
-            </Field>
-          </div>
-          <Field label="CIN">
-            <input value={setup.cin ?? ''} maxLength={21} placeholder="U72200MH2020PTC123456"
-                   onChange={(e) => set({ cin: e.target.value.toUpperCase() })} />
-          </Field>
-          <Field label="PAN">
-            <input value={setup.pan ?? ''} maxLength={10} placeholder="AAACA1234B"
-                   onChange={(e) => set({ pan: e.target.value.toUpperCase() })} />
-          </Field>
-        </div>
-        <label className="crm-check">
-          <input type="checkbox" checked={setup.show_gstin_in_header}
-                 onChange={(e) => set({ show_gstin_in_header: e.target.checked })} />
-          Show the GSTIN in the letterhead
-        </label>
-      </Card>
+/** Detailed / Proposal → Letterhead: pick one of the layouts, then tune the header, footer and border,
+ *  with a live preview built from the company details on Basics. */
+const SWATCHES = ['#0b3a66', '#1d9bd7', '#0f766e', '#b91c1c', '#e11d48', '#7c3aed', '#ea580c', '#334155']
 
-      <Card icon={<IconSheet size={16} />} title="Preview">
-        <div className={`qs-letterhead is-${setup.letterhead_align}`} style={{ ['--qs-accent' as string]: setup.accent_color }}>
-          <div className="qs-lh-band">
-            <span className="qs-lh-mark" aria-hidden>{(setup.company_name ?? 'C').slice(0, 1).toUpperCase()}</span>
-            <div className="qs-lh-text">
-              <strong>{setup.company_name || 'Your company name'}</strong>
-              {setup.tagline && <span>{setup.tagline}</span>}
+function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+  return (
+    <span className="lhs-seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? 'is-on' : ''} onClick={() => onChange(v)}>{text}</button>
+      ))}
+    </span>
+  )
+}
+
+function Swatches({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  const custom = !SWATCHES.includes(value.toLowerCase())
+  return (
+    <span className="lhs-swatches" role="radiogroup" aria-label={label}>
+      {SWATCHES.map((c) => (
+        <button key={c} type="button" role="radio" aria-checked={value.toLowerCase() === c} aria-label={c}
+                className={`lhs-swatch${value.toLowerCase() === c ? ' is-on' : ''}`} style={{ background: c }} onClick={() => onChange(c)} />
+      ))}
+      <label className={`lhs-custom${custom ? ' is-on' : ''}`}>
+        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} aria-label={`${label}, custom`} />
+        Custom
+      </label>
+    </span>
+  )
+}
+
+function LetterheadPanel({ setup: raw, set }: { setup: QuotationSetup; set: SetFn }) {
+  const setup = withLetterheadDefaults(raw)
+  const logo = useImage('logo', setup.has_logo, setup.images_version)
+  const [viewing, setViewing] = useState<LetterheadTemplate | null>(null)
+  const [printing, setPrinting] = useState(false)
+  const settingsRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (!printing) return
+    document.body.classList.add('lhp-open')
+    const done = () => { document.body.classList.remove('lhp-open'); setPrinting(false) }
+    const t = setTimeout(() => { window.print(); done() }, 120)
+    return () => { clearTimeout(t); document.body.classList.remove('lhp-open') }
+  }, [printing])
+
+  const check = (key: 'show_tagline' | 'show_gstin_in_header' | 'show_cin' | 'show_pan' | 'show_address' | 'show_phone' | 'show_email' | 'show_website', label: string) => (
+    <label className="lhs-check"><input type="checkbox" checked={setup[key]} onChange={(e) => set({ [key]: e.target.checked })} /> {label}</label>
+  )
+  const name = (key: LetterheadTemplate) => LETTERHEAD_TEMPLATES.find((t) => t.key === key)?.name ?? key
+
+  return (
+    <div className="lh-panel">
+      <section className="card qs-card lht-card">
+        <div className="qs-card-head">
+          <span className="qs-card-icon" aria-hidden><IconPanel size={16} /></span>
+          <div className="qs-card-titles"><h2>Letterhead templates</h2></div>
+        </div>
+        <div className="lht-grid">
+          {LETTERHEAD_TEMPLATES.map((t) => {
+            const on = setup.letterhead_template === t.key
+            return (
+              <article key={t.key} className={`lht-item${on ? ' is-on' : ''}`}>
+                <button type="button" className="lht-thumb" onClick={() => setViewing(t.key)} aria-label={`Preview ${t.name}`}>
+                  <LetterheadPage s={setup} logo={logo} template={t.key} width={150} />
+                  <span className="lht-eye"><IconSearch size={14} /> Preview</span>
+                  {on && <span className="lht-tick" aria-hidden><IconCheck size={13} /></span>}
+                </button>
+                <div className="lht-text">
+                  <b>{t.name}</b>
+                  <span>{t.blurb}</span>
+                </div>
+                <div className="lht-actions">
+                  <button type="button" className={`btn btn-sm${on ? '' : ' btn-primary'}`} disabled={on} onClick={() => set({ letterhead_template: t.key })}>{on ? 'In use' : 'Use'}</button>
+                  <button type="button" className="crm-icon-btn" title="Edit" aria-label={`Edit ${t.name}`}
+                          onClick={() => { set({ letterhead_template: t.key }); settingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}><IconEdit size={14} /></button>
+                  <button type="button" className="crm-icon-btn" title="Download" aria-label={`Download ${t.name}`}
+                          onClick={() => { setViewing(t.key); setPrinting(true) }}><IconDownload size={14} /></button>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      </section>
+
+      <section className="card qs-card lhs-card" ref={settingsRef}>
+        <div className="qs-card-head">
+          <span className="qs-card-icon" aria-hidden><IconSliders size={16} /></span>
+          <div className="qs-card-titles"><h2>Letterhead settings</h2></div>
+          <span className="qs-active">{name(setup.letterhead_template)}</span>
+        </div>
+        <div className="lhs-body">
+          <div className="lhs-form">
+            <div className="lhs-sec">Header</div>
+            <div className="lhs-row">
+              <span className="lhs-lbl">Logo position</span>
+              <Seg label="Logo position" value={setup.letterhead_align} onChange={(v) => set({ letterhead_align: v })}
+                   options={[['left', 'Left'], ['center', 'Center'], ['right', 'Right']]} />
+              <span className="lhs-lbl">Show on</span>
+              <Seg label="Header shows on" value={setup.header_show_on} onChange={(v) => set({ header_show_on: v })}
+                   options={[['all', 'All pages'], ['first', 'First page only']]} />
+            </div>
+            <div className="lhs-field">
+              <span className="lhs-lbl">Details shown in the header</span>
+              <div className="lhs-checks">
+                {check('show_tagline', 'Tagline')}{check('show_gstin_in_header', 'GSTIN')}{check('show_cin', 'CIN')}{check('show_pan', 'PAN')}
+                {check('show_address', 'Address')}{check('show_phone', 'Phone / Mobile')}{check('show_email', 'Email')}{check('show_website', 'Website')}
+              </div>
+            </div>
+            <div className="crm-grid-3 lhs-inputs">
+              <Field label="Tagline">
+                <input value={setup.tagline ?? ''} maxLength={160} placeholder="What your company does, in a line"
+                       onChange={(e) => set({ tagline: e.target.value })} />
+              </Field>
+              <Field label="CIN">
+                <input value={setup.cin ?? ''} maxLength={21} placeholder="U72200MH2020PTC123456"
+                       onChange={(e) => set({ cin: e.target.value.toUpperCase() })} />
+              </Field>
+              <Field label="PAN">
+                <input value={setup.pan ?? ''} maxLength={10} placeholder="AAACA1234B"
+                       onChange={(e) => set({ pan: e.target.value.toUpperCase() })} />
+              </Field>
+            </div>
+            <div className="lhs-row">
+              <span className="lhs-lbl">Colour</span>
+              <Swatches label="Header colour" value={setup.accent_color} onChange={(v) => set({ accent_color: v })} />
+            </div>
+
+            <div className="lhs-sec">Footer</div>
+            <div className="lhs-row">
+              <span className="lhs-lbl">Style</span>
+              <Seg label="Footer style" value={setup.footer_style} onChange={(v) => set({ footer_style: v })}
+                   options={[['band', 'Colour band'], ['line', 'Line + text'], ['none', 'None']]} />
+              <span className="lhs-lbl">Show on</span>
+              <Seg label="Footer shows on" value={setup.footer_show_on} onChange={(v) => set({ footer_show_on: v })}
+                   options={[['all', 'All pages'], ['last', 'Last page only']]} />
+              <span className="lhs-lbl">Alignment</span>
+              <Seg label="Footer alignment" value={setup.footer_align} onChange={(v) => set({ footer_align: v })}
+                   options={[['left', 'Left'], ['center', 'Center'], ['right', 'Right']]} />
+            </div>
+            <Field label="Footer details (up to 4 lines)">
+              <textarea rows={3} value={setup.footer_lines ?? ''} maxLength={600}
+                        placeholder={'Mfrs., Sales, Service, AMC & Rentals\nBranches : Mysuru | Hyderabad | Pune'}
+                        onChange={(e) => set({ footer_lines: e.target.value.split('\n').slice(0, 4).join('\n') })} />
+            </Field>
+            <label className="lhs-check"><input type="checkbox" checked={setup.footer_contact} onChange={(e) => set({ footer_contact: e.target.checked })} /> Add a contact line (phone · email · website)</label>
+            <div className="lhs-row">
+              <span className="lhs-lbl">Colour</span>
+              <Swatches label="Footer colour" value={setup.footer_color} onChange={(v) => set({ footer_color: v })} />
+            </div>
+
+            <div className="lhs-sec">Page border</div>
+            <div className="lhs-row">
+              <span className="lhs-lbl">Border</span>
+              <Seg label="Page border" value={setup.page_border} onChange={(v) => set({ page_border: v })}
+                   options={[['none', 'None'], ['thin', 'Thin'], ['double', 'Double']]} />
             </div>
           </div>
-          <div className="qs-lh-lines">
-            <span>{setup.address || 'Address from Basics'}</span>
-            {contact && <span>{contact}</span>}
-            {ids && <span>{ids}</span>}
-          </div>
+
+          <aside className="lhs-preview">
+            <div className="lhs-sec">Live preview</div>
+            <LetterheadPage s={setup} logo={logo} width={300} />
+          </aside>
         </div>
-      </Card>
+      </section>
+
+      {viewing && (
+        <Dialog wide title={`${name(viewing)} letterhead`} onClose={() => setViewing(null)}
+                footer={<>
+                  <button type="button" className="btn" onClick={() => setViewing(null)}>Close</button>
+                  <button type="button" className="btn" onClick={() => setPrinting(true)}><IconDownload size={14} /> Download</button>
+                  {setup.letterhead_template !== viewing && (
+                    <button type="button" className="btn btn-primary" onClick={() => { set({ letterhead_template: viewing }); setViewing(null) }}>Use this</button>
+                  )}
+                </>}>
+          <div className="lhp-view">
+            <div className="lhp-print"><LetterheadPage s={setup} logo={logo} template={viewing} width={520} /></div>
+          </div>
+        </Dialog>
+      )}
     </div>
   )
 }

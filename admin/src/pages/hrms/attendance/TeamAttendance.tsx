@@ -264,7 +264,7 @@ function Muster({
 
   return (
     <div className={refetching ? 'refetching' : undefined}>
-      <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
+      <div className="grid grid-tiles ms-tiles" style={{ marginBottom: 12 }}>
         <StatTile label="Records" value={String(data.length)} meta={longDate(day)} />
         <StatTile label="Present" value={String(counts.out.present ?? 0)} accent="var(--status-good)" />
         <StatTile
@@ -276,16 +276,16 @@ function Muster({
         <StatTile
           label="Late"
           value={String(counts.late)}
-          meta={counts.missing ? `${counts.missing} with no check-out` : 'all check-outs in'}
+          meta={counts.missing ? `${counts.missing} with no check-out` : undefined}
           accent={counts.late ? 'var(--status-warn)' : undefined}
         />
       </div>
 
-      <section className="card">
+      <section className="card ms-card">
         <div className="card-head">
-          <div>
+          <div className="ms-title">
             <h2 className="card-title">Muster</h2>
-            <span className="card-note">{counts.worked ? `${hm(counts.worked)} worked across the team` : 'No hours worked yet'}</span>
+            {counts.worked > 0 && <span className="ms-chip">{hm(counts.worked)} worked</span>}
           </div>
           <div className="att-req-tools">
           <ColumnSettings defs={MUSTER_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
@@ -293,16 +293,6 @@ function Muster({
           </div>
         </div>
 
-        {/* Said plainly, because the alternative is a manager concluding that
-            somebody was deleted. `history` returns stored rows only — the
-            nightly job writes absent / weekly-off / holiday rows after the day
-            ends, so a day still in progress lists only people who have punched
-            or who already have a row. */}
-        <p className="setting-hint" style={{ marginTop: -6, marginBottom: 12 }}>
-          {day >= today
-            ? 'Today is still running. Only people who already have a record for it appear here — absences and weekly offs are written after the day ends.'
-            : 'One row per person with a record on this date.'}
-        </p>
 
         {data.length === 0 ? (
           <EmptyState
@@ -423,7 +413,7 @@ function PersonHistory({
 
       {data && (
         <div className={refetching ? 'refetching' : undefined}>
-          <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
+          <div className="grid grid-tiles ms-tiles" style={{ marginBottom: 12 }}>
             <StatTile label="Present" value={String(totals.present)} accent="var(--status-good)" />
             <StatTile label="Worked" value={hm(totals.worked)} />
             <StatTile

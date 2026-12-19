@@ -292,3 +292,7 @@
 .ld-calcard .ld-pill.ld-lg-sw { position: static; padding: 0; height: 12px; display: inline-block; width: 22px; height: 12px; transform: none; --c: var(--text-muted); }
 .ld-lg-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .ld-lg-sep { width: 1px; height: 16px; background: var(--border); }
+
+/* Salary setup: the Structures / Components switch on the card's own top row, a hairline below it. */
+.ss-tabbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 0 0 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+.ss-tabbar .ss-tabs { margin: 0; }

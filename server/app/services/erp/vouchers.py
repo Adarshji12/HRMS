@@ -1,9 +1,10 @@
 """Receipt and payment vouchers: balanced debit and credit lines posted to ledgers.
 
-A voucher must balance (total debits equal total credits), carry a number from its own yearly series
-(``RCP/26-27/0001``, ``PAY/26-27/0001``) and can be cancelled but never edited into a different amount: the
-book keeps the cancelled row, marked, so a number is never reused. A ledger's balance is its opening balance
-plus every posted voucher line.
+A voucher must balance (total debits equal total credits) and carries a number from its own yearly series
+(``RCP/26-27/0001``, ``PAY/26-27/0001``). A posted voucher can be corrected in place — its lines, date,
+narration and the bills it settles — keeping its number, with the change written to the audit log; it can also be
+cancelled, and the book keeps the cancelled row, marked, so a number is never reused. A ledger's balance is its
+opening balance plus every posted voucher line.
 """
 
 from __future__ import annotations
@@ -63,14 +64,24 @@ def _party_side(voucher_type: str) -> str:
     return "cr" if voucher_type == "receipt" else "dr"
 
 
-def pending_documents(db: Session, viewer: User, voucher_type: str, ledger_id: uuid.UUID) -> list[dict]:
+def pending_documents(
+    db: Session, viewer: User, voucher_type: str, ledger_id: uuid.UUID, voucher_id: uuid.UUID | None = None,
+) -> list[dict]:
     """What a party still owes, or is still owed, for a receipt or a payment to settle.
 
     A receipt settles the customer's sale invoices and sale bills; a payment settles the supplier's purchase bills.
-    Each row carries what is pending now, so the form can offer it and the save can refuse more.
+    Each row carries what is pending now, so the form can offer it and the save can refuse more. With
+    ``voucher_id`` (a voucher being edited), what that voucher already settled counts as pending again.
     """
     _kind(voucher_type)
     ledger = get_owned(db, ErpLedger, viewer.org_id, ledger_id, "ledger")
+    back: dict[tuple[str, str], Decimal] = {}
+    if voucher_id is not None:
+        own = get_owned(db, ErpVoucher, viewer.org_id, voucher_id, "voucher")
+        if own.status == "posted":
+            for al in own.allocations:
+                key = (al.doc_type, str(al.doc_id))
+                back[key] = back.get(key, ZERO) + al.amount
     out: list[dict] = []
     if voucher_type == "receipt":
         # A customer account made from this ledger, or one carrying the same name from before the ledger existed.
@@ -86,16 +97,17 @@ def pending_documents(db: Session, viewer: User, voucher_type: str, ledger_id: u
                 ErpInvoice.status == InvoiceStatus.POSTED.value,
                 ErpInvoice.kind.notin_([InvoiceKind.PROFORMA.value, InvoiceKind.CREDIT_NOTE.value]),
             ).order_by(ErpInvoice.invoice_date, ErpInvoice.created_at)):
-                if inv.outstanding > 0:
+                pending = inv.outstanding + back.get(("invoice", str(inv.id)), ZERO)
+                if pending > 0:
                     out.append({"doc_type": "invoice", "id": str(inv.id), "number": inv.number, "date": inv.invoice_date.isoformat(),
                                 "due_date": inv.due_date.isoformat() if inv.due_date else None,
-                                "total": _money(inv.grand_total), "pending": _money(inv.outstanding)})
+                                "total": _money(inv.grand_total), "pending": _money(pending)})
     doc = "bill" if voucher_type == "receipt" else "purchase"
     for b in db.scalars(select(ErpSaleBill).where(
         ErpSaleBill.org_id == viewer.org_id, ErpSaleBill.ledger_id == ledger.id, ErpSaleBill.doc_type == doc,
         ErpSaleBill.status != "cancelled",
     ).order_by(ErpSaleBill.bill_date, ErpSaleBill.created_at)):
-        pending = b.grand_total - (b.amount_settled or ZERO)
+        pending = b.grand_total - (b.amount_settled or ZERO) + back.get(("sale_bill", str(b.id)), ZERO)
         if pending > 0:
             out.append({"doc_type": "sale_bill", "id": str(b.id), "number": b.number, "date": b.bill_date.isoformat(),
                         "due_date": b.due_date.isoformat() if b.due_date else None,
@@ -167,7 +179,7 @@ def _row(db: Session, v: ErpVoucher, names: dict[uuid.UUID, str]) -> dict:
         "entered_at": v.created_at.isoformat() if v.created_at else None,
         "entered_by": names.get(v.created_by) if v.created_by else None,
         "cancel_reason": v.cancel_reason,
-        "allocations": [{"doc_type": a.doc_type, "doc_number": a.doc_number, "amount": _money(a.amount)} for a in v.allocations],
+        "allocations": [{"doc_type": a.doc_type, "doc_id": str(a.doc_id), "doc_number": a.doc_number, "amount": _money(a.amount)} for a in v.allocations],
         "postings": [
             {
                 "ledger_id": str(ln.ledger_id), "ledger": ledgers[ln.ledger_id].name,
@@ -202,11 +214,8 @@ def next_voucher_number(db: Session, viewer: User, voucher_type: str, on: date) 
     return {"number": bill_series.peek_number(db, viewer.org_id, _kind(voucher_type), on)}
 
 
-def create_voucher(
-    db: Session, viewer: User, voucher_type: str, payload: S.VoucherIn, request: Request | None = None,
-) -> dict:
-    require(viewer, "can_manage_billing")
-    _kind(voucher_type)
+def _checked_total(db: Session, viewer: User, payload: S.VoucherIn) -> Decimal:
+    """The voucher's amount, once its ledgers exist and its debits equal its credits."""
     ids = {ln.ledger_id for ln in payload.lines}
     found = {
         l.id for l in db.scalars(select(ErpLedger).where(ErpLedger.org_id == viewer.org_id, ErpLedger.id.in_(ids)))
@@ -219,22 +228,66 @@ def create_voucher(
         raise ErpError("one_sided", "A voucher needs at least one debit line and one credit line.")
     if debit != credit:
         raise ErpError("unbalanced", f"Debits ({debit}) and credits ({credit}) must be equal.")
-    voucher = ErpVoucher(
-        org_id=viewer.org_id, voucher_type=voucher_type, voucher_date=payload.voucher_date,
-        number=bill_series.issue_number(db, viewer.org_id, voucher_type, payload.voucher_date),
-        narration=payload.narration, amount=debit, created_by=viewer.id,
-    )
+    return debit
+
+
+def _lines(viewer: User, voucher: ErpVoucher, payload: S.VoucherIn) -> None:
     for order, ln in enumerate(payload.lines):
         voucher.lines.append(ErpVoucherLine(
             org_id=viewer.org_id, ledger_id=ln.ledger_id, sort_order=order, entry=ln.entry, narration=ln.narration,
             debit=ln.amount if ln.entry == "dr" else ZERO, credit=ln.amount if ln.entry == "cr" else ZERO,
         ))
+
+
+def create_voucher(
+    db: Session, viewer: User, voucher_type: str, payload: S.VoucherIn, request: Request | None = None,
+) -> dict:
+    require(viewer, "can_manage_billing")
+    _kind(voucher_type)
+    debit = _checked_total(db, viewer, payload)
+    voucher = ErpVoucher(
+        org_id=viewer.org_id, voucher_type=voucher_type, voucher_date=payload.voucher_date,
+        number=bill_series.issue_number(db, viewer.org_id, voucher_type, payload.voucher_date),
+        narration=payload.narration, amount=debit, created_by=viewer.id,
+    )
+    _lines(viewer, voucher, payload)
     db.add(voucher)
     db.flush()
     _apply_allocations(db, viewer, voucher, payload)
     record_audit(db, viewer, f"voucher.{voucher_type}.created", voucher, request=request, detail={"amount": str(debit)})
     db.commit()
     return get_voucher(db, viewer, voucher.id)
+
+
+def update_voucher(
+    db: Session, viewer: User, voucher_id: uuid.UUID, payload: S.VoucherIn, request: Request | None = None,
+) -> dict:
+    """Correct a posted voucher in place. It keeps its number, so the new date must stay in the same numbering
+    year; the bills it settled are given back first and the new ones settled, all in one transaction."""
+    require(viewer, "can_manage_billing")
+    v = get_owned(db, ErpVoucher, viewer.org_id, voucher_id, "voucher")
+    if v.status != "posted":
+        raise ErpError("not_posted", "A cancelled voucher cannot be edited.", 409)
+    if not bill_series.same_numbering_year(db, viewer.org_id, v.voucher_type, v.voucher_date, payload.voucher_date):
+        raise ErpError("other_year", "The date is in a different year from the voucher's number. "
+                       "Cancel this voucher and enter a new one on that date instead.", 422)
+    before = {"date": v.voucher_date.isoformat(), "amount": str(v.amount),
+              "lines": [[str(ln.ledger_id), ln.entry, str(ln.debit or ln.credit)] for ln in v.lines]}
+    debit = _checked_total(db, viewer, payload)
+    _release_allocations(db, v)
+    v.allocations.clear()
+    v.lines.clear()
+    db.flush()
+    v.voucher_date = payload.voucher_date
+    v.narration = payload.narration
+    v.amount = debit
+    _lines(viewer, v, payload)
+    db.flush()
+    _apply_allocations(db, viewer, v, payload)
+    record_audit(db, viewer, f"voucher.{v.voucher_type}.edited", v, request=request,
+                 detail={"before": before, "amount": str(debit)})
+    db.commit()
+    return get_voucher(db, viewer, v.id)
 
 
 def cancel_voucher(

@@ -8,7 +8,7 @@
    of basic refers to it), and exactly one earning absorbs the balance of gross. Editing a
    component changes the next structure built from it, never an existing one. */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
@@ -41,7 +41,7 @@ function codeOf(name: string): string {
   return name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'COMP'
 }
 
-export default function PayComponents() {
+export default function PayComponents({ tabs }: { tabs?: ReactNode } = {}) {
   const listQ = useQuery<PayComponent[]>('pay-components-all', () => api.get<PayComponent[]>('/payroll/components'))
   const [dlg, setDlg] = useState<PayComponent | 'new' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -57,11 +57,8 @@ export default function PayComponents() {
 
   return (
     <section className="card">
-      <div className="card-head" style={{ justifyContent: 'space-between' }}>
-        <div>
-          <h2 className="card-title">Salary Components</h2>
-          <p className="muted-sm">The heads the company pays and deducts under.</p>
-        </div>
+      <div className="ss-tabbar">
+        {tabs}
         <button className="btn btn-primary" onClick={() => setDlg('new')}>+ Add Component</button>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}

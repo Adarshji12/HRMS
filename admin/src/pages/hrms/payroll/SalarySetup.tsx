@@ -1,6 +1,6 @@
 /* Salary setup: the templates a grade is paid on, and the components they are built from. */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { money } from '../../../lib/format'
@@ -19,18 +19,21 @@ export interface SalaryTemplate {
 
 export default function SalarySetup() {
   const [tab, setTab] = useState<'structures' | 'components'>('structures')
+  // The Structures / Components switch sits inside the card, on its top row, rather than floating above it.
+  const tabs = (
+    <div className="ld-tabs ld-tabs-sm ss-tabs" role="tablist">
+      <button role="tab" aria-selected={tab === 'structures'} className={`ld-tab ${tab === 'structures' ? 'is-on' : ''}`} onClick={() => setTab('structures')}>Salary Structure</button>
+      <button role="tab" aria-selected={tab === 'components'} className={`ld-tab ${tab === 'components' ? 'is-on' : ''}`} onClick={() => setTab('components')}>Salary Component</button>
+    </div>
+  )
   return (
     <div className="page">
-      <div className="ld-tabs ld-tabs-sm" role="tablist">
-        <button className={`ld-tab ${tab === 'structures' ? 'is-on' : ''}`} onClick={() => setTab('structures')}>Structures</button>
-        <button className={`ld-tab ${tab === 'components' ? 'is-on' : ''}`} onClick={() => setTab('components')}>Components</button>
-      </div>
-      {tab === 'structures' ? <Structures /> : <PayComponents />}
+      {tab === 'structures' ? <Structures tabs={tabs} /> : <PayComponents tabs={tabs} />}
     </div>
   )
 }
 
-function Structures() {
+function Structures({ tabs }: { tabs?: ReactNode }) {
   const q = useQuery<SalaryTemplate[]>('salary-templates', () => api.get<SalaryTemplate[]>('/payroll/templates'))
   const comps = useQuery<PayComponent[]>('pay-components-all', () => api.get<PayComponent[]>('/payroll/components'))
   const [dlg, setDlg] = useState<SalaryTemplate | 'new' | null>(null)
@@ -43,11 +46,8 @@ function Structures() {
 
   return (
     <section className="card">
-      <div className="card-head" style={{ justifyContent: 'space-between' }}>
-        <div>
-          <h2 className="card-title">Salary Structures</h2>
-          <p className="muted-sm">The template a grade is paid on — set the CTC per person.</p>
-        </div>
+      <div className="ss-tabbar">
+        {tabs}
         <button className="btn btn-primary" onClick={() => setDlg('new')}>+ Add Structure</button>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}

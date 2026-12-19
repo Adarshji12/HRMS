@@ -372,39 +372,29 @@ function MethodsTab({
           <MethodCard
             icon={<IconUser size={18} />}
             title="Manual Attendance"
-            body="The employee presses Check In and Check Out themselves, on the dashboard or in the app."
             enabled={form.manual}
             onEnabled={(on) => set({ manual: on })}
           >
+            <div className="hs-opt-grid">
             <label className="hs-method-row">
               <input type="checkbox" checked={form.web} disabled={!form.manual} onChange={(e) => set({ web: e.target.checked })} />
               <span>
                 <b>Check In / Check Out on the web dashboard</b>
-                <span className="muted-sm">The button at the top of the employee’s dashboard and the Attendance page.</span>
               </span>
             </label>
             <label className="hs-method-row">
               <input type="checkbox" checked={form.mobile} disabled={!form.manual} onChange={(e) => set({ mobile: e.target.checked })} />
               <span>
                 <b>Check In / Check Out in the mobile app</b>
-                <span className="muted-sm">The same day, the same register — a punch from either shows up in both.</span>
               </span>
             </label>
             <label className="hs-method-row">
               <input type="checkbox" checked={form.ip} disabled={!form.manual} onChange={(e) => set({ ip: e.target.checked })} />
               <span>
                 <b>Only from the registered Wi-Fi / IP address</b>
-                <span className="muted-sm">
-                  An employee on the Manual method can check in only while connected to the Wi-Fi whose IP address is on their record
-                  (add it under Add / Edit Employee → Attendance &amp; shift).
-                </span>
               </span>
             </label>
-            <p className="hs-method-note">
-              The first punch of the day is the <b>Check In</b> and the last is the <b>Check Out</b>; anything between them is
-              recorded and shown, but the working hours are measured from the first to the last. Nothing here proves <i>where</i>{' '}
-              somebody was — a signed-in session is all a button can prove — so pair it with the Geofence card if being on site matters.
-            </p>
+            </div>
           </MethodCard>
         </>
       )}
@@ -466,7 +456,7 @@ function MethodCard({
 }: {
   icon: ReactNode
   title: string
-  body: string
+  body?: string
   enabled: boolean
   onEnabled: (on: boolean) => void
   /** Shown in place of the body while the method is off. */
@@ -479,7 +469,7 @@ function MethodCard({
         <span className="hs-method-icon" aria-hidden>{icon}</span>
         <div className="hs-method-titles">
           <h2>{title}</h2>
-          <p>{body}</p>
+          {body && <p>{body}</p>}
         </div>
         <label className="hs-method-enabled">
           <input type="checkbox" checked={enabled} onChange={(e) => onEnabled(e.target.checked)} />

@@ -126,3 +126,22 @@
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
 }
+
+/* Detailed / Proposal on the letterhead: the header and footer ride a table's thead / tfoot, which the
+   browser repeats on every printed page; "first page" / "last page" put them in the body instead. */
+.qp-sheet.is-lh { position: relative; padding: 0; display: block; }
+.qp-frame { position: relative; z-index: 1; width: 100%; min-height: 297mm; border-collapse: collapse; }
+.qp-frame > thead > tr > td, .qp-frame > tfoot > tr > td { padding: 0; }
+.qp-frame > tbody > tr > td { padding: 0; vertical-align: top; }
+.qp-frame-gap { height: 10mm; }
+.qp-inner { display: flex; flex-direction: column; gap: 16px; padding: 8mm 14mm 6mm; }
+.qp-frame > tfoot .lh-foot, .qp-frame-body > .lh-foot { margin-top: 4mm; }
+.qp-head.is-titleonly { display: flex; justify-content: space-between; align-items: flex-end; grid-template-columns: none; border-bottom: 1px solid var(--qp-line); }
+.qp-head.is-titleonly .qp-title { text-align: left; display: flex; align-items: baseline; gap: 24px; width: 100%; justify-content: space-between; }
+.qp-head.is-titleonly .qp-meta { grid-auto-flow: column; grid-template-columns: none; grid-template-rows: auto auto; gap: 0 22px; margin: 0; }
+.qp-sheet.is-lh .qp-foot { margin-top: 12px; }
+@media print {
+  body.qp-open .qp-sheet.is-lh { min-height: 0; }
+  body.qp-open .qp-sheet.is-lh .lh-decor { position: fixed; }
+  body.qp-open .qp-frame { min-height: 0; }
+}

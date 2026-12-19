@@ -11,7 +11,6 @@
  */
 
 import { useState, type ReactNode } from 'react'
-import QuotationSwitch from '../../components/QuotationSwitch'
 import { useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { RowMenu } from '../../components/RowMenu'
@@ -167,7 +166,6 @@ function QuotationList() {
 
   return (
     <div className="crm hrd">
-      <QuotationSwitch active="crm" />
       <div className="hrd-kpis ld-kpis" role="group" aria-label="Quotation summary">
         {kpis.map((k) => (
           <div key={k.label} className={`hrd-kpi tone-${k.tone}`}>

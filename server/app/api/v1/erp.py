@@ -1190,9 +1190,12 @@ def voucher_ledger_balance(ledger_id: uuid.UUID, viewer: CurrentUser, db: DbSess
 
 
 @router.get("/vouchers/{voucher_type}/pending")
-def voucher_pending(voucher_type: str, ledger_id: uuid.UUID, viewer: CurrentUser, db: DbSession) -> list[dict]:
-    """The bills a receipt (sale) or payment (purchase) can settle for this party."""
-    return vouchers.pending_documents(db, viewer, voucher_type, ledger_id)
+def voucher_pending(
+    voucher_type: str, ledger_id: uuid.UUID, viewer: CurrentUser, db: DbSession, voucher_id: uuid.UUID | None = None,
+) -> list[dict]:
+    """The bills a receipt (sale) or payment (purchase) can settle for this party; with ``voucher_id``, as that voucher
+    is being edited (what it settled counts as pending again)."""
+    return vouchers.pending_documents(db, viewer, voucher_type, ledger_id, voucher_id)
 
 
 @router.get("/vouchers/{voucher_type}/next-number")
@@ -1215,6 +1218,11 @@ def create_voucher(voucher_type: str, payload: S.VoucherIn, viewer: CurrentUser,
 @router.get("/vouchers/item/{voucher_id}")
 def get_voucher(voucher_id: uuid.UUID, viewer: CurrentUser, db: DbSession) -> dict:
     return vouchers.get_voucher(db, viewer, voucher_id)
+
+
+@router.put("/vouchers/item/{voucher_id}")
+def update_voucher(voucher_id: uuid.UUID, payload: S.VoucherIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return vouchers.update_voucher(db, viewer, voucher_id, payload, request=request)
 
 
 @router.post("/vouchers/item/{voucher_id}/cancel")

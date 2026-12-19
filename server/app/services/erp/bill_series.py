@@ -53,6 +53,21 @@ def _years(on: date) -> tuple[str, str]:
     return f"{y}-{(y + 1) % 100:02d}", str(on.year)
 
 
+def same_numbering_year(db: Session, org_id: uuid.UUID, transaction: str, a: date, b: date) -> bool:
+    """Whether a document numbered on date ``a`` could carry the same number on date ``b``: the series restarts
+    each April (financial year in the number), each January (calendar year), or never."""
+    _seed(db, org_id)
+    row = db.scalar(select(ErpBillSeries).where(
+        ErpBillSeries.org_id == org_id, ErpBillSeries.transaction == transaction
+    ).order_by(ErpBillSeries.is_default.desc(), ErpBillSeries.created_at))
+    restart = row.restart if row is not None else "april"
+    if restart == "april":
+        return _years(a)[0] == _years(b)[0]
+    if restart == "january":
+        return a.year == b.year
+    return True
+
+
 def issue_number(db: Session, org_id: uuid.UUID, transaction: str, on: date) -> str:
     """The next number on the default series for a transaction, taken: the series counter moves on."""
     _seed(db, org_id)

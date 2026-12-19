@@ -144,3 +144,45 @@
 .pnl-actions:empty { display: none; }
 .pnl-actions .btn { height: 32px; padding: 0 14px; border-radius: 9px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; box-shadow: none; }
 .pnl-action-inline { display: flex; justify-content: flex-end; margin-bottom: var(--space-4); }
+
+/* Payroll: eleven pages laid out as an even grid — two balanced rows, equal-width tabs. */
+.pnl-grid > .pnl-bar {
+  display: grid; grid-template-columns: repeat(6, minmax(max-content, 1fr)); gap: 2px 6px; padding: 4px;
+}
+.pnl-grid > .pnl-bar .pnl-set { display: contents; }
+.pnl-grid > .pnl-bar .pnl-tab {
+  justify-content: flex-start; min-width: 0; padding: 4px 10px; line-height: 18px; font-size: 13px; border-radius: 8px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.pnl-grid > .pnl-bar .pnl-tab:not([aria-current='page']):hover { background: var(--surface-hover); }
+.pnl-grid > .pnl-bar .pnl-actions:empty { display: none; }
+@media (max-width: 1240px) { .pnl-grid > .pnl-bar { grid-template-columns: repeat(4, minmax(max-content, 1fr)); } }
+@media (max-width: 860px)  { .pnl-grid > .pnl-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ----------------------------------------------------------- tab bar --- */
+/* The Attendance & Leave module's tab bar. Keyed on the module (not on the page inside it), so the tabs keep one size
+   and one look whichever of them is open. */
+.pnl-workforce > .pnl-bar {
+  padding: 6px;
+  border-radius: 14px;
+  column-gap: 4px;
+  box-shadow: 0 1px 2px rgba(23, 43, 77, 0.05), 0 6px 18px rgba(23, 43, 77, 0.04);
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+}
+.pnl-workforce > .pnl-bar::-webkit-scrollbar { display: none; }
+.pnl-workforce .pnl-tab {
+  font-weight: 600; line-height: 20px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  transition: background 180ms var(--a-ease, ease), color 180ms ease, box-shadow 180ms ease;
+}
+.pnl-workforce .pnl-tab[aria-current='page'] {
+  background: #1769aa;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(23, 105, 170, 0.28);
+}
+.pnl-workforce .pnl-tab[aria-current='page'] svg { color: #fff; opacity: 1; }
+

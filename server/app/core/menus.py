@@ -71,8 +71,9 @@ LEVELS: dict[str, str] = {
         "/roles", "/payroll/overview", "/payroll/runs", "/payroll/slips", "/payroll", "/payroll/setup",
         "/payroll/targets", "/payroll/forms", "/payroll/design", "/payroll/letters", "/payroll/letter-templates",
         "/payroll/year-end", "/settings/approvals", "/settings/tracking", "/assets/dashboard", "/assets",
-        "/assets/renewals", "/assets/report", "/crm/settings", "/billing",
-        "/settings/expenses", "/erp/settings", "/masters", "/hrms/settings")},
+        "/assets/renewals", "/assets/report", "/crm/settings",
+        "/settings/expenses", "/erp/settings", "/masters", "/hrms/settings",
+        "/dispatch", "/dispatch/detail", "/dispatch/returns", "/dispatch/trc-handover", "/dispatch/trc-receive")},
     "/settings/email": "owner",
 }
 _LEVEL_RANK = {"": 0, "team": 1, "admin": 2, "owner": 3}
@@ -155,6 +156,10 @@ GROUPS: tuple[Group, ...] = (
        _m("/masters/erp/stock-openings", "Stock openings", "masters", ("/erp/stock-openings",), parent="/masters"),
        _m("/masters/dispositions", "Call disposition", "masters", ("/crm/masters/dispositions",), parent="/masters"),
        _m("/masters/visit-types", "Visit type", "masters", ("/crm/masters/visit-types",), parent="/masters"),
+       # Dispatch Master -> Stock. It saves through /erp/spare-dispatches, the same API as Dispatch Detail, so its
+       # Add / Edit / Delete follow the Dispatch Detail row; this row switches the list on or off.
+       _m("/masters/dispatch-stock", "Dispatch Master: Stock", "masters", parent="/masters",
+          note="Add, edit and delete follow Dispatch Detail"),
        # Organisation
        _m("/departments", "Department", "masters", ("/org/departments", "/org/teams", "/org/schedules"), parent="/masters"),
        _m("/designations", "Designation", "masters", ("/org/designations",), parent="/masters"),
@@ -237,11 +242,17 @@ GROUPS: tuple[Group, ...] = (
        _m("/erp/receipt-voucher", "Receipt voucher", "erp"),
        _m("/erp/payment-voucher", "Payment voucher", "erp"),
        _m("/erp/settings", "ERP Setting", "erp", ("/erp/settings", "/erp/bill-series"))),
+    _g("dispatch", "Dispatch Management", "Spares sent out, returned, and sent to and back from TRC.",
+       _m("/dispatch", "Dispatch Dashboard", "dispatch"),
+       _m("/dispatch/detail", "Dispatch Detail", "dispatch", ("/erp/spare-dispatches",)),
+       _m("/dispatch/returns", "Return Detail", "dispatch", ("/erp/spare-returns",)),
+       _m("/dispatch/trc-handover", "Handover to TRC", "dispatch", ("/erp/trc-handovers",)),
+       _m("/dispatch/trc-receive", "Receive from TRC", "dispatch", ("/erp/trc-receipts",))),
     _g("settings", "Settings", "The workspace itself.",
        _m("/settings/company", "Company profile", "settings", ("/org/company",)),
        _m("/settings/notifications", "Notifications", "settings"),
        _m("/settings/email", "Email setup", "settings", ("/admin/mail",)),
-       _m("/billing", "Subscription & Billing", "settings"),
+       # Subscription & Billing was removed from Settings, so it is no longer a menu a role grants.
        _m("/settings/expenses", "Expense settings", "settings", ("/expenses/categories",))),
 )
 

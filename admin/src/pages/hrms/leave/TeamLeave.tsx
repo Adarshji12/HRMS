@@ -112,7 +112,7 @@ export default function TeamLeave() {
       {notice && <div className="notice notice-ok" style={{ marginBottom: 14 }}>{notice}</div>}
 
       {view === 'pending' && (
-        <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
+        <div className="grid grid-tiles lv-tiles" style={{ marginBottom: 12 }}>
           <StatTile label="Awaiting you" value={String(rows.length)} />
           <StatTile label="Days requested" value={days(requested)} />
           <StatTile label="Oldest request" value={oldest ? dateTime(oldest).split(',')[0] : '—'} />
@@ -306,9 +306,7 @@ function QueueItem({
       )}
 
       {decidable && (
-        clashes.length === 0 ? (
-          <div className="lvq-clash lvq-clash-ok">No one else in your team is off on these dates.</div>
-        ) : (
+        clashes.length === 0 ? null : (
           <div className="lvq-clash">
             <b>{clashes.length} other {clashes.length === 1 ? 'person is' : 'people are'} off on these dates</b>
             <div className="lv-chips">
@@ -346,7 +344,7 @@ function QueueItem({
             <label className="lvq-field">
               <span>Note</span>
               <input
-                placeholder="Optional — the employee will see it"
+                placeholder="Optional"
                 value={note}
                 maxLength={2000}
                 onChange={(e) => setNote(e.target.value)}

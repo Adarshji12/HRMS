@@ -254,15 +254,14 @@ export function SalesTarget() {
 
   return (
     <>
-      <section className="card hs-card">
-        <header className="hs-card-head lp-head"><h2>Sales target and incentive</h2><span className="lp-note">Saved now, used by Approvals and Payroll</span></header>
+      <section className="card hs-card lp-card st-target">
+        <header className="hs-card-head lp-head"><h2>Sales target and incentive</h2></header>
         <div className="hs-card-body hs-ot">
           {error && <ErrorNote>{error}</ErrorNote>}
           <label className="hs-ot-box">
             <input type="checkbox" checked={form.on} onChange={(e) => set({ on: e.target.checked })} />
             <span>
               <b>Sales targets and incentives</b>
-              <span className="muted-sm">HR assigns a target per employee per month. Achieving it raises an incentive for approval; approving it puts the amount on that month’s payslip.</span>
             </span>
           </label>
           {form.on && (
@@ -293,7 +292,6 @@ export function SalesTarget() {
                   <option value="min">At or above a minimum</option>
                   <option value="prorata">Proportional</option>
                 </select>
-                <span className="muted-sm">{form.achievement === 'full' ? 'Nothing is earned below the target. The usual arrangement.' : form.achievement === 'min' ? 'Earned in full once the minimum is reached, nothing below it.' : pct ? 'A share of whatever sales are made, with no threshold.' : 'Earned in proportion to what was achieved, up to the full amount.'}</span>
               </label>
               {form.achievement === 'min' && (
                 <label className="setting">Minimum achievement (%)
@@ -304,7 +302,6 @@ export function SalesTarget() {
                 <input type="checkbox" checked={form.approval} onChange={(e) => set({ approval: e.target.checked })} />
                 <span>
                   <b>An achieved target needs RM/HOD approval</b>
-                  <span className="muted-sm">It goes to the Approvals queue and follows the hierarchy set in the Approval Master. Off pays an achieved target straight into payroll with nobody asked.</span>
                 </span>
               </label>
               <div className="hs-ot-rule">

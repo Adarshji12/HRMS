@@ -84,3 +84,27 @@ def test_a_payment_debits_the_party_and_vouchers_are_private_to_their_company(cl
     assert row["number"].startswith("PAY-") and row["debit"] == "300.00" and row["credit"] == "0.00"
     assert ok(client.get(f"{API}/vouchers/payment", headers=globex.headers())) == []
     refused(client.get(f"{API}/vouchers/item/{row['id']}", headers=globex.headers()), 404)
+
+
+def test_a_posted_voucher_can_be_corrected_and_keeps_its_number(client, acme):
+    party = _ledger(client, acme, "Gupta Medical", "Sundry Debtors", opening_balance="1000", opening_type="dr")
+    cash = _ledger(client, acme, "Cash in Hand", "Cash-in-Hand")
+    row = ok(_receipt(client, acme, party, cash), 201)
+    body = {
+        "voucher_date": "2026-11-20", "narration": "Corrected",
+        "lines": [{"ledger_id": cash["id"], "entry": "dr", "amount": "300"},
+                  {"ledger_id": party["id"], "entry": "cr", "amount": "300"}],
+    }
+    done = ok(client.put(f"{API}/vouchers/item/{row['id']}", json=body, headers=acme.headers()))
+    assert done["number"] == row["number"] and done["credit"] == "300.00" and done["voucher_date"] == "2026-11-20"
+    assert done["narration"] == "Corrected" and len(done["postings"]) == 2
+    owed = ok(client.get(f"{API}/vouchers/ledger-balance/{party['id']}", headers=acme.headers()))
+    assert owed["balance"] == "700.00" and owed["side"] == "dr"
+    # Still balanced, still in its numbering year, and not once it is cancelled.
+    body["lines"][0]["amount"] = "250"
+    refused(client.put(f"{API}/vouchers/item/{row['id']}", json=body, headers=acme.headers()), 422, "unbalanced")
+    body["lines"][0]["amount"] = "300"
+    refused(client.put(f"{API}/vouchers/item/{row['id']}", json={**body, "voucher_date": "2027-05-01"},
+                       headers=acme.headers()), 422, "other_year")
+    ok(client.post(f"{API}/vouchers/item/{row['id']}/cancel", json={"reason": "Duplicate"}, headers=acme.headers()))
+    refused(client.put(f"{API}/vouchers/item/{row['id']}", json=body, headers=acme.headers()), 409, "not_posted")

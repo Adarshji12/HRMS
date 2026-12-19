@@ -5,7 +5,7 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { canAdminister, useAuth } from '../../../lib/auth'
 import { EmptyState, ErrorNote, Loading, StatTile } from '../../../components/ui'
-import { IconCard, IconChart, IconClock, IconPlus } from '../../../components/Icons'
+import { IconCard, IconClock } from '../../../components/Icons'
 import { RowMenu } from '../../../components/RowMenu'
 import {
   ASSET_STATUS_LABEL,
@@ -20,7 +20,6 @@ import {
   type AssetRenewal,
 } from './assetLib'
 import { permits } from './Assets'
-import { PanelAction } from '../../../components/ModulePanel'
 
 /** Mirrors `AssetDashboardOut`. */
 interface Dashboard {
@@ -82,23 +81,9 @@ export default function AssetDashboard() {
   if (!dash.data) return <Loading />
   const d = dash.data
 
-  const head = (
-    <PanelAction>
-      <div className="as-bar-actions">
-        <Link className="btn btn-sm" to="/assets/report">
-          <IconChart size={15} /> Assignment report
-        </Link>
-        <Link className="btn btn-sm btn-primary" to="/assets?new=1">
-          <IconPlus size={15} /> Add asset
-        </Link>
-      </div>
-    </PanelAction>
-  )
-
   if (d.total === 0) {
     return (
       <div>
-        {head}
         <section className="card">
           <EmptyState
             icon={<IconCard size={22} />}
@@ -121,7 +106,6 @@ export default function AssetDashboard() {
 
   return (
     <div>
-      {head}
 
       <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
         <TileLink to="/assets">

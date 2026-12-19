@@ -13,8 +13,9 @@ import '../../styles/quotation-preview.css'
 import { fetchImage } from '../../lib/api'
 import { IconClose, IconDownload } from '../../components/Icons'
 import { rupees, type Quotation, type QuotationSetup } from './api'
+import { LetterheadDecor, LetterheadFooter, LetterheadHeader, letterheadVars, withLetterheadDefaults } from './QuotationLetterhead'
 
-function useImage(kind: 'logo' | 'stamp', present: boolean | undefined, version: string | null | undefined) {
+export function useImage(kind: 'logo' | 'stamp', present: boolean | undefined, version: string | null | undefined) {
   const [src, setSrc] = useState<string | null>(null)
   useEffect(() => {
     if (!present) return setSrc(null)
@@ -56,6 +57,8 @@ export default function QuotationPreview({
 }) {
   const s = setup
   const detailed = quotation.style === 'detailed'
+  /* A Detailed / Proposal quotation prints on the letterhead designed in CRM Settings. */
+  const lh = detailed && s ? withLetterheadDefaults(s) : null
   const logo = useImage('logo', s?.has_logo, s?.images_version)
   const stamp = useImage('stamp', s?.has_stamp, s?.images_version)
 
@@ -89,29 +92,11 @@ export default function QuotationPreview({
       ]
     : [['Terms & conditions', quotation.terms]]
 
-  return (
-    <div className="qp-backdrop" role="dialog" aria-modal="true" aria-label={`Preview of ${quotation.number}`}>
-      <div className="qp-bar">
-        <span className="qp-bar-title">
-          {quotation.number}
-          <span className="qp-bar-sub">{detailed ? 'Detailed / Proposal' : 'Simple'} quotation</span>
-        </span>
-        <button className="btn btn-primary btn-sm" onClick={() => window.print()}>
-          <IconDownload size={14} /> Print / Save PDF
-        </button>
-        <button className="crm-icon-btn qp-close" onClick={onClose} aria-label="Close preview">
-          <IconClose size={16} />
-        </button>
-      </div>
-
-      <div className="qp-scroll" onClick={(event) => event.target === event.currentTarget && onClose()}>
-        <article
-          className={`qp-sheet${detailed ? ' is-detailed' : ''}${s?.letterhead_align === 'center' ? ' is-center' : ''}`}
-          style={{ ['--qp-accent' as string]: detailed ? s?.accent_color ?? '#0b3a66' : '#1f2937' }}
-        >
-          <header className="qp-head">
-            {logo && <img className="qp-logo" src={logo} alt="" />}
-            <div className="qp-org">
+  const body = (
+    <>
+          <header className={`qp-head${lh ? ' is-titleonly' : ''}`}>
+            {!lh && logo && <img className="qp-logo" src={logo} alt="" />}
+            {!lh && <div className="qp-org">
               <div className="qp-org-name">{s?.company_name || 'Your company'}</div>
               {detailed && s?.tagline && <div className="qp-org-tag">{s.tagline}</div>}
               {s?.address && <div className="qp-org-line">{s.address}</div>}
@@ -125,7 +110,7 @@ export default function QuotationPreview({
                   {detailed && s.cin ? `  ·  CIN ${s.cin}` : ''}
                 </div>
               )}
-            </div>
+            </div>}
             <div className="qp-title">
               <div className="qp-title-word">Quotation</div>
               <dl className="qp-meta">
@@ -262,6 +247,41 @@ export default function QuotationPreview({
               <div className="qp-sign-name">{s?.signatory || 'Authorised signatory'}</div>
             </div>
           </footer>
+    </>
+  )
+
+  return (
+    <div className="qp-backdrop" role="dialog" aria-modal="true" aria-label={`Preview of ${quotation.number}`}>
+      <div className="qp-bar">
+        <span className="qp-bar-title">
+          {quotation.number}
+          <span className="qp-bar-sub">{detailed ? 'Detailed / Proposal' : 'Simple'} quotation</span>
+        </span>
+        <button className="btn btn-primary btn-sm" onClick={() => window.print()}>
+          <IconDownload size={14} /> Print / Save PDF
+        </button>
+        <button className="crm-icon-btn qp-close" onClick={onClose} aria-label="Close preview">
+          <IconClose size={16} />
+        </button>
+      </div>
+
+      <div className="qp-scroll" onClick={(event) => event.target === event.currentTarget && onClose()}>
+        <article
+          className={`qp-sheet${detailed ? ' is-detailed is-lh' : ''}`}
+          style={{ ['--qp-accent' as string]: lh ? lh.accent_color : '#1f2937', ...(lh ? letterheadVars(lh) : {}) }}
+        >
+          {lh && <LetterheadDecor s={lh} />}
+          {lh ? (
+            <table className="qp-frame">
+              <thead><tr><td>{lh.header_show_on === 'all' ? <LetterheadHeader s={lh} logo={logo} /> : <div className="qp-frame-gap" />}</td></tr></thead>
+              <tfoot><tr><td>{lh.footer_show_on === 'all' && lh.footer_style !== 'none' ? <LetterheadFooter s={lh} /> : <div className="qp-frame-gap" />}</td></tr></tfoot>
+              <tbody><tr><td className="qp-frame-body">
+                {lh.header_show_on === 'first' && <LetterheadHeader s={lh} logo={logo} />}
+                <div className="qp-inner">{body}</div>
+                {lh.footer_show_on === 'last' && <LetterheadFooter s={lh} />}
+              </td></tr></tbody>
+            </table>
+          ) : body}
         </article>
       </div>
     </div>

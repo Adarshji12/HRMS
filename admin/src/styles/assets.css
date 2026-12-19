@@ -326,3 +326,44 @@
 .as-bar-actions { display: flex; align-items: center; gap: 8px; }
 .as-bar-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; font-size: 13px; font-weight: 600; }
 @media print { .as-bar-actions { display: none; } }
+
+/* --- Add / edit asset ----------------------------------------------------------
+   Two boxed sections on a soft background; the field settings sit in the dialog header, and renewal is a switch row
+   whose fields open inside the same box. */
+.as-dialog-body.asf { display: grid; gap: 14px; align-content: start; padding: 14px 24px 18px; background: var(--surface-2); }
+.asf-section { padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); }
+.asf-title {
+  margin: 0 0 12px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-muted);
+}
+.asf .settings-grid.as-fields { gap: 12px 16px; }
+.asf-toggle {
+  display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 12px;
+  border: 1px dashed var(--border-strong, var(--border)); border-radius: 10px; cursor: pointer;
+  transition: background .12s ease, border-color .12s ease;
+}
+.asf-toggle:hover { background: var(--surface-hover); }
+.asf-toggle.is-on { border-style: solid; border-color: color-mix(in srgb, var(--brand) 35%, transparent);
+  background: color-mix(in srgb, var(--brand) 6%, var(--surface-1)); }
+.asf-toggle input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--brand); }
+.asf-toggle-text { display: flex; flex-direction: column; gap: 1px; }
+.asf-toggle-text b { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.asf-toggle-text small { font-size: 11.5px; color: var(--text-muted); }
+.asf .asf-renewal { margin-top: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) { .asf .asf-renewal { grid-template-columns: minmax(0, 1fr); } }
+
+/* Assign: the asset being issued as a strip on top, then the handover fields in one box. */
+.asf-asset {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1);
+}
+.asf-asset-tag {
+  padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+  color: var(--brand-ink, var(--brand)); background: color-mix(in srgb, var(--brand) 10%, var(--surface-1));
+}
+.asf-asset-name { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.asf-asset-meta { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+.asf .settings-grid.asf-two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.asf .settings-grid.asf-two .setting > span:first-child { font-size: 13px; }
+.asf .setting-hint { font-size: 11.5px; line-height: 1.4; }
+@media (max-width: 640px) { .asf .settings-grid.asf-two { grid-template-columns: minmax(0, 1fr); } }
