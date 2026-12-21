@@ -1,0 +1,5 @@
+.lt-doc { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; position: relative; min-height: 200px; }
+.lt-doc iframe { border: 0; display: block; background: #fff; transform-origin: 0 0; }
+.lt-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lt-actions .btn { padding: 12px 8px; }
+.lt-note { white-space: pre-line; }

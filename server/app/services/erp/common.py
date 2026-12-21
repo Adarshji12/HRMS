@@ -93,6 +93,16 @@ def require(user: User, flag: str) -> None:
         )
 
 
+def require_menu_or(user: User, flag: str) -> None:
+    """For writes that belong to a menu (Dispatch Management): a role restricted by menu
+    rights has already been checked action by action in ``api.deps.enforce_menu_rights``,
+    so its menu tick is the permission. Anyone else still needs the capability."""
+    role = user.org_role
+    if role is not None and role.menu_rights is not None:
+        return
+    require(user, flag)
+
+
 def capabilities(user: User) -> dict[str, bool]:
     """Every ERP capability for this person — what the console shows or hides."""
     return {flag: may(user, flag) for flag in CAPABILITY_TEXT}

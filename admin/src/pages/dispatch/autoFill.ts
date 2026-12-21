@@ -49,12 +49,11 @@ export function useAutoFill(
 ) {
   const [note, setNote] = useState<string | null>(null)
   const cache = useRef(new Map<number, Row[]>())
-  const last = useRef(new Map<string, string>())
 
   async function lookup(key: string) {
     const needle = norm(values[key])
-    if (!needle || last.current.get(key) === needle) return
-    last.current.set(key, needle)
+    // Looked up every time (lists are cached): after clearing the filled boxes, the same value fills them again.
+    if (!needle) return
     const patch: Record<string, string> = {}
     let from: string | null = null
     const order = sources.map((src, i) => ({ src, i }))

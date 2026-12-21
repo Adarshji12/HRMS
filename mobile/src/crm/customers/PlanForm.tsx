@@ -36,12 +36,12 @@ export default function PlanForm({ customerId, plan, onDone }: { customerId: str
     else await api.post(`/crm/customers/${customerId}/plans`, body)
   }
   return (
-    <FormScreen title={plan ? 'Edit item' : 'Add an item'} sub="Pick the item they bought, then set the end and renewal dates." onSubmit={submit} onDone={onDone} submitLabel="Save item">
+    <FormScreen title={plan ? 'Edit item' : 'Add an item'} onSubmit={submit} onDone={onDone} submitLabel="Save item">
       <SelectField label="Item" value={productId} onChange={pick} options={(items.data ?? []).filter((i) => i.is_active || i.id === productId).map((i) => ({ value: i.id, label: `${i.name} · ${i.code}` }))} placeholder="Select item" />
-      <TextField label="Or type what they bought" value={productName} onChange={setProductName} placeholder="Product name as it should read" hint="Used when it is not in Items yet." />
+      <TextField label="Or type what they bought" value={productName} onChange={setProductName} placeholder="Product name as it should read" />
       <DateField label="Starts on" required value={startOn} onChange={setStartOn} />
       <DateField label="Ends on" value={endOn} onChange={setEndOn} min={startOn} />
-      <DateField label="Renewal date" value={renewalOn} onChange={setRenewalOn} hint="Defaults to the end date." />
+      <DateField label="Renewal date" value={renewalOn} onChange={setRenewalOn} />
       <TextField label="Amount" value={amount} onChange={(v) => { setAmount(v); setTyped(v !== '') }} inputMode="decimal" type="number" placeholder="0.00" />
       <SelectField label="Payment" value={payment} onChange={setPayment} options={[{ value: 'pending', label: 'Pending' }, { value: 'partial', label: 'Partial' }, { value: 'paid', label: 'Paid' }]} />
       <SelectField label="Status" value={status} onChange={setStatus} options={[{ value: 'active', label: 'Active' }, { value: 'expired', label: 'Expired' }, { value: 'cancelled', label: 'Cancelled' }]} />

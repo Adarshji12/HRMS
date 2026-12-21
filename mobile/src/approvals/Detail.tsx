@@ -2,9 +2,10 @@ import { useState, type ReactNode } from 'react'
 import { api, errText, fetchBlobUrl, qs } from '../api'
 import { ActionBar, Badge, Bar, Btn, KV, Section, TextArea, useToast } from '../kit'
 import { useNav } from '../nav'
-import { Empty, ErrorBox, FullVersion, Sheet, Spinner, days, fmtDate, money, useLoad } from '../ui'
-import { ERP_LABEL, LANE_LABEL, ageTone, clock, decide, erpLink, mins, outcome, rangeText, rupeeStr, sessionText, waited, when, type Item } from './model'
+import { Empty, ErrorBox, Sheet, Spinner, days, fmtDate, money, useLoad } from '../ui'
+import { ERP_LABEL, LANE_LABEL, ageTone, clock, decide, mins, outcome, rangeText, rupeeStr, sessionText, waited, when, type Item } from './model'
 import './approvals.css'
+import { saveUrl } from '../files'
 
 /* ------------------------------------------------------------- shared bits -- */
 function Loading<T>({ q, children }: { q: { data: T | null; error: string | null; loading: boolean; reload: () => void }; children: (d: T) => ReactNode }) {
@@ -50,14 +51,14 @@ function FileBtn({ path, label, image }: { path: string; label: string; image?: 
     setBusy(true); setErr(null)
     try {
       const url = await fetchBlobUrl(path)
-      if (image) setShown(url); else window.open(url, '_blank')
+      if (image) setShown(url); else await saveUrl(url, label)
     } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
   return (
     <>
       <button className="btn sm" disabled={busy} onClick={() => void open()}>{busy ? 'Opening…' : label}</button>
       {err && <small className="ap-err">{err}</small>}
-      {shown && <Sheet title={label} onClose={() => setShown(null)}><img className="ap-receipt" src={shown} alt={label} /><a className="btn" href={shown} target="_blank" rel="noreferrer">Open full size</a></Sheet>}
+      {shown && <Sheet title={label} onClose={() => setShown(null)}><img className="ap-receipt" src={shown} alt={label} /><button type="button" className="btn" onClick={() => void saveUrl(shown, label)}>Save</button></Sheet>}
     </>
   )
 }
@@ -81,7 +82,6 @@ function RegBody({ item }: { item: Item }) {
         <KV label="Reason" value={r.reason} />
         <KV label="Filed" value={when(r.created_at)} />
         {r.created_by_user_id && r.created_by_user_id !== r.user_id && <KV label="Filed on their behalf by" value={r.created_by_name ?? 'someone else'} />}
-        {item.state === 'pending' && <p className="ap-hint">Approving rewrites the attendance record payroll reads.</p>}
       </Section>
       <Section title="The day's current record">
         {day.loading ? <Spinner /> : !day.data ? <Empty text="No attendance record for that day yet." /> : (
@@ -119,7 +119,6 @@ function LeaveBody({ item }: { item: Item }) {
         <KV label="Applied" value={when(r.applied_at)} />
         {after !== null && after !== undefined && <KV label="Balance afterwards" value={days(after)} />}
         {after !== null && after !== undefined && after < 0 && <div className="ap-warn">Approving this puts them into arrears.</div>}
-        {item.state === 'pending' && <p className="ap-hint">Approving debits that exact figure.</p>}
       </Section>
       <Section title="Balances" collapsible>
         <Loading q={bal}>{(rows) => rows.length === 0 ? <Empty text="Balances are not available to you." /> : (
@@ -160,7 +159,6 @@ function SheetBody({ item }: { item: Item }) {
         <KV label="Days worked" value={t.days_worked} />
         <KV label="Submitted" value={when(s.row.approval.submitted_at)} />
         <KV label="Status" value={<Badge tone={tone(s.row.approval.status)}>{s.row.approval.status}</Badge>} />
-        {item.state === 'pending' && <p className="ap-hint">Approving freezes these totals for payroll.</p>}
       </Section>
       <Loading q={q}>{(d) => (
         <>
@@ -217,7 +215,6 @@ function ClaimBody({ item }: { item: Item }) {
             <KV label="Note" value={c.note} />
             {c.created_by_name && c.created_by_name !== c.user_name && <KV label="Filed by" value={c.created_by_name} />}
             {c.reimbursed_at && <KV label="Paid" value={`${when(c.reimbursed_at)}${c.payment_reference ? ` · ${c.payment_reference}` : ''}`} />}
-            {item.state === 'pending' && <p className="ap-hint">Approving does not pay it — finance records that separately.</p>}
           </Section>
           <Section title="Employee" collapsible defaultOpen={conv}>
             <KV label="Name" value={`${c.user_name ?? '—'}${c.user_code ? ` (${c.user_code})` : ''}`} />
@@ -292,7 +289,6 @@ function LoanBody({ item }: { item: Item }) {
               <KV label="Requested" value={fmtDate(l.requested_on)} />
               {l.created_by_name && <KV label="Filed by" value={l.created_by_name} />}
               <KV label="Status" value={<Badge tone={tone(l.status)}>{l.status}</Badge>} />
-              {item.state === 'pending' && <p className="ap-hint">Approving sanctions the full amount; disbursement is separate.</p>}
             </Section>
             <Section title={`Instalment schedule (${l.instalments.length})`} collapsible>
               {l.instalments.map((i) => (
@@ -324,7 +320,6 @@ function IncentiveBody({ item }: { item: Item }) {
       <KV label="Achievement" value={rate === null ? null : `${rate}%`} />
       <KV label="Incentive earned" value={<b>{money(r.amount)}</b>} />
       <KV label="Status" value={<Badge tone={tone(r.status)}>{r.status}</Badge>} />
-      {item.state === 'pending' && <p className="ap-hint">Approving adds it to the next pay run as an Incentive earning.</p>}
     </Section>
   )
 }
@@ -345,7 +340,7 @@ function ReviewBody({ item }: { item: Item }) {
             <KV label="Manager" value={r.manager_name} />
             <KV label="Submitted" value={when(r.self_submitted_at)} />
             <KV label="Overall comment" value={r.self_comment} />
-            {item.state === 'pending' && <p className="ap-hint">Approving passes it to HR; it does not set a rating. Rate their goals on the appraisal screen first.</p>}
+            {item.state === 'pending' && <p className="ap-hint">Rate their goals on the appraisal screen first.</p>}
           </Section>
           <Section title={`Goals (${r.goals.length})`}>
             {r.goals.map((g) => (
@@ -401,7 +396,6 @@ function ErpBody({ item }: { item: Item }) {
         <KV label="Document status" value={r.doc_status.replace(/_/g, ' ')} />
         {r.state === 'pending' && !r.can_decide && <p className="ap-hint">{r.own ? 'Your own request: it needs another approver.' : 'This is with another approver.'}</p>}
       </Section>
-      <FullVersion path={erpLink(r.kind, r.id)} />
     </>
   )
 }
@@ -467,7 +461,7 @@ export default function Detail({ item, onDone }: { item: Item; onDone: () => voi
         )}
 
         {pending && !item.canDecide && (
-          <div className="ap-own">{item.lane === 'erp' ? 'You cannot decide this one — it is your own request or with another approver.' : 'This is your own request. Deciding it yourself would defeat the point of approval, so it waits for somebody above you.'}</div>
+          <div className="ap-own">{item.lane === 'erp' ? 'You cannot decide this one — it is your own request or with another approver.' : 'This is your own request — it waits for somebody above you.'}</div>
         )}
 
         {pending && item.canDecide && (

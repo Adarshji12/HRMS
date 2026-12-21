@@ -134,7 +134,7 @@ export default function LeadForm({ lead, onDone }: { lead?: Lead; onDone: (saved
   const req = editing
   const owners = ownOnly && me ? [{ value: me.id, label: me.full_name }] : assignees.map((p) => ({ value: p.id, label: p.full_name }))
   return (
-    <FormScreen title={lead ? `Edit ${lead.name}` : 'Add lead'} sub={lead ? `#${lead.code}` : 'Only the name and mobile number are required'}
+    <FormScreen title={lead ? `Edit ${lead.name}` : 'Add lead'} sub={lead ? `#${lead.code}` : undefined}
       submitLabel={lead ? 'Save changes' : 'Save lead'} onSubmit={submit} onDone={() => {}}>
       <FormGroup title="Customer information">
         <TextField label="Full name" required value={name} onChange={setName} placeholder="e.g. Rahul Sharma" />
@@ -155,7 +155,7 @@ export default function LeadForm({ lead, onDone }: { lead?: Lead; onDone: (saved
           onChange={(v) => { if (!ownOnly) { ownerTouched.current = true; setOwnerId(v) } }} />
         <MasterField label="Industry type" required={req} kind="industries" value={industryId} onChange={setIndustryId} placeholder="Select industry" />
         <ItemField label="Item" required={req} value={productId} onChange={setProductId} placeholder="Select item" />
-        {editing && <MasterField label="Stage" required kind="statuses" value={statusId} onChange={setStatusId} placeholder="Select stage" />}
+        {editing && <MasterField label="Stage" required kind="statuses" guarded current={lead?.status_id} value={statusId} onChange={setStatusId} placeholder="Select stage" />}
       </FormGroup>
       <FormGroup title="Address">
         <MasterField label="State" required={req} kind="states" parentId={country?.id ?? ''} value={stateId} placeholder="Select state"
@@ -175,7 +175,7 @@ export default function LeadForm({ lead, onDone }: { lead?: Lead; onDone: (saved
           <FormGroup title="Expected revenue">
             <TextField label="Expected revenue (₹)" inputMode="decimal" value={value} placeholder="e.g. 150000"
               onChange={(v) => setValue(v.replace(/,/g, ''))} error={touched.value && valueBad ? 'Enter an amount like 150000 or 150000.50.' : null}
-              hint={revenue > 0 ? `₹${revenue.toLocaleString('en-IN')}` : 'Optional — leave it blank rather than guessing.'} />
+              hint={revenue > 0 ? `₹${revenue.toLocaleString('en-IN')}` : undefined} />
           </FormGroup>
           <OpportunityFields deal={deal} set={setDeal} revenue={valueText} />
         </>

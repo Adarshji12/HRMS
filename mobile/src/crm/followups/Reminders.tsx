@@ -39,7 +39,6 @@ export default function Reminders() {
     <>
       <Bar title="Daily Reminders" sub={`${active} active / ${rows.length} · ${ran} have run`} right={<IconBtn icon="refresh" label="Refresh" onClick={() => { void list.reload(); void history.reload() }} />} />
       <main className="list">
-        <div className="ap-note" style={{ margin: 0, fontSize: 13, padding: '10px 12px' }}>Reminders are emailed through this workspace's email setup (Settings › Email). People without an email address are skipped. Every run is recorded under History.</div>
         {admin && settings.data && (
           <CheckField label={`Scheduler ${settings.data.reminders_enabled ? 'ON' : 'OFF'} for this workspace`} value={settings.data.reminders_enabled}
             onChange={(v) => void run(async () => { await api.put('/crm/settings', { reminders_enabled: v }); await settings.reload() })} />
@@ -150,16 +149,15 @@ function ReminderForm({ reminder, onDone }: { reminder?: Reminder; onDone: () =>
     <FormScreen title={reminder ? `Edit ${reminder.name}` : 'New reminder'} submitLabel="Save reminder" onSubmit={submit} onDone={onDone}>
       <FormGroup title="Details">
         <TextField label="Reminder name" required value={name} onChange={setName} placeholder="e.g. Morning batch reminder" />
-        <TextArea label="Reminder message" rows={5} value={message} onChange={setMessage} placeholder="e.g. Your session starts at 7:00 am." hint="The body of the email. The reminder name is the subject." />
+        <TextArea label="Reminder message" rows={5} value={message} onChange={setMessage} placeholder="e.g. Your session starts at 7:00 am." />
       </FormGroup>
       <FormGroup title="Who gets it">
         <Chips options={[{ value: 'list', label: 'A typed list' }, { value: 'leads', label: 'My leads' }, { value: 'customers', label: 'My customers' }]} value={audience} onChange={setAudience} />
-        <small className="muted">Leads and customers are resolved on the day it sends, so somebody added tomorrow is included tomorrow.</small>
         {audience === 'leads' && <MasterField kind="statuses" label="Only leads at this stage" value={statusId} onChange={setStatusId} placeholder="Every stage" />}
         {audience === 'customers' && <SelectField label="Only customers with this status" value={customerStatus} onChange={setCustomerStatus} placeholder="Every customer" options={[{ value: 'active', label: 'Active' }, { value: 'on_hold', label: 'On hold' }, { value: 'expired', label: 'Expired' }]} />}
         {audience === 'list' && (
           <>
-            <TextArea label="Paste email addresses" rows={4} value={bulk} onChange={setBulk} placeholder={'rohit@example.com Rohit Sharma\nanita@example.com Anita'} hint="One per line, or separated by commas. Add a name after the address to personalise it." />
+            <TextArea label="Paste email addresses" rows={4} value={bulk} onChange={setBulk} placeholder={'rohit@example.com Rohit Sharma\nanita@example.com Anita'} />
             <Btn onClick={addBulk} disabled={!bulk.trim()}>Add to the list</Btn>
             {recipients.map((x) => (
               <div key={x.email ?? x.mobile} className="kv"><span>{x.email ?? x.mobile}</span><b>{x.name ?? '—'} <button type="button" className="link" onClick={() => setRecipients((c) => c.filter((e) => (e.email ?? e.mobile) !== (x.email ?? x.mobile)))}>Remove</button></b></div>
@@ -172,13 +170,12 @@ function ReminderForm({ reminder, onDone }: { reminder?: Reminder; onDone: () =>
       </FormGroup>
       <FormGroup title="Schedule">
         <DateField label="Starts on" value={startOn} onChange={setStartOn} />
-        <DateField label="Ends on" value={endOn} onChange={setEndOn} hint="Leave blank to run until you switch it off." />
-        <DateField label="Send at" type="time" value={sendTime} onChange={setSendTime} hint="In your workspace's timezone, not UTC." />
+        <DateField label="Ends on" value={endOn} onChange={setEndOn} />
+        <DateField label="Send at" type="time" value={sendTime} onChange={setSendTime} />
         <span className="fl">Days</span>
         <div className="chips" style={{ padding: '6px 0' }}>
           {DAYS.map((d) => <button type="button" key={d.iso} className={`chip ${weekdays.includes(d.iso) ? 'on' : ''}`} onClick={() => setWeekdays((c) => (c.includes(d.iso) ? c.filter((x) => x !== d.iso) : [...c, d.iso].sort()))}>{d.label}</button>)}
         </div>
-        <small className="muted">Nothing selected means every day.</small>
         <CheckField label="Active" value={isActive} onChange={setIsActive} />
       </FormGroup>
       {preview && <Sheet title="Preview" onClose={() => setPreview(false)}><p style={{ whiteSpace: 'pre-wrap' }}>{message || 'Nothing written yet.'}</p></Sheet>}

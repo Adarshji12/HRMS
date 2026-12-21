@@ -1,13 +1,14 @@
 /* Quotation detail: the document as the customer receives it, plus actions. */
 import { useEffect, useState } from 'react'
 import { Bar, Badge, Btn, Confirm, IconBtn, Section, KV, useAsync, useToast } from '../../kit'
-import { ActionMenu, ErrorBox, Spinner, fmtDate, fmtDateTime, useLoad } from '../../ui'
+import { ActionMenu, ErrorBox, Sheet, Spinner, fmtDate, fmtDateTime, useLoad } from '../../ui'
 import { fetchBlobUrl } from '../../api'
 import { useNav } from '../../nav'
 import '../quotations.css'
 import { crmq, isDecided, plain, rs, statusLabel, statusTone, STATUSES, type Quotation, type QuotationSetup } from './model'
 import QuotationEditor from './Editor'
 import QuotationEmail from './Email'
+import { whatsappLink } from '../leads/data'
 
 function useImage(kind: 'logo' | 'stamp', present?: boolean, version?: string | null) {
   const [src, setSrc] = useState<string | null>(null)
@@ -47,10 +48,10 @@ export default function QuotationDetail({ id, onChanged }: { id: string; onChang
     toast(`Copied as ${c.number}`); onChanged?.()
     push(<QuotationDetail id={c.id} onChanged={onChanged} />)
   }
-  async function openEmail() {
-    // Like desktop's Save & Send: it is marked Sent, then the email opens.
-    if (d.status !== 'sent' && !decided) { if (!(await run(() => crmq.setStatus(d.id, 'sent')))) return; await refresh() }
-    setSheet('email')
+  async function emailed() {
+    // Marked Sent only once the email has actually gone.
+    if (d.status !== 'sent' && !decided) await run(() => crmq.setStatus(d.id, 'sent'))
+    await refresh()
   }
 
   return (
@@ -61,7 +62,7 @@ export default function QuotationDetail({ id, onChanged }: { id: string; onChang
           <span className="qt-actwrap">
             <ActionMenu>
               {!decided && <Btn kind="primary" onClick={() => push(<QuotationEditor id={d.id} onDone={() => void refresh()} />)}>Edit</Btn>}
-              <Btn onClick={() => void openEmail()} icon="mail">Email</Btn>
+              <Btn onClick={() => setSheet('email')} icon="mail">Email</Btn>
               <Btn onClick={() => setSheet('status')}>Mark as…</Btn>
               <Btn onClick={() => void copy()}>Copy</Btn>
               {d.status === 'draft' && <Btn kind="danger" onClick={() => setSheet('delete')}>Delete</Btn>}
@@ -80,20 +81,18 @@ export default function QuotationDetail({ id, onChanged }: { id: string; onChang
           <KV label="Lead" value={d.lead_id ? 'Linked' : null} />
           <KV label="Customer" value={d.customer_id ? 'Linked' : null} />
           <KV label="Internal notes" value={d.notes} />
-          <KV label="WhatsApp" value={d.whatsapp} href={d.whatsapp ? `tel:${d.whatsapp}` : undefined} />
+          <KV label="WhatsApp" value={d.whatsapp} href={whatsappLink(d.whatsapp) ?? undefined} />
         </Section>
-        <small className="muted qt-pdfnote">PDF: the server offers no PDF endpoint for quotations; the desktop prints this document from the browser. Use Email to send it.</small>
       </main>
 
       {sheet === 'status' && (
-        <div className="scrim" onClick={() => setSheet(null)}><div className="sheet" onClick={(e) => e.stopPropagation()}>
-          <div className="sheet-head"><b>Mark as</b><button className="link" onClick={() => setSheet(null)}>Close</button></div>
+        <Sheet title="Mark as" onClose={() => setSheet(null)}>
           <div className="qt-picklist">{STATUSES.filter((s) => s.value !== 'draft' && s.value !== d.status).map((s) => (
             <button type="button" key={s.value} onClick={() => void setStatus(s.value)}><b>{s.value === 'failed' ? 'Failed to send' : s.label}</b></button>
           ))}</div>
-        </div></div>
+        </Sheet>
       )}
-      {sheet === 'email' && <QuotationEmail quotation={d} onClose={() => setSheet(null)} onSent={() => void refresh()} />}
+      {sheet === 'email' && <QuotationEmail quotation={d} onClose={() => setSheet(null)} onSent={() => void emailed()} />}
       {sheet === 'delete' && <Confirm title="Delete quotation" danger confirmLabel="Delete" message={`Delete draft ${d.number}? This cannot be undone.`} onClose={() => setSheet(null)}
         onConfirm={async () => { if (await run(() => crmq.remove(d.id), 'Deleted')) { setSheet(null); onChanged?.(); pop() } }} />}
     </>

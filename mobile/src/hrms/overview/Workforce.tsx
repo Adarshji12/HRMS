@@ -58,7 +58,7 @@ export default function Workforce({ selfId }: { selfId: string }) {
         options={[now.getFullYear() + 1, now.getFullYear(), now.getFullYear() - 1, now.getFullYear() - 2].map((y) => ({ value: String(y), label: `Jan ${y} – Dec ${y}` }))} />
       <div className="grid2">
         <div className="card"><small className="muted">Selected period</small><p className="big">{MONTHS[month - 1]} {year}</p><small className="muted">{d.headcount} people in view</small></div>
-        <div className="card"><small className="muted">Monthly leave taken</small><p className="big">{monthTotal} {monthTotal === 1 ? 'day' : 'days'}</p><small className="muted">{monthTotal === 0 ? 'Zero absences logged' : `Approved leave in ${MONTH_LONG[month - 1]}`}</small></div>
+        <div className="card"><small className="muted">Monthly leave taken</small><p className="big">{monthTotal} {monthTotal === 1 ? 'day' : 'days'}</p></div>
         <div className="card"><small className="muted">{year} annual utilization</small><p className="big">{yearTotal} {yearTotal === 1 ? 'day' : 'days'}</p><small className="muted">{peakIdx >= 0 ? `Peak in ${MONTHS[peakIdx]}` : 'No approved leave yet'}</small></div>
         <div className="card"><small className="muted">Optional holiday RSVPs</small><p className="big">{rsvp} {rsvp === 1 ? 'person' : 'people'}</p><small className="muted">{top ? top.name : d.optional_holidays.length === 0 ? 'No optional holidays' : 'Nobody has opted in'}</small></div>
       </div>
@@ -75,7 +75,7 @@ export default function Workforce({ selfId }: { selfId: string }) {
       </div>
 
       <h2>Leave composition · {MONTH_LONG[month - 1]} {year}</h2>
-      {d.by_type.length === 0 ? <Empty text="No leave types yet. An administrator sets these up in Leave settings on the web." /> : (
+      {d.by_type.length === 0 ? <Empty text="No leave types yet." /> : (
         <div className="card">
           <p className="big">{D(typeTotal)} {D(typeTotal) === 1 ? 'day taken' : 'days taken'}</p>
           {d.by_type.map((t) => {
@@ -91,7 +91,7 @@ export default function Workforce({ selfId }: { selfId: string }) {
       )}
 
       <h2>Optional holiday participation</h2>
-      {d.optional_holidays.length === 0 ? <Empty text="No optional holidays. A fixed holiday is a holiday for everybody, so only optional ones are counted here." /> :
+      {d.optional_holidays.length === 0 ? <Empty text="No optional holidays." /> :
         d.optional_holidays.map((h) => (
           <RecordCard key={h.holiday_id} title={h.name} badge={<Badge tone="good">{h.holiday_date}</Badge>}
             lines={[`${h.employees} ${h.employees === 1 ? 'team member' : 'team members'} opted in`,
@@ -102,7 +102,7 @@ export default function Workforce({ selfId }: { selfId: string }) {
       <h2>Away {away === 0 ? <Badge tone="good">Full team present</Badge> : <Badge tone="warn">{away} away</Badge>}</h2>
       <Chips options={[{ value: 'week', label: 'This week' }, { value: 'next', label: 'Next week' }, { value: 'month', label: 'This month' }]} value={win} onChange={setWin} />
       <small className="muted">{d.window_start} to {d.window_end}</small>
-      {d.on_leave.length === 0 ? <Empty text="Nobody is away. Everyone you can see is expected in for this period." /> :
+      {d.on_leave.length === 0 ? <Empty text="Nobody is away." /> :
         d.on_leave.map((x) => (
           <RecordCard key={`${x.user_id}-${x.start_date}`} title={x.user_id === selfId ? `${x.user_name} (you)` : x.user_name}
             badge={<Badge>{label(x.milli_days)}</Badge>}

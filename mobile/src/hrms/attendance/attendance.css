@@ -4,7 +4,7 @@
 .at-flag.bad{background:color-mix(in srgb,var(--red) 14%,var(--card));color:var(--red)}
 .at-flag.mode{background:var(--brand-soft);color:var(--brand-accent)}
 .at-flag.geo{background:color-mix(in srgb,#d97706 10%,var(--card));color:#92400e}
-.at-hero{margin:0 16px 12px;gap:8px}
+.at-hero{margin:0 16px 12px;gap:8px;width:auto;min-width:0}
 .at-hero .at-time{font-size:26px;font-weight:700}
 .at-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .at-state{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--surface2)}
@@ -52,3 +52,9 @@
 .at-sheetbody .sec{margin:0 12px 10px}
 .at-sheet-status{padding:0 16px 8px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .at-list{padding:0 16px}
+.at-selfie{display:grid;gap:10px;justify-items:center;text-align:center}
+.at-selfie .err,.at-selfie .two{width:100%}
+.at-selfie-frame{width:100%;max-width:340px;aspect-ratio:1/1;border-radius:16px;overflow:hidden;background:#0b1220;display:grid;place-items:center}
+.at-selfie-frame video,.at-selfie-frame img{width:100%;height:100%;object-fit:cover}
+.at-selfie-frame video{transform:scaleX(-1)}
+.at-selfie-open{background:none;border:0;color:#fff;font-size:15px;font-weight:600;padding:24px;width:100%;height:100%}

@@ -29,7 +29,7 @@ export default function Leave({ user }: { user: User }) {
   ]
   return (
     <>
-      <Bar title="Leave" sub="Balances, applications, approvals and holidays" />
+      <Bar title="Leave" />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       <main className="list">
         {tab === 'mine' && <MyLeaveTab key={`m${key}`} user={user} onChanged={bump} />}

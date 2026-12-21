@@ -501,3 +501,10 @@ p.hd-sla-bad { margin: 0; padding: 8px 12px; border-radius: 8px; font-size: 12.5
 /* Ticket popup: no gap between the popup title and the ticket */
 .hd-dialog-body { padding-top: 6px; }
 .crm-dialog:has(> .hd-dialog-body) > .crm-dialog-head { padding-bottom: 8px; }
+
+/* Helpdesk categories popup: Confidential tick per category */
+.hd-cats { display: grid; gap: 6px; padding: 4px 20px 16px; }
+.hd-cat-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.hd-cat-row:hover { background: var(--surface-hover); }
+.hd-cat-name { font-weight: 600; color: var(--text-primary); }
+.hd-cats .muted-sm { margin: 4px 0 0; }

@@ -2,7 +2,8 @@
  * Approvals data layer: which lanes this person may decide (the same rules the
  * desktop inbox uses), how each lane is fetched, and how a decision is posted.
  */
-import { api, errText, type User } from '../api'
+import { api, ApiError, errText, type User } from '../api'
+import { notifyApprovalsChanged } from './events'
 import { days, fmtDate, money } from '../ui'
 
 export type Lane =
@@ -20,11 +21,6 @@ export const ERP_LABEL: Record<string, string> = {
   purchase_requisition: 'Requisition', purchase_order: 'Purchase order', stock_adjustment: 'Stock adjustment',
   sales_order: 'Sales order', credit_note: 'Credit note',
 }
-const ERP_LINK: Record<string, string> = {
-  purchase_requisition: '/erp/requisitions?open=', purchase_order: '/erp/purchase-orders?open=',
-  stock_adjustment: '/erp/inventory?tab=docs', sales_order: '/erp/sales-orders?open=', credit_note: '/erp/billing?open=',
-}
-export const erpLink = (kind: string, id: string) => (ERP_LINK[kind] ?? '/erp/approvals').endsWith('=') ? `${ERP_LINK[kind]}${id}` : (ERP_LINK[kind] ?? '/erp/approvals')
 
 /* ------------------------------------------------------------ server rows -- */
 export interface RegRow { id: string; user_id: string; user_name: string | null; date: string; requested_check_in: string | null; requested_check_out: string | null; reason: string; status: string; created_by_user_id: string | null; created_by_name: string | null; reviewed_at: string | null; review_note: string | null; reviewer_name: string | null; created_at: string }
@@ -130,18 +126,20 @@ export function accessFor(user: User): Access {
     return tab === 'costsheet' ? legacy : true
   }
   const tabTicked = (tab: string) => Boolean(row?.access && row[`tab_${tab}`] === true)
-  const exp = team && permits('can_approve_expenses')
+  // Same rule as the server (services/expenses.is_approver): role first, flag second. A wider data scope alone is not enough.
+  const exp = ['owner', 'admin', 'manager'].includes(user.role) && permits('can_approve_expenses')
   const may: Record<Lane, boolean> = {
     leave: team && permits('can_approve_leave') && tabOpen('leave'),
     regularization: team && permits('can_approve_regularization') && tabOpen('regularization'),
     timesheet: team && permits('can_approve_timesheets') && tabOpen('timesheet'),
     expense: exp && tabOpen('expense'),
     conveyance: exp && tabOpen('conveyance'),
-    loan: permits('can_approve_loans') && tabOpen('loan'),
+    // Server rule (services/loans.py): only an owner or admin reviews loans; the flag alone is not enough.
+    loan: (user.role === 'owner' || user.role === 'admin') && permits('can_approve_loans') && tabOpen('loan'),
     incentive: team && tabOpen('incentive'),
     performance: team && tabOpen('performance'),
     costsheet: tabOpen('costsheet', team),
-    erp: !rights || rights['/erp/approvals'] === undefined || rights['/erp/approvals'].access,
+    erp: rights?.['/erp/approvals'] !== undefined ? Boolean(rights['/erp/approvals'].access) : user.role !== 'employee',
   }
   const lanes = new Set(LANE_ORDER.filter((l) => may[l]))
   const ticked = new Set(LANE_ORDER.filter((l) => tabTicked(l)))
@@ -151,7 +149,8 @@ export function accessFor(user: User): Access {
 
 /* ---------------------------------------------------------- normalisation -- */
 const safe = async <T,>(p: Promise<T>, errs: string[], label: string): Promise<T | null> => {
-  try { return await p } catch (e) { errs.push(`${label}: ${errText(e)}`); return null }
+  // A lane the server says this person may not approve is simply empty for them, not an error to show.
+  try { return await p } catch (e) { if (!(e instanceof ApiError && e.status === 403)) errs.push(`${label}: ${errText(e)}`); return null }
 }
 const stateOf = (s: string): Item['state'] => (s === 'approved' || s === 'reimbursed' || s === 'active' || s === 'closed' || s === 'disbursed' ? 'approved' : s === 'rejected' ? 'rejected' : 'pending')
 
@@ -308,6 +307,9 @@ export async function loadHistory(user: User, acc: Access): Promise<Loaded> {
 
 /* ------------------------------------------------------------- deciding -- */
 export async function decide(item: Item, approve: boolean, note: string): Promise<void> {
+  try { await decideOnce(item, approve, note) } finally { notifyApprovalsChanged() }
+}
+async function decideOnce(item: Item, approve: boolean, note: string): Promise<void> {
   const n = note.trim()
   const s = item.src
   const status = approve ? 'approved' : 'rejected'

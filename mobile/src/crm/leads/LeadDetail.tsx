@@ -15,7 +15,11 @@ import { STAGES } from './Deal'
 import LeadForm from './LeadForm'
 import OpportunityForm from './OpportunityForm'
 import { AssignSheet, CompleteFollowUpSheet, ConvertSheet, EmailSheet, FollowUpSheet, LostSheet, StatusSheet, WhatsAppSheet } from './Sheets'
+import { useMe } from './pickers'
+import { accessFor } from '../../approvals/model'
+import { notifyApprovalsChanged } from '../../approvals/events'
 import '../leads.css'
+import { saveUrl } from '../../files'
 
 type Tab = 'details' | 'activity' | 'followups' | 'deals' | 'quotes'
 type Dlg = null | 'status' | 'assign' | 'convert' | 'email' | 'whatsapp' | 'delete' | 'followup' | { complete: FollowUp } | { edit: FollowUp } | { cancel: FollowUp } | { lost: Opportunity } | { dropDeal: Opportunity }
@@ -44,17 +48,20 @@ export default function LeadDetail({ id, onChanged }: { id: string; onChanged?: 
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const lead = detail.data
+  const me = useMe().data
+  const canDecide = Boolean(me && accessFor(me).lanes.has('costsheet'))
 
   const reloadAll = () => { void detail.reload(); void deals.reload(); onChanged?.() }
   const close = () => setDlg(null)
   async function act(key: string, fn: () => Promise<unknown>, ok?: string) {
+    if (busy) return
     setBusy(key); setErr(null)
     try { await fn(); if (ok) toast(ok); reloadAll() } catch (e) { setErr(crmError(e)) } finally { setBusy(null) }
   }
   async function openFile(oppId: string, which: 'costsheet' | 'quotation', name: string) {
     try {
       const url = await fetchBlobUrl(`/crm/opportunities/${oppId}/files/${which}`)
-      const a = document.createElement('a'); a.href = url; a.download = name; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove()
+      await saveUrl(url, name)
     } catch (e) { toast(crmError(e), 'err') }
   }
   async function addNote(kind: 'note' | 'call') {
@@ -66,7 +73,7 @@ export default function LeadDetail({ id, onChanged }: { id: string; onChanged?: 
   async function moveStage(o: Opportunity, stage: OpportunityStage, reason?: string) {
     if (o.stage === stage) return
     if (stage === 'lost' && !reason) { setDlg({ lost: o }); return }
-    await act(`stage-${o.id}`, () => leadCalls.setStage(o.id, stage, reason), 'Stage updated')
+    await act(`opp-${o.id}`, () => leadCalls.setStage(o.id, stage, reason), 'Stage updated')
   }
 
   if (!lead) {
@@ -203,12 +210,12 @@ export default function LeadDetail({ id, onChanged }: { id: string; onChanged?: 
           <div className="ld-pad">
             <Btn kind="primary" onClick={() => push(<OpportunityForm lead={lead} onDone={reloadAll} />)}>New opportunity</Btn>
             {deals.loading && !deals.data ? <Spinner /> : dealList.length === 0 ? <Empty text="No opportunities yet." /> : dealList.map((o) => (
-              <DealCard key={o.id} o={o} busy={busy === `stage-${o.id}`}
+              <DealCard key={o.id} o={o} busy={busy === `opp-${o.id}`}
                 onStage={(s) => void moveStage(o, s)}
                 onEdit={() => push(<OpportunityForm lead={lead} opportunity={o} onDone={reloadAll} />)}
                 onDelete={() => setDlg({ dropDeal: o })}
                 onFile={(w, n) => void openFile(o.id, w, n)}
-                onDecide={(d) => void act(`cs-${o.id}`, () => leadCalls.decideCostsheet(o.id, d), d === 'approved' ? 'Costsheet approved' : 'Costsheet rejected')} />
+                onDecide={canDecide ? (d) => void act(`opp-${o.id}`, async () => { await leadCalls.decideCostsheet(o.id, d); notifyApprovalsChanged() }, d === 'approved' ? 'Costsheet approved' : 'Costsheet rejected') : undefined} />
             ))}
           </div>
         )}
@@ -295,8 +302,8 @@ function DealCard({ o, compact, busy, onStage, onEdit, onDelete, onFile, onDecid
               </div>
             ) : (
               <div className="two">
-                <Btn kind="primary" onClick={() => setDecision('approved')}>Approve costsheet</Btn>
-                <Btn kind="danger" onClick={() => setDecision('rejected')}>Reject costsheet</Btn>
+                <Btn kind="primary" disabled={busy} onClick={() => setDecision('approved')}>Approve costsheet</Btn>
+                <Btn kind="danger" disabled={busy} onClick={() => setDecision('rejected')}>Reject costsheet</Btn>
               </div>
             )
           )}

@@ -1,7 +1,7 @@
 import { Icon } from '../Icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchBlobUrl, qs } from '../api'
-import { Bar, Btn, Chips, Fab, IconBtn, LoadMore, RecordCard, SearchBar, Section, useAsync, useDebounced, useToast } from '../kit'
+import { Bar, Btn, Chips, Confirm, Fab, IconBtn, LoadMore, RecordCard, SearchBar, Section, useAsync, useDebounced, useToast } from '../kit'
 import { useNav } from '../nav'
 import { Empty, ErrorBox, Spinner, fmtDate, fmtDateTime } from '../ui'
 import { crmError, leadCalls, toDate, todayISO, whatsappLink, type Lead, type LeadStatus } from './leads/data'
@@ -11,6 +11,7 @@ import { countFilters, FilterSheet, ImportSheet, NO_FILTERS, type Filters } from
 import { useMaster } from './leads/pickers'
 import { AssignSheet, EmailSheet, StatusSheet } from './leads/Sheets'
 import './leads.css'
+import { saveUrl } from '../files'
 
 const PAGE = 25
 type View = 'list' | 'board'
@@ -28,7 +29,7 @@ export default function Leads() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [sheet, setSheet] = useState<null | 'filter' | 'import' | { email: Lead } | { status: Lead } | 'bulk'>(null)
+  const [sheet, setSheet] = useState<null | 'filter' | 'import' | { email: Lead } | { status: Lead } | { del: Lead } | 'bulk'>(null)
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const statuses = useMaster<LeadStatus>('statuses').data
@@ -58,13 +59,11 @@ export default function Leads() {
   async function exportCsv() {
     await run(async () => {
       const url = await fetchBlobUrl(`/crm/leads/export${qs(params)}`)
-      const a = document.createElement('a'); a.href = url; a.download = `leads-${todayISO()}.csv`; a.target = '_blank'
-      document.body.appendChild(a); a.click(); a.remove()
+      await saveUrl(url, `leads-${todayISO()}.csv`)
     }, 'Export downloaded')
   }
   async function remove(l: Lead) {
-    if (!window.confirm(`Delete the lead “${l.name}”? This cannot be undone.`)) return
-    if (await run(() => leadCalls.deleteLead(l.id), 'Lead deleted')) reload()
+    if (await run(() => leadCalls.deleteLead(l.id), 'Lead deleted')) { setSheet(null); reload() }
   }
 
   function card(l: Lead) {
@@ -91,7 +90,7 @@ export default function Leads() {
             </div>
             <div className="ld-foot" onClick={(e) => e.stopPropagation()}>
               <span>Added {fmtDate(l.created_at)} by {l.created_by_name ?? '—'}</span>
-              <button className="ld-del" onClick={() => void remove(l)}>Delete</button>
+              <button className="ld-del" onClick={() => setSheet({ del: l })}>Delete</button>
             </div>
           </>
         )} />
@@ -150,6 +149,8 @@ export default function Leads() {
           onSubmit={async (owner) => { const r = await leadCalls.assignLeads({ lead_ids: [...picked], owner_id: owner }); toast(`${r.moved} lead${r.moved === 1 ? '' : 's'} reassigned.`); setPicked(new Set()); setSelecting(false); reload() }} />
       )}
       {sheet && typeof sheet === 'object' && 'email' in sheet && <EmailSheet lead={sheet.email} onClose={() => setSheet(null)} onDone={reload} />}
+      {sheet && typeof sheet === 'object' && 'del' in sheet && <Confirm title="Delete lead" danger confirmLabel="Delete"
+        message={`Delete the lead “${sheet.del.name}”? This cannot be undone.`} onClose={() => setSheet(null)} onConfirm={() => remove(sheet.del)} />}
       {sheet && typeof sheet === 'object' && 'status' in sheet && <StatusSheet lead={sheet.status} onClose={() => setSheet(null)} onDone={reload} />}
     </>
   )

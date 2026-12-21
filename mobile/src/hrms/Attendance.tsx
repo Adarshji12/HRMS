@@ -27,7 +27,7 @@ export default function Attendance({ user }: { user: User }) {
   const show = (t: Tab) => ({ display: tab === t ? 'block' : 'none' })
   return (
     <>
-      <Bar title="Attendance" sub={tz ? `Times in ${tz}` : undefined} />
+      <Bar title="Attendance" />
       <Tabs tabs={tabs} value={tab} onChange={go} />
       <div style={show('my')}><MyTab tz={tz} requests={regs.data ?? undefined} reloadRegs={() => void regs.reload()} /></div>
       {seen.has('reg') && <div style={show('reg')}><RegsTab tz={tz} regs={regs} /></div>}

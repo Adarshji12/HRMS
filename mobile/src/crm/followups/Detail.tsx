@@ -103,7 +103,7 @@ function CompleteSheet({ row, onClose, onDone }: { row: FollowUp; onClose: () =>
     <Sheet title={`Complete: ${row.subject_name ?? 'follow-up'}`} onClose={onClose}>
       {err && <div className="err">{err}</div>}
       <TextArea label="What happened?" value={outcome} onChange={setOutcome} rows={3} placeholder="Spoke to the owner, wants a quotation by Friday…" />
-      {row.lead_id && <MasterField kind="statuses" label="Move the lead to" value={statusId} onChange={setStatusId} placeholder="No change" hint="Leave it alone if the stage has not changed." />}
+      {row.lead_id && <MasterField kind="statuses" guarded label="Move the lead to" value={statusId} onChange={setStatusId} placeholder="No change" />}
       <CheckField label="Book the next follow-up now" value={bookNext} onChange={setBookNext} />
       {bookNext && (
         <>

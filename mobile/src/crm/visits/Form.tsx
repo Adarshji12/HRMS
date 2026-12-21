@@ -33,7 +33,6 @@ export default function VisitForm({ visit, onDone }: { visit?: Visit; onDone: (c
     setMobile(nationalDigits(visit?.mobile, dial, length))
   }, [country, dial, length, visit])
   const mobileBad = mobile !== '' && mobile.length !== length
-  const subjectWord = visit ? visit.subject_kind : kind
   const created = useRef<Visit | undefined>(undefined)
 
   async function submit() {
@@ -54,7 +53,7 @@ export default function VisitForm({ visit, onDone }: { visit?: Visit; onDone: (c
   }
 
   return (
-    <FormScreen title={visit ? `Edit ${visit.visit_no}` : 'New Visit'} sub="Book any kind of field call — service, sales, collection, a demo." submitLabel={visit ? 'Save changes' : 'Create Visit'}
+    <FormScreen title={visit ? `Edit ${visit.visit_no}` : 'New Visit'} submitLabel={visit ? 'Save changes' : 'Create Visit'}
       onSubmit={submit} onDone={() => onDone(created.current)}>
       <FormGroup title={visit ? (visit.subject_kind === 'lead' ? 'Lead' : 'Customer') : 'Visit for'}>
         {!visit && <Chips options={[{ value: 'customer', label: 'Customer Visit' }, { value: 'lead', label: 'Lead Visit' }]} value={kind} onChange={(k) => { setKind(k); setPicked(null) }} />}
@@ -65,9 +64,8 @@ export default function VisitForm({ visit, onDone }: { visit?: Visit; onDone: (c
       <FormGroup title="Visit details">
         <TextField label="Contact Person" value={contact} onChange={setContact} placeholder="Who will meet the employee" />
         <TextField label="Mobile Number" value={mobile} onChange={(v) => setMobile(onlyDigits(v, length))} inputMode="numeric" maxLength={length}
-          placeholder={`${dial} ${'9876543210'.slice(0, length)}`} error={mobileBad ? `Enter a ${length}-digit mobile number.` : null}
-          hint={`The number the arrival code goes to. ${dial} is added for you.`} />
-        <TextArea label="Address" rows={2} value={address} onChange={setAddress} placeholder="e.g. 12, MG Road, Bengaluru 560001" hint={`Leave blank to use the address on the ${subjectWord} record.`} />
+          placeholder={`${dial} ${'9876543210'.slice(0, length)}`} error={mobileBad ? `Enter a ${length}-digit mobile number.` : null} />
+        <TextArea label="Address" rows={2} value={address} onChange={setAddress} placeholder="e.g. 12, MG Road, Bengaluru 560001" />
         <MasterField kind="visit-types" label="Visit Type" required value={typeId} onChange={setTypeId} />
         <SelectField label="Priority" value={priority} onChange={(v) => setPriority(v || 'medium')} options={PRIORITIES} placeholder="Medium" />
         <TextArea label="Visit Purpose / Reason" required rows={2} value={purpose} onChange={setPurpose} placeholder="What the employee is going there to do" />

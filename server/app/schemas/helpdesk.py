@@ -66,6 +66,7 @@ class CategoryIn(BaseModel):
     # None means "leave it in the triage bucket for whoever picks it up".
     default_assignee_role: AssigneeRoleLiteral | None = None
     is_active: bool = True
+    is_confidential: bool = False
 
 
 class CategoryOut(ORMModel):
@@ -74,6 +75,7 @@ class CategoryOut(ORMModel):
     description: str | None = None
     default_assignee_role: str | None = None
     is_active: bool
+    is_confidential: bool = False
     # Derived, so the categories table needs no client-side joins.
     open_ticket_count: int = 0
     ticket_count: int = 0

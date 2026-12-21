@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { api, errText, type User } from '../../api'
+import { notifyApprovalsChanged } from '../../approvals/events'
 import { Badge, Btn, Chips, RecordCard, SelectField, TextArea, TextField, useToast } from '../../kit'
 import { useNav } from '../../nav'
 import { Empty, ErrorBox, Sheet, Spinner, today, useLoad } from '../../ui'
@@ -20,6 +21,7 @@ function DecideSheet({ a, approve, onClose, onDone }: { a: { id: string; user_na
     setBusy(true); setErr(null)
     try {
       await api.post(`/leave/applications/${a.id}/decision`, { approve, note: note.trim() || null })
+      notifyApprovalsChanged()
       toast(approve
         ? `Approved ${dayLabel(a.duration_milli_days)} for ${a.user_name ?? 'that employee'} (${rangeLabel(a.start_date, a.end_date)}). Their balance has been debited.`
         : `Rejected ${a.user_name ?? 'that request'}'s ${rangeLabel(a.start_date, a.end_date)}. Nothing was debited.`)
@@ -30,9 +32,8 @@ function DecideSheet({ a, approve, onClose, onDone }: { a: { id: string; user_na
     <Sheet title={approve ? `Approve — debit ${dayLabel(a.duration_milli_days)}` : 'Reject request'} onClose={onClose}>
       {err && <div className="err">{err}</div>}
       {approve
-        ? <TextField label="Note" value={note} onChange={setNote} maxLength={2000} placeholder="e.g. Approved, please plan handover" hint="Optional on an approval; the employee sees it." />
-        : <TextArea label="Why are you rejecting it?" required value={note} onChange={setNote} placeholder="Two people already off that week; can you move it to the following Monday?" hint="Required. The employee is told." />}
-      {!approve && <small className="muted">Rejecting is not withdrawing. Nothing has been debited yet, so a rejection simply releases the {dayLabel(a.duration_milli_days)} this request is holding.</small>}
+        ? <TextField label="Note" value={note} onChange={setNote} maxLength={2000} placeholder="e.g. Approved, please plan handover" />
+        : <TextArea label="Why are you rejecting it?" required value={note} onChange={setNote} placeholder="Two people already off that week; can you move it to the following Monday?" />}
       <div className="two">
         <Btn onClick={onClose} disabled={busy}>Cancel</Btn>
         <Btn kind={approve ? 'primary' : 'danger'} busy={busy} onClick={() => void go()}>{approve ? 'Approve' : 'Confirm rejection'}</Btn>
@@ -65,13 +66,13 @@ export function ApprovalsTab({ user, onChanged }: { user: User; onChanged: () =>
         <div className="lv-pad lv-stack">
           {view === 'pending' && (
             <div className="grid2">
-              <div className="card"><small className="muted">Awaiting you</small><p className="big">{rows.length}</p><small className="muted">{rows.length ? 'decide these' : 'queue is clear'}</small></div>
-              <div className="card"><small className="muted">Days requested</small><p className="big">{days(requested)}</p><small className="muted">frozen at apply time</small></div>
+              <div className="card"><small className="muted">Awaiting you</small><p className="big">{rows.length}</p></div>
+              <div className="card"><small className="muted">Days requested</small><p className="big">{days(requested)}</p></div>
               <div className="card"><small className="muted">Oldest request</small><p className="big">{oldest ? new Date(oldest).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '—'}</p></div>
               <div className="card"><small className="muted">Would go negative</small><p className={`big ${negative ? 'red' : ''}`}>{negative}</p></div>
             </div>
           )}
-          {rows.length === 0 ? <Empty text={view === 'pending' ? 'Nothing is waiting on you. New requests from anyone reporting to you land here as soon as they are filed.' : view === 'approved' ? 'Nobody in your team has approved leave on record.' : 'You have not rejected anything.'} /> :
+          {rows.length === 0 ? <Empty text={view === 'pending' ? 'Nothing is waiting on you.' : view === 'approved' ? 'Nobody in your team has approved leave on record.' : 'You have not rejected anything.'} /> :
             rows.map((a) => {
               const self = a.user_id === user.id
               const decidable = view === 'pending' && (!self || user.role === 'owner')
@@ -121,6 +122,7 @@ export function RequestsTab({ user, refreshKey, onChanged }: { user: User; refre
   const [view, setView] = useState('pending')
   const [deciding, setDeciding] = useState<{ a: Item; approve: boolean } | null>(null)
   const [wd, setWd] = useState<Item | null>(null)
+  const [wdBusy, setWdBusy] = useState(false)
   const toast = useToast()
   const q = useLoad(() => api.get<Requests>('/leave/requests'), [refreshKey])
   if (q.error) return <ErrorBox text={q.error} retry={q.reload} />
@@ -130,28 +132,31 @@ export function RequestsTab({ user, refreshKey, onChanged }: { user: User; refre
   const opts = [['pending', 'Awaiting'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['cancelled', 'Cancelled'], ['all', 'All']].map(([v, l]) => ({ value: v, label: `${l} ${v === 'all' ? d.items.length : d.counts[v] ?? 0}` }))
   const reload = () => { void q.reload(); onChanged() }
   async function withdraw(i: Item) {
-    try { await api.post(`/leave/applications/${i.id}/cancel`, { reason: null }); toast('Withdrawn. Any days it was holding are available again.'); setWd(null); reload() } catch (e) { toast(errText(e), 'err') }
+    setWdBusy(true)
+    try { await api.post(`/leave/applications/${i.id}/cancel`, { reason: null }); notifyApprovalsChanged(); toast('Withdrawn. Any days it was holding are available again.'); setWd(null); reload() } catch (e) { toast(errText(e), 'err') } finally { setWdBusy(false) }
   }
   return (
     <>
       <Chips options={opts} value={view} onChange={setView} />
       <div className="lv-pad lv-stack">
-        {rows.length === 0 ? <Empty text="Nothing here. Leave applications land here for a decision." /> : rows.map((r) => {
+        {rows.length === 0 ? <Empty text="Nothing here." /> : rows.map((r) => {
           const mineRow = r.user_id === user.id
-          const canWd = mineRow && (r.status === 'pending' || (r.status === 'approved' && r.end_date >= today()))
+          const canWd = mineRow && (r.status === 'pending' || r.status === 'approved') && (r.end_date >= today() || isAdmin(user))
+          // The server refuses a decision without can_approve_leave unless the viewer is the chain's current reviewer.
+          const canDecide = r.waiting_on_me && user.can_approve_leave !== false
           return (
-            <RecordCard key={r.id} title={r.name || 'Employee'}
+            <RecordCard key={r.id} title={`${r.name || 'Employee'}${r.code ? ` · ${r.code}` : ''}`}
               badge={<Badge tone={STATUS_TONE[r.status]}>{r.status === 'pending' ? 'Awaiting' : STATUS_TEXT[r.status]}</Badge>}
               lines={[
-                <span key="t"><i className="lv-dot" style={{ background: r.color ?? '#0ea5e9' }} />{r.leave_type}{r.code ? ` · ${r.code}` : ''}</span>,
+                <span key="t"><i className="lv-dot" style={{ background: r.color ?? '#0ea5e9' }} />{r.leave_type}</span>,
                 `${rangeLabel(r.start_date, r.end_date)}${r.is_half_day ? ` · ${r.half_day_session === 'second_half' ? 'Second half' : 'First half'}` : ''} · ${dayLabel(r.duration_milli_days)}`,
                 r.reason && `Reason: ${r.reason}`,
                 r.contact_phone && `Contact: +91 ${r.contact_phone}`,
                 r.review_note && `Note: ${r.review_note}`,
               ]}
-              foot={(r.waiting_on_me || canWd) ? (
+              foot={(canDecide || canWd) ? (
                 <div className="two">
-                  {r.waiting_on_me && <><Btn kind="primary" onClick={() => setDeciding({ a: r, approve: true })}>Approve</Btn><Btn onClick={() => setDeciding({ a: r, approve: false })}>Reject</Btn></>}
+                  {canDecide && <><Btn kind="primary" onClick={() => setDeciding({ a: r, approve: true })}>Approve</Btn><Btn onClick={() => setDeciding({ a: r, approve: false })}>Reject</Btn></>}
                   {canWd && <Btn onClick={() => setWd(r)}>Withdraw</Btn>}
                 </div>
               ) : undefined} />
@@ -162,7 +167,7 @@ export function RequestsTab({ user, refreshKey, onChanged }: { user: User; refre
         approve={deciding.approve} onClose={() => setDeciding(null)} onDone={() => { setDeciding(null); reload() }} />}
       {wd && <Sheet title="Withdraw leave application?" onClose={() => setWd(null)}>
         <p>Any days it was holding are released.</p>
-        <div className="two"><Btn onClick={() => setWd(null)}>Keep it</Btn><Btn kind="danger" onClick={() => void withdraw(wd)}>Withdraw</Btn></div>
+        <div className="two"><Btn onClick={() => setWd(null)} disabled={wdBusy}>Keep it</Btn><Btn kind="danger" busy={wdBusy} onClick={() => void withdraw(wd)}>Withdraw</Btn></div>
       </Sheet>}
     </>
   )
@@ -192,7 +197,7 @@ function CarrySheet({ years, current, onClose, onDone }: { years: Matrix['years'
   return (
     <Sheet title="Carry balances forward" onClose={result ? onDone : onClose}>
       <SelectField label="From" value={String(from)} onChange={(v) => setFrom(Number(v) || from)} placeholder="From" options={[current - 2, current - 1, current].map((y) => ({ value: String(y), label: label(y) }))} />
-      <small className="muted">Into {label(from + 1)}. Types that carry forward move what is left, up to each type's cap. Types that do not are written off as lapsed. Running this twice does nothing the second time.</small>
+      <small className="muted">Into {label(from + 1)}. Types that carry forward move what is left, up to each type's cap. Types that do not are written off as lapsed.</small>
       {result && <div className="ok">{result}</div>}
       {err && <div className="err">{err}</div>}
       {result ? <Btn kind="primary" onClick={onDone}>Done</Btn> : <div className="two"><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} onClick={() => void run()}>Run</Btn></div>}
@@ -257,7 +262,7 @@ export function CalendarTab({ mine }: { mine: boolean }) {
         <SelectField label="Year" value={String(year)} onChange={(v) => setYear(Number(v) || year)} placeholder="Year" options={[year - 2, year - 1, year, year + 1, year + 2].map((y) => ({ value: String(y), label: String(y) }))} />
       </div>
       {!mine && depts.length > 0 && <SelectField label="Department" value={dept} onChange={setDept} placeholder="All departments" options={depts.map((d) => ({ value: d, label: d }))} />}
-      {q.error ? <ErrorBox text={q.error} retry={q.reload} /> : !q.data ? <Spinner /> : people.length === 0 ? <Empty text="Nobody is on leave this month. Approved and pending leave both appear here." /> : (
+      {q.error ? <ErrorBox text={q.error} retry={q.reload} /> : !q.data ? <Spinner /> : people.length === 0 ? <Empty text="Nobody is on leave this month." /> : (
         <div className="lv-calwrap">
           <table className="lv-cal">
             <thead><tr><th>Employee</th>{Array.from({ length: last }, (_, i) => {
@@ -280,7 +285,7 @@ export function CalendarTab({ mine }: { mine: boolean }) {
           </table>
         </div>
       )}
-      <small className="muted"><i className="lv-key on" /> Approved <i className="lv-key pend" /> Awaiting approval · colours are the leave type's own.</small>
+      <small className="muted"><i className="lv-key on" /> Approved <i className="lv-key pend" /> Awaiting approval</small>
       {people.length > 0 && <div className="lv-stack">
         {items.map((i) => <RecordCard key={i.id} title={i.name} badge={<Badge tone={i.status === 'pending' ? 'warn' : 'good'}>{i.status === 'pending' ? 'Awaiting' : 'Approved'}</Badge>}
           lines={[`${i.leave_type} · ${rangeLabel(i.start_date, i.end_date)}${i.is_half_day ? ' · half day' : ''}`, i.department]} />)}

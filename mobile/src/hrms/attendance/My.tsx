@@ -4,8 +4,10 @@ import { Btn, Chips, IconBtn } from '../../kit'
 import { Empty, ErrorBox, Spinner, useLoad } from '../../ui'
 import {
   type AttendanceDay, type AttendanceStatus, type AttSettings, type OfficeLocation, type PunchResult, type RegRequest, type TypedFailure, type WorkMode,
-  DayFlags, DaySheet, StatusBadge, STATUS, WORK_MODE_LABEL, addDays, clockTime, hm, longDate, monthBounds, monthLabel, orgToday, shiftMonth, typedError,
+  DayFlags, DaySheet, StatusBadge, STATUS, WORK_MODE_LABEL, addDays, asUTC, clockTime, hm, longDate, monthBounds, monthLabel, orgToday, shiftMonth, typedError,
 } from './common'
+import Selfie from './Selfie'
+import { dutyTrackingSupported, openLocationSettings, syncDutyTracking, useDutyStatus } from './dutyTracking'
 
 interface Fix { lat: number; lng: number; accuracy_m: number | null }
 const GEO_REASON: Record<number, string> = { 1: 'you did not allow location access', 2: 'your device could not work out where it is', 3: 'finding your location took too long' }
@@ -51,11 +53,7 @@ function useNow(tz: string | undefined) {
   return { time: now.toLocaleTimeString(undefined, o({ hour: '2-digit', minute: '2-digit', second: '2-digit' })), date: now.toLocaleDateString(undefined, o({ weekday: 'short', month: 'short', day: 'numeric' })) }
 }
 
-const MODES: { value: WorkMode; hint: string }[] = [
-  { value: 'office', hint: 'At one of the company’s own locations.' },
-  { value: 'work_from_home', hint: 'Working remotely today.' },
-  { value: 'on_duty', hint: 'Client site, a field visit, or travel. Say where in the note.' },
-]
+const MODES: { value: WorkMode }[] = [{ value: 'office' }, { value: 'work_from_home' }, { value: 'on_duty' }]
 interface Notice { kind: 'in' | 'out'; result: PunchResult; geoWhy: string | null }
 
 export default function MyAttendanceTab({ tz, requests, reloadRegs }: { tz: string | undefined; requests: RegRequest[] | undefined; reloadRegs: () => void }) {
@@ -70,7 +68,8 @@ export default function MyAttendanceTab({ tz, requests, reloadRegs }: { tz: stri
   const officesQ = useLoad(() => api.get<OfficeLocation[]>('/attendance/locations'), [])
   const b = monthBounds(month)
   const monthQ = useLoad(() => api.get<AttendanceDay[]>(`/attendance/me${qs({ start: b.start, end: b.end })}`), [month])
-  const gpsNote = useLocationSharing(settingsQ.data?.gps_tracking_enabled !== false && !!settingsQ.data)
+  // In the Android app, duty tracking (dutyTracking.ts) shares location during the shift instead.
+  const gpsNote = useLocationSharing(!dutyTrackingSupported() && settingsQ.data?.gps_tracking_enabled !== false && !!settingsQ.data)
 
   const reloadAll = () => { void todayQ.reload(); void yestQ.reload(); void monthQ.reload() }
   const sel = selected ? monthQ.data?.find((d) => d.date === selected) ?? null : null
@@ -96,18 +95,23 @@ function PunchCard({ today, loading, error, yesterday, settings, offices, tz, gp
   const [failure, setFailure] = useState<(TypedFailure & { geoWhy: string | null }) | null>(null)
   const [note, setNote] = useState('')
   const [mode, setMode] = useState<WorkMode>('office')
+  const [camera, setCamera] = useState(false)
+  const duty = useDutyStatus()
   const clock = useNow(tz)
   const enforcement = settings?.geofence_enforcement
   const manualOff = Boolean(settings && (!settings.manual_enabled || !settings.manual_mobile_enabled))
   const busy = phase !== null
-  const openNight = yesterday && yesterday.check_in_at && !yesterday.check_out_at ? yesterday : null
+  // Yesterday's open punch counts as a running night shift only while it is recent; older than
+  // 16h it is a forgotten punch-out (fixed by regularisation) and must not block today's punch in.
+  const openNight = yesterday && yesterday.check_in_at && !yesterday.check_out_at && !today?.check_in_at
+    && Date.now() - Date.parse(asUTC(yesterday.check_in_at)) < 16 * 3600_000 ? yesterday : null
   const canIn = !manualOff && !today?.check_in_at && !openNight
   const canOut = !manualOff && Boolean((today?.check_in_at && !today.check_out_at) || openNight)
   const active = (offices ?? []).filter((o) => o.is_active)
   const dayState: 'open' | 'out' | 'in' | 'idle' = openNight ? 'open' : today?.check_out_at ? 'out' : today?.check_in_at ? 'in' : 'idle'
   const stateLabel = { idle: 'Not checked in', in: 'Checked in', out: 'Checked out', open: 'Night shift open' }[dayState]
 
-  async function punch(kind: 'in' | 'out') {
+  async function punch(kind: 'in' | 'out', selfie: string | null = null) {
     setNotice(null); setFailure(null); setPhase({ kind, step: 'locating' })
     const a = await requestFix()
     setPhase({ kind, step: 'sending' })
@@ -115,14 +119,27 @@ function PunchCard({ today, loading, error, yesterday, settings, offices, tz, gp
       const result = await api.post<PunchResult>(`/attendance/punch/${kind}`, {
         lat: a.fix?.lat ?? null, lng: a.fix?.lng ?? null, accuracy_m: a.fix?.accuracy_m ?? null,
         source: 'mobile_web', note: note.trim() || null, work_mode: kind === 'in' ? mode : null,
+        ...(selfie ? { selfie } : {}),
       })
       setNotice({ kind, result, geoWhy: a.why }); setNote(''); setMode('office'); onPunched()
-    } catch (e) { setFailure({ ...typedError(e), geoWhy: a.why }) } finally { setPhase(null) }
+      void syncDutyTracking() // punch in starts duty tracking on the phone; punch out stops it
+    } catch (e) {
+      const failed = typedError(e)
+      // The branch wants a selfie: open the camera, then punch again with the photo.
+      if (kind === 'in' && failed.reason === 'selfie_required' && !selfie) setCamera(true)
+      else setFailure({ ...failed, geoWhy: a.why })
+    } finally { setPhase(null) }
   }
   const label = (kind: 'in' | 'out', idle: string) => (phase?.kind !== kind ? idle : phase.step === 'locating' ? 'Finding your location…' : 'Recording…')
 
   return (
     <div className="card at-hero">
+      {camera && (
+        <Selfie
+          onCancel={() => { setCamera(false); setFailure({ reason: 'selfie_required', message: 'A selfie is needed to punch in at your branch.', geoWhy: null }) }}
+          onDone={(shot) => { setCamera(false); void punch('in', shot) }}
+        />
+      )}
       <div className="at-bar">
         <span className={`at-state ${dayState}`}>{stateLabel}</span>
         <small className="muted grow">{clock.time} · {clock.date}</small>
@@ -131,44 +148,49 @@ function PunchCard({ today, loading, error, yesterday, settings, offices, tz, gp
       {loading ? <Spinner /> : error ? <ErrorBox text={error} retry={onRefresh} /> : (
         <>
           <div className="at-time">{today?.check_in_at ? clockTime(today.check_in_at, tz) : openNight ? clockTime(openNight.check_in_at, tz) : 'Not in yet'}</div>
-          <small className="muted">{openNight ? `Checked in on ${openNight.date} — a night shift still open. Punching out closes that day, not today.`
-            : today?.check_in_at ? `Checked in today${today.shift_name ? ` · ${today.shift_name} ${today.shift_start_time}–${today.shift_end_time}` : ''}`
-              : 'Punch in when you start. Your location is attached if the phone gives it, and the punch works either way.'}</small>
+          {(openNight || today?.check_in_at) && <small className="muted">{openNight ? `Checked in on ${openNight.date} — a night shift still open. Punching out closes that day, not today.`
+            : `Checked in today${today?.shift_name ? ` · ${today.shift_name} ${today.shift_start_time}–${today.shift_end_time}` : ''}`}</small>}
           {canIn && (
             <div className="at-modes" role="radiogroup" aria-label="Where are you working?">
               <b style={{ fontSize: 13 }}>Where are you working?</b>
               {MODES.map((m) => (
                 <button key={m.value} type="button" disabled={busy} className={`at-mode ${mode === m.value ? 'on' : ''}`} onClick={() => setMode(m.value)}>
-                  <b>{WORK_MODE_LABEL[m.value]}</b><small>{m.hint}</small>
+                  <b>{WORK_MODE_LABEL[m.value]}</b>
                 </button>
               ))}
             </div>
           )}
           <label className="ff"><span className="fl">Note (optional)</span>
             <input value={note} maxLength={500} disabled={busy} onChange={(e) => setNote(e.target.value)} placeholder="At the client's office today" />
-            <small>Attached to the punch. Cheaper for everyone than asking for a correction later.</small></label>
+            </label>
           <div className="two">
             <Btn kind="primary" disabled={busy || !canIn} onClick={() => void punch('in')}>{label('in', 'Punch in')}</Btn>
             <Btn kind="danger" disabled={busy || !canOut} onClick={() => void punch('out')}>{label('out', 'Punch out')}</Btn>
           </div>
+          {!openNight && !today?.check_in_at && yesterday?.check_in_at && !yesterday.check_out_at && <small className="muted">Punch-out missing for {yesterday.date}.</small>}
           {manualOff ? <small className="muted">Manual check-in and check-out is switched off for your company.</small>
             : !canIn && !canOut && <small className="muted">Today is closed. Nothing left to punch.</small>}
           {notice && <Verdict n={notice} tz={tz} />}
           {failure && <div className="err">{failure.message}{failure.geoWhy && failure.reason === 'location_required' && <small className="block">Your phone reported that {failure.geoWhy}.</small>}</div>}
+          {failure?.reason === 'selfie_required' && canIn && <Btn kind="primary" disabled={busy} onClick={() => { setFailure(null); setCamera(true) }}>Take selfie & punch in</Btn>}
           <div className="at-gl">
             <div><small>Status today</small>{today ? <StatusBadge status={today.status} /> : <b>No record yet</b>}</div>
-            <div><small>Shift</small><b>{today?.shift_name ?? 'Unassigned'}</b><small>{today?.shift_start_time ? `${today.shift_start_time} – ${today.shift_end_time}` : 'Nothing counts as late'}</small></div>
-            <div><small>Checked out</small><b>{clockTime(today?.check_out_at, tz)}</b>{today?.check_in_at && !today.check_out_at && <small>Pending exit punch</small>}</div>
-            <div><small>Worked</small><b>{hm(today?.worked_minutes ?? 0)}</b><small>Counted when you punch out</small></div>
+            <div><small>Shift</small><b>{today?.shift_name ?? 'Unassigned'}</b>{today?.shift_start_time && <small>{`${today.shift_start_time} – ${today.shift_end_time}`}</small>}</div>
+            <div><small>Checked out</small><b>{clockTime(today?.check_out_at, tz)}</b></div>
+            <div><small>Worked</small><b>{hm(today?.worked_minutes ?? 0)}</b></div>
           </div>
           {today && <DayFlags day={today} />}
           <div className="at-offices">
             {enforcement === 'required' && <p><b>This organisation requires a location to punch.</b> If it is blocked the punch is refused and you will need a regularisation — allow location access when asked.</p>}
-            {enforcement === 'off' && <p>Location checks are off here. Nothing is measured.</p>}
             {active.length > 0 ? <><b>Office locations:</b><div>{active.map((o) => <span key={o.id} className="at-chip">{o.name} · {o.radius_m} m</span>)}</div></>
               : enforcement !== 'off' && <p>No office locations are set up, so no punch can be verified against one.</p>}
             {gpsNote && <p>{gpsNote}</p>}
           </div>
+          {duty === 'blocked' && (
+            <div className="err">Location is off or not allowed.
+              <Btn kind="ghost" onClick={() => void openLocationSettings()}>Open settings</Btn>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -226,7 +248,7 @@ function Month({ month, setMonth, today, days, loading, error, reload, view, set
             <div className="at-kpi"><b>{hm(sum.worked)}</b><small>Worked</small></div>
             <div className="at-kpi"><b>{sum.late} / {sum.missing}</b><small>Late / no check-out</small></div>
           </div>
-          {days.length === 0 && <Empty text={`No attendance recorded in ${monthLabel(month)}. You can still open a past day to ask for a correction.`} />}
+          {days.length === 0 && <Empty text={`No attendance recorded in ${monthLabel(month)}.`} />}
           {view === 'calendar' ? (
             <>
               <div className="at-cal">

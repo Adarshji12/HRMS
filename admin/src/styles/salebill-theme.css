@@ -781,3 +781,15 @@
 .sb-classic.sprt .sb-grid td .ss-ph, .sb-classic.sprt .sb-grid td .ss-val { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 @media (max-width: 1100px) { .sb-classic.sprt .sof-panels { grid-template-areas: 'it pa' 'sum sum' !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; } }
 @media (max-width: 700px) { .sb-classic.sprt .sof-panels { grid-template-areas: 'it' 'pa' 'sum' !important; grid-template-columns: minmax(0, 1fr) !important; } }
+
+/* Purchase order — compact spacing */
+.sb.sb-classic.pof { padding: 0; gap: 0; }
+.sb-classic.pof .sb-head { padding: 10px 14px !important; gap: 8px 10px !important; }
+.sb-classic.pof .sb-head > .sb-f { min-height: 36px !important; height: 36px; }
+.sb-classic.pof .sb-head > .sb-f input, .sb-classic.pof .sb-head > .sb-f select { height: 34px !important; min-height: 0 !important; }
+.sb-classic.pof .sb-head .sb-f .ss-btn { min-height: 30px; }
+.sb-classic.pof .sb-head > .sb-f.sb-f-billno ~ .pof-more, .sb-classic.pof .pof-more { width: 28px; height: 28px; }
+.sb-classic.pof .sof-items > .pof-sec-head { padding: 7px 16px; }
+.sb-classic.pof .sb-grid th { height: 32px; }
+.sb-classic.pof .sof-panels { padding: 10px 14px !important; gap: 10px; }
+.sb-classic.pof .sof-panels .pof-sec { padding: 10px 14px; }

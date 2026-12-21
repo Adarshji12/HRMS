@@ -96,6 +96,7 @@ export function CustomerPick({ value, onPick }: { value: Customer | null; onPick
   const [rows, setRows] = useState<Customer[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
+    setErr(null)
     if (value || q.length < 2) { setRows(null); return }
     let live = true
     api.get<Customer[]>(`/crm/customers${qs({ q })}`).then((r) => live && setRows(r.slice(0, 15))).catch((e) => live && setErr(errText(e)))

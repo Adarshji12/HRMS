@@ -121,6 +121,10 @@ def list_categories(
 def create_category(
     payload: CategoryIn, staff: HelpdeskStaff, request: Request, db: DbSession
 ) -> CategoryOut:
+    # Only HR (an administrator) decides what is confidential: a manager could otherwise
+    # switch it off to read a grievance about themselves.
+    if not staff.role_enum.can_administer:
+        payload = payload.model_copy(update={"is_confidential": False})
     category = hd.create_category(db, staff.org_id, payload)
     audit(db, org_id=staff.org_id, actor=staff, action="helpdesk.category.created",
           request=request, target_type="helpdesk_category", target_id=str(category.id))
@@ -131,6 +135,7 @@ def create_category(
         description=category.description,
         default_assignee_role=category.default_assignee_role,
         is_active=category.is_active,
+        is_confidential=category.is_confidential,
     )
 
 
@@ -139,6 +144,8 @@ def update_category(
     category_id: uuid.UUID, payload: CategoryIn, staff: HelpdeskStaff, db: DbSession
 ) -> CategoryOut:
     category = hd.get_category(db, staff.org_id, category_id)
+    if not staff.role_enum.can_administer:
+        payload = payload.model_copy(update={"is_confidential": category.is_confidential})
     hd.update_category(db, category, payload)
     db.commit()
     return CategoryOut(
@@ -147,6 +154,7 @@ def update_category(
         description=category.description,
         default_assignee_role=category.default_assignee_role,
         is_active=category.is_active,
+        is_confidential=category.is_confidential,
     )
 
 

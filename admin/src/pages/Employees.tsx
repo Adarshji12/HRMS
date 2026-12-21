@@ -23,11 +23,11 @@ type EmployeeColumn = ColumnDef & {
   thClass?: string
 }
 const dash = <span className="muted-sm">—</span>
-/** The name opens the employee's profile (HR record). Only an owner or admin who may manage people
- *  can open someone else's profile, so anyone else keeps the account page the name opened before. */
+/** The name opens the employee's profile (HR record). Everyone may open their own; only an owner or
+ *  admin who may manage people can open someone else's, so anyone else keeps the account page. */
 function NameLink({ employee }: { employee: User }) {
   const { user } = useAuth()
-  const profile = canAdminister(user) && user?.can_manage_people !== false
+  const profile = employee.id === user?.id || (canAdminister(user) && user?.can_manage_people !== false)
   return (
     <Link className="row-link" to={profile ? `/people/${employee.id}` : `/employees/${employee.id}`} title={profile ? 'Open profile' : undefined}>
       {employee.full_name}

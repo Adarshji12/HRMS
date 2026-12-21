@@ -44,10 +44,10 @@ export default function Dashboard() {
             <Outcome label="Converted" value={d.converted_leads} total={d.total_leads} tone="good" />
             <Outcome label="Lost" value={d.lost_leads} total={d.total_leads} tone="bad" />
           </Panel>
-          <Panel title="Lead status funnel" note="Where the range's leads stand">
+          <Panel title="Lead status funnel">
             {d.funnel.length === 0 ? <Empty text="No stages configured yet." /> : <Bars rows={d.funnel.map((s) => ({ key: s.status_id ?? s.name, label: s.name, dot: s.colour, width: s.count > 0 ? Math.max(2, s.percent) : 0, value: fmt(s.count), note: `${s.percent}%` }))} />}
           </Panel>
-          <Panel title="Lead sources" note="Where the range's leads came from · conversion">
+          <Panel title="Lead sources">
             {d.sources.length === 0 ? <Empty text="No leads came in during this range." /> : (() => {
               const peak = Math.max(...d.sources.map((s) => s.count), 1)
               return <Bars rows={d.sources.map((s) => ({ key: s.name, label: s.name, width: s.count > 0 ? Math.max(2, (s.count / peak) * 100) : 0, value: fmt(s.count), note: `${s.conversion_rate}%` }))} />

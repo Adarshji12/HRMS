@@ -58,7 +58,7 @@ export default function ApplyLeave({ user, onDone }: { user: User; onDone: () =>
 
   const blocked = noBalance || noWorkingDays
   return (
-    <FormScreen title="Apply for leave" sub="Goes to the reporting manager first, then HR" submitLabel="Apply" onSubmit={submit} onDone={onDone}>
+    <FormScreen title="Apply for leave" submitLabel="Apply" onSubmit={submit} onDone={onDone}>
       <FormGroup title="Who, and what kind">
         {peopleOpts.length > 1
           ? <SelectField label="Employee" required value={who} onChange={(v) => setWho(v || user.id)} options={peopleOpts} placeholder="Select employee" />
@@ -86,10 +86,10 @@ export default function ApplyLeave({ user, onDone }: { user: User; onDone: () =>
         </div>
       </FormGroup>
       <FormGroup title="Why">
-        <TextField label="Reason" required value={reason} onChange={setReason} placeholder="Family function out of town" hint="This is what the approver reads" />
+        <TextField label="Reason" required value={reason} onChange={setReason} placeholder="Family function out of town" />
         <TextField label="Contact while away" value={contact} inputMode="numeric" maxLength={10} placeholder="10-digit mobile number"
           onChange={(v) => setContact(v.replace(/\D/g, '').slice(0, 10))}
-          error={contactBad ? 'Enter all 10 digits, or leave it empty.' : null} hint="Optional — somebody always asks" />
+          error={contactBad ? 'Enter all 10 digits, or leave it empty.' : null} />
       </FormGroup>
     </FormScreen>
   )

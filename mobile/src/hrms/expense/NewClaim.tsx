@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api } from '../../api'
+import { notifyApprovalsChanged } from '../../approvals/events'
 import { Btn, FormGroup, FormScreen, SelectField, TextArea, TextField, need } from '../../kit'
 import { money, useLoad } from '../../ui'
 import { isoToday, type ClaimDetail } from './common'
@@ -18,23 +19,30 @@ export default function NewClaim({ onDone }: { onDone: () => void }) {
   const projects = useLoad(() => api.get<Project[]>('/projects').catch(() => [] as Project[]), [])
   const filled = rows.filter(rowFilled)
   const total = filled.reduce((n, r) => n + rowAmounts(r).grand, 0)
+  // What a failed attempt already created, so Save again only does the remaining steps.
+  const made = useRef<{ id: string; lines: number } | null>(null)
   const setRow = (i: number, p: Partial<JRow>) => setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...p } : r)))
   return (
     <FormScreen title="New claim" submitLabel={type === 'conveyance' ? 'Create & submit' : 'Create draft'} onDone={onDone} onSubmit={async () => {
       const finalTitle = title.trim() || (type === 'conveyance' ? `Local conveyance - ${month}` : '')
       need(finalTitle, 'Give the claim a name')
       if (type === 'conveyance') { need(filled.length > 0, 'Add at least one journey'); need(!filled.some(rowBad), 'Every journey needs a from, a to and an amount.') }
-      const claim = await api.post<ClaimDetail>('/expenses', {
-        title: finalTitle, note: note.trim() || null, project_id: project || null, claim_type: type,
-        employee_grade: grade.trim() || null, work_location: loc.trim() || null, project_label: plabel.trim() || null,
-      })
-      if (type !== 'conveyance') return
-      for (let i = 0; i < filled.length; i++) {
-        try { await api.post(`/expenses/${claim.id}/lines`, journeyPayload(filled[i])) }
-        catch (e) { throw new Error(`The claim was created as a draft, but journey ${i + 1} could not be added: ${e instanceof Error ? e.message : 'failed'}`) }
+      if (!made.current) {
+        const claim = await api.post<ClaimDetail>('/expenses', {
+          title: finalTitle, note: note.trim() || null, project_id: project || null, claim_type: type,
+          employee_grade: grade.trim() || null, work_location: loc.trim() || null, project_label: plabel.trim() || null,
+        })
+        made.current = { id: claim.id, lines: 0 }
       }
-      try { await api.post(`/expenses/${claim.id}/submit`) }
-      catch (e) { throw new Error(`The claim was created but could not be submitted for approval: ${e instanceof Error ? e.message : 'failed'}`) }
+      const m = made.current
+      if (type !== 'conveyance') return
+      const fail = (msg: string) => { onDone(); return new Error(msg) }
+      for (let i = m.lines; i < filled.length; i++) {
+        try { await api.post(`/expenses/${m.id}/lines`, journeyPayload(filled[i])); m.lines = i + 1 }
+        catch (e) { throw fail(`The claim was created as a draft, but journey ${i + 1} could not be added: ${e instanceof Error ? e.message : 'failed'}`) }
+      }
+      try { await api.post(`/expenses/${m.id}/submit`); notifyApprovalsChanged() }
+      catch (e) { throw fail(`The claim was created but could not be submitted for approval: ${e instanceof Error ? e.message : 'failed'}`) }
     }}>
       <FormGroup title="Claim">
         <SelectField label="Claim type" required value={type} onChange={(v) => setType(v as 'conveyance' | 'general')} placeholder="Type" options={[{ value: 'conveyance', label: 'Local conveyance (journeys)' }, { value: 'general', label: 'General expense (categories & receipts)' }]} />
@@ -43,7 +51,7 @@ export default function NewClaim({ onDone }: { onDone: () => void }) {
         <TextArea label="Note" value={note} onChange={setNote} />
         {type === 'conveyance' && (
           <>
-            <TextField label="Grade" value={grade} onChange={setGrade} hint="Defaults from your profile" />
+            <TextField label="Grade" value={grade} onChange={setGrade} />
             <TextField label="Work location" value={loc} onChange={setLoc} />
             <TextField label="Project (free text)" value={plabel} onChange={setPlabel} />
           </>
@@ -60,7 +68,7 @@ export default function NewClaim({ onDone }: { onDone: () => void }) {
           <Btn onClick={() => setRows((rs) => [...rs, blankRow(rs[rs.length - 1]?.spent_on ?? today, rs[rs.length - 1]?.mode)])}>+ Add journey</Btn>
           <p><b>Total claim {money(total)}</b></p>
         </>
-      ) : <small className="muted">After creating the draft, open it to add lines (category, amount, receipt) and submit.</small>}
+      ) : null}
     </FormScreen>
   )
 }

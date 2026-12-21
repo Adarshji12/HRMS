@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.models import User
 from app.models.erp import ErpSpareReturn
 from app.schemas import erp as S
-from app.services.erp.common import get_owned, record_audit, require, row_dict
+from app.services.erp.common import get_owned, record_audit, require_menu_or, row_dict
 
 
 def _since(day: date | None, today: date) -> int | None:
@@ -46,7 +46,7 @@ def list_spare_returns(db: Session, viewer: User) -> list[dict]:
 def save_spare_return(
     db: Session, viewer: User, payload: S.SpareReturnIn, row_id: uuid.UUID | None = None, request: Request | None = None,
 ) -> dict:
-    require(viewer, "can_manage_erp_masters")
+    require_menu_or(viewer, "can_manage_erp_masters")
     row = (get_owned(db, ErpSpareReturn, viewer.org_id, row_id, "spare return")
            if row_id else ErpSpareReturn(org_id=viewer.org_id, created_by=viewer.id))
     for field, value in payload.model_dump().items():
@@ -61,7 +61,7 @@ def save_spare_return(
 
 
 def delete_spare_return(db: Session, viewer: User, row_id: uuid.UUID, request: Request | None = None) -> None:
-    require(viewer, "can_manage_erp_masters")
+    require_menu_or(viewer, "can_manage_erp_masters")
     row = get_owned(db, ErpSpareReturn, viewer.org_id, row_id, "spare return")
     record_audit(db, viewer, "spare_return.deleted", row, request=request,
                  detail={"spare_name": row.spare_name, "serial_number": row.serial_number})

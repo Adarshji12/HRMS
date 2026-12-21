@@ -171,6 +171,8 @@ export interface SpareDispatch {
   dispatch_date: string | null
   delivery_date: string | null
   delivery_status: 'in_transit' | 'delivered' | 'returned' | null
+  /** A Return Detail entry names this dispatch's RMA No or Incident ID; worked out by the server. */
+  returned?: boolean
   /** Days since dispatch while the spare is not returned; worked out by the server. */
   ageing_days: number | null
 }

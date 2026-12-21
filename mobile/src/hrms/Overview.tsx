@@ -20,7 +20,7 @@ export default function Overview({ user }: { user: User }) {
   const [tab, setTab] = useState<'home' | 'workforce'>('home')
   return (
     <>
-      <Bar title="Overview" sub="Your day, leave and the company at a glance" />
+      <Bar title="Overview" />
       {team && <Tabs tabs={[{ value: 'home', label: 'Home' }, { value: 'workforce', label: 'Workforce leave' }]} value={tab} onChange={setTab} />}
       <main className="list">
         {tab === 'home' || !team ? <Home user={user} team={team} admin={isAdmin(user)} /> : <Workforce selfId={user.id} />}

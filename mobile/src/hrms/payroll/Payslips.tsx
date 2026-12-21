@@ -65,7 +65,7 @@ export default function Payslips() {
   const { push } = useNav()
   const q = useLoad(() => api.get<Payslip[]>('/payruns/payslips/mine'), [])
   return (
-    <Async q={q} empty="No payslips yet. Every month that has been signed off appears here.">{(rows) => (
+    <Async q={q} empty="No payslips yet.">{(rows) => (
       <>{rows.map((s) => (
         <RecordCard key={s.id} title={s.period_label ?? 'Payslip'} badge={<b>{money(s.net, s.currency)}</b>}
           lines={[`Gross ${money(s.gross, s.currency)} · Deductions ${money(s.total_deductions, s.currency)}`, `${s.payable_days}/${s.month_days} days paid${s.lop_milli_days > 0 ? ` · ${(s.lop_milli_days / 1000).toFixed(1)}d LOP` : ''}`]}

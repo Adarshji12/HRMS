@@ -394,17 +394,15 @@ function PersonHistory({
   }, [data])
 
   return (
-    <div>
-      <button className="ts-back" onClick={onBack}>
-        ← Back to the muster
-      </button>
-
-      <div className="page-head" style={{ marginBottom: 14 }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 650 }}>{name}</h2>
-          <p className="page-sub">
-            {start} → {end} · stored records only
-          </p>
+    <div className="tap">
+      <div className="tap-head">
+        <button className="btn btn-sm" onClick={onBack} aria-label="Back to the muster" title="Back to the muster">
+          ←
+        </button>
+        <span className="tap-avatar" aria-hidden>{name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
+        <div className="tap-who">
+          <h2>{name}</h2>
+          <span>{shortDay(start)} – {shortDay(end)}</span>
         </div>
       </div>
 
@@ -413,7 +411,7 @@ function PersonHistory({
 
       {data && (
         <div className={refetching ? 'refetching' : undefined}>
-          <div className="grid grid-tiles ms-tiles" style={{ marginBottom: 12 }}>
+          <div className="grid grid-tiles ms-tiles tap-tiles">
             <StatTile label="Present" value={String(totals.present)} accent="var(--status-good)" />
             <StatTile label="Worked" value={hm(totals.worked)} />
             <StatTile
@@ -515,3 +513,6 @@ function PersonHistory({
     </div>
   )
 }
+
+const shortDay = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })

@@ -1,0 +1,23 @@
+.rv-goals { display: flex; flex-direction: column; gap: 10px; margin: 0 16px 12px; }
+.rv-h { margin: 4px 16px 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.rv-err { margin: 0 16px 12px; }
+.rv-goal { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.rv-goal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.rv-goal-title { font-weight: 700; color: var(--ink); word-break: break-word; }
+.rv-goal-desc { color: var(--muted); font-size: 13px; margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; }
+.rv-weight { flex: none; font-weight: 700; font-size: 13px; color: var(--action); background: var(--surface2); border-radius: 999px; padding: 3px 10px; }
+.rv-scale { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rv-point { min-width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 700; font-size: 15px; }
+.rv-point.on { background: var(--action); border-color: var(--action); color: var(--action-on, #fff); }
+.rv-point:disabled { opacity: .6; }
+.rv-point.on:disabled { opacity: 1; }
+.rv-scale-label { font-size: 13px; color: var(--muted); margin-left: 4px; }
+.rv-text { width: 100%; box-sizing: border-box; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; color: var(--ink); background: var(--card); resize: vertical; }
+.rv-text:disabled { background: var(--surface2); }
+.rv-field { display: flex; flex-direction: column; gap: 6px; }
+.rv-field > span { font-size: 13px; font-weight: 600; color: var(--muted); }
+.rv-mgr { border-top: 1px dashed var(--line); padding-top: 8px; font-size: 13px; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+.rv-final { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.rv-final b { font-size: 32px; color: var(--action); }
+.rv-final span { color: var(--muted); }
+.rv-note { white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; }

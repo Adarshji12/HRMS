@@ -21,12 +21,12 @@ export default function Crm() {
   const n = (v: number | undefined) => (v === undefined ? '—' : String(v))
   return (
     <>
-      <Bar title="CRM" sub="Leads, follow-ups, visits & customers" />
+      <Bar title="CRM" />
       <main className="list">
         <div className="card status">
           <div className="status-top">
             <span className="status-ic"><Icon name="crm" size={26} /></span>
-            <div className="grow"><b>Your pipeline</b><small className="block">Today at a glance</small></div>
+            <div className="grow"><b>Your pipeline</b></div>
             {overdue > 0 && <span className="pill pending">{overdue} overdue</span>}
           </div>
           <div className="status-grid">
@@ -36,15 +36,14 @@ export default function Crm() {
           </div>
         </div>
         <Tiles items={[
-          { label: 'Lead Dashboard', sub: 'Pipeline & trends', icon: 'target', tone: 'cyan', onClick: () => push(<Dashboard />) },
-          { label: 'My Leads', sub: 'Track and convert', icon: 'crm', tone: 'navy', onClick: () => push(<Leads />) },
-          { label: 'My Follow-ups', sub: 'Calls due & overdue', icon: 'followup', tone: 'cyan', onClick: () => push(<FollowUps />) },
-          { label: 'My Visit', sub: 'Field visits', icon: 'pin', tone: 'teal', onClick: () => push(<Visits />) },
-          { label: 'My Support Desk', sub: 'Calls & tickets', icon: 'support', tone: 'navy', onClick: () => push(<Support />) },
-          { label: 'My Customers', sub: 'Accounts & plans', icon: 'building', tone: 'teal', onClick: () => push(<Customers />) },
-          { label: 'Quotation', sub: 'Quotes & costsheets', icon: 'quote', tone: 'cyan', onClick: () => push(<Quotations />) },
+          { label: 'Lead Dashboard', icon: 'target', tone: 'cyan', onClick: () => push(<Dashboard />) },
+          { label: 'My Leads', icon: 'crm', tone: 'navy', onClick: () => push(<Leads />) },
+          { label: 'My Follow-ups', icon: 'followup', tone: 'cyan', onClick: () => push(<FollowUps />) },
+          { label: 'My Visit', icon: 'pin', tone: 'teal', onClick: () => push(<Visits />) },
+          { label: 'My Support Desk', icon: 'support', tone: 'navy', onClick: () => push(<Support />) },
+          { label: 'My Customers', icon: 'building', tone: 'teal', onClick: () => push(<Customers />) },
+          { label: 'Quotation', icon: 'quote', tone: 'cyan', onClick: () => push(<Quotations />) },
         ]} />
-        <p className="foot">CRM settings are managed on the web.</p>
       </main>
     </>
   )

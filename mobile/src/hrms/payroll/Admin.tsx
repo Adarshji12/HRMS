@@ -53,7 +53,6 @@ function RunScreen({ id }: { id: string }) {
             lines={[p.employee_code, `Gross ${money(p.gross, c)}${p.gross !== p.full_gross ? ` of ${money(p.full_gross, c)}` : ''} · Deductions ${money(p.total_deductions, c)}`, `${p.payable_days}/${p.month_days} days${p.lop_milli_days > 0 ? ` · ${(p.lop_milli_days / 1000).toFixed(1)}d LOP` : ''}${p.document_id ? ' · Filed' : ''}`]}
             onClick={() => push(<PayslipScreen id={p.id} />)} />
         ))}
-        <p className="pr-note">Computing, approving and paying a run is done on the web console.</p>
       </div>
     </>
   )
@@ -81,9 +80,10 @@ function Overview() {
   const checks = useLoad(() => (cur ? api.get<Check[]>(`/payruns/${cur.id}/readiness`).catch(() => [] as Check[]) : Promise.resolve([] as Check[])), [cur?.id])
   const fy = (r: Run) => (r.period_month >= 4 ? r.period_year : r.period_year - 1)
   const thisFy = list.filter((r) => fy(r) === currentFy())
+  const paidFy = thisFy.filter((r) => r.status === 'paid')
   if (runs.loading && !runs.data) return <Spinner />
   if (runs.error) return <ErrorBox text={runs.error} retry={runs.reload} />
-  if (!cur) return <p className="pr-note">No pay run yet. Payroll starts by opening a month on the web console.</p>
+  if (!cur) return <p className="pr-note">No pay run yet.</p>
   const employer = (detail.data?.payslips ?? []).reduce((s, p) => s + (p.employer_contributions ?? 0), 0)
   const stat: Record<string, number> = {}
   for (const p of detail.data?.payslips ?? []) for (const l of p.lines) if (l.kind === 'deduction' && ['pf', 'esi', 'professional_tax', 'lwf', 'tds', 'loan'].includes(l.source)) stat[l.source] = (stat[l.source] ?? 0) + l.amount
@@ -100,7 +100,7 @@ function Overview() {
         <KV label="Pay date" value={cur.pay_date ? fmtDate(cur.pay_date) : null} />
         <Btn onClick={() => push(<RunScreen id={cur.id} />)}>Open this run</Btn>
       </Section>
-      <Tiles2 items={[{ label: `Net paid ${fyLabel(currentFy())}`, value: money(thisFy.reduce((s, r) => s + r.total_net, 0)), meta: `${thisFy.length} runs` }, { label: 'Gross this FY', value: money(thisFy.reduce((s, r) => s + r.total_gross, 0)) }]} />
+      <Tiles2 items={[{ label: `Net paid ${fyLabel(currentFy())}`, value: money(paidFy.reduce((s, r) => s + r.total_net, 0)), meta: `${paidFy.length} runs` }, { label: 'Gross this FY', value: money(thisFy.reduce((s, r) => s + r.total_gross, 0)) }]} />
       {Object.keys(stat).length > 0 && <Section title="Deductions this month by source">{Object.entries(stat).map(([k, v]) => <Line key={k} name={label(k)} amount={v} />)}</Section>}
       {(blocking.length > 0 || warnings.length > 0) && (
         <Section title="Needs attention">{[...blocking, ...warnings].map((k) => <div className="pr-line" key={k.key}><div><span>{k.title}</span><small>{k.detail}</small></div><Badge tone={k.severity === 'blocking' ? 'bad' : 'warn'}>{k.count}</Badge></div>)}</Section>

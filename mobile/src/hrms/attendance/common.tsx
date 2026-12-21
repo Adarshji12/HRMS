@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, ApiError, type User } from '../../api'
+import { notifyApprovalsChanged } from '../../approvals/events'
 import { Badge, Btn, KV, Section, type Tone } from '../../kit'
 import { Sheet } from '../../ui'
 import './attendance.css'
@@ -227,13 +228,12 @@ export function DayDetailBody({ day, tz, children }: { day: AttendanceDay; tz: s
 /* ------------------------------------------------- regularization pieces */
 export function Outcome({ row, tz, supersededBy }: { row: RegRequest; tz: string | undefined; supersededBy?: RegRequest }) {
   const who = <small className="block muted">{row.reviewer_name ? `${row.reviewer_name} · ` : ''}{dateTimeText(row.reviewed_at, tz)}{!row.reviewer_name && row.reviewed_at ? ' (reviewer no longer on the system)' : ''}</small>
-  if (row.status === 'pending') return <small className="block muted">Nothing has changed yet. Filed {since(row.created_at)} · {dateTimeText(row.created_at, tz)}</small>
-  if (row.status === 'rejected') return <div className="at-out"><b>Nothing was changed.</b> The record stands as it was.{row.review_note && <div className="at-quote">“{row.review_note}”</div>}{who}<small className="block muted">You can file a corrected request for the same day.</small></div>
+  if (row.status === 'pending') return <small className="block muted">Filed {since(row.created_at)} · {dateTimeText(row.created_at, tz)}</small>
+  if (row.status === 'rejected') return <div className="at-out"><b>Nothing was changed.</b>{row.review_note && <div className="at-quote">“{row.review_note}”</div>}{who}</div>
   return (
     <div className="at-out"><b>Written to the record as {askedLabel(row, tz)}.</b>
       {row.review_note && <div className="at-quote">“{row.review_note}”</div>}{who}
-      {supersededBy ? <small className="block muted">Replaced by a later correction approved {dateTimeText(supersededBy.reviewed_at, tz)}; the record now reads {askedLabel(supersededBy, tz)}.</small>
-        : <small className="block muted">The corrected punch carries no location evidence, and the nightly job will not touch this day again.</small>}
+      {supersededBy && <small className="block muted">Replaced by a later correction approved {dateTimeText(supersededBy.reviewed_at, tz)}; the record now reads {askedLabel(supersededBy, tz)}.</small>}
     </div>
   )
 }
@@ -276,6 +276,7 @@ export function RegularizationForm({ date, day, tz, onBehalf, onFiled }: { date:
     setBusy(true); setFail(null)
     try {
       await api.post(onBehalf ? `/regularization/on-behalf/${onBehalf.userId}` : '/regularization', { date, requested_check_in: s, requested_check_out: e, reason: d.reason.trim() })
+      notifyApprovalsChanged()
       setD(firstDraft(day, tz)); onFiled()
     } catch (err) { setFail(typedError(err)) } finally { setBusy(false) }
   }
@@ -283,18 +284,17 @@ export function RegularizationForm({ date, day, tz, onBehalf, onFiled }: { date:
     <div className="at-form">
       <label className="check"><input type="checkbox" checked={d.wantIn} disabled={busy} onChange={(x) => set('wantIn', x.target.checked)} /> Correct the check-in</label>
       <input type="time" value={d.inTime} disabled={busy || !d.wantIn} onChange={(x) => set('inTime', x.target.value)} />
-      <small className="muted">{day?.check_in_at ? `Currently ${zonedHHMM(day.check_in_at, tz)}. Leave unticked if it is right — approval overwrites whatever it touches.` : 'No check-in was ever recorded for this day.'}</small>
+      <small className="muted">{day?.check_in_at ? `Currently ${zonedHHMM(day.check_in_at, tz)}.` : 'No check-in was ever recorded for this day.'}</small>
       <label className="check"><input type="checkbox" checked={d.wantOut} disabled={busy} onChange={(x) => set('wantOut', x.target.checked)} /> Correct the check-out</label>
       <input type="time" value={d.outTime} disabled={busy || !d.wantOut} onChange={(x) => set('outTime', x.target.value)} />
       <label className="check"><input type="checkbox" checked={d.outNextDay} disabled={busy || !d.wantOut} onChange={(x) => set('outNextDay', x.target.checked)} /> …the next morning (night shift)</label>
-      <small className="muted">{day?.check_out_at ? `Currently ${zonedHHMM(day.check_out_at, tz)}.` : 'No check-out was recorded, so this day never closed.'}</small>
+      <small className="muted">{day?.check_out_at ? `Currently ${zonedHHMM(day.check_out_at, tz)}.` : 'No check-out was recorded.'}</small>
       <textarea rows={3} maxLength={2000} value={d.reason} disabled={busy} onChange={(x) => set('reason', x.target.value)}
         placeholder={onBehalf ? 'Laptop was with IT all morning; confirmed with the site register.' : 'Was at the client site from 08:30 and could not reach the punch screen.'} />
       <div className="at-preview">Asking for <b>{s || e ? previewLabel(s, e, date, tz) : '—'}</b> on {longDate(date)}{span !== null && span > 0 ? ` · ${hm(span)} worked` : ''}{tz ? ` · times are ${tz}` : ''}</div>
       {problems.length > 0 && <ul className="at-problems">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-      {fail && <div className="err">{fail.message}{fail.reason === 'pending_request_exists' && ' Only a pending request blocks a new one.'}</div>}
+      {fail && <div className="err">{fail.message}</div>}
       <Btn kind="primary" busy={busy} disabled={problems.length > 0} onClick={() => void submit()}>{onBehalf ? `File for ${onBehalf.name}` : 'Ask for this correction'}</Btn>
-      {onBehalf && <small className="muted">Recorded as filed by you on {onBehalf.name}’s behalf.</small>}
     </div>
   )
 }
@@ -322,7 +322,7 @@ export function DaySheet({ date, day, tz, onClose, requests, onFiled, onBehalf, 
     <Sheet title={`${name ? name + ' · ' : ''}${longDate(date)}`} onClose={onClose}>
       <div className="at-sheetbody">
         {day ? <DayDetailBody day={day} tz={tz}>{reg}</DayDetailBody>
-          : <><small className="muted block">Nothing is recorded for this day — no punch, and the nightly job has not classified it yet. An approved correction creates the record from scratch.</small>{reg}</>}
+          : <><small className="muted block">Nothing is recorded for this day.</small>{reg}</>}
       </div>
     </Sheet>
   )

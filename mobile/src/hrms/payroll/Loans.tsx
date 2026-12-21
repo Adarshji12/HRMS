@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from '../../api'
+import { notifyApprovalsChanged } from '../../approvals/events'
 import { Badge, Bar, Btn, Chips, Confirm, Fab, FormScreen, KV, RecordCard, Section, SelectField, TextArea, TextField, need, useToast, type Tone } from '../../kit'
 import { useNav } from '../../nav'
 import { Sheet, Spinner, ErrorBox, fmtDate, money, useLoad } from '../../ui'
@@ -25,9 +26,10 @@ function RequestForm({ onDone }: { onDone: () => void }) {
   const [amount, setAmount] = useState(''); const [months, setMonths] = useState('6'); const [purpose, setPurpose] = useState('')
   const paise = toPaise(amount); const n = Number(months)
   return (
-    <FormScreen title="Request an advance" sub="An administrator sanctions the amount and the term; it is deducted from payroll." submitLabel="Request" onDone={onDone} onSubmit={async () => {
+    <FormScreen title="Request an advance" submitLabel="Request" onDone={onDone} onSubmit={async () => {
       need(paise && paise > 0, 'Enter the amount'); need(n > 0 && n <= 120 && Number.isInteger(n), 'Months must be between 1 and 120')
       await api.post('/loans', { loan_type: type, principal: paise, instalment_count: n, purpose: purpose.trim() || null })
+      notifyApprovalsChanged()
     }}>
       <SelectField label="Type" required value={type} onChange={setType} options={TYPES.map((t) => ({ value: t, label: label(t) }))} />
       <TextField label="Amount (₹)" required value={amount} onChange={setAmount} inputMode="decimal" />
@@ -71,7 +73,7 @@ export function LoanScreen({ id, onChanged }: { id: string; onChanged: () => voi
   const l = q.data; const c = l.currency
   async function act(fn: () => Promise<unknown>, ok: string) {
     setBusy(true); setErr(null)
-    try { await fn(); setNote(''); setRef(''); toast(ok); await q.reload(); onChanged() } catch (e) { setErr(e instanceof Error ? e.message : 'Failed') } finally { setBusy(false) }
+    try { await fn(); notifyApprovalsChanged(); setNote(''); setRef(''); toast(ok); await q.reload(); onChanged() } catch (e) { setErr(e instanceof Error ? e.message : 'Failed') } finally { setBusy(false) }
   }
   const live = l.status === 'active' || l.status === 'closed'
   return (
@@ -167,7 +169,7 @@ function LoanCards({ rows, showOwner, onChanged }: { rows: Loan[]; showOwner?: b
 
 interface Ded { instalment_id: string; user_name: string | null; loan_type: string; sequence: number; instalment_count: number; amount: number }
 function Deductions() {
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const [month, setMonth] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` })
   const q = useLoad(() => api.get<Ded[]>(`/loans/deductions?month=${month}-01`), [month])
   return (
     <>
@@ -187,7 +189,7 @@ export default function Loans({ user }: { user: PUser }) {
   const [view, setView] = useState<'mine' | 'all' | 'ded'>('mine')
   const [status, setStatus] = useState('')
   const mine = useLoad(() => api.get<Loan[]>('/loans?mine=true'), [])
-  const sum = useLoad(() => api.get<Summary>('/loans/summary'), [])
+  const sum = useLoad(() => api.get<Summary>(view === 'mine' ? `/loans/summary?user_id=${user.id}` : '/loans/summary'), [view, user.id])
   const all = useLoad(() => (manage && view === 'all' ? api.get<Loan[]>('/loans') : Promise.resolve([] as Loan[])), [manage, view])
   const reload = () => { void mine.reload(); void sum.reload(); void all.reload() }
   const s = sum.data

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api, fetchBlobUrl } from '../../api'
+import { notifyApprovalsChanged } from '../../approvals/events'
 import { ActionBar, Bar, Btn, Confirm, FormScreen, KV, Section, TextArea, TextField, need, useToast } from '../../kit'
 import { useNav } from '../../nav'
 import { ErrorBox, Sheet, Spinner, fmtDate, fmtDateTime, money, useLoad } from '../../ui'
 import { HtmlView } from '../payroll/common'
 import { StatusBadge, type ClaimDetail, type Line } from './common'
 import { GeneralLineForm, JourneyForm } from './LineForm'
+import { saveUrl } from '../../files'
 
 interface Project { id: string; name: string }
 
@@ -32,13 +34,13 @@ export function Receipt({ line, onClose }: { line: Line; onClose: () => void }) 
     fetchBlobUrl(`/expenses/lines/${line.id}/receipt`).then(async (u) => {
       const t = (await (await fetch(u)).blob()).type
       if (t.startsWith('image/')) setSrc(u)
-      else { const a = document.createElement('a'); a.href = u; a.download = line.receipt_name || 'receipt'; a.click(); onClose() }
+      else { await saveUrl(u, line.receipt_name || 'receipt'); onClose() }
     }).catch((e) => setErr(e instanceof Error ? e.message : 'Could not open the receipt'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [line.id])
   return (
     <Sheet title={line.receipt_name || 'Receipt'} onClose={onClose}>
-      {err ? <div className="err">{err}</div> : !src ? <Spinner /> : (<><img className="ex-recv" src={src} alt="Receipt" /><a className="btn" href={src} download={line.receipt_name || 'receipt'}>Download</a></>)}
+      {err ? <div className="err">{err}</div> : !src ? <Spinner /> : (<><img className="ex-recv" src={src} alt="Receipt" /><button type="button" className="btn" onClick={() => void saveUrl(src, line.receipt_name || 'receipt').catch((e) => setErr(e instanceof Error ? e.message : 'Could not save'))}>Download</button></>)}
     </Sheet>
   )
 }
@@ -56,7 +58,7 @@ export default function ClaimScreen({ id, onChanged }: { id: string; onChanged: 
   const refresh = () => { void q.reload(); onChanged() }
   async function act(fn: () => Promise<unknown>, ok?: string, leave?: boolean) {
     setBusy(true); setErr(null)
-    try { await fn(); if (ok) toast(ok); refresh(); if (leave) pop() } catch (e) { setErr(e instanceof Error ? e.message : 'Failed') } finally { setBusy(false) }
+    try { await fn(); notifyApprovalsChanged(); if (ok) toast(ok); refresh(); if (leave) pop() } catch (e) { setErr(e instanceof Error ? e.message : 'Failed') } finally { setBusy(false) }
   }
   function upload(line: Line, file: File | undefined) {
     if (!file) return

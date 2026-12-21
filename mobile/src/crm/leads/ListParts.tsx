@@ -88,16 +88,18 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone: 
     setBusy(true); setErr(null)
     try {
       const res = await leadCalls.importLeads({ rows: mapped, owner_id: owner || null })
-      if (res.errors.length) { setProblems(res.errors); setBusy(false); return }
       toast(`${res.created} lead${res.created === 1 ? '' : 's'} imported, ${res.skipped} skipped as duplicates.`)
-      onDone(); onClose()
+      onDone()
+      // Imported rows are committed: drop the file so the same rows are not sent again.
+      setRows([]); setFileName('')
+      if (res.errors.length) { setProblems(res.errors); setBusy(false); return }
+      onClose()
     } catch (e) { setErr(crmError(e)); setBusy(false) }
   }
   return (
     <Sheet title="Import leads" onClose={onClose}>
-      <small className="muted">A CSV with a header row (Name, Mobile required; Company, Email, Source, Status, Industry, Item, Value, Lead Owner, City, State, Pincode, Address, Notes, Follow-up Date, Follow-up Type optional). Mobile numbers must be 10 digits; a mobile that is already a lead is skipped.</small>
       <label className="ff"><span className="fl">File</span>
-        <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f) }} />
+        <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
       </label>
       <OwnerField label="Assign every imported lead to" value={owner} onChange={setOwner} placeholder="As the file says, else the assignment rule" />
       {err && <div className="err">{err}</div>}

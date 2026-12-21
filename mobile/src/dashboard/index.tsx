@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { api, openFull, qs, type User } from '../api'
+import { api, qs, type User } from '../api'
 import { Bar, IconBtn } from '../kit'
 import { useNav } from '../nav'
 import { Icon } from '../Icons'
@@ -10,18 +10,11 @@ import { Bars } from '../crm/dashboard/parts'
 import '../crm/dashboard.css'
 import './dashboard.css'
 
-/** Company Overview — the desktop's main Dashboard: a headline strip, then HR, desk monitor, CRM and ERP bands. */
+/** Company Overview — the desktop's main Dashboard: a headline strip, then HR, desk monitor and CRM bands. ERP is web-only and is not shown on mobile. */
 
 type Tone = 'brand' | 'good' | 'warn' | 'bad' | 'idle'
 const soft = <T,>(run: () => Promise<T>) => run().catch(() => null)
 const fmt = (n: number | string | null | undefined) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-IN'))
-const inr = (v: number | string | null | undefined) => {
-  const n = Number(v ?? 0)
-  if (!Number.isFinite(n)) return '₹0'
-  if (Math.abs(n) >= 1e7) return `₹${(n / 1e7).toFixed(1)}Cr`
-  if (Math.abs(n) >= 1e5) return `₹${(n / 1e5).toFixed(1)}L`
-  return `₹${Math.round(n).toLocaleString('en-IN')}`
-}
 const hours = (s: number) => `${(s / 3600).toFixed(s >= 36000 ? 0 : 1)}h`
 const owed = (v: number | string | null | undefined, tone: Tone): Tone => (Number(v ?? 0) > 0 ? tone : 'idle')
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -32,8 +25,6 @@ interface DayRow { status: string; is_late: boolean }
 interface Counts { leave: number; regularization: number; total: number }
 interface Monitor { online_count: number; offline_count: number; working_count: number; employee_count: number; totals: { tracked_s: number; active_s: number; productivity_pct: number; efficiency_pct: number } }
 interface Leads { total_leads: number; total_leads_all_time: number; new_leads: number; todays_leads: number; conversion_rate: number; converted_leads: number; lost_leads: number; follow_ups_due_today: number; overdue_follow_ups: number; funnel: { status_id: string | null; name: string; colour: string; count: number }[] }
-type Num = Record<string, number | string>
-interface Erp { procurement: Num; inventory: Num & { low_stock_items: { id: string; code: string; name: string; available: string; reorder_level: string }[] }; sales: Num; billing: Num }
 
 function Kpi({ label, value, hint, tone, icon }: { label: string; value: ReactNode; hint: string; tone: Tone; icon: string }) {
   return (
@@ -44,13 +35,13 @@ function Kpi({ label, value, hint, tone, icon }: { label: string; value: ReactNo
   )
 }
 
-function Band({ icon, title, note, onOpen, openLabel, children }: { icon: string; title: string; note: string; onOpen: () => void; openLabel: string; children: ReactNode }) {
+function Band({ icon, title, note, onOpen, openLabel, children }: { icon: string; title: string; note?: string; onOpen?: () => void; openLabel?: string; children: ReactNode }) {
   return (
     <section className="co-band">
       <header className="co-head">
         <span className="co-ic"><Icon name={icon} size={20} /></span>
-        <div className="co-tx"><h2>{title}</h2><p>{note}</p></div>
-        <button className="co-open" onClick={onOpen}>{openLabel} ›</button>
+        <div className="co-tx"><h2>{title}</h2>{note && <p>{note}</p>}</div>
+        {onOpen && openLabel && <button className="co-open" onClick={onOpen}>{openLabel} ›</button>}
       </header>
       {children}
     </section>
@@ -69,16 +60,15 @@ export default function CompanyOverview({ user }: { user: User }) {
   const all = useLoad(async () => {
     const mods = await soft(() => api.get<{ modules: Record<string, { enabled: boolean }> }>('/org/modules'))
     const on = (k: string) => (mods ? Boolean(mods.modules?.[k]?.enabled) : true)
-    const [emps, depts, att, appr, mon, leads, erp] = await Promise.all([
+    const [emps, depts, att, appr, mon, leads] = await Promise.all([
       soft(() => api.get<Emp[]>('/admin/employees')),
       soft(() => api.get<Dept[]>('/org/departments')),
       soft(() => api.get<DayRow[]>(`/attendance/team${qs({ start: today, end: today })}`)),
       soft(() => api.get<Counts>('/approvals/counts')),
       soft(() => api.get<Monitor>(`/admin/dashboard${qs({ day: today })}`)),
       on('crm') ? soft(() => api.get<Leads>(`/crm/dashboard${qs({ date_from: from30, date_to: today })}`)) : Promise.resolve(null),
-      on('erp') ? soft(() => api.get<Erp>('/erp/dashboard')) : Promise.resolve(null),
     ])
-    return { emps, depts, att, appr, mon, leads, erp, showCrm: on('crm'), showErp: on('erp') }
+    return { emps, depts, att, appr, mon, leads, showCrm: on('crm') }
   }, [user.id])
 
   const d = all.data
@@ -97,7 +87,7 @@ export default function CompanyOverview({ user }: { user: User }) {
     const notMarked = Math.max(0, headcount - present.length - onLeave - absent)
     const depts = [...(d.depts ?? [])].filter((x) => x.is_active).sort((a, b) => b.member_count - a.member_count)
     const deptMax = Math.max(1, ...depts.map((x) => x.member_count))
-    const m = d.mon, c = d.leads, e = d.erp, ap = d.appr
+    const m = d.mon, c = d.leads, ap = d.appr
     const funnel = (c?.funnel ?? []).filter((f) => f.count > 0)
     const funnelMax = Math.max(1, ...funnel.map((f) => f.count))
     const seg = [
@@ -122,7 +112,7 @@ export default function CompanyOverview({ user }: { user: User }) {
           </div>
         </section>
 
-        <Band icon="hrms" title="HR" note="Headcount, attendance and people waiting on you" openLabel="HR dashboard" onOpen={() => push(<HrDashboard user={user} />)}>
+        <Band icon="hrms" title="HR" openLabel="HR dashboard" onOpen={() => push(<HrDashboard user={user} />)}>
           <div className="db-kpis">
             <Kpi label="Headcount" value={fmt(headcount)} hint={`${depts.length} departments`} tone="brand" icon="hrms" />
             <Kpi label="New joiners" value={fmt(joiners)} hint="This month" tone="good" icon="plus" />
@@ -144,7 +134,7 @@ export default function CompanyOverview({ user }: { user: User }) {
           </Panel>
         </Band>
 
-        <Band icon="pin" title="Desk monitor" note="Who is at their desk today" openLabel="Open on web" onOpen={() => void openFull('/dashboards/monitor')}>
+        <Band icon="pin" title="Desk monitor">
           <div className="db-kpis">
             <Kpi label="Online now" value={m ? fmt(m.online_count) : '—'} hint={m ? `${m.offline_count} offline` : 'No tracking data'} tone="good" icon="pin" />
             <Kpi label="Working today" value={m ? fmt(m.working_count) : '—'} hint={m ? `of ${m.employee_count} tracked` : '—'} tone="brand" icon="hrms" />
@@ -154,7 +144,7 @@ export default function CompanyOverview({ user }: { user: User }) {
         </Band>
 
         {d.showCrm && (
-          <Band icon="crm" title="CRM" note="The last 30 days of the sales pipeline" openLabel="CRM dashboard" onOpen={() => push(<Dashboard />)}>
+          <Band icon="crm" title="CRM" note="Last 30 days" openLabel="CRM dashboard" onOpen={() => push(<Dashboard />)}>
             <div className="db-kpis">
               <Kpi label="Total leads" value={c ? fmt(c.total_leads) : '—'} hint={c ? `${fmt(c.total_leads_all_time)} all time` : '—'} tone="brand" icon="crm" />
               <Kpi label="New leads" value={c ? fmt(c.new_leads) : '—'} hint={c ? `${fmt(c.todays_leads)} today` : '—'} tone="good" icon="plus" />
@@ -168,47 +158,13 @@ export default function CompanyOverview({ user }: { user: User }) {
             </Panel>
           </Band>
         )}
-
-        {d.showErp && (
-          <Band icon="card" title="ERP" note="Money owed, stock on hand and orders in flight" openLabel="Open on web" onOpen={() => void openFull('/dashboards/erp')}>
-            {!e ? <p className="db-none">Not available — you may not have an ERP role yet.</p> : (
-              <>
-                <div className="db-kpis">
-                  <Kpi label="Billed this month" value={inr(e.billing.billed_this_month)} hint={`${fmt(e.billing.drafts)} drafts`} tone="good" icon="wallet" />
-                  <Kpi label="Sales backlog" value={inr(e.sales.backlog_value)} hint={`${fmt(e.sales.orders_open)} open orders`} tone="brand" icon="quote" />
-                  <Kpi label="Stock value" value={inr(e.inventory.stock_value)} hint={`${fmt(e.inventory.transfers_in_transit)} in transit`} tone="good" icon="building" />
-                  <Kpi label="Open POs" value={fmt(e.procurement.pos_open)} hint={`${inr(e.procurement.open_po_value)} · ${fmt(e.procurement.pos_overdue)} late`} tone={owed(e.procurement.pos_overdue, 'warn')} icon="card" />
-                  <Kpi label="Low stock" value={fmt(e.inventory.low_stock)} hint="Below reorder level" tone={owed(e.inventory.low_stock, 'bad')} icon="clock" />
-                </div>
-                <Panel title="Waiting on approval" note="Across procurement, stock and sales">
-                  <ul className="co-list">
-                    {[['Requisitions', e.procurement.requisitions_pending], ['Purchase orders', e.procurement.pos_pending], ['Vendors', e.procurement.vendors_pending],
-                      ['Stock adjustments', e.inventory.adjustments_pending], ['Sales orders', e.sales.orders_pending], ['Credit notes', e.billing.credit_notes_pending]].map(([l, v]) => (
-                      <li key={l as string}><span>{l}</span><b className={Number(v) > 0 ? 'hot' : ''}>{fmt(v as number)}</b></li>
-                    ))}
-                  </ul>
-                </Panel>
-                <Panel title="Low stock items" note="Available below the reorder level">
-                  {e.inventory.low_stock_items.length === 0 ? <p className="db-none">Every item is above its reorder level.</p> : (
-                    <ul className="co-list">
-                      {e.inventory.low_stock_items.slice(0, 6).map((it) => (
-                        <li key={it.id}><span>{it.name}<small>{it.code} · reorder at {fmt(it.reorder_level)}</small></span><b className="hot">{fmt(it.available)} left</b></li>
-                      ))}
-                    </ul>
-                  )}
-                </Panel>
-              </>
-            )}
-          </Band>
-        )}
-        <p className="db-none">Figures refresh when the page opens.</p>
       </div>
     )
   }
 
   return (
     <>
-      <Bar title="Dashboard" sub="Company overview" right={<IconBtn icon="refresh" label="Refresh" onClick={() => void all.reload()} />} />
+      <Bar title="Dashboard" right={<IconBtn icon="refresh" label="Refresh" onClick={() => void all.reload()} />} />
       <main className="list">{body}</main>
     </>
   )

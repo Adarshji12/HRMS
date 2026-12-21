@@ -148,6 +148,7 @@ export default function HelpdeskQueue() {
   const [status, setStatus] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [openOnly, setOpenOnly] = useState(false)
+  const [catsOpen, setCatsOpen] = useState(false)
   const columns = useColumns('hd-queue', QUEUE_COLUMNS)
 
   const key = `hd-queue:${scope}:${status}:${categoryId}:${openOnly}`
@@ -283,6 +284,7 @@ export default function HelpdeskQueue() {
                 </label>
             </div>
             <div className="hdq-tools">
+              {admin && <button type="button" className="btn btn-sm" onClick={() => setCatsOpen(true)}>Categories</button>}
               <ColumnSettings defs={QUEUE_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
                               onSave={columns.save} onReset={columns.reset} />
             </div>
@@ -324,6 +326,10 @@ export default function HelpdeskQueue() {
             </div>
           )}
         </section>
+
+        {catsOpen && (
+          <CategoriesDialog categories={categories.data ?? []} onChanged={categories.reload} onClose={() => setCatsOpen(false)} />
+        )}
 
         {selected && (
           <Dialog title="Ticket" wide onClose={() => select(null)}>
@@ -770,5 +776,39 @@ function StaffComposer({ ticketId, onDone }: { ticketId: string; onDone: () => v
         </button>
       </div>
     </form>
+  )
+}
+
+/** Admin only: mark a category confidential (grievances). Its tickets are kept from the raiser's manager. */
+function CategoriesDialog({ categories, onChanged, onClose }: { categories: StaffCategory[]; onChanged: () => void; onClose: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  async function toggle(c: StaffCategory, on: boolean) {
+    setBusy(c.id); setErr(null)
+    try {
+      await api.patch(`/helpdesk/categories/${c.id}`, {
+        name: c.name, description: c.description, default_assignee_role: c.default_assignee_role,
+        is_active: c.is_active, is_confidential: on,
+      })
+      onChanged()
+    } catch (e) { setErr(errorText(e, 'Could not save')) } finally { setBusy(null) }
+  }
+  return (
+    <Dialog title="Helpdesk categories" narrow onClose={onClose}>
+      <div className="hd-cats">
+        {err && <ErrorNote>{err}</ErrorNote>}
+        {categories.length === 0 ? <Empty>No categories.</Empty> : categories.map((c) => (
+          <label key={c.id} className="hd-cat-row">
+            <span className="hd-cat-name">{c.name}</span>
+            <span className="check-field">
+              <input type="checkbox" checked={Boolean(c.is_confidential)} disabled={busy === c.id}
+                     onChange={(e) => void toggle(c, e.target.checked)} />
+              <span>Confidential</span>
+            </span>
+          </label>
+        ))}
+        <p className="muted-sm">Confidential tickets (like grievances) are not shown to the raiser's manager.</p>
+      </div>
+    </Dialog>
   )
 }

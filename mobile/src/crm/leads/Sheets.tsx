@@ -6,7 +6,7 @@ import {
   crmError, isoToLocalInput, leadCalls, leadDetailsText, localToISO, todayISO, whatsappLink,
   type FollowUp, type Lead, type LeadDetailData, type LeadStatus, type Opportunity,
 } from './data'
-import { ItemField, LostReasonField, MasterField, OwnerField, useMaster } from './pickers'
+import { clearPickerCache, ItemField, LostReasonField, MasterField, OwnerField, useMaster } from './pickers'
 
 const Err = ({ text }: { text: string | null }) => (text ? <div className="err">{text}</div> : null)
 
@@ -35,7 +35,7 @@ export function StatusSheet({ lead, onClose, onDone }: { lead: Lead; onClose: ()
   return (
     <Sheet title="Update lead status" onClose={onClose}>
       <Err text={s.err} />
-      <MasterField label="Lead status" kind="statuses" value={statusId} onChange={setStatusId} />
+      <MasterField label="Lead status" kind="statuses" guarded current={lead.status_id} value={statusId} onChange={setStatusId} />
       {lost && <LostReasonField label="Reason lost" required value={reason} onChange={setReason} />}
       <TextArea label="Remarks" rows={2} value={remark} placeholder="Add a remark for this status change…" onChange={(v) => setRemark(v.slice(0, 300))} />
       <div className="two">
@@ -90,7 +90,7 @@ export function CompleteFollowUpSheet({ followUp, onClose, onDone }: { followUp:
       <TextArea label="Outcome" rows={2} value={outcome} onChange={setOutcome} placeholder="What happened on this follow-up?" />
       <DateField label="Book the next one (optional)" type="datetime-local" value={next} onChange={setNext} />
       {next && <TextField label="Next purpose" value={nextPurpose} onChange={(v) => setNextPurpose(v.slice(0, 300))} />}
-      <MasterField label="Move the lead to (optional)" kind="statuses" value={statusId} onChange={setStatusId} placeholder="Keep the current stage" />
+      <MasterField label="Move the lead to (optional)" kind="statuses" guarded value={statusId} onChange={setStatusId} placeholder="Keep the current stage" />
       <div className="two">
         <Btn onClick={onClose}>Cancel</Btn>
         <Btn kind="primary" busy={s.busy} onClick={() => void s.run(async () => {
@@ -110,7 +110,8 @@ export function ConvertSheet({ lead, onClose, onDone }: { lead: LeadDetailData; 
   const [code, setCode] = useState('')
   const [managerId, setManagerId] = useState(lead.owner_id ?? '')
   const [gstin, setGstin] = useState('')
-  const [withPlan, setWithPlan] = useState(true)
+  const [withPlan, setWithPlan] = useState(Boolean(lead.product_id))
+  const [itemErr, setItemErr] = useState<string | null>(null)
   const [productId, setProductId] = useState(lead.product_id ?? '')
   const [startOn, setStartOn] = useState(todayISO())
   const [amount, setAmount] = useState('')
@@ -118,28 +119,30 @@ export function ConvertSheet({ lead, onClose, onDone }: { lead: LeadDetailData; 
   const s = useSubmit(onClose, 'Converted to customer')
   return (
     <Sheet title={`Convert ${lead.name}`} onClose={onClose}>
-      <small className="muted">The customer record is filled in from the lead. Everything here is optional.</small>
       <Err text={s.err} />
-      <TextField label="Customer ID" value={code} onChange={setCode} placeholder="e.g. CUST-0001" hint="Your own reference. Generated when left blank." />
+      <TextField label="Customer ID" value={code} onChange={setCode} placeholder="e.g. CUST-0001" />
       <OwnerField label="Account manager" value={managerId} onChange={setManagerId} />
       <TextField label="GSTIN" value={gstin} onChange={setGstin} placeholder="27AAAAA0000A1Z5" />
       <CheckField value={withPlan} onChange={setWithPlan} label="Record a plan now (what they bought)" />
       {withPlan && (
         <>
-          <ItemField label="Item" value={productId} onChange={setProductId} onPick={(i) => { if (!typed) setAmount(i ? i.sale_price : '') }} />
+          <ItemField label="Item" required value={productId} error={itemErr} onChange={(v) => { setProductId(v); setItemErr(null) }} onPick={(i) => { if (!typed) setAmount(i ? i.sale_price : '') }} />
           <DateField label="Starts on" value={startOn} onChange={setStartOn} />
           <TextField label="Amount" inputMode="decimal" value={amount} placeholder="0.00" onChange={(v) => { setAmount(v); setTyped(v !== '') }} />
         </>
       )}
       <div className="two">
         <Btn onClick={onClose}>Cancel</Btn>
-        <Btn kind="primary" busy={s.busy} onClick={() => void s.run(async () => {
+        <Btn kind="primary" busy={s.busy} onClick={() => {
+          if (withPlan && !productId) { setItemErr('Choose the item they bought'); return }
+          void s.run(async () => {
           await leadCalls.convertLead(lead.id, {
             code: code || null, manager_id: managerId || null, gstin: gstin || null,
             plan: withPlan ? { product_id: productId || null, start_on: startOn, amount: amount || '0' } : null,
           })
+          clearPickerCache('customers')
           onDone()
-        })}>Convert to customer</Btn>
+        }) }}>Convert to customer</Btn>
       </div>
     </Sheet>
   )
@@ -168,7 +171,7 @@ export function EmailSheet({ lead, onClose, onDone }: { lead: Lead; onClose: () 
         error={toBad ? 'Enter a valid email address' : null} hint={!lead.email && !to.trim() ? 'This lead has no email address on file. Enter one to send.' : undefined} />
       <TextField label="Subject" required value={subject} onChange={(v) => setSubject(v.slice(0, 200))} />
       <TextField label="BCC" value={bcc} onChange={setBcc} placeholder="manager@company.com, accounts@company.com"
-        error={badBcc ? `${badBcc} is not a valid email address` : null} hint="Optional. Separate several addresses with a comma." />
+        error={badBcc ? `${badBcc} is not a valid email address` : null} hint="Separate several addresses with a comma." />
       <TextArea label="Message" required rows={7} value={body} onChange={setBody} placeholder={`Hi ${name.trim().split(' ')[0] || 'there'},`} />
       <div className="two">
         <Btn onClick={onClose}>Cancel</Btn>

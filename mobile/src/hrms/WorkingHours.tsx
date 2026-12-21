@@ -35,7 +35,7 @@ export default function WorkingHours({ user: _user }: { user: User }) {
 
   return (
     <>
-      <Bar title="Working Hours" sub={d ? `${d.start} → ${d.end}${d.timezone ? ` · ${d.timezone}` : ''}` : 'Team hours worked'} right={<IconBtn icon="refresh" label="Refresh" onClick={() => void q.reload()} />} />
+      <Bar title="Working Hours" sub={d ? `${d.start} → ${d.end}${d.timezone ? ` · ${d.timezone}` : ''}` : undefined} right={<IconBtn icon="refresh" label="Refresh" onClick={() => void q.reload()} />} />
       <div className="chips">
         {PRESETS.map((p) => <button key={p.k} className={`chip ${preset === p.k ? 'on' : ''}`} onClick={() => applyPreset(p.k)}>{p.label}</button>)}
         <button className={`chip ${preset === 'custom' ? 'on' : ''}`} onClick={() => setPicker(true)}>Custom</button>
@@ -44,7 +44,6 @@ export default function WorkingHours({ user: _user }: { user: User }) {
         <Sheet title="Date range" onClose={() => setPicker(false)}>
           <label className="ff"><span className="fl">From</span><input type="date" value={start} max={end} onChange={(e) => e.target.value && setStart(e.target.value)} /></label>
           <label className="ff"><span className="fl">To</span><input type="date" value={end} min={start} max={isoDate(new Date())} onChange={(e) => e.target.value && setEnd(e.target.value)} /></label>
-          <small className="muted block">Ranges longer than the server limit are refused with a message.</small>
           <Btn kind="primary" onClick={() => { setPreset('custom'); setPicker(false) }}>Apply</Btn>
         </Sheet>
       )}
@@ -64,7 +63,7 @@ export default function WorkingHours({ user: _user }: { user: User }) {
               <Tile label="Unproductive" value={dur(d.totals.unproductive_s ?? 0)} />
               <Tile label="Neutral" value={dur(d.totals.neutral_s ?? 0)} />
             </div>
-            <Section title="Tracked per day" right={<small className="muted">Oldest on the left</small>}>
+            <Section title="Tracked per day">
               {worked === 0 && <small className="muted block">No activity was tracked in this range.</small>}
               <div className="wh-scroll">
                 <div className="wh-days" style={{ minWidth: Math.max(0, d.daily.length * 26) }}>

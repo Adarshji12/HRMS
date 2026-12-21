@@ -3,6 +3,7 @@ import { api } from '../../api'
 import { Bar, Btn, FormGroup, useToast } from '../../kit'
 import { useNav } from '../../nav'
 import { OwnerField } from './common'
+import { saveBlob } from '../../files'
 
 /** Split one CSV line, honouring quotes. */
 function splitCsvLine(line: string): string[] {
@@ -81,8 +82,7 @@ export default function ImportFollowUps({ onDone }: { onDone: () => void }) {
 
   function sample() {
     const csv = 'Contact,Contact name,Due date,Time,Follow-up type,Purpose,Owner,Notes\n"=""L-0001""",Asha Traders,"=""2026-11-03""",10:30,Call,Send the quotation,,Asked for annual pricing\n'
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-    const a = document.createElement('a'); a.href = url; a.download = 'follow-ups-sample.csv'; a.click()
+    void saveBlob(new Blob([csv], { type: 'text/csv' }), 'follow-ups-sample.csv')
   }
 
   return (

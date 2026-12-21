@@ -78,18 +78,18 @@ export default function Approvals({ user }: { user: User }) {
     return (
       <>
         <Bar title="Approvals" />
-        <main className="list"><Empty text="You do not approve anything. Leave, attendance, timesheets, expenses and loans are separate permissions an administrator can switch on for you." /></main>
+        <main className="list"><Empty text="No approvals" /></main>
       </>
     )
   }
 
   const errors = [...(pend.data?.errors ?? []), ...(histOn ? hist.data?.errors ?? [] : [])]
-  const sub = pend.data ? `${pendingAll.length} waiting for you` : ' '
+  const sub = pend.data ? `${pendingAll.filter((i) => i.canDecide).length} waiting for you` : ' '
 
   return (
     <>
       <Bar title="Approvals" sub={sub} right={<IconBtn icon="refresh" label="Refresh" onClick={refresh} />} />
-      <Tabs tabs={[{ value: 'pending' as const, label: 'Pending', count: pendingAll.length }, { value: 'history' as const, label: 'History' }]} value={tab}
+      <Tabs tabs={[{ value: 'pending' as const, label: 'Pending', count: pendingAll.filter((i) => i.canDecide).length }, { value: 'history' as const, label: 'History' }]} value={tab}
         onChange={(v) => { setTab(v); setSelecting(false); setPicked(new Set()); if (v === 'history') setHistOn(true) }} />
       <SearchBar value={search} onChange={setSearch} placeholder="Search employee, type or request" onFilter={() => setFilterOpen(true)} filterCount={lane === 'all' ? 0 : 1} />
       {filterOpen && (
@@ -114,7 +114,6 @@ export default function Approvals({ user }: { user: User }) {
           <Btn kind="primary" busy={busy} disabled={chosen.length === 0} onClick={() => void approveChosen()}>Approve</Btn>
         </div>
       )}
-      {selecting && <p className="ap-hint" style={{ margin: '0 16px 8px' }}>Rejections need a reason, so they are made one request at a time.</p>}
 
       <main className="list">
         {errors.map((e, i) => <ErrorBox key={i} text={`${e} — could not be loaded`} retry={refresh} />)}

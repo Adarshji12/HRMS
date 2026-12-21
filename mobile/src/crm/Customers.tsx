@@ -7,6 +7,7 @@ import CustomerDetail from './customers/CustomerDetail'
 import CustomerForm from './customers/CustomerForm'
 import { CUSTOMER_TYPES, STATUS_OPTS, dueTone, inDays, label, masterOpts, parseTs, toneOf, useAssignees, useMaster, type Customer } from './customers/shared'
 import './customers.css'
+import { saveBlob } from '../files'
 
 interface Filters { status: string; renewal: string; manager: string; created: string; type: string; industry: string; source: string; state: string; city: string }
 const NONE: Filters = { status: '', renewal: '', manager: '', created: '', type: '', industry: '', source: '', state: '', city: '' }
@@ -67,8 +68,7 @@ export default function Customers() {
       ['Plan', (c) => c.primary_plan?.product_name ?? ''], ['Renewal', (c) => c.primary_plan?.renewal_on ?? ''], ['Added', (c) => c.created_at.slice(0, 10)]]
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
     const text = [cols.map(([h]) => esc(h)).join(','), ...rows.map((c) => cols.map(([, g]) => esc(g(c))).join(','))].join('\r\n')
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })); a.download = `customers-${today()}.csv`; a.click()
+    void saveBlob(new Blob([text], { type: 'text/csv;charset=utf-8' }), `customers-${today()}.csv`)
   }
 
   const open = (id: string) => push(<CustomerDetail id={id} onChanged={reloadAll} />)

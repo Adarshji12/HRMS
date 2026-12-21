@@ -130,9 +130,9 @@ export function DealDetailsFields({ deal, set, saved }: { deal: Deal; set: (p: P
       <DateField label="Expected closing" value={deal.closing} onChange={(v) => set({ closing: v })}
         hint={saved ? undefined : 'Needed once deal details are filled in.'} />
       <SelectField label="Existing customer" value={deal.customerId} onChange={(v) => set({ customerId: v })}
-        hint="Only if this deal is for a customer you already have." placeholder="Select customer"
+        placeholder="Select customer"
         options={customers.data.map((c) => ({ value: c.id, label: `${c.name}${c.company ? ` · ${c.company}` : ''}` }))} />
-      <TextField label="Currency" value="INR (₹)" onChange={() => {}} hint="All amounts are in rupees." />
+      <TextField label="Currency" value="INR (₹)" onChange={() => {}} />
       <TagsField tags={deal.tags} draft={deal.tagDraft} onChange={(tags, tagDraft) => set({ tags, tagDraft })} />
     </FormGroup>
   )
@@ -158,7 +158,7 @@ export function OpportunityFields({ deal, set, saved, revenue }: { deal: Deal; s
         onChange={(v) => set({ rawCost: v.replace(/,/g, '') })} />
       <SelectField label="Sales team" value={deal.teamId} onChange={(v) => set({ teamId: v })} placeholder="Select sales team"
         options={teams.data.filter((t) => t.is_active || t.id === deal.teamId).map((t) => ({ value: t.id, label: t.name }))} />
-      <TextField label="Margin" value={margin === null ? '' : inr(margin, 2)} onChange={() => {}} hint="Expected revenue less raw cost." placeholder="Worked out from the cost" />
+      <TextField label="Margin" value={margin === null ? '' : inr(margin, 2)} onChange={() => {}} placeholder="Worked out from the cost" />
       <TextField label="Margin %" value={pct === null ? '' : `${pct.toFixed(2)}%`} onChange={() => {}} placeholder="Worked out from the cost" />
       <FileField which="costsheet" deal={deal} saved={saved} set={set} />
       <FileField which="quotation" deal={deal} saved={saved} set={set} />

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { closeTopOverlay } from './back'
 
 /**
  * Stack navigation. Every screen pushed on the stack stays mounted underneath
@@ -21,12 +22,12 @@ export function NavHost({ root }: { root: ReactNode }) {
   const pop = useCallback(() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)), [])
   const replace = useCallback((node: ReactNode) => setStack((s) => [...s.slice(0, -1), { id: seq.current++, node }]), [])
 
-  // Android hardware back: pop a screen, or leave the app from the first one.
+  // Android hardware back: close an open popup, else pop a screen, or leave the app from the first one.
   useEffect(() => {
     let remove: (() => void) | undefined
     let dead = false
     import('@capacitor/app').then(({ App }) =>
-      App.addListener('backButton', () => { if (size.current > 1) pop(); else void App.minimizeApp() }).then((h) => {
+      App.addListener('backButton', () => { if (closeTopOverlay()) return; if (size.current > 1) pop(); else void App.minimizeApp() }).then((h) => {
         if (dead) void h.remove(); else remove = () => void h.remove()
       })).catch(() => {})
     return () => { dead = true; remove?.() }

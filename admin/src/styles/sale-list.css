@@ -162,3 +162,16 @@
 .sl-pro .sl-details dl { grid-template-columns: 120px minmax(0, 1fr); gap: 8px 14px; font-size: 13px; }
 .sl-pro .sl-details dt { color: var(--text-muted); }
 .sl-pro .sl-details dd { font-weight: 500; }
+
+/* Compact spacing */
+.sl-pro { gap: 10px; min-height: calc(100vh - 100px); }
+.sl-pro .sl-bar { padding: 8px 12px; gap: 10px; }
+.sl-pro .sl-title { font-size: 17px; }
+.sl-pro .sl-search { height: 34px; }
+.sl-pro .sl-table-wrap { min-height: 220px; }
+.sl-pro .sl-table thead th { padding: 9px 12px; }
+.sl-pro .sl-table td { padding: 8px 12px; }
+.sl-pro .sl-details { gap: 10px; }
+.sl-pro .sl-details > section { padding: 10px 14px 12px; }
+.sl-pro .sl-details > section h2 { margin: 0 0 8px; padding: 0 0 7px; }
+.sl-pro .sl-details dl { gap: 5px 14px; }

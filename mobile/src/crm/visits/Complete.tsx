@@ -103,9 +103,6 @@ export default function CompleteVisit({ visit, onDone }: { visit: Visit; onDone:
           <CheckField label="Payment Received" value={paid} onChange={setPaid} />
           {paid && <TextField label="Amount in ₹" inputMode="decimal" value={amount} onChange={(v) => setAmount(v.replace(/[^\d.]/g, ''))} placeholder="0" />}
         </FormGroup>
-        <FormGroup title="Customer confirmation">
-          <small className="muted">{visit.otp_required ? 'The arrival code was checked when the visit started.' : 'This visit type does not require an OTP.'}</small>
-        </FormGroup>
         <FormGroup title="Signature (optional)"><Signature onChange={setSigned} /></FormGroup>
         <FormGroup title="Next follow-up (optional)">
           <DateField label="Follow-up date" value={nextDate} min={todayISO()} onChange={setNextDate} />

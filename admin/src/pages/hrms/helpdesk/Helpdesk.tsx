@@ -128,6 +128,7 @@ export interface Category {
   description: string | null
   default_assignee_role: string | null
   is_active: boolean
+  is_confidential?: boolean
 }
 
 /** `SourceLinkOut`. Carries no reason — see D-019 and `SourceBackLink`. */

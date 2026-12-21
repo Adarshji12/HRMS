@@ -12,10 +12,12 @@ export const VS_TONE: Record<Visit['status'], Tone> = { scheduled: 'info', in_pr
 export const VS_LABEL: Record<Visit['status'], string> = { scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' }
 export const PR_TONE: Record<Visit['priority'], Tone> = { low: 'mute', medium: 'info', high: 'warn', urgent: 'bad' }
 
+/** A timestamp with no zone (as SQLite returns it) is UTC. */
+const utcMs = (iso: string) => { const t = iso.replace(' ', 'T'); return new Date(/(Z|[+-]\d{2}:?\d{2})$/i.test(t) ? t : `${t}Z`).getTime() }
 function onSite(v: Visit): string {
   if (!v.started_at) return '—'
-  const end = v.completed_at ? new Date(v.completed_at).getTime() : Date.now()
-  const mins = Math.max(0, Math.round((end - new Date(v.started_at).getTime()) / 60000))
+  const end = v.completed_at ? utcMs(v.completed_at) : Date.now()
+  const mins = Math.max(0, Math.round((end - utcMs(v.started_at)) / 60000))
   const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60
   return [d && `${d}d`, (d || h) && `${h}h`, !d && `${m}m`].filter(Boolean).join(' ')
 }
@@ -82,7 +84,7 @@ export default function VisitDetail({ initial, onChanged }: { initial: Visit; on
           <KV label="Duration" value={v.duration_minutes !== null ? `${v.duration_minutes} min` : null} />
         </Section>
         <Section title="Visit activity">
-          {v.outcome ? <p className="vs-text">{v.outcome}</p> : <small className="muted">Nothing written up yet. Use Edit activity, or write it up when completing the visit.</small>}
+          {v.outcome ? <p className="vs-text">{v.outcome}</p> : <small className="muted">Nothing written up yet.</small>}
         </Section>
         <Section title={v.subject_kind === 'lead' ? 'Lead' : 'Customer'}>
           <KV label={v.subject_kind === 'lead' ? 'Lead' : 'Customer'} value={v.customer_name} />
@@ -108,7 +110,6 @@ export default function VisitDetail({ initial, onChanged }: { initial: Visit; on
       {dlg === 'code' && (
         <Sheet title={`Arrival code · ${v.visit_no}`} onClose={() => setDlg(null)}>
           <p className="big vs-code">{code}</p>
-          <p className="muted">Send this to the customer — the product has no SMS channel, so nothing was sent for you. They read it back when you arrive.</p>
           <Btn kind="primary" onClick={() => setDlg(null)}>Done</Btn>
         </Sheet>
       )}
@@ -142,7 +143,6 @@ export function CheckIn({ visit, onClose, onDone }: P) {
   const run = useAsync()
   return (
     <Sheet title={`Check in — ${visit.visit_no}`} onClose={onClose}>
-      <p className="muted">This visit type needs proof of arrival. Ask the customer for the code they were sent.</p>
       {error && <div className="err">{error}</div>}
       <TextField label="Arrival code" inputMode="numeric" maxLength={6} placeholder="6 digits" value={otp} onChange={(v) => setOtp(v.replace(/\D/g, '').slice(0, 6))} />
       {shown ? <p className="muted">Code to send the customer: <b>{shown}</b></p> : (
@@ -161,7 +161,6 @@ function Move({ visit, onClose, onDone }: P) {
   const { busy, error, save } = useSave(onDone)
   return (
     <Sheet title="Reschedule visit" onClose={onClose}>
-      <p className="muted">The old date is kept in the visit's notes, so a customer who keeps moving is visible.</p>
       {error && <div className="err">{error}</div>}
       <DateField label="New date" required value={date} onChange={setDate} />
       <DateField label="Time" type="time" value={time} onChange={setTime} />
@@ -195,7 +194,6 @@ function Follow({ visit, onClose, onDone }: P) {
   const { busy, error, save } = useSave(onDone)
   return (
     <Sheet title="Create a follow-up" onClose={onClose}>
-      <p className="muted">It appears in My Follow-ups against {visit.customer_name ?? 'this customer'}.</p>
       {error && <div className="err">{error}</div>}
       <DateField label="Follow-up date" required value={date} onChange={setDate} />
       <DateField label="Time" type="time" value={time} onChange={setTime} />

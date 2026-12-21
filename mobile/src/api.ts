@@ -79,14 +79,7 @@ export const qs = (o: Record<string, string | number | undefined>) => {
 export interface User {
   id: string; email: string; full_name: string; role: string; data_scope?: string
   can_approve_expenses?: boolean; can_approve_loans?: boolean; can_approve_leave?: boolean
-  can_approve_regularization?: boolean; can_approve_timesheets?: boolean
+  can_approve_regularization?: boolean; can_approve_timesheets?: boolean; can_manage_payroll?: boolean
 }
 export const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong')
 
-/** Open the real desktop page in the system browser, signed in with this session. */
-export async function openFull(path: string) {
-  const { Browser } = await import('@capacitor/browser')
-  const base = getServer() || 'http://localhost:5173'
-  const hash = `#mt=${encodeURIComponent(getToken() ?? '')}&org=${encodeURIComponent(getSlug() ?? '')}`
-  await Browser.open({ url: `${base}${path}${hash}` })
-}

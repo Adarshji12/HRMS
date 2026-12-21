@@ -25,7 +25,7 @@ export default function Tracking({ user: _user }: { user: User }) {
   const [tab, setTab] = useState<'live' | 'route'>('live')
   return (
     <>
-      <Bar title="Employee Tracking" sub="Where the team is now, and the route on any day" />
+      <Bar title="Employee Tracking" />
       <Tabs tabs={[{ value: 'live', label: 'Live Tracking' }, { value: 'route', label: 'Route History' }]} value={tab} onChange={setTab} />
       <div style={{ display: tab === 'live' ? 'block' : 'none' }}><LiveTab active={tab === 'live'} /></div>
       <div style={{ display: tab === 'route' ? 'block' : 'none' }}><RouteTab /></div>
@@ -45,10 +45,10 @@ function LiveTab({ active }: { active: boolean }) {
         <div className="tr-stat"><b>{d.reporting}</b><small>Reporting now</small></div>
         <div className="tr-stat"><b>{d.earlier}</b><small>Last seen earlier</small></div>
         <div className="tr-stat"><b>{d.moving}</b><small>Moving</small></div>
-        <div className="tr-stat"><b>{tm(d.now)}</b><small>Refreshed · every 30s</small></div>
+        <div className="tr-stat"><b>{tm(d.now)}</b><small>Refreshed</small></div>
       </div>
       <div className="tr-pad" style={{ flexDirection: 'row', alignItems: 'center', paddingBottom: 8 }}>
-        <small className="muted grow">Positions older than 15 min are “last seen”. Nobody shared in the last 12 hours is not listed.</small>
+        <span className="grow" />
         <IconBtn icon="refresh" label="Refresh" onClick={() => void live.reload()} />
       </div>
       {d.people.length === 0 ? <Empty text="Nobody has reported a position in the last 12 hours." /> : d.people.map((p) => (

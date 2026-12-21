@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.models import User
 from app.models.erp import ErpSpareDispatch, ErpTrcReceipt
 from app.schemas import erp as S
-from app.services.erp.common import get_owned, record_audit, require, row_dict
+from app.services.erp.common import get_owned, record_audit, require_menu_or, row_dict
 
 
 def _tat(row: ErpTrcReceipt, today: date) -> int | None:
@@ -72,7 +72,7 @@ def list_trc_receipts(db: Session, viewer: User) -> list[dict]:
 def save_trc_receipt(
     db: Session, viewer: User, payload: S.TrcReceiptIn, row_id: uuid.UUID | None = None, request: Request | None = None,
 ) -> dict:
-    require(viewer, "can_manage_erp_masters")
+    require_menu_or(viewer, "can_manage_erp_masters")
     row = (get_owned(db, ErpTrcReceipt, viewer.org_id, row_id, "TRC receipt")
            if row_id else ErpTrcReceipt(org_id=viewer.org_id, created_by=viewer.id))
     for field, value in payload.model_dump().items():
@@ -88,7 +88,7 @@ def save_trc_receipt(
 
 
 def delete_trc_receipt(db: Session, viewer: User, row_id: uuid.UUID, request: Request | None = None) -> None:
-    require(viewer, "can_manage_erp_masters")
+    require_menu_or(viewer, "can_manage_erp_masters")
     row = get_owned(db, ErpTrcReceipt, viewer.org_id, row_id, "TRC receipt")
     record_audit(db, viewer, "trc_receipt.deleted", row, request=request,
                  detail={"spare_name": row.spare_name, "serial_number": row.serial_number})

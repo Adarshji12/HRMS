@@ -22,6 +22,8 @@ const MODE: Record<string, string> = { courier: 'Courier', by_hand: 'By Hand' }
 const STATUS: Record<string, string> = { in_transit: 'In Transit', delivered: 'Delivered', returned: 'Returned' }
 
 const text = (v: string | null) => v || '—'
+/** The status shown: Returned once a Return Detail entry names this dispatch, else the saved one. */
+const shownStatus = (r: SpareDispatch) => (r.returned ? 'returned' : r.delivery_status)
 const days = (n: number | null) => (n === null ? '—' : `${n} ${n === 1 ? 'day' : 'days'}`)
 
 const COLUMNS: Array<Col<SpareDispatch>> = [
@@ -43,7 +45,7 @@ const COLUMNS: Array<Col<SpareDispatch>> = [
   { key: 'docket_no', label: 'Docket No', td: (r) => text(r.docket_no) },
   { key: 'dispatch_date', label: 'Dispatch Date', td: (r) => <DateText iso={r.dispatch_date} /> },
   { key: 'delivery_date', label: 'Delivery Date', td: (r) => <DateText iso={r.delivery_date} /> },
-  { key: 'delivery_status', label: 'Delivery Status', td: (r) => (r.delivery_status ? STATUS[r.delivery_status] : '—') },
+  { key: 'delivery_status', label: 'Delivery Status', td: (r) => { const st = shownStatus(r); return st ? STATUS[st] : '—' } },
   { key: 'ageing', label: 'Ageing (if not yet returned)', thClass: 'crm-num', className: 'crm-num', td: (r) => days(r.ageing_days) },
 ]
 
@@ -82,7 +84,7 @@ const FULL_COLUMNS: Array<Col<SpareDispatch>> = [
   { key: 'sent_by', label: 'Courier / Docket', td: (r) => two(r.send_mode ? MODE[r.send_mode] : null, r.docket_no, true) },
   pick('dispatch_date'),
   { ...pick('delivery_date'), initial: false },
-  { key: 'delivery_status', label: 'Status', td: (r) => (r.delivery_status ? <span className={BADGE[r.delivery_status]}>{STATUS[r.delivery_status]}</span> : '—') },
+  { key: 'delivery_status', label: 'Status', td: (r) => { const st = shownStatus(r); return st ? <span className={BADGE[st]}>{STATUS[st]}</span> : '—' } },
   { ...pick('ageing'), label: 'Ageing' },
   { ...pick('spare_description'), initial: false },
   { ...pick('remarks'), initial: false },
@@ -153,7 +155,7 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
 
   const needle = q.trim().toLowerCase()
   const rows = (list.data ?? []).filter((r) =>
-    (!status || r.delivery_status === status)
+    (!status || shownStatus(r) === status)
     && (!needle || SEARCHED.some((k) => String(r[k] ?? '').toLowerCase().includes(needle))))
 
   function remove(r: SpareDispatch) {
@@ -331,12 +333,18 @@ function StockForm({ noun, full, entry, onClose, onSaved }: { noun: string; full
     if (!needle) { setFound(null); return }
     const matches = (stock.data ?? []).filter((r) => String(r[key] ?? '').trim().toLowerCase() === needle)
     const hit = matches.find((r) => Number(r.available_qty ?? 0) > 0) ?? matches[0]
-    if (!hit) { setStockId(null); setFound({ ok: false, text: 'Not found in stock' }); return }
+    if (!hit) {
+      // A new RMA No / Incident ID belongs to this dispatch, not to stock: keep the spare already picked.
+      if (stockId && (key === 'rma_no' || key === 'incident_id')) { setFound(null); return }
+      setStockId(null); setFound({ ok: false, text: 'Not found in stock' }); return
+    }
     setStockId(hit.id)
     setValues((v) => {
       const next = { ...v }
       for (const k of FILLED) {
         const val = hit[k]
+        // Never overwrite an RMA No / Incident ID already typed for this dispatch.
+        if ((k === 'rma_no' || k === 'incident_id') && k !== key && next[k]?.trim()) continue
         if (val !== null && val !== undefined && val !== '') next[k] = k === 'qty' || k === 'rate' ? String(Number(val)) : String(val)
       }
       if (!next.qty) next.qty = '1'

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../api'
 import { CheckField, FormGroup, FormScreen, SelectField, TextArea, TextField, need } from '../../kit'
+import { clearPickerCache } from '../leads/pickers'
 import { CUSTOMER_TYPES, STATUS_OPTS, masterOpts, phoneBad, useAssignees, useMaster, type Customer } from './shared'
 
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/
@@ -50,7 +51,7 @@ export default function CustomerForm({ customer, onDone }: { customer?: Customer
     need(!gstBad, 'A GSTIN is 15 characters, like 27AAAAA0000A1Z5')
     need(!pinBad, 'A pincode is 6 digits')
     const body = {
-      code: code || null, name: name.trim(), company: company || null, mobile,
+      ...(c ? {} : { code: code || null }), name: name.trim(), company: company || null, mobile,
       whatsapp: same ? mobile : whatsapp || null, email: email || null, customer_type: type || null,
       industry_id: industryId || null, source_id: sourceId || null, gstin: gstin || null,
       country_id: countryId || null, state_id: stateId || null, city_id: cityId || null,
@@ -58,17 +59,17 @@ export default function CustomerForm({ customer, onDone }: { customer?: Customer
     }
     if (c) await api.patch(`/crm/customers/${c.id}`, body)
     else await api.post('/crm/customers', body)
+    clearPickerCache('customers')
   }
 
   const typeOpts = [...CUSTOMER_TYPES, ...(type && !CUSTOMER_TYPES.includes(type) ? [type] : [])].map((t) => ({ value: t, label: t }))
   return (
-    <FormScreen title={c ? `Edit ${c.name}` : 'Add customer'} sub={c ? `${c.code} · ${c.mobile}` : 'Products and services are added next'} onSubmit={submit} onDone={onDone}
+    <FormScreen title={c ? `Edit ${c.name}` : 'Add customer'} sub={c ? `${c.code} · ${c.mobile}` : undefined} onSubmit={submit} onDone={onDone}
       submitLabel={c ? 'Save changes' : 'Save customer'}>
       <FormGroup title="Customer">
         <TextField label="Customer name" required value={name} onChange={setName} placeholder="e.g. Rahul Sharma" />
         <TextField label="Company name" value={company} onChange={setCompany} placeholder="Company / firm name" />
-        <TextField label="Customer ID" value={code} onChange={setCode} placeholder="Auto-generated"
-          hint={c ? 'Fixed once the customer is created.' : 'Your own reference — generated when left blank.'} />
+        {!c && <TextField label="Customer ID" value={code} onChange={setCode} placeholder="Auto-generated" />}
         <SelectField label="Customer type" value={type} onChange={setType} options={typeOpts} placeholder="Select type" />
         <SelectField label="Status" value={status} onChange={setStatus} options={STATUS_OPTS} />
       </FormGroup>
@@ -85,9 +86,9 @@ export default function CustomerForm({ customer, onDone }: { customer?: Customer
         <SelectField label="Industry" value={industryId} onChange={setIndustryId} options={masterOpts(industries.data, industryId)} placeholder="Select industry" />
         <SelectField label="Lead source" value={sourceId} onChange={setSourceId} options={masterOpts(sources.data, sourceId)} placeholder="Select source" />
         <SelectField label="Account manager" value={managerId} onChange={setManagerId}
-          options={(team.data ?? []).map((p) => ({ value: p.id, label: p.full_name }))} placeholder="You" hint="Left empty, the account is yours." />
+          options={(team.data ?? []).map((p) => ({ value: p.id, label: p.full_name }))} placeholder="You" />
         <TextField label="GSTIN" value={gstin} onChange={(v) => setGstin(v.toUpperCase())} maxLength={15} placeholder="27AAAAA0000A1Z5"
-          hint="Decides the tax treatment on their quotations." error={gstin && gstBad ? 'A GSTIN is 15 characters, like 27AAAAA0000A1Z5.' : null} />
+          error={gstin && gstBad ? 'A GSTIN is 15 characters, like 27AAAAA0000A1Z5.' : null} />
       </FormGroup>
       <FormGroup title="Address">
         <SelectField label="Country" value={countryId} onChange={(v) => { setCountryId(v); setStateId(''); setCityId('') }}

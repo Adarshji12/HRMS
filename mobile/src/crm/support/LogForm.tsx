@@ -31,7 +31,7 @@ export default function LogForm({ customer, onDone }: { customer?: Customer | nu
     })
   }
   return (
-    <FormScreen title="Log interaction" sub={picked ? `For ${picked.name}` : 'Load a customer to log the call'} onSubmit={submit} onDone={onDone} submitLabel="Save interaction">
+    <FormScreen title="Log interaction" sub={picked ? `For ${picked.name}` : undefined} onSubmit={submit} onDone={onDone} submitLabel="Save interaction">
       <FormGroup title="Customer">
         {fixed ? <div className="cu-picked"><div><b>{picked!.name}</b><small className="block">{picked!.code} · {picked!.mobile}</small></div></div>
           : <CustomerPick value={picked} onPick={setPicked} />}

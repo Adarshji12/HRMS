@@ -38,7 +38,7 @@ export default function HolidaysTab() {
   return (
     <>
       <Chips options={[{ value: 'upcoming', label: 'Upcoming' }, { value: 'all', label: 'Whole year' }]} value={view} onChange={setView} />
-      {optionalCount > 0 && <p className="lv-hint">Optional holidays: you have chosen {chosen.length}{unlimited ? '' : ` of ${quota}`}. An optional holiday is a day off only for people who choose it.</p>}
+      {optionalCount > 0 && <p className="lv-hint">Optional holidays: you have chosen {chosen.length}{unlimited ? '' : ` of ${quota}`}.</p>}
       <div className="lv-pad lv-stack">
         {rows.length === 0 ? <Empty text="No holidays to show." /> : rows.map((h) => (
           <RecordCard key={h.id} title={h.name}

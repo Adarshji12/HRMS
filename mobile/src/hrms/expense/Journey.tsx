@@ -47,12 +47,12 @@ export function JourneyFields({ r, today, onChange }: { r: JRow; today: string; 
       </div>
       {a.computed !== null
         ? <label className="ff"><span className="fl">Total fare</span><input readOnly className="ex-ro" value={money(a.computed)} /><small>Calculated: {r.km} km x {r.rate} per km</small></label>
-        : <TextField label="Total fare (₹)" value={r.fare} inputMode="decimal" onChange={(v) => onChange({ fare: v })} hint="Type the fare, or give a distance and rate" />}
+        : <TextField label="Total fare (₹)" value={r.fare} inputMode="decimal" onChange={(v) => onChange({ fare: v })} />}
       <div className="two" style={{ marginTop: 0 }}>
         <TextField label="Food bill (₹)" value={r.food} inputMode="decimal" onChange={(v) => onChange({ food: v })} />
         <TextField label="Parking / toll (₹)" value={r.parking} inputMode="decimal" onChange={(v) => onChange({ parking: v })} />
       </div>
-      <label className="ff"><span className="fl">Grand total</span><input readOnly className="ex-ro" value={a.grand ? money(a.grand) : ''} placeholder="0.00" /><small>Fare + food + parking</small></label>
+      <label className="ff"><span className="fl">Grand total</span><input readOnly className="ex-ro" value={a.grand ? money(a.grand) : ''} placeholder="0.00" /></label>
       <TextField label="Remarks" value={r.remarks} maxLength={300} onChange={(v) => onChange({ remarks: v })} />
     </>
   )

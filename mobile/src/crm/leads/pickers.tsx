@@ -10,6 +10,8 @@ function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
   if (!p) { p = fn(); cache.set(key, p); p.catch(() => cache.delete(key)) }
   return p
 }
+/** Drop one cached entry (or all of them) so the next reader fetches again. */
+export function clearPickerCache(key?: string) { if (key) cache.delete(key); else cache.clear() }
 export function useCached<T>(key: string, fn: () => Promise<T>, enabled = true, fallback: T) {
   const [data, setData] = useState<T>(fallback)
   const [loading, setLoading] = useState(enabled)
@@ -38,9 +40,14 @@ export const useCustomers = () => useCached<{ id: string; name: string; company:
 
 interface F { label: string; value: string; onChange: (v: string) => void; required?: boolean; error?: string | null; hint?: string; placeholder?: string }
 
-export function MasterField({ kind, parentId, activeOnly = true, ...f }: F & { kind: string; parentId?: string; activeOnly?: boolean }) {
+/** `guarded` hides lead statuses the viewer may not set (can_set false), keeping the current one. */
+export function MasterField({ kind, parentId, activeOnly = true, guarded = false, current, ...f }: F & { kind: string; parentId?: string; activeOnly?: boolean; guarded?: boolean; current?: string | null }) {
   const { data } = useMaster(kind, parentId)
-  const opts = data.filter((r) => !activeOnly || r.is_active || r.id === f.value).map((r) => ({ value: r.id, label: r.name }))
+  const keep = (id: string) => id === f.value || (current != null && id === current)
+  const opts = data
+    .filter((r) => !activeOnly || r.is_active || keep(r.id))
+    .filter((r) => !guarded || (r as { can_set?: boolean }).can_set !== false || keep(r.id))
+    .map((r) => ({ value: r.id, label: r.name }))
   return <SelectField {...f} options={opts} placeholder={f.placeholder ?? (parentId !== undefined && !parentId ? 'Choose the parent first' : 'Select…')} />
 }
 export function OwnerField({ placeholder = 'Unassigned', ...f }: F) {

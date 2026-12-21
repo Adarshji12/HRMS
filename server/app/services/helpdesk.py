@@ -73,7 +73,7 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import visible_user_ids
@@ -149,6 +149,20 @@ def direct_report_ids(db: Session, manager: User) -> list[uuid.UUID]:
     ).all())
 
 
+def _confidential_category_ids(org_id: uuid.UUID):
+    return select(HelpdeskCategory.id).where(
+        HelpdeskCategory.org_id == org_id, HelpdeskCategory.is_confidential.is_(True)
+    )
+
+
+def is_confidential_ticket(db: Session, ticket: HelpdeskTicket) -> bool:
+    """A ticket filed under a confidential category (a grievance): kept from the raiser's manager."""
+    if ticket.category_id is None:
+        return False
+    category = db.get(HelpdeskCategory, ticket.category_id)
+    return bool(category is not None and category.is_confidential)
+
+
 def require_staff_access(db: Session, staff: User, ticket: HelpdeskTicket) -> None:
     """404 unless this staff member may work this ticket: an administrator, the ticket's assignee,
     or the manager of the person who raised it (an employee's ticket goes to their manager first).
@@ -157,7 +171,8 @@ def require_staff_access(db: Session, staff: User, ticket: HelpdeskTicket) -> No
     """
     if sees_every_ticket(staff) or (ticket.assigned_to is not None and ticket.assigned_to == staff.id):
         return
-    if ticket.raised_by is not None and ticket.raised_by in direct_report_ids(db, staff):
+    if (ticket.raised_by is not None and not is_confidential_ticket(db, ticket)
+            and ticket.raised_by in direct_report_ids(db, staff)):
         return
     raise HTTPException(status.HTTP_404_NOT_FOUND, "Ticket not found")
 
@@ -544,6 +559,7 @@ def list_categories(
                 description=c.description,
                 default_assignee_role=c.default_assignee_role,
                 is_active=c.is_active,
+                is_confidential=c.is_confidential,
             )
             for c in categories
         ]
@@ -567,6 +583,7 @@ def list_categories(
             description=c.description,
             default_assignee_role=c.default_assignee_role,
             is_active=c.is_active,
+            is_confidential=c.is_confidential,
             ticket_count=totals.get(c.id, 0),
             open_ticket_count=opens.get(c.id, 0),
         )
@@ -598,6 +615,7 @@ def create_category(db: Session, org_id: uuid.UUID, payload: CategoryIn) -> Help
         description=payload.description,
         default_assignee_role=payload.default_assignee_role,
         is_active=payload.is_active,
+        is_confidential=payload.is_confidential,
     )
     db.add(category)
     db.flush()
@@ -622,6 +640,7 @@ def update_category(
     category.description = payload.description
     category.default_assignee_role = payload.default_assignee_role
     category.is_active = payload.is_active
+    category.is_confidential = payload.is_confidential
     db.flush()
     return category
 
@@ -754,7 +773,12 @@ def list_queue(
         # their direct reports raised, so they know what the team has asked for.
         reports = direct_report_ids(db, staff)
         if reports:
-            stmt = stmt.where(or_(HelpdeskTicket.assigned_to == staff.id, HelpdeskTicket.raised_by.in_(reports)))
+            team = and_(
+                HelpdeskTicket.raised_by.in_(reports),
+                or_(HelpdeskTicket.category_id.is_(None),
+                    HelpdeskTicket.category_id.not_in(_confidential_category_ids(staff.org_id))),
+            )
+            stmt = stmt.where(or_(HelpdeskTicket.assigned_to == staff.id, team))
         else:
             stmt = stmt.where(HelpdeskTicket.assigned_to == staff.id)
     if status_filter:
@@ -1008,7 +1032,7 @@ def raise_ticket(db: Session, raiser: User, payload: TicketIn) -> HelpdeskTicket
 
     if assignee is not None:
         _notify_assigned(db, ticket, assignee, actor=raiser)
-    if raiser.manager_id is not None and not raiser.role_enum.can_administer:
+    if raiser.manager_id is not None and not raiser.role_enum.can_administer and not is_confidential_ticket(db, ticket):
         _notify_manager(db, ticket, raiser)
     return ticket
 
@@ -1069,6 +1093,11 @@ def _apply_status(ticket: HelpdeskTicket, new_status: str) -> None:
     Re-resolving an already-resolved ticket keeps the original stamp: nothing
     changed, so the clock should not restart.
     """
+    if ticket.status == TicketStatus.CLOSED.value and new_status == TicketStatus.RESOLVED.value:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This ticket is closed. Reopen it first, then mark it resolved.",
+        )
     now = _now()
     if new_status == TicketStatus.RESOLVED.value:
         if ticket.status != TicketStatus.RESOLVED.value or ticket.resolved_at is None:

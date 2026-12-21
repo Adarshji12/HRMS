@@ -109,3 +109,61 @@ def test_dispatch_takes_from_stock_and_trc_puts_back(client, acme):
     # Deleting the dispatch puts its quantity back.
     assert client.delete(f"{API}/spare-dispatches/{sent['id']}", headers=acme.headers()).status_code == 204
     assert _avail(client, acme, stock["id"]) == 12
+
+
+def test_a_dispatch_shows_returned_once_its_return_is_entered(client, acme, globex):
+    stock = _stock(client, acme, rma_no=None, incident_id=None)
+    by_rma = ok(client.post(f"{API}/spare-dispatches", json=_sent(client, acme, stock, rma_no="RMA-55", incident_id=None,
+                                                                 delivery_status="delivered"), headers=acme.headers()), 201)
+    by_inc = ok(client.post(f"{API}/spare-dispatches", json=_sent(client, acme, stock, rma_no=None, incident_id="INC-77",
+                                                                 delivery_status="delivered"), headers=acme.headers()), 201)
+    other = ok(client.post(f"{API}/spare-dispatches", json=_sent(client, acme, stock, rma_no="RMA-99", incident_id="INC-99",
+                                                                delivery_status="delivered"), headers=acme.headers()), 201)
+    assert not by_rma["returned"] and by_rma["ageing_days"] == 5
+
+    # A return naming the RMA No (any case), and one naming only the Incident ID.
+    ok(client.post(f"{API}/spare-returns", json={"rma_no": " rma-55 "}, headers=acme.headers()), 201)
+    ok(client.post(f"{API}/spare-returns", json={"incident_id": "INC-77"}, headers=acme.headers()), 201)
+    # Another company's return with the same RMA does not count.
+    ok(client.post(f"{API}/spare-returns", json={"rma_no": "RMA-99"}, headers=globex.headers()), 201)
+
+    rows = {r["id"]: r for r in ok(client.get(f"{API}/spare-dispatches?kind=dispatch", headers=acme.headers()))}
+    assert rows[by_rma["id"]]["returned"] and rows[by_rma["id"]]["ageing_days"] is None
+    assert rows[by_inc["id"]]["returned"] and rows[by_inc["id"]]["ageing_days"] is None
+    assert not rows[other["id"]]["returned"] and rows[other["id"]]["ageing_days"] == 5
+    # The saved status is left as it was: only what is shown changes.
+    assert rows[by_rma["id"]]["delivery_status"] == "delivered"
+
+
+def _employee_with_menus(tenant, menu_rights):
+    """A plain employee whose custom role grants only the menus given."""
+    import uuid
+    from app.core.security import create_access_token
+    from app.db.session import SessionLocal
+    from app.models import Organization, OrgRole
+    from tests.conftest import _make_user
+    with SessionLocal() as db:
+        role = OrgRole(id=uuid.uuid4(), org_id=tenant.id, name=f"Dispatch {uuid.uuid4().hex[:6]}", base_role="employee",
+                       data_scope="self", permissions={}, menu_rights=menu_rights, is_builtin=False)
+        db.add(role)
+        db.flush()
+        user = _make_user(db, db.get(Organization, tenant.id), f"dsp-{uuid.uuid4().hex[:6]}@{tenant.slug}.test", "employee", "Dispatch Clerk")
+        user.role_id = role.id
+        db.commit()
+        token = create_access_token(str(user.id), {"typ": "user", "org": str(tenant.id), "role": "employee"})
+    return {"Authorization": f"Bearer {token}", "X-Org-Slug": tenant.slug}
+
+
+def test_a_role_with_only_dispatch_menus_can_save_dispatch_entries(client, acme):
+    full = {"access": True, "add": True, "edit": True, "delete": True}
+    clerk = _employee_with_menus(acme, {"/dispatch/detail": full, "/dispatch/returns": full})
+    row = ok(client.post(f"{API}/spare-dispatches", json=_s(), headers=clerk), 201)
+    ok(client.put(f"{API}/spare-dispatches/{row['id']}", json=_s(remarks="x"), headers=clerk))
+    ok(client.post(f"{API}/spare-returns", json={"rma_no": "R-1"}, headers=clerk), 201)
+    # Without the Dispatch Detail menu the same role is refused.
+    no_menu = _employee_with_menus(acme, {"/dispatch/returns": full})
+    assert client.post(f"{API}/spare-dispatches", json=_s(), headers=no_menu).status_code == 403
+    # Add off: refused to add, still allowed to edit.
+    no_add = _employee_with_menus(acme, {"/dispatch/detail": {**full, "add": False}})
+    assert client.post(f"{API}/spare-dispatches", json=_s(), headers=no_add).status_code == 403
+    ok(client.put(f"{API}/spare-dispatches/{row['id']}", json=_s(remarks="y"), headers=no_add))

@@ -25,7 +25,7 @@ export function ruleOf(c: { calculation: string; rate_bps: number }) {
 export default function Salary() {
   const q = useLoad(() => api.get<SalaryStructure[]>('/payroll/me'), [])
   return (
-    <Async q={q} empty="No salary structure is on file for you yet. Your HR administrator sets this up.">{(history) => {
+    <Async q={q} empty="No salary structure is on file for you yet.">{(history) => {
       const cur = history.find((h) => h.is_current) ?? history[0]
       const basic = cur.components.find((c) => c.calculation !== 'balance' && c.is_pf_wage)?.amount ?? 0
       return (
@@ -54,7 +54,6 @@ export default function Salary() {
               <div className="pr-line strong"><span>Gross</span><div style={{ textAlign: 'right' }}><b>{money(s.gross_monthly, s.currency)}</b><small>{money(s.annual_gross, s.currency)} / yr</small></div></div>
             </Section>
           ))}
-          <p className="pr-note">This is your gross salary structure. Deductions — provident fund, ESI, tax — are computed at each pay run; see them on your payslips.</p>
         </>
       )
     }}</Async>

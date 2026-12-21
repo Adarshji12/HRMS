@@ -17,6 +17,21 @@ export default function Login({ onDone }: { onDone: (u: User) => void }) {
   const [company, setCompany] = useState('')
   const [askCompany, setAskCompany] = useState(false)
   const [choices, setChoices] = useState<Workspace[] | null>(null)
+  const [forgot, setForgot] = useState(false)
+  const [sent, setSent] = useState<{ email: string; devUrl: string | null } | null>(null)
+
+  /** Same as the desktop: no company is sent, so the server mails a link for each company this address is in. */
+  async function sendReset(ev: FormEvent) {
+    ev.preventDefault()
+    setBusy(true); setError(null)
+    try {
+      if (ASK_SERVER) setServer(server)
+      setSlug(null)
+      const out = await api.post<{ ok: boolean; dev_reset_url: string | null }>('/auth/forgot-password', { email: email.trim() })
+      setSent({ email: email.trim(), devUrl: out.dev_reset_url })
+    } catch (e) { setError(errText(e)) } finally { setBusy(false) }
+  }
+  const backToSignIn = () => { setForgot(false); setSent(null); setError(null) }
 
   async function signIn(slug?: string) {
     setBusy(true); setError(null)
@@ -39,11 +54,44 @@ export default function Login({ onDone }: { onDone: (u: User) => void }) {
   }
   const submit = (ev: FormEvent) => { ev.preventDefault(); void signIn() }
 
+  const brand = <div className="login-brand"><img className="logo" src="./lrs-logo.png" alt="LRS Services" /><h1>LRS Workforce</h1></div>
+
+  if (forgot) {
+    return (
+      <div className="login">
+        {brand}
+        {sent ? (
+          <div className="card">
+            <h2>Check your email</h2>
+            <p className="sub">If <b>{sent.email}</b> has an account, a reset link has been sent to it. Open it, set a new password, then sign in here.</p>
+            {sent.devUrl && <a className="link" href={sent.devUrl} target="_blank" rel="noreferrer">Open reset link (test server)</a>}
+            <button type="button" className="btn primary" onClick={backToSignIn}>Back to sign in</button>
+          </div>
+        ) : (
+          <form className="card" onSubmit={sendReset}>
+            <h2>Forgot password</h2>
+            {error && <div className="err">{error}</div>}
+            {ASK_SERVER && (
+            <label className="field"><span>Server address</span>
+              <input value={server} onChange={(e) => setSrv(e.target.value)} placeholder="https://your-company-server.com" autoCapitalize="none" autoCorrect="off" inputMode="url" required={ASK_SERVER} />
+            </label>
+            )}
+            <label className="field"><span>Work email</span>
+              <span className="inp"><svg className="lead" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" autoCapitalize="none" required autoFocus /></span>
+            </label>
+            <button className="btn primary" disabled={busy}>{busy ? 'Sending…' : 'Send reset link'}</button>
+            <button type="button" className="link login-alt" onClick={backToSignIn}>Back to sign in</button>
+          </form>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="login">
-      <div className="login-brand"><img className="logo" src="./lrs-logo.png" alt="LRS Services" /><h1>LRS Workforce</h1><p>One platform for approvals, CRM and HR</p></div>
+      {brand}
       <form className="card" onSubmit={submit}>
-        <h2>Sign in</h2><p className="sub">Welcome back. Sign in to pick up where you left off.</p>
+        <h2>Sign in</h2>
         {error && <div className="err">{error}</div>}
         {choices && (
           <div className="field">
@@ -78,9 +126,9 @@ export default function Login({ onDone }: { onDone: (u: User) => void }) {
             </button>
           </span>
         </label>
+        <button type="button" className="link login-forgot" onClick={() => { setForgot(true); setError(null); setChoices(null) }}>Forgot password?</button>
         <button className="btn primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
-      <div className="login-foot">Your session stays signed in on this device.</div>
     </div>
   )
 }

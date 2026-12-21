@@ -19,9 +19,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import User
-from app.models.erp import ErpSpareDispatch, ErpTrcReceipt
+from app.models.erp import ErpSpareDispatch, ErpSpareReturn, ErpTrcReceipt
 from app.schemas import erp as S
-from app.services.erp.common import ErpError, get_owned, next_number, peek_number, record_audit, require, row_dict
+from app.services.erp.common import ErpError, get_owned, next_number, peek_number, record_audit, require_menu_or, row_dict
 
 #: Dispatch Detail's D.C numbers: SDC/26-27/0001. Not "DC", which the ERP's sales
 #: dispatch challans already count in, so the two never look alike.
@@ -33,8 +33,8 @@ def peek_dc_number(db: Session, viewer: User, on: date | None = None) -> dict:
     return {"number": peek_number(db, viewer.org_id, DC_SERIES, on or date.today())}
 
 
-def _ageing(row: ErpSpareDispatch, today: date) -> int | None:
-    if row.dispatch_date is None or row.delivery_status == "returned":
+def _ageing(row: ErpSpareDispatch, today: date, returned: bool = False) -> int | None:
+    if row.dispatch_date is None or returned or row.delivery_status == "returned":
         return None
     return max((today - row.dispatch_date).days, 0)
 
@@ -66,9 +66,33 @@ def available(db: Session, stock: ErpSpareDispatch) -> Decimal:
     return (stock.qty or ZERO) - sent.get(stock.id, ZERO) + back.get(stock.id, ZERO)
 
 
-def _out(row: ErpSpareDispatch, today: date | None = None, moves: tuple[dict, dict] | None = None) -> dict:
+def _returned_keys(db: Session, org_id: uuid.UUID) -> set[tuple[str, str]]:
+    """The RMA Nos and Incident IDs that have a Return Detail entry, as ("rma"|"incident", value)."""
+    keys: set[tuple[str, str]] = set()
+    for rma, incident in db.execute(select(ErpSpareReturn.rma_no, ErpSpareReturn.incident_id)
+                                    .where(ErpSpareReturn.org_id == org_id)):
+        if rma and rma.strip():
+            keys.add(("rma", rma.strip().lower()))
+        if incident and incident.strip():
+            keys.add(("incident", incident.strip().lower()))
+    return keys
+
+
+def _is_returned(row: ErpSpareDispatch, keys: set[tuple[str, str]] | None) -> bool:
+    """A dispatch is returned once a Return Detail entry names its RMA No or Incident ID."""
+    if row.kind != "dispatch" or not keys:
+        return False
+    return (bool(row.rma_no and ("rma", row.rma_no.strip().lower()) in keys)
+            or bool(row.incident_id and ("incident", row.incident_id.strip().lower()) in keys))
+
+
+def _out(row: ErpSpareDispatch, today: date | None = None, moves: tuple[dict, dict] | None = None,
+         returned_keys: set[tuple[str, str]] | None = None) -> dict:
     out = row_dict(row)
-    out["ageing_days"] = _ageing(row, today or date.today())
+    returned = _is_returned(row, returned_keys)
+    # Worked out, not stored: the saved Delivery Status is left as it is.
+    out["returned"] = returned
+    out["ageing_days"] = _ageing(row, today or date.today(), returned)
     if row.kind == "stock" and moves is not None:
         sent, back = moves
         d, b = sent.get(row.id, ZERO), back.get(row.id, ZERO)
@@ -88,13 +112,14 @@ def list_spare_dispatches(db: Session, viewer: User, kind: str | None = None) ->
     )
     today = date.today()
     moves = _moves(db, viewer.org_id)
-    return [_out(r, today, moves) for r in rows]
+    returned_keys = _returned_keys(db, viewer.org_id)
+    return [_out(r, today, moves, returned_keys) for r in rows]
 
 
 def save_spare_dispatch(
     db: Session, viewer: User, payload: S.SpareDispatchIn, row_id: uuid.UUID | None = None, request: Request | None = None,
 ) -> dict:
-    require(viewer, "can_manage_erp_masters")
+    require_menu_or(viewer, "can_manage_erp_masters")
     row = (get_owned(db, ErpSpareDispatch, viewer.org_id, row_id, "spare dispatch")
            if row_id else ErpSpareDispatch(org_id=viewer.org_id, created_by=viewer.id))
     data = payload.model_dump()
@@ -134,7 +159,7 @@ def save_spare_dispatch(
                  detail={"spare_name": row.spare_name, "serial_number": row.serial_number})
     db.commit()
     db.refresh(row)
-    return _out(row, moves=_moves(db, viewer.org_id, [row.id]))
+    return _out(row, moves=_moves(db, viewer.org_id, [row.id]), returned_keys=_returned_keys(db, viewer.org_id))
 
 
 def _check_stock(db: Session, viewer: User, row: ErpSpareDispatch, payload: S.SpareDispatchIn, *, editing: bool) -> None:
@@ -159,7 +184,7 @@ def _check_stock(db: Session, viewer: User, row: ErpSpareDispatch, payload: S.Sp
 
 
 def delete_spare_dispatch(db: Session, viewer: User, row_id: uuid.UUID, request: Request | None = None) -> None:
-    require(viewer, "can_manage_erp_masters")
+    require_menu_or(viewer, "can_manage_erp_masters")
     row = get_owned(db, ErpSpareDispatch, viewer.org_id, row_id, "spare dispatch")
     if row.kind == "stock":
         used = db.scalar(select(func.count()).select_from(ErpSpareDispatch).where(ErpSpareDispatch.stock_id == row.id))

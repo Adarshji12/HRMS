@@ -112,7 +112,7 @@ export default function Home({ user, team, admin }: { user: User; team: boolean;
       <Section title="Leave balances">
         {balQ.loading && !balQ.data ? <Spinner /> : !balQ.data?.length ? <Empty text="No leave balances" /> : (
           <div className="grid2">
-            {balQ.data.map((b) => <div className="card" key={b.id}><small className="muted">{b.leave_type_name ?? 'Leave'}</small><p className="big">{dayLabel(b.available_milli_days)}</p>{b.pending_milli_days > 0 && <small className="muted">{dayLabel(b.pending_milli_days)} pending</small>}</div>)}
+            {balQ.data.map((b) => <div className="card" key={b.leave_type_id}><small className="muted">{b.leave_type_name ?? 'Leave'}</small><p className="big">{dayLabel(b.available_milli_days)}</p>{b.pending_milli_days > 0 && <small className="muted">{dayLabel(b.pending_milli_days)} pending</small>}</div>)}
           </div>
         )}
       </Section>

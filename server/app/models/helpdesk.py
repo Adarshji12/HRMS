@@ -48,6 +48,7 @@ from sqlalchemy import (
     Text,
     Uuid,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -130,6 +131,9 @@ class HelpdeskCategory(UUIDMixin, TimestampMixin, Base):
     # delete for the same reason departments have it: a historical ticket has
     # to keep saying what it was about.
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Confidential (grievances): the raiser's manager neither sees nor hears about these
+    # tickets -- the complaint may be about that manager. Only admins and the assignee work them.
+    is_confidential: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
 
     tickets: Mapped[list["HelpdeskTicket"]] = relationship(back_populates="category")
 

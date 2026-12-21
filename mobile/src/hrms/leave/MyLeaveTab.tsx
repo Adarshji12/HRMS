@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, errText, type User } from '../../api'
+import { notifyApprovalsChanged } from '../../approvals/events'
 import { Badge, Btn, Chips, KV, RecordCard, Section, TextField, useToast, Bar, ActionBar } from '../../kit'
 import { useNav } from '../../nav'
 import { Empty, ErrorBox, Sheet, Spinner, fmtDateTime, today, useLoad } from '../../ui'
@@ -50,7 +51,6 @@ function BalanceCard({ b, type }: { b: LeaveBalance; type: LeaveType | undefined
           <div><span>Held by pending applications</span><b className={b.pending_milli_days > 0 ? 'neg' : ''}>{b.pending_milli_days === 0 ? '0' : `−${days(b.pending_milli_days)}`}</b></div>
           <div className="tot"><span>Available</span><b>{days(b.available_milli_days)}</b></div>
           {corrected && <p className="lv-attrib"><b>Corrected by hand.</b> {b.adjusted_reason ? `“${b.adjusted_reason}”` : 'No reason recorded.'}{b.adjusted_at && ` · ${fmtDateTime(b.adjusted_at)}`}</p>}
-          {comp && <p className="lv-attrib">This balance is a projection of your comp-off credits, and only the credits move it. It is not scoped to a policy year — each credit expires on its own date.</p>}
         </div>
       )}
     </div>
@@ -69,6 +69,7 @@ function WithdrawSheet({ a, onClose, onDone }: { a: LeaveApplication; onClose: (
     setBusy(true); setErr(null)
     try {
       const u = await api.post<LeaveApplication>(`/leave/applications/${a.id}/cancel`, { reason: reason.trim() || null })
+      notifyApprovalsChanged()
       toast(debited ? `Withdrawn. ${dayLabel(u.duration_milli_days)} has been credited back to ${u.leave_type_name ?? 'that leave type'}.` : `Withdrawn. Nothing had been debited; the ${dayLabel(u.duration_milli_days)} it was holding is available again.`)
       onDone()
     } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
@@ -83,7 +84,7 @@ function WithdrawSheet({ a, onClose, onDone }: { a: LeaveApplication; onClose: (
         {started && ' This leave has already started. If it has finished, only an administrator can undo it — cancelling leave somebody genuinely took would credit back days they were absent for.'}
       </div>
       {err && <div className="err">{err}</div>}
-      <TextField label="Why are you withdrawing it?" value={reason} onChange={setReason} maxLength={2000} placeholder="e.g. Family function out of town" hint="Optional. Appended to the record, not replacing your approver's note." />
+      <TextField label="Why are you withdrawing it?" value={reason} onChange={setReason} maxLength={2000} placeholder="e.g. Family function out of town" />
       <div className="two">
         <Btn onClick={onClose} disabled={busy}>Keep it</Btn>
         <Btn kind="danger" busy={busy} onClick={() => void go()}>Withdraw</Btn>
@@ -96,7 +97,8 @@ function WithdrawSheet({ a, onClose, onDone }: { a: LeaveApplication; onClose: (
 export function ApplicationDetail({ a, selfId, isAdmin, onChanged }: { a: LeaveApplication; selfId: string; isAdmin: boolean; onChanged: () => void }) {
   const { pop } = useNav()
   const [wd, setWd] = useState(false)
-  const cancellable = (a.status === 'pending' || a.status === 'approved') && (a.user_id === selfId || isAdmin)
+  // Server: once leave has finished, only an administrator may withdraw their own.
+  const cancellable = (a.status === 'pending' || a.status === 'approved') && (isAdmin || (a.user_id === selfId && a.end_date >= today()))
   const timeline: [string, string][] = [['Applied', a.applied_at]]
   if (a.reviewed_at) timeline.push([a.status === 'rejected' ? 'Rejected' : 'Decided', a.reviewed_at])
   if (a.debited_at) timeline.push(['Balance debited', a.debited_at])
@@ -172,12 +174,12 @@ export default function MyLeaveTab({ user, onChanged }: { user: User; onChanged?
   return (
     <>
       {activeTypes.length === 0 ? (
-        <Empty text="No leave types yet. Nobody can apply for leave until an administrator defines at least one type (set in Leave settings on the web)." />
+        <Empty text="No leave types yet. Nobody can apply for leave until an administrator defines at least one type." />
       ) : (
         <>
           <div className="lv-pad"><Btn kind="primary" onClick={apply}>New application</Btn></div>
           <div className="grid2 lv-pad">
-            <div className="card"><small className="muted">Available to apply for</small><p className="big">{days(availablePaid)}</p><small className="muted">across paid types, after pending</small></div>
+            <div className="card"><small className="muted">Available to apply for</small><p className="big">{days(availablePaid)}</p></div>
             <div className="card"><small className="muted">Awaiting a decision</small><p className="big">{pending.length}</p><small className="muted">{pending.length ? `holding ${dayLabel(pending.reduce((s, a) => s + a.duration_milli_days, 0))}` : 'nothing pending'}</small></div>
           </div>
           <div className="lv-pad"><div className="card"><small className="muted">Approved and still to come</small><p className="big">{ahead.length}</p>
@@ -206,7 +208,7 @@ export default function MyLeaveTab({ user, onChanged }: { user: User; onChanged?
       <h2>My applications</h2>
       <Chips options={FILTERS} value={filter} onChange={setFilter} />
       <div className="lv-pad lv-stack">
-        {apps.loading && !apps.data ? <Spinner /> : all.length === 0 ? <Empty text="You have not applied for any leave yet. Applications you file stay here for good — approved, rejected and withdrawn alike." />
+        {apps.loading && !apps.data ? <Spinner /> : all.length === 0 ? <Empty text="You have not applied for any leave yet." />
           : rows.length === 0 ? <Empty text="Nothing with that status." /> : rows.map((a) => (
             <RecordCard key={a.id} title={`${a.leave_type_name ?? 'Leave'} · ${rangeLabel(a.start_date, a.end_date)}`}
               badge={<Badge tone={STATUS_TONE[a.status]}>{STATUS_TEXT[a.status] ?? a.status}</Badge>}

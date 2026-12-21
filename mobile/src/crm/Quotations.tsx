@@ -8,6 +8,8 @@ import { STATUSES, crmq, isOpen, rs, rsShort, statusLabel, statusTone, type Quot
 import QuotationDetail from './quotations/Detail'
 import QuotationEditor from './quotations/Editor'
 import CostsheetApprovals from './quotations/Costsheets'
+import { accessFor, todayLocal } from '../approvals/model'
+import { useMe } from './leads/pickers'
 
 const SORTS = [
   { value: 'new', label: 'Newest first' }, { value: 'old', label: 'Oldest first' },
@@ -35,6 +37,8 @@ export default function Quotations() {
   const reload = () => { void all.reload(); void sum.reload() }
 
   const rows = all.data ?? []
+  const me = useMe().data
+  const canCostsheet = Boolean(me && accessFor(me).lanes.has('costsheet'))
   const count = (k: string) => (k ? rows.filter((r) => r.status === k).length : rows.length)
   const list = useMemo(() => {
     const f = rows.filter((r) => (!status || r.status === status) && (!from || r.quote_date >= from) && (!to || r.quote_date <= to))
@@ -51,7 +55,8 @@ export default function Quotations() {
   const s = sum.data
   const accepted = count('accepted'), decided = accepted + count('rejected')
   const nFilters = (from ? 1 : 0) + (to ? 1 : 0) + (sort !== 'new' ? 1 : 0)
-  const stale = (r: QuotationRow) => r.valid_until !== null && new Date(r.valid_until) < new Date() && isOpen(r.status)
+  const today = todayLocal()
+  const stale = (r: QuotationRow) => r.valid_until !== null && r.valid_until.slice(0, 10) < today && isOpen(r.status)
 
   async function copy(r: QuotationRow) {
     try { const c = await crmq.duplicate(r.id); toast(`Copied as ${c.number}`); reload(); push(<QuotationDetail id={c.id} onChanged={reload} />) }
@@ -60,7 +65,7 @@ export default function Quotations() {
 
   return (
     <>
-      <Bar title="Quotations" sub="Offers priced and where each one stands" right={<IconBtn icon="refresh" label="Refresh" onClick={reload} />} />
+      <Bar title="Quotations" right={<IconBtn icon="refresh" label="Refresh" onClick={reload} />} />
       <main className="list">
         <div className="qt-kpis">
           <div><i>Quotations</i><b>{s?.count ?? '—'}</b><small>{count('draft')} draft · {count('sent')} sent</small></div>
@@ -68,7 +73,7 @@ export default function Quotations() {
           <div><i>Accepted value</i><b>{s ? rsShort(s.accepted_value) : '—'}</b><small>{decided ? `${Math.round((accepted / decided) * 100)}% win rate` : 'Signed off'}</small></div>
           <div className={s?.expired ? 'warn' : ''}><i>Expired</i><b>{s?.expired ?? '—'}</b><small>{s?.expired ? 'Past validity date' : 'All still valid'}</small></div>
         </div>
-        <Btn onClick={() => push(<CostsheetApprovals />)}>Costsheet approvals</Btn>
+        {canCostsheet && <Btn onClick={() => push(<CostsheetApprovals />)}>Costsheet approvals</Btn>}
       </main>
       <SearchBar value={q} onChange={(v) => { setQ(v); setShown(PAGE) }} placeholder="Search number, customer" onFilter={() => setFilters(true)} filterCount={nFilters} />
       <Chips value={status} onChange={(v) => { setStatus(v); setShown(PAGE) }}

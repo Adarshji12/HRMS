@@ -100,7 +100,9 @@ function EditorForm({ init, leadId, customerId, onDone }: { init: Init; leadId?:
   const home = (defaults?.home_state ?? '').trim().toLowerCase()
   const place = state.trim().toLowerCase()
   const interstate = Boolean(home && place && home !== place)
-  const totals = useMemo(() => priceQuotation(lines, interstate), [lines, interstate])
+  const priced = useMemo(() => priceQuotation(lines, interstate), [lines, interstate])
+  // Nameless lines are dropped on save, so they do not count towards the total.
+  const totals = useMemo(() => priceQuotation(lines.filter((l) => l.name.trim()), interstate), [lines, interstate])
 
   const patch = (key: string, p: Partial<Line>) => setLines((c) => c.map((l) => (l.key === key ? { ...l, ...p } : l)))
   function applyProduct(key: string, pid: string) {
@@ -160,7 +162,6 @@ function EditorForm({ init, leadId, customerId, onDone }: { init: Init; leadId?:
           <DateField label="Date" required value={quoteDate} onChange={setQuoteDate} />
           <DateField label="Valid until" value={validUntil} onChange={setValidUntil} min={quoteDate} />
         </div>
-        <small className="muted">{ex ? `Number ${ex.number} is fixed once saved.` : 'A number is reserved when you save.'}</small>
       </FormGroup>
 
       <FormGroup title="Customer details">
@@ -170,7 +171,6 @@ function EditorForm({ init, leadId, customerId, onDone }: { init: Init; leadId?:
             <Btn onClick={() => setPicker('lead')}>Pick lead</Btn>
           </div>
         )}
-        <small className="muted">{ldId || custId ? `Fetched from the ${ldId ? 'lead' : 'customer'}; edits change this quotation only.` : 'Pick from My Customers or a lead, or fill the details by hand.'}</small>
         {state && <span className={`qt-tax ${interstate ? 'inter' : ''}`}>{interstate ? 'IGST · inter-state' : home ? 'CGST + SGST · same state' : 'Set your company state for the tax split'}</span>}
         {!editParty ? (
           <div className="qt-party">
@@ -205,7 +205,6 @@ function EditorForm({ init, leadId, customerId, onDone }: { init: Init; leadId?:
       </FormGroup>
 
       <FormGroup title="Items">
-        <small className="muted">Rate and GST come from the product master; changing them here does not move it.</small>
         {lines.map((l, i) => (
           <div className="qt-line" key={l.key}>
             <div className="between"><b>Item {i + 1}</b>
@@ -224,7 +223,7 @@ function EditorForm({ init, leadId, customerId, onDone }: { init: Init; leadId?:
               <SelectField label="Discount type" value={l.discount_is_percent ? '%' : '₹'} onChange={(v) => patch(l.key, { discount_is_percent: v === '%' })}
                 options={[{ value: '%', label: '%' }, { value: '₹', label: '₹ (amount)' }]} placeholder="%" />
               <TextField label="GST %" value={l.gst_percent} onChange={(v) => patch(l.key, { gst_percent: v })} inputMode="decimal" />
-              <div className="qt-amt"><i>Amount</i><b>{rs(totals.lines[i]?.amount ?? 0)}</b></div>
+              <div className="qt-amt"><i>Amount</i><b>{rs(priced.lines[i]?.amount ?? 0)}</b></div>
             </div>
           </div>
         ))}
@@ -233,7 +232,7 @@ function EditorForm({ init, leadId, customerId, onDone }: { init: Init; leadId?:
 
       {detailed && (
         <FormGroup title="Proposal letter">
-          <small className="muted">Printed above the items. {'{customer}'}, {'{company}'}, {'{number}'} and {'{date}'} are filled in.</small>
+          <small className="muted">{'{customer}'}, {'{company}'}, {'{number}'} and {'{date}'} are filled in.</small>
           <TextField label="Subject" value={subject} onChange={setSubject} maxLength={200} placeholder="Quotation for …" />
           <TextArea label="Covering letter" value={letterBody} onChange={setLetterBody} rows={4} placeholder="e.g. Thank you for your enquiry. Please find our quotation below." />
           <TextArea label="Payment terms" value={paymentTerms} onChange={setPaymentTerms} rows={3} placeholder="e.g. 50% advance, balance on delivery" />
@@ -243,7 +242,7 @@ function EditorForm({ init, leadId, customerId, onDone }: { init: Init; leadId?:
       )}
 
       <FormGroup title="Terms & notes">
-        <TextArea label="Terms & conditions" value={terms} onChange={setTerms} rows={3} hint="Defaults from CRM Settings." placeholder="e.g. Prices exclusive of GST" />
+        <TextArea label="Terms & conditions" value={terms} onChange={setTerms} rows={3} placeholder="e.g. Prices exclusive of GST" />
         <TextArea label="Internal notes" value={notes} onChange={setNotes} rows={2} hint="Not printed on the quotation." />
       </FormGroup>
 
@@ -256,7 +255,6 @@ function EditorForm({ init, leadId, customerId, onDone }: { init: Init; leadId?:
             : <><div><span>CGST</span><b>{rs(totals.cgst)}</b></div><div><span>SGST</span><b>{rs(totals.sgst)}</b></div></>}
           <div className="grand"><span>Grand total</span><b>{rs(totals.grand_total)}</b></div>
         </div>
-        <small className="muted">A preview. The figures on the document are the ones the server computes when you save.</small>
       </FormGroup>
 
       {picker === 'customer' && <CustomerPicker onClose={() => setPicker(null)} onPick={(c) => { fromCustomer(c); setPicker(null) }} />}

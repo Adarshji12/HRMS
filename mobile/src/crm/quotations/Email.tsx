@@ -34,7 +34,6 @@ export default function QuotationEmail({ quotation: q, onClose, onSent }: { quot
         error={cc.trim() !== '' && !looksLikeEmail(cc) ? 'That is not an email address yet.' : null} />
       <TextField label="Subject" value={subject} onChange={setSubject} maxLength={200} />
       <TextArea label="Message" value={message} onChange={setMessage} rows={7} />
-      <small className="muted">The email shows the full quotation, as in the preview, under this message.</small>
       <div className="two">
         <Btn onClick={onClose}>{done ? 'Close' : 'Cancel'}</Btn>
         {!done && <Btn kind="primary" busy={busy} disabled={!ready} onClick={() => void send()}>Send email</Btn>}

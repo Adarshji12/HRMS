@@ -1163,3 +1163,47 @@ def test_only_helpdesk_staff_can_name_the_engineer_when_raising(client, cast):
     made = client.post(f"{BASE}/tickets", json=body, headers=cast["hr"].headers)
     assert made.status_code == 201, made.text
     assert made.json()["assigned_to"] == hr_id
+
+
+def test_a_closed_ticket_cannot_be_marked_resolved_until_reopened(client, cast):
+    ticket = _raise_ticket(client, cast["alice"])
+    client.post(f"{BASE}/staff/tickets/{ticket['id']}/close", headers=cast["hr"].headers)
+    for attempt in (
+        client.post(f"{BASE}/staff/tickets/{ticket['id']}/resolve", headers=cast["hr"].headers),
+        client.patch(f"{BASE}/staff/tickets/{ticket['id']}", json={"status": "resolved"}, headers=cast["hr"].headers),
+    ):
+        assert attempt.status_code == 409, attempt.text
+    reopened = client.patch(f"{BASE}/staff/tickets/{ticket['id']}", json={"status": "open"}, headers=cast["hr"].headers)
+    assert reopened.status_code == 200, reopened.text
+    resolved = client.post(f"{BASE}/staff/tickets/{ticket['id']}/resolve", headers=cast["hr"].headers)
+    assert resolved.status_code == 200 and resolved.json()["status"] == "resolved"
+
+
+def test_a_confidential_category_keeps_the_ticket_from_the_raisers_manager(client, cast):
+    with SessionLocal() as db:
+        db.get(User, cast["alice"].id).manager_id = cast["mgr"].id
+        db.commit()
+    general = client.post(f"{BASE}/categories", json={"name": "IT"}, headers=cast["hr"].headers).json()
+    secret = client.post(f"{BASE}/categories", json={"name": "Grievance", "is_confidential": True}, headers=cast["hr"].headers)
+    assert secret.status_code == 201 and secret.json()["is_confidential"] is True
+    open_t = _raise_ticket(client, cast["alice"], category_id=general["id"])
+    hidden = _raise_ticket(client, cast["alice"], category_id=secret.json()["id"], subject="About my manager")
+
+    queue = client.get(f"{BASE}/staff/tickets", headers=cast["mgr"].headers).json()
+    ids = {t["id"] for t in (queue["items"] if isinstance(queue, dict) else queue)}
+    assert open_t["id"] in ids and hidden["id"] not in ids
+    assert client.get(f"{BASE}/staff/tickets/{hidden['id']}", headers=cast["mgr"].headers).status_code == 404
+    assert client.get(f"{BASE}/staff/tickets/{hidden['id']}", headers=cast["hr"].headers).status_code == 200
+
+    # Switching it off again hands it back to the manager.
+    ok_ = client.patch(f"{BASE}/categories/{secret.json()['id']}", json={"name": "Grievance", "is_confidential": False}, headers=cast["hr"].headers)
+    assert ok_.status_code == 200 and ok_.json()["is_confidential"] is False
+    assert client.get(f"{BASE}/staff/tickets/{hidden['id']}", headers=cast["mgr"].headers).status_code == 200
+
+
+def test_only_an_administrator_can_change_whether_a_category_is_confidential(client, cast):
+    made = client.post(f"{BASE}/categories", json={"name": "Grievance", "is_confidential": True}, headers=cast["hr"].headers).json()
+    tried = client.patch(f"{BASE}/categories/{made['id']}", json={"name": "Grievance", "is_confidential": False}, headers=cast["mgr"].headers)
+    assert tried.status_code == 200 and tried.json()["is_confidential"] is True
+    own = client.post(f"{BASE}/categories", json={"name": "Mine", "is_confidential": True}, headers=cast["mgr"].headers)
+    assert own.status_code == 201 and own.json()["is_confidential"] is False

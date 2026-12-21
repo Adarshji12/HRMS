@@ -4,6 +4,7 @@ import { api, fetchBlobUrl, qs, type User } from '../../api'
 import { SelectField, useDebounced } from '../../kit'
 import { Spinner, useLoad } from '../../ui'
 import '../followups.css'
+import { saveUrl } from '../../files'
 
 /* ---------------------------------------------------------------- types -- */
 export interface Master { id: string; name: string; is_active: boolean }
@@ -82,14 +83,12 @@ export function nationalDigits(stored: string | null | undefined, dial: string, 
 /** Download an authenticated CSV export. */
 export async function downloadCsv(path: string, filename: string) {
   const url = await fetchBlobUrl(path)
-  const a = document.createElement('a')
-  a.href = url; a.download = filename
-  document.body.appendChild(a); a.click(); a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 30000)
+  try { await saveUrl(url, filename) } finally { setTimeout(() => URL.revokeObjectURL(url), 30000) }
 }
 
 /* ------------------------------------------------------------ the viewer -- */
 let mePromise: Promise<User | null> | null = null
+export function resetMe() { mePromise = null }
 export function useMe() {
   const [me, setMe] = useState<User | null>(null)
   useEffect(() => {
@@ -105,9 +104,9 @@ export const canAdminister = (u: User | null) => u?.role === 'owner' || u?.role 
 export function useMasters(kind: string) {
   return useLoad(() => api.get<Master[]>(`/crm/masters/${kind}`), [kind])
 }
-export function MasterField({ kind, value, onChange, label, placeholder, required, hint }: { kind: string; value: string; onChange: (v: string) => void; label: string; placeholder?: string; required?: boolean; hint?: string }) {
+export function MasterField({ kind, value, onChange, label, placeholder, required, hint, guarded }: { kind: string; value: string; onChange: (v: string) => void; label: string; placeholder?: string; required?: boolean; hint?: string; guarded?: boolean }) {
   const { data } = useMasters(kind)
-  const opts = (data ?? []).filter((m) => m.is_active || m.id === value).map((m) => ({ value: m.id, label: m.name }))
+  const opts = (data ?? []).filter((m) => m.id === value || (m.is_active && (!guarded || (m as { can_set?: boolean }).can_set !== false))).map((m) => ({ value: m.id, label: m.name }))
   return <SelectField label={label} value={value} onChange={onChange} options={opts} placeholder={placeholder} required={required} hint={hint} />
 }
 

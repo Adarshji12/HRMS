@@ -17,7 +17,7 @@ function NewCategory({ onDone }: { onDone: () => void }) {
     }}>
       <TextField label="Name" required value={name} onChange={setName} placeholder="e.g. Travel" />
       <TextField label="Description" value={desc} onChange={setDesc} />
-      <TextField label="Cap per item (₹)" value={cap} onChange={setCap} inputMode="decimal" hint="Leave blank for no ceiling. Zero is refused." />
+      <TextField label="Cap per item (₹)" value={cap} onChange={setCap} inputMode="decimal" />
       <CheckField label="Receipt required" value={rec} onChange={setRec} />
     </FormScreen>
   )
@@ -39,7 +39,7 @@ export default function Categories() {
           <RecordCard key={c.id} title={c.name} badge={c.is_active ? <Badge tone="good">Active</Badge> : <Badge>Inactive</Badge>}
             lines={[c.description, `${c.requires_receipt ? 'Receipt required' : 'Receipt optional'} · ${c.max_amount === null ? 'No cap' : `Cap ${money(c.max_amount)} per item`}`, `Claimed on ${c.line_count} line${c.line_count === 1 ? '' : 's'}`]}
             foot={<div className="actions"><Btn disabled={busy} onClick={() => void patch(c, { requires_receipt: !c.requires_receipt })}>{c.requires_receipt ? 'Receipt optional' : 'Require receipt'}</Btn><Btn disabled={busy} onClick={() => void patch(c, { is_active: !c.is_active })}>{c.is_active ? 'Deactivate' : 'Reactivate'}</Btn></div>} />
-        ))}<p className="ex-pad muted">Categories are deactivated rather than deleted — one that has been claimed against stays for the record.</p></>
+        ))}</>
       )}</Async>
       <Fab label="Add category" onClick={() => push(<NewCategory onDone={() => void q.reload()} />)} />
     </>

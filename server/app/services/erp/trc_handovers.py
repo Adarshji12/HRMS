@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.models import User
 from app.models.erp import ErpTrcHandover
 from app.schemas import erp as S
-from app.services.erp.common import get_owned, record_audit, require, row_dict
+from app.services.erp.common import get_owned, record_audit, require_menu_or, row_dict
 
 
 def _ageing(row: ErpTrcHandover, today: date) -> int | None:
@@ -45,7 +45,7 @@ def list_trc_handovers(db: Session, viewer: User) -> list[dict]:
 def save_trc_handover(
     db: Session, viewer: User, payload: S.TrcHandoverIn, row_id: uuid.UUID | None = None, request: Request | None = None,
 ) -> dict:
-    require(viewer, "can_manage_erp_masters")
+    require_menu_or(viewer, "can_manage_erp_masters")
     row = (get_owned(db, ErpTrcHandover, viewer.org_id, row_id, "TRC handover")
            if row_id else ErpTrcHandover(org_id=viewer.org_id, created_by=viewer.id))
     for field, value in payload.model_dump().items():
@@ -60,7 +60,7 @@ def save_trc_handover(
 
 
 def delete_trc_handover(db: Session, viewer: User, row_id: uuid.UUID, request: Request | None = None) -> None:
-    require(viewer, "can_manage_erp_masters")
+    require_menu_or(viewer, "can_manage_erp_masters")
     row = get_owned(db, ErpTrcHandover, viewer.org_id, row_id, "TRC handover")
     record_audit(db, viewer, "trc_handover.deleted", row, request=request,
                  detail={"spare_name": row.spare_name, "serial_number": row.serial_number})

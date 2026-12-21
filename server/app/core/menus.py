@@ -72,7 +72,7 @@ LEVELS: dict[str, str] = {
         "/payroll/targets", "/payroll/forms", "/payroll/design", "/payroll/letters", "/payroll/letter-templates",
         "/payroll/year-end", "/settings/approvals", "/settings/tracking", "/assets/dashboard", "/assets",
         "/assets/renewals", "/assets/report", "/crm/settings",
-        "/settings/expenses", "/erp/settings", "/masters", "/hrms/settings",
+        "/settings/expenses", "/settings/developer", "/erp/settings", "/masters", "/hrms/settings",
         "/dispatch", "/dispatch/detail", "/dispatch/returns", "/dispatch/trc-handover", "/dispatch/trc-receive")},
     "/settings/email": "owner",
 }
@@ -253,7 +253,8 @@ GROUPS: tuple[Group, ...] = (
        _m("/settings/notifications", "Notifications", "settings"),
        _m("/settings/email", "Email setup", "settings", ("/admin/mail",)),
        # Subscription & Billing was removed from Settings, so it is no longer a menu a role grants.
-       _m("/settings/expenses", "Expense settings", "settings", ("/expenses/categories",))),
+       _m("/settings/expenses", "Expense settings", "settings", ("/expenses/categories",)),
+       _m("/settings/developer", "Developer", "settings", ("/org/form-settings",))),
 )
 
 MENUS: tuple[Menu, ...] = tuple(m for g in GROUPS for m in g.menus)

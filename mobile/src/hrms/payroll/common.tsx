@@ -3,6 +3,7 @@ import { fetchBlobUrl, type User } from '../../api'
 import { Bar, Btn, useToast } from '../../kit'
 import { Empty, ErrorBox, Spinner, money } from '../../ui'
 import './payroll.css'
+import { printHtml, saveBlob, saveUrl } from '../../files'
 
 /** /auth/me may carry menu_rights (desktop `granted()` reads it). */
 export type PUser = User & { menu_rights?: Record<string, { access?: boolean }> | null }
@@ -57,9 +58,7 @@ export async function fetchText(path: string): Promise<string> {
 }
 export async function saveFile(path: string, name: string) {
   const url = await fetchBlobUrl(path)
-  const a = document.createElement('a')
-  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  try { await saveUrl(url, name) } finally { setTimeout(() => URL.revokeObjectURL(url), 60_000) }
 }
 
 /** Full-screen viewer for a server-rendered HTML document (payslip, Form 16, claim form). */
@@ -77,8 +76,8 @@ export function HtmlView({ title, path, fileName }: { title: string; path: strin
           <>
             <iframe ref={frame} title={title} srcDoc={html} className="pr-frame" />
             <div className="two">
-              <Btn onClick={() => frame.current?.contentWindow?.print()}>Print</Btn>
-              <Btn onClick={() => { const b = new Blob([html], { type: 'text/html' }); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = fileName; a.click(); setTimeout(() => URL.revokeObjectURL(u), 30_000); toast('Saved') }}>Download</Btn>
+              <Btn onClick={() => void printHtml(html, fileName, frame.current).catch((e) => toast(e instanceof Error ? e.message : 'Could not print', 'err'))}>Print</Btn>
+              <Btn onClick={() => void saveBlob(new Blob([html], { type: 'text/html' }), fileName).catch((e) => toast(e instanceof Error ? e.message : 'Could not save', 'err'))}>Download</Btn>
             </div>
           </>
         )}

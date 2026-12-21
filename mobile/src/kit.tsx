@@ -2,7 +2,7 @@
  * Mobile UI kit. Every module screen is built from these so the whole app
  * shares one look. Do not restyle per module — add a variant here instead.
  */
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from './Icons'
 import { useNav } from './nav'
 import { Sheet } from './ui'
@@ -12,7 +12,11 @@ const ToastCtx = createContext<(msg: string, kind?: 'ok' | 'err') => void>(() =>
 export const useToast = () => useContext(ToastCtx)
 export function ToastHost({ children }: { children: ReactNode }) {
   const [t, setT] = useState<{ msg: string; kind: 'ok' | 'err' } | null>(null)
-  const show = useCallback((msg: string, kind: 'ok' | 'err' = 'ok') => { setT({ msg, kind }); setTimeout(() => setT(null), 3200) }, [])
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const show = useCallback((msg: string, kind: 'ok' | 'err' = 'ok') => {
+    clearTimeout(timer.current) // a newer message gets its full time on screen
+    setT({ msg, kind }); timer.current = setTimeout(() => setT(null), 3200)
+  }, [])
   return <ToastCtx.Provider value={show}>{children}{t && <div className={`toast ${t.kind}`}>{t.msg}</div>}</ToastCtx.Provider>
 }
 
@@ -106,7 +110,7 @@ export function Confirm({ title, message, confirmLabel = 'Confirm', danger, onCo
       <p>{message}</p>
       <div className="two">
         <Btn onClick={onClose}>Cancel</Btn>
-        <Btn kind={danger ? 'danger' : 'primary'} busy={busy} onClick={async () => { setBusy(true); try { await onConfirm() } finally { setBusy(false) } }}>{confirmLabel}</Btn>
+        <Btn kind={danger ? 'danger' : 'primary'} busy={busy} onClick={async () => { if (busy) return; setBusy(true); try { await onConfirm() } finally { setBusy(false) } }}>{confirmLabel}</Btn>
       </div>
     </Sheet>
   )
@@ -141,11 +145,14 @@ export function FormScreen({ title, sub, children, onSubmit, submitLabel = 'Save
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const running = useRef(false) // blocks a second tap or keyboard Enter before the first save returns
   async function go() {
+    if (running.current) return
+    running.current = true
     setBusy(true); setErr(null)
     try { await onSubmit(); toast('Saved'); onDone?.(); pop() }
     catch (e) { setErr(e instanceof Error ? e.message : 'Could not save'); document.querySelector('.layer:not([style*="none"])')?.scrollTo({ top: 0, behavior: 'smooth' }) }
-    finally { setBusy(false) }
+    finally { running.current = false; setBusy(false) }
   }
   return (
     <>

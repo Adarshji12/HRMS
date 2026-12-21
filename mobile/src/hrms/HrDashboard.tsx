@@ -68,11 +68,11 @@ export default function HrDashboard({ user }: { user: User }) {
   const high = (openTickets ?? []).filter((t) => t.priority === 'urgent' || t.priority === 'high').length
 
   const kpis: { label: string; value: ReactNode; hint: string; tone: string; go?: () => void }[] = [
-    { label: 'Headcount', value: headcount, hint: preJoining ? `${preJoining} pre-joining` : 'Active employees', tone: '' },
+    { label: 'Headcount', value: headcount, hint: preJoining ? `${preJoining} pre-joining` : '', tone: '' },
     { label: 'New joiners', value: joinedThisMonth.length, hint: `Joined in ${MONTHS[now.getMonth()]}`, tone: 'good' },
     { label: 'Present today', value: rows ? present.length : '—', hint: rows ? `${late} late · ${headcount ? Math.round((present.length / headcount) * 100) : 0}% in` : 'Not available', tone: 'good', go: team ? () => push(<Attendance user={user} />) : undefined },
     { label: 'On leave today', value: leave.data ? awayToday.length : rows ? onLeaveRows : '—', hint: `${away.length} away in the next 7 days`, tone: 'warn' },
-    { label: 'Pending approvals', value: approvals.data?.total ?? '—', hint: 'Waiting on a decision', tone: (approvals.data?.total ?? 0) > 0 ? 'bad' : '' },
+    { label: 'Pending approvals', value: approvals.data?.total ?? '—', hint: '', tone: (approvals.data?.total ?? 0) > 0 ? 'bad' : '' },
   ]
   const slices = [
     { key: 'present', label: 'Present', value: present.length - late, color: 'var(--green)' },
@@ -97,7 +97,7 @@ export default function HrDashboard({ user }: { user: User }) {
         <div className="hd-kpis">
           {kpis.map((k) => (
             <button key={k.label} className={`hd-kpi ${k.tone}`} onClick={k.go} disabled={!k.go} style={k.go ? undefined : { cursor: 'default' }}>
-              <small>{k.label}</small><b>{k.value}</b><small>{k.hint}</small>
+              <small>{k.label}</small><b>{k.value}</b>{k.hint && <small>{k.hint}</small>}
             </button>
           ))}
         </div>
@@ -170,7 +170,7 @@ export default function HrDashboard({ user }: { user: User }) {
               <small className="muted">{MONTHS[latestRun.period_month - 1]} {latestRun.period_year}</small>
               <b>{money(latestRun.total_net)}</b>
               <small className="muted">Net pay · {latestRun.employee_count} employees{latestRun.pay_date ? ` · pay date ${fmtDate(latestRun.pay_date)}` : ''}</small>
-              <span><Badge tone={latestRun.status === 'paid' || latestRun.status === 'finalized' ? 'good' : 'warn'}>{latestRun.status}</Badge></span>
+              <span><Badge tone={latestRun.status === 'paid' ? 'good' : 'warn'}>{latestRun.status}</Badge></span>
             </div>
           )}
         </Section>

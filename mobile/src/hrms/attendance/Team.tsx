@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { api, qs, type User } from '../../api'
+import { notifyApprovalsChanged } from '../../approvals/events'
 import { Btn, RecordCard, SearchBar, Section, KV, Tabs, IconBtn, useToast } from '../../kit'
 import { Empty, ErrorBox, Sheet, Spinner, useLoad } from '../../ui'
 import {
@@ -62,9 +63,6 @@ export default function TeamTab({ user, tz, panel }: { user: User; tz: string | 
             <div className="at-kpi"><b>{counts.late}</b><small>Late{counts.missing ? ` · ${counts.missing} no out` : ''}</small></div>
             <div className="at-kpi"><b>{hm(counts.worked)}</b><small>Worked (team)</small></div>
           </div>
-          <p className="muted at-intro">
-            {date >= today ? 'Today is still running. Only people who already have a record appear — absences and weekly offs are written after the day ends.' : 'One row per person with a record on this date.'}
-          </p>
           {data.length === 0 ? <Empty text="No attendance for this day." /> : rows.length === 0 ? <Empty text="No one matches that filter." /> : rows.map((r) => (
             <RecordCard key={r.user_id ?? r.date} title={r.user_name ?? 'Unnamed'} badge={<StatusBadge status={r.status} />} onClick={() => setOpenRow(r)}
               lines={[
@@ -130,7 +128,7 @@ function PersonHistory({ user, id, name, end, tz, onBack }: { user: User; id: st
     <>
       <div className="at-list" style={{ paddingBottom: 8 }}>
         <button className="link" onClick={onBack}>← Back to the muster</button>
-        <h2 style={{ margin: '6px 0 0' }}>{name}</h2><small className="muted">{start} → {end} · stored records only</small>
+        <h2 style={{ margin: '6px 0 0' }}>{name}</h2><small className="muted">{start} → {end}</small>
       </div>
       {hist.error && <div style={{ padding: '0 16px' }}><ErrorBox text={hist.error} retry={hist.reload} /></div>}
       {hist.loading && !data && <Spinner />}
@@ -142,7 +140,7 @@ function PersonHistory({ user, id, name, end, tz, onBack }: { user: User; id: st
             <div className="at-kpi"><b>{t.late}</b><small>{t.late ? `Late · ${hm(t.lateMin)}` : 'Never late'}</small></div>
             <div className="at-kpi"><b>{t.missing}</b><small>No check-out</small></div>
           </div>
-          {data.length === 0 ? <Empty text="No records in this window. This person may not have punched, or has moved out of your reporting line." /> :
+          {data.length === 0 ? <Empty text="No records in this window." /> :
             <div className="at-list">{[...data].reverse().map((r) => (
               <div key={r.date} className="rcard tap" style={{ margin: '0 0 10px' }} role="button" onClick={() => setOpen(r.date)}>
                 <div className="between"><b className="rtitle">{longDate(r.date)}</b><StatusBadge status={r.status} /></div>
@@ -175,11 +173,12 @@ function ReviewCard({ row, tz, user, onDone }: { row: RegRequest; tz: string | u
     setBusy(status); setFail(null)
     try {
       await api.post(`/regularization/${row.id}/review`, { status, review_note: note.trim() || null })
+      notifyApprovalsChanged()
       toast(status === 'approved' ? `Approved — ${row.user_name ?? 'record'} now reads ${askedLabel(row, tz)}` : 'Rejected. The attendance record was not touched.')
       onDone()
     } catch (e) {
       const f = typedError(e); setFail(f)
-      if (f.reason === 'already_decided' || f.reason === 'not_found') onDone()
+      if (f.reason === 'already_decided' || f.reason === 'not_found') { notifyApprovalsChanged(); onDone() }
     } finally { setBusy(null) }
   }
   return (
@@ -193,15 +192,13 @@ function ReviewCard({ row, tz, user, onDone }: { row: RegRequest; tz: string | u
         <>
           <label className="ff"><span className="fl">{rejecting ? 'Why are you rejecting it? *' : 'Note (optional)'}</span>
             {rejecting ? <textarea rows={2} maxLength={2000} value={note} disabled={!!busy} onChange={(e) => setNote(e.target.value)} placeholder="The gate log has you arriving at 09:40, not 08:30." />
-              : <input value={note} maxLength={2000} disabled={!!busy} onChange={(e) => setNote(e.target.value)} placeholder="Confirmed against the visitor book." />}
-            <small>{rejecting ? 'Required — without it the same request arrives again tomorrow.' : 'Shown to the employee, and it becomes the day’s note on the record.'}</small></label>
+              : <input value={note} maxLength={2000} disabled={!!busy} onChange={(e) => setNote(e.target.value)} placeholder="Confirmed against the visitor book." />}</label>
           <div className="two">
             <Btn kind="primary" busy={busy === 'approved'} disabled={!!busy || rejecting} onClick={() => void decide('approved')}>Approve</Btn>
             {rejecting ? <Btn kind="danger" busy={busy === 'rejected'} disabled={!!busy || !note.trim()} onClick={() => void decide('rejected')}>Confirm rejection</Btn>
               : <Btn disabled={!!busy} onClick={() => setRejecting(true)}>Reject…</Btn>}
           </div>
           {rejecting && <button className="link" onClick={() => setRejecting(false)}>Back</button>}
-          <small className="muted">Approving overwrites only the halves asked for, re-classifies the day and clears the location evidence on the punches it moves. Rejecting changes nothing.</small>
         </>
       )}
     </div>
@@ -225,7 +222,7 @@ function Queue({ user, tz }: { user: User; tz: string | undefined }) {
       <div className="at-list">
         {q.error && <ErrorBox text={q.error} retry={q.reload} />}
         {q.loading && !q.data && <Spinner />}
-        {q.data && rows.length === 0 && <Empty text={view === 'pending' ? 'Nothing waiting on you. Corrections filed by anyone in your reporting line land here.' : `No ${view} corrections.`} />}
+        {q.data && rows.length === 0 && <Empty text={view === 'pending' ? 'Nothing waiting on you.' : `No ${view} corrections.`} />}
         {rows.map((r) => view === 'pending'
           ? <ReviewCard key={r.id} row={r} tz={tz} user={user} onDone={() => void q.reload()} />
           : <RequestCard key={r.id} row={r} tz={tz} supersededBy={sup.get(r.id)} showName />)}

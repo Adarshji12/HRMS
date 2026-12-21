@@ -192,3 +192,11 @@ blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--bran
 .pr-line > .badge2 { align-self: flex-start; flex: none; min-width: 28px; text-align: center; margin-top: 1px; }
 .pr-line > div:first-child > span { font-weight: 700; }
 .pr-line > div:first-child { min-width: 0; }
+/* Edge/IE draw their own password-reveal and clear buttons; the app has its own eye toggle. */
+input::-ms-reveal, input::-ms-clear { display: none; }
+.login-forgot { align-self: flex-end; margin: -4px 0 14px; padding: 4px 0; }
+.login-alt { margin-top: 12px; padding: 6px 0; }
+.login .card .btn.primary + .link, .login .card .sub + .btn { margin-top: 12px; }
+.acc-row { flex-direction: row; align-items: center; gap: 12px; cursor: pointer; }
+.acc-row svg { color: var(--action); flex: none; }
+.acc-badge { position: static; }

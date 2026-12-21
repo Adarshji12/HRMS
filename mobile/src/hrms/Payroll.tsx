@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { User } from '../api'
 import { Bar, Tabs } from '../kit'
-import { isAdmin, type PUser } from './payroll/common'
+import type { PUser } from './payroll/common'
 import Salary from './payroll/Salary'
 import Payslips from './payroll/Payslips'
 import Tax from './payroll/Tax'
@@ -13,10 +13,11 @@ type T = 'salary' | 'slips' | 'tax' | 'form16' | 'loans' | 'admin'
 
 export default function Payroll({ user }: { user: User }) {
   const [tab, setTab] = useState<T>('salary')
-  const admin = isAdmin(user)
+  // Same rule as the server (payroll.can_manage): the owner, or an admin with payroll rights.
+  const admin = user.role === 'owner' || (user.role === 'admin' && user.can_manage_payroll === true)
   return (
     <>
-      <Bar title="Payroll" sub="Salary, payslips, tax & loans" />
+      <Bar title="Payroll" />
       <Tabs value={tab} onChange={setTab} tabs={[
         { value: 'salary', label: 'Salary' }, { value: 'slips', label: 'Payslips' }, { value: 'tax', label: 'Tax' },
         { value: 'form16', label: 'Form 16' }, { value: 'loans', label: 'Loans' }, ...(admin ? [{ value: 'admin' as const, label: 'Admin' }] : []),
