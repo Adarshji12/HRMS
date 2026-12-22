@@ -19,18 +19,99 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import User
-from app.models.erp import ErpSpareDispatch, ErpSpareReturn, ErpTrcReceipt
+from app.models.erp import ErpCounter, ErpSpareDispatch, ErpSpareReturn, ErpTrcReceipt
 from app.schemas import erp as S
-from app.services.erp.common import ErpError, get_owned, next_number, peek_number, record_audit, require_menu_or, row_dict
+from app.services.erp.common import ErpError, fiscal_year, get_owned, get_settings, record_audit, require_menu_or, row_dict
 
 #: Dispatch Detail's D.C numbers: SDC/26-27/0001. Not "DC", which the ERP's sales
 #: dispatch challans already count in, so the two never look alike.
 DC_SERIES = "SDC"
 
+#: The format until the company sets its own in Dispatch Settings: SDC/26-27/0001.
+DC_DEFAULT = {"prefix": "SDC", "separator": "/", "year": "short", "digits": 4}
+
+
+def dc_format(db: Session, org_id: uuid.UUID) -> dict:
+    saved = get_settings(db, org_id).dc_format or {}
+    return {**DC_DEFAULT, **{k: v for k, v in saved.items() if k in DC_DEFAULT}}
+
+
+def _dc_period(fmt: dict, on: date) -> str:
+    """The counter restarts each April while the year is in the number; without it, it never restarts.
+    The counter itself is always the "SDC" one, so changing the prefix or separator does not restart it."""
+    return "" if fmt["year"] == "none" else fiscal_year(on)
+
+
+def _dc_compose(fmt: dict, on: date, n: int) -> str:
+    start = on.year if on.month >= 4 else on.year - 1
+    year = {"short": fiscal_year(on), "long": f"{start}-{(start + 1) % 100:02d}"}.get(fmt["year"], "")
+    parts = [fmt["prefix"], year, str(n).zfill(int(fmt["digits"]))]
+    return fmt["separator"].join(p for p in parts if p)
+
+
+def _dc_counter(db: Session, org_id: uuid.UUID, period: str) -> ErpCounter | None:
+    return db.scalar(select(ErpCounter).where(
+        ErpCounter.org_id == org_id, ErpCounter.series == DC_SERIES, ErpCounter.period == period))
+
+
+def _peek_dc(db: Session, org_id: uuid.UUID, on: date) -> str:
+    fmt = dc_format(db, org_id)
+    row = _dc_counter(db, org_id, _dc_period(fmt, on))
+    return _dc_compose(fmt, on, (row.last_number if row else 0) + 1)
+
+
+def _take_dc(db: Session, org_id: uuid.UUID, on: date) -> str:
+    fmt = dc_format(db, org_id)
+    period = _dc_period(fmt, on)
+    row = _dc_counter(db, org_id, period)
+    if row is None:
+        row = ErpCounter(org_id=org_id, series=DC_SERIES, period=period, last_number=0)
+        db.add(row)
+    row.last_number += 1
+    db.flush()
+    return _dc_compose(fmt, on, row.last_number)
+
 
 def peek_dc_number(db: Session, viewer: User, on: date | None = None) -> dict:
     """The D.C number the next Dispatch Detail entry will get, shown on the empty popup. Not reserved."""
-    return {"number": peek_number(db, viewer.org_id, DC_SERIES, on or date.today())}
+    return {"number": _peek_dc(db, viewer.org_id, on or date.today())}
+
+
+def _dc_settings_out(db: Session, org_id: uuid.UUID) -> dict:
+    today = date.today()
+    fmt = dc_format(db, org_id)
+    row = _dc_counter(db, org_id, _dc_period(fmt, today))
+    nxt = (row.last_number if row else 0) + 1
+    return {**fmt, "next_number": nxt, "preview": _dc_compose(fmt, today, nxt)}
+
+
+def get_dc_settings(db: Session, viewer: User) -> dict:
+    """Dispatch Settings → DC number format, with the number the next entry will get."""
+    return _dc_settings_out(db, viewer.org_id)
+
+
+def save_dc_settings(db: Session, viewer: User, payload: S.DcFormatIn, request: Request | None = None) -> dict:
+    """Changes how new D.C numbers look. Numbers already given out are kept as they are."""
+    require_menu_or(viewer, "can_manage_erp_masters")
+    settings = get_settings(db, viewer.org_id)
+    fmt = {"prefix": payload.prefix.strip().upper(), "separator": payload.separator,
+           "year": payload.year, "digits": payload.digits}
+    settings.dc_format = fmt
+    if payload.next_number is not None:
+        period = _dc_period(fmt, date.today())
+        row = _dc_counter(db, viewer.org_id, period)
+        current = row.last_number if row else 0
+        if payload.next_number <= current:
+            raise ErpError("next_only_forward",
+                           f"The next number can only move forward — {current} is already used, so it must be {current + 1} or more.", 422)
+        if row is None:
+            row = ErpCounter(org_id=viewer.org_id, series=DC_SERIES, period=period, last_number=0)
+            db.add(row)
+        row.last_number = payload.next_number - 1
+    db.flush()
+    record_audit(db, viewer, "dispatch.dc_format.saved", settings, request=request, detail=fmt)
+    db.commit()
+    return _dc_settings_out(db, viewer.org_id)
 
 
 def _ageing(row: ErpSpareDispatch, today: date, returned: bool = False) -> int | None:
@@ -140,7 +221,7 @@ def save_spare_dispatch(
         # the next one in the series; an edit keeps the number it already has.
         data.pop("dc_number", None)
         if not row.dc_number:
-            row.dc_number = next_number(db, viewer.org_id, DC_SERIES, payload.entry_date or date.today())
+            row.dc_number = _take_dc(db, viewer.org_id, payload.entry_date or date.today())
     elif data.get("dc_number"):
         clash = db.scalar(select(ErpSpareDispatch.id).where(
             ErpSpareDispatch.org_id == viewer.org_id, ErpSpareDispatch.dc_number == data["dc_number"].strip(),

@@ -14,6 +14,7 @@ import Expense from './Expense'
 import MyProfile from './profile'
 import MyLetters from './letters'
 import MyReview from './review'
+import HelpDesk from './helpdesk'
 
 interface Day { check_in_at: string | null; check_out_at: string | null; worked_minutes: number }
 const hm = (m: number) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
@@ -26,6 +27,13 @@ export default function Hrms({ user }: { user: User }) {
   const d = t.data
   const status = !d?.check_in_at ? 'Not checked in' : d.check_out_at ? 'Day complete' : 'You are checked in'
   const team = isTeam(user)
+  // Help Desk only when the company runs it and the role's menu rights do not hide it.
+  const helpdesk = useLoad(async () => {
+    const rights = (user as unknown as { menu_rights?: Record<string, { access?: boolean }> | null }).menu_rights
+    if (rights?.['/helpdesk'] && rights['/helpdesk'].access === false) return false
+    try { const m = await api.get<{ modules: Record<string, { enabled: boolean }> }>('/org/modules'); return m.modules?.helpdesk ? m.modules.helpdesk.enabled : true }
+    catch { return true }
+  }, [user.id])
   return (
     <>
       <Bar title="My HR" />
@@ -54,6 +62,7 @@ export default function Hrms({ user }: { user: User }) {
           { label: 'My Profile', icon: 'user', tone: 'teal', onClick: () => push(<MyProfile user={user} />) },
           { label: 'My Letters', icon: 'doc', tone: 'cyan', onClick: () => push(<MyLetters user={user} />) },
           { label: 'My Review', icon: 'star', tone: 'navy', onClick: () => push(<MyReview user={user} />) },
+          ...(helpdesk.data ? [{ label: 'Help Desk', icon: 'support', tone: 'teal', onClick: () => push(<HelpDesk user={user} />) }] : []),
         ]} />
       </main>
     </>

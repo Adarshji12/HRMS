@@ -47,6 +47,8 @@ export interface LeaveType {
   /** Whether an unused balance is paid out in the exit settlement. False by
    *  default — over-paying a settlement is the expensive way to be wrong. */
   is_encashable: boolean
+  /** Most days paid out at exit, milli-days (0 = the whole balance). */
+  max_encash_milli_days?: number
   is_active: boolean
   accrual_rate_days: number
   /** The calendar-cell colour, who the type is offered to, and when it is earned. */

@@ -22,8 +22,8 @@ const MODE: Record<string, string> = { courier: 'Courier', by_hand: 'By Hand' }
 const STATUS: Record<string, string> = { in_transit: 'In Transit', delivered: 'Delivered', returned: 'Returned' }
 
 const text = (v: string | null) => v || '—'
-/** The status shown: Returned once a Return Detail entry names this dispatch, else the saved one. */
-const shownStatus = (r: SpareDispatch) => (r.returned ? 'returned' : r.delivery_status)
+/** The status shown is the dispatch's own, as saved. A later Return Detail entry does not change it here. */
+const shownStatus = (r: SpareDispatch) => r.delivery_status
 const days = (n: number | null) => (n === null ? '—' : `${n} ${n === 1 ? 'day' : 'days'}`)
 
 const COLUMNS: Array<Col<SpareDispatch>> = [
@@ -245,7 +245,7 @@ const FIELDS: FieldSpec[] = [
   { key: 'part_number', label: 'Part Number', section: 'spare', placeholder: 'Manufacturer part no.' },
   { key: 'serial_number', label: 'Serial Number', section: 'spare', placeholder: 'Unit serial' },
   { key: 'qty', label: 'Qty', section: 'spare', type: 'number', placeholder: '0' },
-  { key: 'rate', label: 'Rate', section: 'spare', type: 'number', placeholder: '0.00' },
+  { key: 'rate', label: 'Rate per unit', section: 'spare', type: 'number', placeholder: '0.00' },
   { key: 'spare_description', label: 'Spare Description', section: 'notes', type: 'textarea', placeholder: 'What the spare is, its condition…' },
   { key: 'remarks', label: 'Remarks', section: 'notes', type: 'textarea', placeholder: 'Anything worth noting' },
 ]

@@ -20,7 +20,7 @@ const pct = (bps: number) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2)}%`
 function Chain({ id }: { id: string }) {
   const q = useLoad(async () => {
     try {
-      return await api.get<{ steps: { id: string; level: number; status: string; reviewer_name: string | null; acted_by_name: string | null; acted_at: string | null; note: string | null; reviewer_rule: string }[]; current_level: number | null; total: number }>(`/chains/records/${id}`)
+      return await api.get<{ steps: { id: string; level: number; status: string; reviewer_name: string | null; acted_by_name: string | null; acted_at: string | null; note: string | null; reviewer_rule: string }[]; current_level: number | null; total: number }>(`/workflow/records/${id}`)
     } catch { return null }
   }, [id])
   const c = q.data

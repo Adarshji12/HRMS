@@ -1069,3 +1069,66 @@ def test_an_employee_cannot_create_an_office_location(client, tenants):
         headers=acme.headers(acme.employee_token),
     )
     assert response.status_code == 403
+
+
+def _on_general_shift(acme, day_shift):
+    with SessionLocal() as db:
+        db.add(ShiftAssignment(
+            id=uuid.uuid4(), org_id=acme.id, user_id=acme.employee.id,
+            shift_id=uuid.UUID(day_shift), effective_from=date(2024, 1, 1),
+        ))
+        db.commit()
+
+
+def _my_day(client, acme):
+    response = client.get(
+        "/api/v1/attendance/me",
+        params={"start": WORKDAY.isoformat(), "end": WORKDAY.isoformat()},
+        headers=acme.headers(acme.employee_token),
+    )
+    assert response.status_code == 200, response.text
+    return response.json()[0]
+
+
+def test_the_last_second_of_the_grace_minute_is_still_on_time(client, tenants, day_shift, weekday_schedule):
+    """09:00 shift, 15-minute grace: 09:15:59 is on time, 09:16 is late."""
+    acme, _ = tenants
+    _on_general_shift(acme, day_shift)
+    _record(acme.id, acme.employee.id, WORKDAY,
+            check_in_at=datetime(2024, 3, 13, 9, 15, 59, tzinfo=timezone.utc), check_in_source="web")
+    assert _my_day(client, acme)["is_late"] is False
+
+    with SessionLocal() as db:
+        row = db.scalar(select(AttendanceRecord).where(AttendanceRecord.org_id == acme.id))
+        row.check_in_at = datetime(2024, 3, 13, 9, 16, 0, tzinfo=timezone.utc)
+        db.commit()
+    day = _my_day(client, acme)
+    assert day["is_late"] is True and day["late_minutes"] == 16
+
+
+def test_approved_morning_leave_is_not_a_late_arrival(client, tenants, day_shift, weekday_schedule):
+    from app.models import LeaveApplication, LeaveStatus, LeaveType
+
+    acme, _ = tenants
+    _on_general_shift(acme, day_shift)
+    _record(acme.id, acme.employee.id, WORKDAY,
+            check_in_at=datetime(2024, 3, 13, 13, 30, tzinfo=timezone.utc),
+            check_out_at=datetime(2024, 3, 13, 16, 0, tzinfo=timezone.utc),
+            check_in_source="web", check_out_source="web")
+    assert _my_day(client, acme)["is_late"] is True
+
+    with SessionLocal() as db:
+        lt = LeaveType(id=uuid.uuid4(), org_id=acme.id, name="Casual Leave", accrual_type="none")
+        db.add(lt)
+        db.flush()
+        db.add(LeaveApplication(
+            id=uuid.uuid4(), org_id=acme.id, user_id=acme.employee.id, leave_type_id=lt.id,
+            start_date=WORKDAY, end_date=WORKDAY, is_half_day=True, half_day_session="first_half",
+            duration_milli_days=500, status=LeaveStatus.APPROVED.value,
+            applied_at=datetime(2024, 3, 12, tzinfo=timezone.utc),
+        ))
+        db.commit()
+    day = _my_day(client, acme)
+    assert day["is_late"] is False
+    # Morning leave does not excuse leaving early in the afternoon.
+    assert day["is_early_out"] is True

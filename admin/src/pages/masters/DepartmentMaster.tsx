@@ -62,6 +62,7 @@ const DEPARTMENT_FIELDS: FieldDef[] = [
   { key: 'head', label: 'Head of department', section: 'department', initial: 'hide' },
   { key: 'description', label: 'Description', section: 'department' },
   { key: 'active', label: 'Offered when adding an employee', section: 'department', optionalOnly: true },
+  { key: 'helpdesk', label: 'Helpdesk engineers', section: 'department', optionalOnly: true },
 ]
 
 const ORG_TRAIL_DEPARTMENT = [
@@ -240,6 +241,7 @@ function DepartmentDialog({
     head_user_id: department?.head_user_id ?? '',
     parent_id: department?.parent_id ?? '',
     is_active: department?.is_active ?? true,
+    is_helpdesk_team: department?.is_helpdesk_team ?? false,
   })
   const current = useMemo(
     () => (department ? people.filter((p) => p.department_id === department.id).map((p) => p.id) : []),
@@ -280,6 +282,7 @@ function DepartmentDialog({
       head_user_id: form.head_user_id || null,
       parent_id: form.parent_id || null,
       is_active: form.is_active,
+      is_helpdesk_team: form.is_helpdesk_team,
     }
     let saved: Department
     try {
@@ -347,6 +350,14 @@ function DepartmentDialog({
         <label className="crm-check">
           <input type="checkbox" checked={form.is_active} onChange={(e) => set('is_active', e.target.checked)} />
           Offered when adding an employee
+        </label>
+      </div>
+    ),
+    helpdesk: fm('helpdesk') !== 'hide' && (
+      <div className="crm-field crm-form-wide">
+        <label className="crm-check">
+          <input type="checkbox" checked={form.is_helpdesk_team} onChange={(e) => set('is_helpdesk_team', e.target.checked)} />
+          Helpdesk engineers
         </label>
       </div>
     ),

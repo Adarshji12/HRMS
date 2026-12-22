@@ -31,6 +31,7 @@ export default function EmployeeHome() {
       canApprove: canApproveSomething(user),
       hiddenPages: user?.hidden_pages ?? [],
       menuRights: user?.menu_rights ?? null,
+      isHelpdeskEngineer: user?.is_helpdesk_engineer === true,
     }),
     [user],
   )

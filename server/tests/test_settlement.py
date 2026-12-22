@@ -217,12 +217,12 @@ def test_no_statutory_config_warns_rather_than_deducting_nothing_quietly(client,
 # --------------------------------------------------------------------------- #
 
 
-def _encashable_leave(client, tenant, *, days):
+def _encashable_leave(client, tenant, *, days, max_days=0):
     """A leave type marked encashable, with a granted balance."""
     leave_type = client.post(
         "/api/v1/leave/types",
         json={"name": "Earned Leave", "code": "EL", "accrual_type": "none",
-              "is_encashable": True},
+              "is_encashable": True, "max_encash_milli_days": max_days * 1000},
         headers=tenant.headers(),
     )
     assert leave_type.status_code in (200, 201), leave_type.text
@@ -248,6 +248,18 @@ def test_an_encashable_balance_is_paid_at_the_configured_day_rate(client, tenant
     line = _line(proposal, "ENCASH_EL")
     assert line["amount_paise"] == 10_000_00
     assert "10 days at 1,000.00/day" in line["detail"]
+
+
+def test_encashment_stops_at_the_leave_types_maximum(client, tenants):
+    """45 days of PL with a 30-day cap pays 30 days."""
+    acme, _ = tenants
+    _payroll(client, acme, gross=52_000_00)   # 1,000/day
+    _encashable_leave(client, acme, days=45, max_days=30)
+    exit_ = _exit(client, acme)
+
+    line = _line(_propose(client, acme, exit_["id"]), "ENCASH_EL")
+    assert line["amount_paise"] == 30_000_00
+    assert "30 days" in line["detail"]
 
 
 def test_a_leave_type_not_marked_encashable_is_not_paid_out(client, tenants):

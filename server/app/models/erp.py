@@ -299,6 +299,8 @@ class ErpSettings(UUIDMixin, TimestampMixin, Base):
     #: The company's own accounts, offered as an invoice's recipient bank:
     #: ``[{id, label, bank_name, account_name, account_number, ifsc, branch, upi_id, is_default}]``.
     bank_accounts: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    #: Dispatch Detail's D.C number format: ``{prefix, separator, year, digits}``; empty means SDC/26-27/0001.
+    dc_format: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
@@ -1842,6 +1844,10 @@ class ErpTrcHandover(UUIDMixin, TimestampMixin, Base):
     status: Mapped[str | None] = mapped_column(String(60), nullable=True)
     final_remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
     returned_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    #: repaired | replaced | not_repairable, as on Receive from TRC
+    repair_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    #: ok | damaged
+    condition: Mapped[str | None] = mapped_column(String(12), nullable=True)
     created_by: Mapped[uuid.UUID | None] = _user_fk()
 
 

@@ -67,7 +67,7 @@ export interface Item {
   /** Bulk approve is offered for these lanes only, as on desktop. */
   bulk: boolean
   src: Src
-  /** Id to ask `/chains/records/{id}` about, when the flow has a chain. */
+  /** Id to ask `/workflow/records/{id}` about, when the flow has a chain. */
   chainId: string | null
 }
 

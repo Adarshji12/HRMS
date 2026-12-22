@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
+    false,
     DateTime,
     ForeignKey,
     Integer,
@@ -67,6 +68,9 @@ class Department(UUIDMixin, TimestampMixin, Base):
         nullable=True,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    #: Its people are the helpdesk engineers: they show in the incident form's Engineer list and work the tickets
+    #: assigned to them, whatever their role.
+    is_helpdesk_team: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
 
     parent: Mapped["Department | None"] = relationship(remote_side="Department.id")
     teams: Mapped[list["Team"]] = relationship(back_populates="department")

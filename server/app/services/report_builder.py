@@ -670,8 +670,10 @@ def late_early_report(db: Session, f: Filters) -> Report:
 
     rows: list[dict] = []
     late_total = early_total = 0
+    leave = att.approved_leave_sessions(db, f.org_id, list(names), f.start, f.end)
     for record in db.scalars(stmt).all():
-        view = att.day_out(record, org, resolver.shift_for(record.user_id, record.date))
+        view = att.day_out(record, org, resolver.shift_for(record.user_id, record.date),
+                           leave_sessions=leave.get((record.user_id, record.date), frozenset()))
         # Only rows with something to answer for. A report of every day, most of
         # them blank, is a report nobody opens twice.
         if not (view.is_late or view.is_early_out or view.is_missing_punch):

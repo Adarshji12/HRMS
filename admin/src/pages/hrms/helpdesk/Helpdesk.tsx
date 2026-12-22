@@ -562,9 +562,11 @@ function RaiseTicket({
   const { user: formUser } = useAuth()
   /* Only an administrator names the engineer. Anyone else's ticket goes to their manager, and an administrator assigns it. */
   const staffForm = canAdminister(formUser)
-  /* The engineer to send: only helpdesk staff choose one, from the people who may work the helpdesk. */
-  const engineersQ = useQuery<User[]>('hd-engineers', () => (staffForm ? api.get<User[]>('/admin/employees').catch(() => [] as User[]) : Promise.resolve([] as User[])))
-  const engineers = (engineersQ.data ?? []).filter((p) => p.is_active && (p.role === 'owner' || p.role === 'admin' || p.role === 'manager'))
+  /* The engineer to send: only an administrator chooses one, from the helpdesk engineers' department. */
+  const engineersQ = useQuery<Array<{ id: string; full_name: string }>>('hd-engineers', () => (staffForm
+    ? api.get<Array<{ id: string; full_name: string }>>('/helpdesk/engineers').catch(() => [])
+    : Promise.resolve([])))
+  const engineers = engineersQ.data ?? []
   const nextQ = useQuery<{ next_ticket_no: number } | null>('hd-next-no', () => api.get<{ next_ticket_no: number }>('/helpdesk/tickets/next-number').catch(() => null))
   const set = (patch: Partial<typeof f>) => setF((prev) => ({ ...prev, ...patch }))
 

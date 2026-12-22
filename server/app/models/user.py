@@ -400,6 +400,11 @@ class User(UUIDMixin, TimestampMixin, Base):
         return self.department.name if self.department else None
 
     @property
+    def is_helpdesk_engineer(self) -> bool:
+        """In a department marked as the helpdesk engineers' team (Department Master)."""
+        return bool(self.department is not None and self.department.is_helpdesk_team)
+
+    @property
     def designation_name(self) -> str | None:
         return self.designation.name if self.designation else None
 

@@ -71,6 +71,8 @@ class UserOut(ORMModel):
     # from model properties, not columns.
     team_name: str | None = None
     department_name: str | None = None
+    #: In the helpdesk engineers' department: sees the ticket queue (only their own tickets).
+    is_helpdesk_engineer: bool = False
     designation_name: str | None = None
     employee_category_id: uuid.UUID | None = None
     employee_category_name: str | None = None

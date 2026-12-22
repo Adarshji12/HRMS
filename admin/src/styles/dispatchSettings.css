@@ -1,0 +1,25 @@
+/* Dispatch Management → Settings: one compact panel. Title and Save on top, the format on the left,
+   the number it makes on the right. */
+.crm .card.dps-card { padding: 0; overflow: hidden; }
+.dps-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.dps-head-t { flex: 1; min-width: 0; }
+.dps-head h2 { margin: 0; font-size: 14.5px; font-weight: 700; }
+.dps-head p { margin: 1px 0 0; font-size: 12px; color: var(--text-muted); }
+.dps-ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: #e0f2f1; color: #0f766e; flex: none; font-style: normal; }
+.dps-head .btn { height: 34px; }
+.dps-head .error { font-size: 12.5px; }
+.dps-ok { display: inline-flex; align-items: center; gap: 5px; color: #0f766e; font-weight: 600; font-size: 12.5px; }
+
+.dps-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 14px 16px 16px; align-items: start; }
+.dps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+.crm .dps-grid input, .crm .dps-grid select { width: 100%; max-width: none; height: 36px; }
+
+.dps-preview { display: grid; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--surface-2, #f5f8fb); border: 1px solid var(--border); }
+.dps-preview > span { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+.dps-preview b { font: 700 20px ui-monospace, Menlo, monospace; color: var(--text); overflow-wrap: anywhere; }
+.dps-preview ul { margin: 8px 0 0; padding: 8px 0 0 16px; border-top: 1px dashed var(--border); font-size: 11.5px; color: var(--text-muted); display: grid; gap: 2px; }
+
+@media (max-width: 900px) {
+  .dps-body { grid-template-columns: 1fr; }
+  .dps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

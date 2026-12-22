@@ -73,7 +73,7 @@ LEVELS: dict[str, str] = {
         "/payroll/year-end", "/settings/approvals", "/settings/tracking", "/assets/dashboard", "/assets",
         "/assets/renewals", "/assets/report", "/crm/settings",
         "/settings/expenses", "/settings/developer", "/erp/settings", "/masters", "/hrms/settings",
-        "/dispatch", "/dispatch/detail", "/dispatch/returns", "/dispatch/trc-handover", "/dispatch/trc-receive")},
+        "/dispatch", "/dispatch/detail", "/dispatch/returns", "/dispatch/trc-handover", "/dispatch/trc-receive", "/dispatch/settings")},
     "/settings/email": "owner",
 }
 _LEVEL_RANK = {"": 0, "team": 1, "admin": 2, "owner": 3}
@@ -247,7 +247,8 @@ GROUPS: tuple[Group, ...] = (
        _m("/dispatch/detail", "Dispatch Detail", "dispatch", ("/erp/spare-dispatches",)),
        _m("/dispatch/returns", "Return Detail", "dispatch", ("/erp/spare-returns",)),
        _m("/dispatch/trc-handover", "Handover to TRC", "dispatch", ("/erp/trc-handovers",)),
-       _m("/dispatch/trc-receive", "Receive from TRC", "dispatch", ("/erp/trc-receipts",))),
+       _m("/dispatch/trc-receive", "Receive from TRC", "dispatch", ("/erp/trc-receipts",)),
+       _m("/dispatch/settings", "Dispatch Settings", "dispatch", ("/erp/dispatch-settings",))),
     _g("settings", "Settings", "The workspace itself.",
        _m("/settings/company", "Company profile", "settings", ("/org/company",)),
        _m("/settings/notifications", "Notifications", "settings"),

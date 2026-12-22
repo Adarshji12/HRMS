@@ -940,6 +940,16 @@ class SpareReturnIn(_In):
     handover_date: date | None = None
 
 
+class DcFormatIn(_In):
+    """Dispatch Settings → DC number format."""
+    prefix: str = Field(default="SDC", max_length=12, pattern=r"^[A-Za-z0-9]*$")
+    separator: Literal["/", "-", ""] = "/"
+    year: Literal["short", "long", "none"] = "short"
+    digits: int = Field(default=4, ge=3, le=6)
+    #: Moves the counter on for the current year; never back.
+    next_number: int | None = Field(default=None, ge=1, le=999999)
+
+
 class TrcHandoverIn(_In):
     """Dispatch Management → Handover to TRC. Every field optional, as on the sheet."""
     rma_no: str | None = Field(default=None, max_length=60)
@@ -958,6 +968,8 @@ class TrcHandoverIn(_In):
     status: str | None = Field(default=None, max_length=60)
     final_remarks: str | None = Field(default=None, max_length=2000)
     returned_date: date | None = None
+    repair_status: Literal["repaired", "replaced", "not_repairable"] | None = None
+    condition: Literal["ok", "damaged"] | None = None
 
 
 class TrcReceiptIn(_In):

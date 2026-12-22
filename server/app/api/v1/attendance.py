@@ -205,7 +205,12 @@ def _client_ip(request: Request) -> str | None:
 def _punch_result(db, actor: PunchActor, outcome: svc.PunchOutcome) -> PunchResultOut:
     shift = svc.shift_on(db, actor.org.id, actor.user.id, outcome.record.date)
     return PunchResultOut(
-        record=svc.day_out(outcome.record, actor.org, shift),
+        record=svc.day_out(
+            outcome.record, actor.org, shift,
+            leave_sessions=svc.approved_leave_sessions(
+                db, actor.org.id, [actor.user.id], outcome.record.date, outcome.record.date,
+            ).get((actor.user.id, outcome.record.date), frozenset()),
+        ),
         is_geo_verified=outcome.verdict.is_verified,
         distance_m=outcome.verdict.distance_m,
         nearest_office_name=outcome.verdict.office_name,

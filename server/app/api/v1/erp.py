@@ -277,6 +277,16 @@ def spare_dispatch_next_dc(viewer: CurrentUser, db: DbSession, on: date | None =
     return spare_dispatches.peek_dc_number(db, viewer, on)
 
 
+@router.get("/dispatch-settings/dc-format")
+def get_dc_format(viewer: CurrentUser, db: DbSession) -> dict:
+    return spare_dispatches.get_dc_settings(db, viewer)
+
+
+@router.put("/dispatch-settings/dc-format")
+def put_dc_format(payload: S.DcFormatIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return spare_dispatches.save_dc_settings(db, viewer, payload, request=request)
+
+
 @router.post("/spare-dispatches", status_code=status.HTTP_201_CREATED)
 def create_spare_dispatch(payload: S.SpareDispatchIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
     return spare_dispatches.save_spare_dispatch(db, viewer, payload, request=request)

@@ -133,7 +133,8 @@ def create_department(
     payload: DepartmentIn, admin: AdminUser, request: Request, db: DbSession
 ) -> DepartmentOut:
     name = refuse_duplicate_name(db, Department, admin.org_id, payload.name)
-    department = Department(org_id=admin.org_id, **payload.model_dump())
+    department = Department(org_id=admin.org_id, **payload.model_dump() | {
+        "is_helpdesk_team": bool(payload.is_helpdesk_team)})
     department.name = name
     db.add(department)
     db.flush()
@@ -160,6 +161,8 @@ def update_department(
 
     name = refuse_duplicate_name(db, Department, admin.org_id, payload.name, exclude_id=department.id)
     for field, value in payload.model_dump().items():
+        if field == "is_helpdesk_team" and value is None:
+            continue
         setattr(department, field, value)
     department.name = name
     db.commit()

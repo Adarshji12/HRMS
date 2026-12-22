@@ -908,8 +908,13 @@ def day_out(
     user_name: str | None = None,
     include_user: bool = False,
     has_pending_regularization: bool = False,
+    leave_sessions: frozenset[str] | set[str] = frozenset(),
 ) -> AttendanceDayOut:
     """One calendar cell: the stored row plus the punctuality verdicts.
+
+    ``leave_sessions`` is the approved leave that day (``full``, ``first_half``, ``second_half``, see
+    :func:`approved_leave_sessions`): leave in the morning is not a late arrival, leave in the
+    afternoon is not an early departure.
 
     Late and early-out are computed here, on every read, against the shift that
     was in force on ``record.date`` — never read from a column. A stored copy
@@ -933,8 +938,11 @@ def day_out(
         if shift.is_night_shift or shift_end <= shift_start:
             shift_end += timedelta(days=1)
 
-        if check_in is not None:
-            local_in = check_in.astimezone(tz)
+        on_leave = record.status == AttendanceStatus.ON_LEAVE.value or "full" in leave_sessions
+        if check_in is not None and not on_leave and "first_half" not in leave_sessions:
+            # Whole minutes: with a 15-minute grace on a 09:30 shift, 09:45:59 is still on time and
+            # 09:46 is late. The seconds of a punch are not part of the policy anyone writes.
+            local_in = check_in.astimezone(tz).replace(second=0, microsecond=0)
             if local_in > shift_start + timedelta(minutes=shift.grace_minutes):
                 is_late = True
                 # Counted from the shift start, not from the end of grace: grace
@@ -943,7 +951,7 @@ def day_out(
                 # arrival under a 15-minute grace is simply wrong.
                 late_minutes = int((local_in - shift_start).total_seconds() // 60)
 
-        if check_out is not None:
+        if check_out is not None and not on_leave and "second_half" not in leave_sessions:
             local_out = check_out.astimezone(tz)
             if local_out < shift_end:
                 is_early_out = True
@@ -1040,6 +1048,8 @@ def history(
         )
     }
 
+    leave = approved_leave_sessions(db, org.id, user_ids, start, end)
+
     return [
         day_out(
             record,
@@ -1048,9 +1058,39 @@ def history(
             user_name=names.get(record.user_id),
             include_user=include_user,
             has_pending_regularization=(record.user_id, record.date) in pending,
+            leave_sessions=leave.get((record.user_id, record.date), frozenset()),
         )
         for record in records
     ]
+
+
+def approved_leave_sessions(
+    db: Session, org_id: uuid.UUID, user_ids: list[uuid.UUID], start: date, end: date
+) -> dict[tuple[uuid.UUID, date], set[str]]:
+    """Approved leave per (person, day) in the range: ``full``, ``first_half`` or ``second_half``.
+
+    One query for the whole range. A day can hold both halves (two half-day applications).
+    """
+    out: dict[tuple[uuid.UUID, date], set[str]] = {}
+    if not user_ids or end < start:
+        return out
+    rows = db.scalars(
+        select(LeaveApplication).where(
+            LeaveApplication.org_id == org_id,
+            LeaveApplication.user_id.in_(user_ids),
+            LeaveApplication.status == LeaveStatus.APPROVED.value,
+            LeaveApplication.start_date <= end,
+            LeaveApplication.end_date >= start,
+        )
+    ).all()
+    for app in rows:
+        session = (app.half_day_session or "first_half") if app.is_half_day else "full"
+        day = max(app.start_date, start)
+        last = min(app.end_date, end)
+        while day <= last:
+            out.setdefault((app.user_id, day), set()).add(session)
+            day += timedelta(days=1)
+    return out
 
 
 class ShiftResolver:

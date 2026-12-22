@@ -18,6 +18,8 @@ class DepartmentIn(BaseModel):
     # PATCH replaces the whole record, so an omitted flag means active — the
     # older forms that never sent it keep behaving as they did.
     is_active: bool = True
+    #: None leaves it as it is, so the older forms that never send it do not clear it.
+    is_helpdesk_team: bool | None = None
 
 
 class DepartmentOut(ORMModel):
@@ -28,6 +30,7 @@ class DepartmentOut(ORMModel):
     parent_id: uuid.UUID | None = None
     head_user_id: uuid.UUID | None = None
     is_active: bool
+    is_helpdesk_team: bool = False
     # Derived, so a table needs no client-side joins.
     head_name: str | None = None
     team_count: int = 0

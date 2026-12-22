@@ -1,0 +1,10 @@
+.hd-desc { margin: 8px 0 0; white-space: pre-wrap; font-size: 14px; }
+.hd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.hd-actions .btn { flex: 1 1 calc(50% - 4px); }
+.hd-thread { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.hd-msg { background: var(--bg, #f4f7fa); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.hd-msg p { margin: 4px 0; white-space: pre-wrap; font-size: 14px; }
+.hd-msg.note { background: #fff8e6; border-color: #f3d58a; }
+.hd-reply { display: flex; flex-direction: column; gap: 8px; }
+.hd-reply .chips { padding-left: 0; padding-right: 0; }
+.hd-subj { margin: 0 0 6px; font-weight: 700; font-size: 16px; line-height: 1.35; }

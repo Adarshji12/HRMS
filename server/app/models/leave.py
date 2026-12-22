@@ -303,6 +303,8 @@ class LeaveType(UUIDMixin, TimestampMixin, Base):
     # a balance nobody meant to pay out is the expensive mistake — a settlement
     # that under-pays gets queried, one that over-pays gets banked.
     is_encashable: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    #: The most days paid out at exit, in thousandths of a day (0 = the whole balance).
+    max_encash_milli_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     #: The colour its calendar cell is drawn in.
     color: Mapped[str] = mapped_column(String(9), default="#0ea5e9", nullable=False)
     #: all | male | female — who the type is offered to, by the employee's recorded gender.

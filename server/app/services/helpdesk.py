@@ -134,7 +134,11 @@ def is_helpdesk_staff(user: User) -> bool:
     ``deny_unless`` to produce the standard ``permission_denied`` payload; if
     one changes, change both.
     """
-    return bool(user.is_active and user.role_enum.can_view_team and user.can_manage_helpdesk)
+    if not (user.is_active and user.can_manage_helpdesk):
+        return False
+    # An engineer is anyone in the helpdesk engineers' department, an ordinary employee included:
+    # they see only the tickets assigned to them (``sees_every_ticket`` stays False).
+    return bool(user.role_enum.can_view_team or user.is_helpdesk_engineer)
 
 
 def sees_every_ticket(user: User) -> bool:

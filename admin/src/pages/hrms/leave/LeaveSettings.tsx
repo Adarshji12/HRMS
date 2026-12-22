@@ -298,6 +298,7 @@ interface TypeDraft {
   allow_half_day: boolean
   is_comp_off: boolean
   is_encashable: boolean
+  max_encash_days: number
   is_active: boolean
 }
 
@@ -316,6 +317,7 @@ const BLANK_TYPE: TypeDraft = {
   allow_half_day: true,
   is_comp_off: false,
   is_encashable: false,
+  max_encash_days: 0,
   is_active: true,
 }
 
@@ -335,6 +337,7 @@ function formFor(leaveType: LeaveType): TypeDraft {
     allow_half_day: leaveType.allow_half_day,
     is_comp_off: leaveType.is_comp_off,
     is_encashable: leaveType.is_encashable,
+    max_encash_days: toDaysInput(leaveType.max_encash_milli_days ?? 0),
     is_active: leaveType.is_active,
   }
 }
@@ -405,6 +408,7 @@ const TYPE_FIELDS: FieldDef[] = [
   { key: 'allow_half_day', label: 'Half days allowed', section: 'options', optionalOnly: true },
   { key: 'is_comp_off', label: 'This is the comp-off type', section: 'options', optionalOnly: true },
   { key: 'is_encashable', label: 'Encashable on exit', section: 'options', optionalOnly: true },
+  { key: 'max_encash_days', label: 'Max encash days', section: 'options', optionalOnly: true },
   { key: 'is_active', label: 'Active', section: 'options', optionalOnly: true },
   { key: 'description', label: 'Description', section: 'description' },
 ]
@@ -630,6 +634,7 @@ function TypeForm({
       allow_half_day: form.allow_half_day,
       is_comp_off: form.is_comp_off,
       is_encashable: form.is_encashable,
+      max_encash_milli_days: form.is_encashable ? toMilli(form.max_encash_days) : 0,
       is_active: form.is_active,
     }
     try {
@@ -817,6 +822,14 @@ function TypeForm({
           onChange={(e) => patch({ is_encashable: e.target.checked })}
         />
         <span>Encashable on exit</span>
+      </label>
+    ),
+    max_encash_days: form.is_encashable && fm('max_encash_days') !== 'hide' && (
+      <label className="setting">
+        Max encash days
+        <input placeholder="30" type="number" min={0} step={0.5} value={form.max_encash_days}
+          onChange={(e) => patch({ max_encash_days: Number(e.target.value) })} />
+        <div className="lv-zero">{form.max_encash_days === 0 ? '0 = the whole balance is paid.' : `At most ${form.max_encash_days} days are paid in Full & Final.`}</div>
       </label>
     ),
     is_active: fm('is_active') !== 'hide' && (

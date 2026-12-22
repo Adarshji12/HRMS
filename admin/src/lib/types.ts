@@ -198,6 +198,8 @@ export interface User {
   /** Resolved server-side so roster tables need no client-side joins. */
   team_name: string | null
   department_name: string | null
+  /** In the helpdesk engineers' department (Department Master): opens the ticket queue. */
+  is_helpdesk_engineer?: boolean
   designation_name: string | null
   employee_category_id?: string | null
   employee_category_name?: string | null
@@ -215,6 +217,8 @@ export interface Department {
   parent_id: string | null
   head_user_id: string | null
   is_active: boolean
+  /** Its people are the helpdesk engineers. */
+  is_helpdesk_team?: boolean
   head_name: string | null
   team_count: number
   member_count: number

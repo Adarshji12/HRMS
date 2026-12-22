@@ -222,9 +222,23 @@ export interface TrcHandover {
   status: string | null
   final_remarks: string | null
   returned_date: string | null
+  /** repaired | replaced | not_repairable */
+  repair_status: string | null
+  /** ok | damaged */
+  condition: string | null
   created_at: string
   /** Days from the handover (the entry's date) to the returned date, or to today; worked out by the server. */
   returned_ageing_days: number | null
+}
+
+/** Dispatch Settings → how new D.C numbers look, and the number the next one gets. */
+export interface DcFormat {
+  prefix: string
+  separator: '/' | '-' | ''
+  year: 'short' | 'long' | 'none'
+  digits: number
+  next_number: number
+  preview: string
 }
 
 /** Dispatch Management → Receive from TRC: one spare coming back from the TRC. Standalone — linked to nothing else. */
@@ -1228,6 +1242,8 @@ export const erp = {
   saveSpareDispatch: (body: Body, id?: string) =>
     id ? api.put<SpareDispatch>(`${B}/spare-dispatches/${id}`, body) : api.post<SpareDispatch>(`${B}/spare-dispatches`, body),
   nextSpareDc: (on?: string) => api.get<{ number: string }>(`${B}/spare-dispatches/next-dc${on ? `?on=${on}` : ''}`),
+  dcFormat: () => api.get<DcFormat>(`${B}/dispatch-settings/dc-format`),
+  saveDcFormat: (body: Body) => api.put<DcFormat>(`${B}/dispatch-settings/dc-format`, body),
   deleteSpareDispatch: (id: string) => api.del(`${B}/spare-dispatches/${id}`),
   spareReturns: () => api.get<SpareReturn[]>(`${B}/spare-returns`),
   saveSpareReturn: (body: Body, id?: string) =>

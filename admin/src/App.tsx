@@ -90,6 +90,7 @@ import TrcReceipts from './pages/dispatch/TrcReceipts'
 import DispatchDashboard from './pages/dispatch/DispatchDashboard'
 import SpareReturns from './pages/dispatch/SpareReturns'
 import TrcHandovers from './pages/dispatch/TrcHandovers'
+import DispatchSettings from './pages/dispatch/DispatchSettings'
 import MyLoans, { LoanAdmin, LoanDeductions } from './pages/hrms/loans/Loans'
 import MySalary from './pages/hrms/payroll/MySalary'
 import SalaryStructures from './pages/hrms/payroll/SalaryStructures'
@@ -177,6 +178,7 @@ function Shell() {
     // The Costsheet tab on its own is reason enough to open the inbox.
     canApprove: canApproveSomething(user) || costsheetGranted(user?.menu_rights),
     menuRights: user?.menu_rights ?? null,
+    isHelpdeskEngineer: user?.is_helpdesk_engineer === true,
   }
   /* Learn which pages this person opens most, for Home's "Frequently used". */
   useEffect(() => {
@@ -1006,6 +1008,7 @@ function Shell() {
             <Route path="/dispatch/returns" element={granted("/dispatch/returns") ? <div className="page"><SpareReturns /></div> : <Navigate to="/" replace />} />
             <Route path="/dispatch/trc-handover" element={granted("/dispatch/trc-handover") ? <div className="page"><TrcHandovers /></div> : <Navigate to="/" replace />} />
             <Route path="/dispatch/trc-receive" element={granted("/dispatch/trc-receive") ? <div className="page"><TrcReceipts /></div> : <Navigate to="/" replace />} />
+            <Route path="/dispatch/settings" element={granted("/dispatch/settings") ? <div className="page"><DispatchSettings /></div> : <Navigate to="/" replace />} />
           </Route>
 
           <Route element={<ModulePanel group={mod('helpdesk')} />}>
@@ -1013,7 +1016,7 @@ function Shell() {
             <Route path="/helpdesk/new" element={<NewIncident />} />
             <Route
               path="/helpdesk/queue"
-              element={access.canViewTeam ? <HelpdeskQueue /> : <Navigate to="/helpdesk" replace />}
+              element={access.canViewTeam || access.isHelpdeskEngineer ? <HelpdeskQueue /> : <Navigate to="/helpdesk" replace />}
             />
           </Route>
 

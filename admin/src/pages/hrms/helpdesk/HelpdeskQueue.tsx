@@ -5,7 +5,6 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { canAdminister, canViewTeam, useAuth } from '../../../lib/auth'
 import { dateTime, relativeTime } from '../../../lib/format'
-import type { User } from '../../../lib/types'
 import { Empty, EmptyState, ErrorNote, Loading, StatTile } from '../../../components/ui'
 import { Dialog } from '../../crm/parts'
 import { IconInfo } from '../../../components/Icons'
@@ -36,6 +35,9 @@ import {
    `counts()` below returns null rather than zero for the rows it may not read.
    Normalising the two into one interface with `comment_count?: number ?? 0` is
    the exact mistake the server went out of its way not to make. */
+
+/** `GET /helpdesk/engineers`: who a ticket can be assigned to. */
+interface Engineer { id: string; full_name: string }
 
 interface StaffCounts {
   comment_count: number
@@ -137,7 +139,7 @@ export default function HelpdeskQueue() {
   /* Role first, then the flag — the same order the server composes them in.
      `can_manage_helpdesk` restricts and never grants, so ticking it on an
      employee must not hand them the queue. */
-  const allowed = canViewTeam(user) && permits(user, 'can_manage_helpdesk')
+  const allowed = (canViewTeam(user) || user?.is_helpdesk_engineer === true) && permits(user, 'can_manage_helpdesk')
   /* Owner and admins see every ticket. An engineer sees only the tickets assigned to them (the server enforces it). */
   const admin = canAdminister(user)
 
@@ -170,22 +172,11 @@ export default function HelpdeskQueue() {
     () => api.get<StaffCategory[]>('/helpdesk/categories'),
     { enabled: allowed },
   )
-  const people = useQuery<User[]>('employees', () => api.get<User[]>('/admin/employees'), {
+  /* The engineers: people in the department(s) marked as the helpdesk team (Department Master). */
+  const people = useQuery<Engineer[]>('hd-engineers', () => api.get<Engineer[]>('/helpdesk/engineers'), {
     enabled: allowed,
   })
-
-  /* The server refuses an assignee who may not work the helpdesk, because
-     being the assignee is how a person starts reading internal notes. The role
-     half of that predicate is visible here; the per-person flag is not on
-     `UserOut`, so a candidate the flag excludes is refused on submit with the
-     server's own message rather than filtered out of this list. */
-  const candidates = useMemo(
-    () =>
-      (people.data ?? []).filter(
-        (p) => p.is_active && (p.role === 'owner' || p.role === 'admin' || p.role === 'manager'),
-      ),
-    [people.data],
-  )
+  const candidates = people.data ?? []
 
   const summary = useMemo(() => {
     const rows = queue.data ?? []
@@ -386,7 +377,7 @@ function StaffTicket({
   admin: boolean
   ticketId: string
   categories: StaffCategory[]
-  candidates: User[]
+  candidates: Engineer[]
   selfId: string | null
   onChanged: () => void
 }) {
@@ -602,6 +593,9 @@ function StaffTicket({
             }
           >
             <option value="">Unassigned</option>
+            {ticket.assigned_to && !candidates.some((p) => p.id === ticket.assigned_to) && (
+              <option value={ticket.assigned_to}>{ticket.assigned_to_name ?? 'Current assignee'}</option>
+            )}
             {candidates.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.full_name}

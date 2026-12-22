@@ -281,7 +281,8 @@ def update_type(
     data = payload.model_dump()
     data["name"] = refuse_duplicate_name(db, LeaveType, viewer.org_id, payload.name, exclude_id=leave_type.id)
     # A client that predates the new fields does not send them: keep what is stored.
-    for kept in ("color", "offered_to", "min_service_months", "proof_after_days", "max_per_month_milli_days"):
+    for kept in ("color", "offered_to", "min_service_months", "proof_after_days", "max_per_month_milli_days",
+                 "max_encash_milli_days"):
         if kept not in payload.model_fields_set:
             data.pop(kept)
     for field, value in data.items():

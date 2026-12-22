@@ -409,6 +409,9 @@ def propose(
             db, user=employee, leave_type=leave_type, on=lwd, resolved=resolved
         )
         milli = max(view.available_milli_days, 0)
+        if leave_type.max_encash_milli_days > 0:
+            # Policy caps the payout (e.g. at most 30 days of PL); the rest of the balance lapses.
+            milli = min(milli, leave_type.max_encash_milli_days)
         if milli <= 0:
             continue
         amount = (day_rate * milli) // 1000

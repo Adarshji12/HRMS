@@ -48,7 +48,8 @@ def save_trc_handover(
     require_menu_or(viewer, "can_manage_erp_masters")
     row = (get_owned(db, ErpTrcHandover, viewer.org_id, row_id, "TRC handover")
            if row_id else ErpTrcHandover(org_id=viewer.org_id, created_by=viewer.id))
-    for field, value in payload.model_dump().items():
+    # Only what was sent: a field the form no longer has (the old free-text Status) keeps its saved value.
+    for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(row, field, value.strip() if isinstance(value, str) else value)
     db.add(row)
     db.flush()

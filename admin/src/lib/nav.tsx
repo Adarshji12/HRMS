@@ -57,6 +57,8 @@ export interface NavItem {
    * they cannot act on — real pages, but not answers to any question they have.
    */
   teamOnly?: boolean
+  /** With teamOnly: also open to a helpdesk engineer (the ticket queue). */
+  engineerOk?: boolean
   /**
    * The account holder alone. Stricter than adminOnly: an administrator runs
    * the workspace day to day, but "who may send mail as this company" is the
@@ -292,6 +294,7 @@ export const NAV: NavGroup[] = [
       { to: '/dispatch/returns', label: 'Return Detail', icon: IconReturn, adminOnly: true },
       { to: '/dispatch/trc-handover', label: 'Handover to TRC', icon: IconUpload, adminOnly: true },
       { to: '/dispatch/trc-receive', label: 'Receive from TRC', icon: IconDownload, adminOnly: true },
+      { to: '/dispatch/settings', label: 'Settings', icon: IconGear, adminOnly: true },
     ],
   },
   {
@@ -300,7 +303,7 @@ export const NAV: NavGroup[] = [
     icon: IconInfo,
     items: [
       { to: '/helpdesk', label: 'Helpdesk', icon: IconInfo, end: true },
-      { to: '/helpdesk/queue', label: 'Ticket queue', icon: IconInfo, teamOnly: true },
+      { to: '/helpdesk/queue', label: 'Ticket queue', icon: IconInfo, teamOnly: true, engineerOk: true },
     ],
   },
   /* CRM. The only module in this rail that faces outward — everything above it
@@ -451,6 +454,8 @@ export interface NavAccess {
   hiddenPages: string[]
   /** Per-menu rights from their role; null or absent means every menu. */
   menuRights?: MenuRights | null
+  /** In the helpdesk engineers' department. */
+  isHelpdeskEngineer?: boolean
 }
 
 /** Whether a menu's own route is open to this person. A route the role's
@@ -518,7 +523,7 @@ export function canSee(item: NavItem, access: NavAccess): boolean {
   return (
     (!item.adminOnly || access.isAdmin || access.menuRights?.[item.to]?.access === true) &&
     (!item.employeeOnly || !access.isAdmin) &&
-    (!item.teamOnly || access.canViewTeam) &&
+    (!item.teamOnly || access.canViewTeam || (item.engineerOk === true && access.isHelpdeskEngineer === true)) &&
     (!item.approverOnly || access.canApprove) &&
     (!item.ownerOnly || access.isOwner) &&
     !(item.page && access.hiddenPages.includes(item.page)) &&

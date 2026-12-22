@@ -36,7 +36,6 @@ from pydantic import BaseModel
 from app.api.deps import (
     CurrentUser,
     DbSession,
-    TeamViewer,
     audit,
     deny_unless,
 )
@@ -60,17 +59,22 @@ from app.services import helpdesk as hd
 router = APIRouter(prefix="/helpdesk", tags=["helpdesk"])
 
 
-def require_helpdesk_staff(user: TeamViewer) -> User:
+def require_helpdesk_staff(user: CurrentUser) -> User:
     """Sees other people's tickets AND may work them.
 
     Composed exactly like ``require_approver``: the role check runs first
-    (``TeamViewer``), then the per-person flag restricts. That order is the
+    (sees others, or is in the helpdesk engineers' department), then the per-person flag restricts. That order is the
     whole permission model — ``can_manage_helpdesk`` may only ever take access
     away, so an employee with the flag left on gains nothing.
 
     Must agree with ``helpdesk.is_helpdesk_staff``, which the service uses to
     decide who may be *assigned* a ticket. If one changes, change both.
     """
+    if not (user.sees_others or user.is_helpdesk_engineer):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail={"reason": "permission_denied", "message": "Your account is not permitted to manage helpdesk tickets."},
+        )
     deny_unless(user, "can_manage_helpdesk", "manage helpdesk tickets")
     return user
 
@@ -353,6 +357,22 @@ def _only_admins_reassign(staff: User, ticket, assignee_id: uuid.UUID | None, cl
         return
     if clearing or (assignee_id is not None and assignee_id != ticket.assigned_to):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an administrator can change who handles a ticket")
+
+
+@router.get("/engineers")
+def list_engineers(staff: HelpdeskStaff, db: DbSession) -> list[dict]:
+    """The people a ticket can be assigned to: active members of the helpdesk engineers' department(s)."""
+    from sqlalchemy import select
+
+    from app.models import Department
+
+    rows = db.scalars(
+        select(User).join(Department, Department.id == User.department_id)
+        .where(User.org_id == staff.org_id, User.is_active.is_(True), Department.is_helpdesk_team.is_(True))
+        .order_by(User.full_name)
+    ).all()
+    return [{"id": u.id, "full_name": u.full_name, "department_name": u.department_name}
+            for u in rows if hd.is_helpdesk_staff(u)]
 
 
 @router.get("/staff/tickets", response_model=None)

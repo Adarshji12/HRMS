@@ -1207,3 +1207,55 @@ def test_only_an_administrator_can_change_whether_a_category_is_confidential(cli
     assert tried.status_code == 200 and tried.json()["is_confidential"] is True
     own = client.post(f"{BASE}/categories", json={"name": "Mine", "is_confidential": True}, headers=cast["mgr"].headers)
     assert own.status_code == 201 and own.json()["is_confidential"] is False
+
+
+def _engineers_department(cast, *people: Person) -> None:
+    """Put these people in a department marked as the helpdesk engineers' team."""
+    from app.models import Department
+
+    with SessionLocal() as db:
+        dept = Department(org_id=cast["acme"].id, name="Engineer", is_helpdesk_team=True)
+        db.add(dept)
+        db.flush()
+        for p in people:
+            db.get(User, p.id).department_id = dept.id
+        db.commit()
+
+
+def test_an_employee_in_the_engineers_department_is_listed_and_works_only_their_tickets(client, cast):
+    _engineers_department(cast, cast["bob"])
+
+    listed = client.get(f"{BASE}/engineers", headers=cast["hr"].headers)
+    assert listed.status_code == 200, listed.text
+    assert [e["id"] for e in listed.json()] == [str(cast["bob"].id)]
+
+    mine = _raise_ticket(client, cast["alice"], subject="Laptop will not boot")
+    other = _raise_ticket(client, cast["alice"], subject="Printer jam")
+    assigned = client.post(f"{BASE}/staff/tickets/{mine['id']}/assign",
+                           json={"assignee_id": str(cast["bob"].id)}, headers=cast["hr"].headers)
+    assert assigned.status_code == 200, assigned.text
+
+    queue = client.get(f"{BASE}/staff/tickets", headers=cast["bob"].headers)
+    assert queue.status_code == 200, queue.text
+    body = queue.json()
+    ids = {t["id"] for t in (body["items"] if isinstance(body, dict) else body)}
+    assert ids == {mine["id"]}
+    assert client.get(f"{BASE}/staff/tickets/{other['id']}", headers=cast["bob"].headers).status_code == 404
+
+    moved = client.patch(f"{BASE}/staff/tickets/{mine['id']}", json={"status": "in_progress"}, headers=cast["bob"].headers)
+    assert moved.status_code == 200, moved.text
+    # An engineer cannot hand a ticket on: only an administrator assigns.
+    passed = client.post(f"{BASE}/staff/tickets/{mine['id']}/assign",
+                         json={"assignee_id": str(cast["mgr"].id)}, headers=cast["bob"].headers)
+    assert passed.status_code in (403, 404)
+
+    # Everyone else in the company is still kept out of the queue.
+    assert client.get(f"{BASE}/staff/tickets", headers=cast["alice"].headers).status_code == 403
+
+
+def test_only_the_engineers_department_is_offered_as_engineers(client, cast):
+    assert client.get(f"{BASE}/engineers", headers=cast["hr"].headers).json() == []
+    assert client.get(f"{BASE}/engineers", headers=cast["alice"].headers).status_code == 403
+    _engineers_department(cast, cast["bob"])
+    _set_flag(cast["bob"].id, False)
+    assert client.get(f"{BASE}/engineers", headers=cast["hr"].headers).json() == []

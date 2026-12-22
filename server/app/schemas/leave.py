@@ -120,6 +120,8 @@ class LeaveTypeIn(BaseModel):
     min_service_months: int = Field(default=0, ge=0, le=120)
     proof_after_days: int = Field(default=0, ge=0, le=365)
     max_per_month_milli_days: int = Field(default=0, ge=0, le=_MAX_QUANTITY)
+    #: The most days paid out at exit (0 = the whole balance).
+    max_encash_milli_days: int = Field(default=0, ge=0, le=_MAX_QUANTITY)
 
     @model_validator(mode="after")
     def _accrual_rate_matches_type(self) -> "LeaveTypeIn":
@@ -156,6 +158,7 @@ class LeaveTypeOut(ORMModel):
     min_service_months: int = 0
     proof_after_days: int = 0
     max_per_month_milli_days: int = 0
+    max_encash_milli_days: int = 0
     #: Display convenience only — see the module docstring.
     accrual_rate_days: float = 0.0
 
