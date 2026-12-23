@@ -26,6 +26,7 @@ const text = (v: string | null) => v || '—'
 const days = (n: number | null) => (n === null ? '—' : `${n} ${n === 1 ? 'day' : 'days'}`)
 
 const COLUMNS: Array<Col<TrcHandover>> = [
+  { key: 'dc_number', label: 'D.C Number', className: 'itl-mono', td: (r) => text(r.dc_number) },
   { key: 'rma_no', label: 'RMA No', td: (r) => text(r.rma_no) },
   { key: 'incident_id', label: 'Incident ID', td: (r) => text(r.incident_id) },
   { key: 'company_name', label: 'Company Name', td: (r) => text(r.company_name) },
@@ -47,7 +48,7 @@ const COLUMNS: Array<Col<TrcHandover>> = [
 ]
 
 const SEARCHED: Array<keyof TrcHandover> = [
-  'spare_name', 'spare_code', 'serial_number', 'part_number', 'company_name', 'rma_no', 'incident_id', 'location',
+  'dc_number', 'spare_name', 'spare_code', 'serial_number', 'part_number', 'company_name', 'rma_no', 'incident_id', 'location',
 ]
 
 /* ------------------------------------------------------------- the form --- */
@@ -58,6 +59,7 @@ type FieldSpec = {
 }
 
 const FIELDS: FieldSpec[] = [
+  { key: 'dc_number', label: 'D.C Number', section: 'reference', placeholder: 'Type it to fetch the dispatch' },
   { key: 'rma_no', label: 'RMA No', section: 'reference', placeholder: 'e.g. RMA-1024' },
   { key: 'incident_id', label: 'Incident ID', section: 'reference', placeholder: 'e.g. INC-5531' },
   { key: 'company_name', label: 'Company Name', section: 'reference', placeholder: 'Customer company' },

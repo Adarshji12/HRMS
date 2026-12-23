@@ -14,6 +14,7 @@ import {
   type LeaveApplication,
   type LeaveStatus,
 } from './MyLeave'
+import { ShortLeaveQueue } from './ShortLeave'
 import '../../../styles/leave.css'
 
 /**
@@ -123,6 +124,8 @@ export default function TeamLeave() {
           />
         </div>
       )}
+
+      {view === 'pending' && <ShortLeaveQueue onDone={(message) => setNotice(message)} />}
 
       <section className="card lvq-card">
         <div className="lvq-card-head">

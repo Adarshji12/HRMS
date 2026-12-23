@@ -180,6 +180,7 @@ export interface SpareDispatch {
 /** Dispatch Management → Return Detail: one faulty spare coming back. Standalone — linked to nothing else. */
 export interface SpareReturn {
   id: string
+  dc_number: string | null
   pickup_challan: string | null
   rma_no: string | null
   incident_id: string | null
@@ -206,6 +207,7 @@ export interface SpareReturn {
 /** Dispatch Management → Handover to TRC: one faulty spare sent to the TRC. Standalone — linked to nothing else. */
 export interface TrcHandover {
   id: string
+  dc_number: string | null
   rma_no: string | null
   incident_id: string | null
   company_name: string | null

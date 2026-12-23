@@ -651,14 +651,14 @@ def _designed_payslip(db, slip, lines, *, org, employee, profile, designation, p
             "doj": employee.joined_on.strftime("%d %b %Y") if employee and employee.joined_on else None,
             "pan": pan, "uan": profile.uan if profile else None, "bank": bank,
             "ifsc": profile.bank_ifsc if profile else None},
-        "paid_days": slip.payable_days, "month_days": slip.month_days,
-        "attendance": {"Working": slip.month_days, "Paid": slip.payable_days, "LOP": round(slip.lop_milli_days / 1000, 1)},
+        "paid_days": slip.paid_days_label, "month_days": slip.month_days,
+        "attendance": {"Working": slip.month_days, "Paid": slip.paid_days_label, "LOP": round(slip.lop_milli_days / 1000, 1)},
         "earnings": [(l.name, l.amount) for l in lines if l.kind == "earning"],
         "deductions": [(l.name, l.amount) for l in lines if l.kind == "deduction"],
         "employer": [(l.name, l.amount) for l in lines if l.kind == "employer"],
         "gross": slip.gross, "total_deductions": slip.total_deductions, "net": slip.net, "ytd": ytd,
-        "note": (f"Paid for {slip.payable_days} of {slip.month_days} days. A full month would be "
-                 f"{slip.full_gross / 100:,.2f}.") if slip.payable_days != slip.month_days else None,
+        "note": (f"Paid for {slip.paid_days_label} of {slip.month_days} days. A full month would be "
+                 f"{slip.full_gross / 100:,.2f}.") if slip.is_part_month else None,
     }
     return pr.render(settings, data).encode("utf-8")
 
@@ -693,9 +693,9 @@ def _payslip_html(slip, lines, *, org, employee, profile, designation,
 </tbody></table>"""
 
     lop = ""
-    if slip.payable_days != slip.month_days:
+    if slip.is_part_month:
         lop = (
-            f'<div class="ps-note">Paid for {slip.payable_days} of '
+            f'<div class="ps-note">Paid for {slip.paid_days_label} of '
             f'{slip.month_days} days. A full month would be '
             f'{money(slip.full_gross)}.</div>'
         )
@@ -742,7 +742,7 @@ def _payslip_html(slip, lines, *, org, employee, profile, designation,
   </dl></div>
   <div><dl>
     <dt>Employee code</dt><dd>{escape((employee.employee_code if employee else None) or '—')}</dd>
-    <dt>Days paid</dt><dd>{slip.payable_days} of {slip.month_days}</dd>
+    <dt>Days paid</dt><dd>{slip.paid_days_label} of {slip.month_days}</dd>
   </dl></div>
   <div><dl>
     <dt>PF number</dt><dd>{escape((profile.pf_number if profile else None) or '—')}</dd>

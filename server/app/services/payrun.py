@@ -71,6 +71,7 @@ from app.models import (
     LoanInstalment,
     LoanStatus,
     OffboardingRequest,
+    Organization,
     PayRun,
     PayRunStatus,
     Payslip,
@@ -83,6 +84,7 @@ from app.models import (
     TaxDeclaration,
     User,
 )
+from app.services import attendance_deductions, late_rule
 from app.services import leave as leave_svc
 from app.services import payroll as structure_svc
 from app.services import statutory as statutory_svc
@@ -158,6 +160,11 @@ def prorate(amounts: list[int], *, payable_days: int, month_days: int) -> list[i
         scaled[index] += 1
         shortfall -= 1
     return scaled
+
+
+def _days_label(milli: int) -> str:
+    """1500 -> "1.5", 2000 -> "2"."""
+    return f"{milli / MILLI:g}"
 
 
 def lop_for(
@@ -478,6 +485,14 @@ def compute(
     db.flush()
 
     config, pt_slabs = _statutory_setup(db, viewer.org_id)
+    org = db.get(Organization, viewer.org_id)
+    # One pass over the month's attendance for everybody, not one per employee.
+    tallies = (
+        attendance_deductions.scan(
+            db, org, [e.id for e in _employees_for(db, viewer.org_id, period_end)], year, month
+        )
+        if attendance_deductions.policy(db, viewer.org_id) is not None else {}
+    )
 
     financial_year = taxslabs.financial_year_of(year, month)
     months_remaining = tax_svc.months_left_in_year(month)
@@ -515,21 +530,47 @@ def compute(
         ]
         full_gross = sum(line.amount for line in earnings)
 
-        lop_milli = overrides.get(
-            employee.id,
-            lop_for(db, employee, year=year, month=month),
+        # Attendance and the late rule book their leave deductions on every compute. Both give back
+        # what they took last time before either books again, so the two never compete for leave a
+        # previous compute is still holding; only what leave cannot cover is loss of pay.
+        attendance_deductions.release(db, org.id, employee, year, month, actor=viewer)
+        late_rule.release(db, org, employee, year, month, actor=viewer)
+        booked = attendance_deductions.book(db, org, employee, year, month, tallies.get(employee.id), actor=viewer)
+        late_lop = late_rule.apply_for_month(db, org, employee, year, month, actor=viewer)
+        unpaid_leave = lop_for(db, employee, year=year, month=month)
+        attendance_lop = booked.lop_milli_days if booked is not None else 0
+        lop_milli = overrides.get(employee.id, unpaid_leave + attendance_lop + late_lop)
+        # Half days count: the proration is in milli-days, so 0.5 day of loss of pay pays 29.5 of 30.
+        # ``payable_days`` keeps the whole days paid for the registers that need a whole number.
+        # A joiner is paid from the joining date. The days before it are neither paid nor loss of pay.
+        not_employed = (
+            (employee.joined_on - period_start).days
+            if employee.joined_on and period_start < employee.joined_on <= period_end else 0
         )
-        # Rounded up to whole days for the proration: a company that docks pay
-        # for half a day still pays by the day, and the fractional part is
-        # carried by the milli-day figure shown beside it.
-        lop_days = lop_milli // MILLI
-        payable_days = max(0, month_days - lop_days)
+        payable_milli = max(0, (month_days - not_employed) * MILLI - lop_milli)
+        payable_days = payable_milli // MILLI
+        lop_label = _days_label(lop_milli)
 
         prorated = prorate(
             [line.amount for line in earnings],
-            payable_days=payable_days,
-            month_days=month_days,
+            payable_days=payable_milli,
+            month_days=month_days * MILLI,
         )
+
+        if employee.id in overrides:
+            note = "Loss of pay entered by hand."
+        else:
+            parts = [
+                (unpaid_leave, "unpaid leave"),
+                (booked.absent_days * MILLI if booked else 0, "absent"),
+                (attendance_lop - (booked.absent_days * MILLI if booked else 0), "half day / missing check-out"),
+                (late_lop, "late"),
+            ]
+            shown = [f"{_days_label(v)} {label}" for v, label in parts if v > 0]
+            note = f"Loss of pay {lop_label} day(s): " + ", ".join(shown) + "." if shown else None
+        if not_employed:
+            joined = f"Joined {employee.joined_on:%d %b}: paid for {_days_label(payable_milli)} of {month_days} days."
+            note = f"{joined} {note}" if note else joined
 
         payslip = Payslip(
             org_id=viewer.org_id,
@@ -539,8 +580,9 @@ def compute(
             lop_milli_days=lop_milli,
             month_days=month_days,
             payable_days=payable_days,
+            not_employed_days=not_employed,
             full_gross=full_gross,
-            note="Loss of pay entered by hand." if employee.id in overrides else None,
+            note=note,
         )
         db.add(payslip)
         db.flush()
@@ -563,7 +605,8 @@ def compute(
                     source=LineSource.STRUCTURE.value,
                     source_id=line.component_id,
                     detail=(
-                        f"{lop_days} day(s) loss of pay" if amount != line.amount else None
+                        (f"{lop_label} day(s) loss of pay" if lop_milli else f"joined {employee.joined_on:%d %b}")
+                        if amount != line.amount else None
                     ),
                     sort_order=line.sort_order,
                 )
@@ -947,6 +990,8 @@ def cancel(
 
     for payslip in list(run.payslips):
         db.delete(payslip)
+    late_rule.release_month(db, viewer.org_id, run.period_year, run.period_month, actor=viewer)
+    attendance_deductions.release_month(db, viewer.org_id, run.period_year, run.period_month, actor=viewer)
     run.status = PayRunStatus.CANCELLED.value
     run.total_gross = run.total_deductions = run.total_net = 0
     run.employee_count = 0

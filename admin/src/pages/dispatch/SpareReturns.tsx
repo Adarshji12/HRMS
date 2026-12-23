@@ -26,6 +26,7 @@ const days = (n: number | null) => (n === null ? '—' : `${n} ${n === 1 ? 'day'
 
 const COLUMNS: Array<Col<SpareReturn>> = [
   { key: 'pickup_challan', label: 'Pick Up Challan', td: (r) => text(r.pickup_challan) },
+  { key: 'dc_number', label: 'D.C Number', className: 'itl-mono', td: (r) => text(r.dc_number) },
   { key: 'rma_no', label: 'RMA No', td: (r) => text(r.rma_no) },
   { key: 'incident_id', label: 'Incident ID', td: (r) => text(r.incident_id) },
   { key: 'company_name', label: 'Company Name', td: (r) => text(r.company_name) },
@@ -47,7 +48,7 @@ const COLUMNS: Array<Col<SpareReturn>> = [
 ]
 
 const SEARCHED: Array<keyof SpareReturn> = [
-  'spare_name', 'spare_code', 'serial_number', 'part_number', 'company_name', 'docket_no', 'pickup_challan', 'rma_no', 'incident_id', 'location', 'received_by',
+  'dc_number', 'spare_name', 'spare_code', 'serial_number', 'part_number', 'company_name', 'docket_no', 'pickup_challan', 'rma_no', 'incident_id', 'location', 'received_by',
 ]
 
 /* ------------------------------------------------------------- the form --- */
@@ -58,6 +59,7 @@ type FieldSpec = {
 }
 
 const FIELDS: FieldSpec[] = [
+  { key: 'dc_number', label: 'D.C Number', section: 'reference', placeholder: 'Type it to fetch the dispatch' },
   { key: 'pickup_challan', label: 'Pick Up Challan', section: 'reference', placeholder: 'e.g. PC-0042' },
   { key: 'rma_no', label: 'RMA No', section: 'reference', placeholder: 'e.g. RMA-1024' },
   { key: 'incident_id', label: 'Incident ID', section: 'reference', placeholder: 'e.g. INC-5531' },

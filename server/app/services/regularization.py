@@ -222,6 +222,14 @@ def _check_times_belong_to_day(
             )
 
 
+def _refuse_closed_payroll(db: Session, org_id: uuid.UUID, day: date) -> None:
+    from app.services import payroll_lock
+
+    label = payroll_lock.closed_month(db, org_id, day)
+    if label is not None:
+        raise RegularizationError("payroll_locked", payroll_lock.message(label), 409)
+
+
 def submit(
     db: Session,
     *,
@@ -251,6 +259,7 @@ def submit(
     ``IntegrityError`` leaves as a typed 409 and not as a 500 -- an unhandled
     one is indistinguishable, from the console's side, from a broken server.
     """
+    _refuse_closed_payroll(db, org.id, day)
     _check_day_is_requestable(org, day)
     _check_times_belong_to_day(org, day, requested_check_in, requested_check_out)
 
@@ -531,6 +540,7 @@ def decide(
 
     Does not commit.
     """
+    _refuse_closed_payroll(db, org.id, request.date)
     approve = status == RegularizationStatus.APPROVED.value
 
     employee = db.get(User, request.user_id)

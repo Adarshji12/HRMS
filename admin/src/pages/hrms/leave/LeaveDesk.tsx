@@ -12,10 +12,11 @@ import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { IconCalendar, IconCheck, IconChevronRight, IconClose, IconClock, IconPlus, IconReturn } from '../../../components/Icons'
 import { RowMenu } from '../../../components/RowMenu'
 import { Dialog } from '../../crm/parts'
-import { errorText } from './MyLeave'
+import { errorText, type LeaveSettingsOut } from './MyLeave'
+import { ShortLeaveCard, ShortLeaveQueue } from './ShortLeave'
 import ApplyDialog from './ApplyLeaveDialog'
 
-type Tab = 'requests' | 'balances' | 'calendar'
+type Tab = 'requests' | 'balances' | 'calendar' | 'short'
 type Status = 'pending' | 'approved' | 'rejected' | 'cancelled'
 
 interface Item {
@@ -36,7 +37,9 @@ const range = (a: string, b: string) => (a === b ? dmy(a) : `${dmy(a)} – ${dmy
 /** `mine`: an employee's own leave page: the same desk, scoped to themselves, with Withdraw in place of Approve and Reject. */
 export default function LeaveDesk({ mine = false }: { mine?: boolean }) {
   const [params, setParams] = useSearchParams()
-  const tab: Tab = (['requests', 'balances', 'calendar'] as const).find((t) => t === params.get('tab')) ?? 'requests'
+  const policy = useQuery<LeaveSettingsOut>('leave-policy', () => api.get<LeaveSettingsOut>('/leave/settings'))
+  const shortOn = policy.data?.short_leave_enabled === true
+  const tab: Tab = (['requests', 'balances', 'calendar', ...(shortOn ? ['short'] as const : [])] as const).find((t) => t === params.get('tab')) ?? 'requests'
   const [applying, setApplying] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [refresh, setRefresh] = useState(0)
@@ -44,7 +47,8 @@ export default function LeaveDesk({ mine = false }: { mine?: boolean }) {
     <div className="ld">
       <div className="ld-head">
           <nav className="ld-tabs" role="tablist">
-            {([['requests', 'Requests', <IconReturn size={15} key="a" />], ['balances', 'Balances', <IconClock size={15} key="b" />], ['calendar', 'Calendar', <IconCalendar size={15} key="c" />]] as const).map(([key, label, icon]) => (
+            {([['requests', 'Requests', <IconReturn size={15} key="a" />], ['balances', 'Balances', <IconClock size={15} key="b" />], ['calendar', 'Calendar', <IconCalendar size={15} key="c" />],
+               ...(shortOn ? [['short', 'Short leave', <IconClock size={15} key="d" />]] as const : [])] as const).map(([key, label, icon]) => (
               <button key={key} role="tab" aria-selected={tab === key} className={`ld-tab${tab === key ? ' is-on' : ''}`} onClick={() => setParams({ tab: key }, { replace: true })}>
                 {icon} {label}
               </button>
@@ -52,7 +56,16 @@ export default function LeaveDesk({ mine = false }: { mine?: boolean }) {
           </nav>
           {tab === 'requests' && <button type="button" className="btn btn-primary" onClick={() => setApplying(true)}><IconPlus size={15} /> Apply for Leave</button>}
       </div>
-      {tab === 'requests' ? <RequestsTab refresh={refresh} notice={notice} mine={mine} /> : tab === 'balances' ? <BalancesTab mine={mine} /> : <CalendarTab mine={mine} />}
+      {tab === 'requests' ? <RequestsTab refresh={refresh} notice={notice} mine={mine} />
+        : tab === 'balances' ? <BalancesTab mine={mine} />
+        : tab === 'short' ? (
+          <>
+            {notice && <div className="notice notice-ok" style={{ marginBottom: 12 }}>{notice}</div>}
+            {mine
+              ? <ShortLeaveCard reloadKey={refresh} onDone={(m) => { setNotice(m); setRefresh((n) => n + 1) }} />
+              : <ShortLeaveQueue showEmpty onDone={(m) => setNotice(m)} />}
+          </>
+        ) : <CalendarTab mine={mine} />}
       {applying && <ApplyDialog onClose={() => setApplying(false)} onDone={(m) => { setApplying(false); setNotice(m); setRefresh((n) => n + 1) }} />}
     </div>
   )

@@ -44,6 +44,9 @@ from app.models import (
     OfficeLocation,
     Organization,
     PunchSource,
+    AttendanceDeduction,
+    LateDeduction,
+    LeaveType,
     Shift,
     ShiftAssignment,
     User,
@@ -52,6 +55,8 @@ from app.schemas.attendance import (
     AttendanceDayOut,
     AttendanceSettingsIn,
     AttendanceSettingsOut,
+    LateMonthRow,
+    LateSummaryOut,
     OfficeLocationIn,
     DeviceIn,
     DeviceOut,
@@ -64,6 +69,7 @@ from app.schemas.attendance import (
     ShiftOut,
 )
 from app.services import attendance as svc
+from app.services import attendance_deductions, late_rule
 
 router = APIRouter(prefix="/attendance", tags=["attendance"])
 
@@ -430,6 +436,76 @@ def team_attendance(
     return svc.history(db, org, allowed, *window, include_user=True)
 
 
+@router.get("/late-summary", response_model=LateSummaryOut)
+def late_summary(
+    viewer: CurrentUser,
+    db: DbSession,
+    year: int | None = Query(default=None, ge=2000, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    team: bool = False,
+) -> LateSummaryOut:
+    """Late arrivals and early departures this month, against the late rule.
+
+    ``team`` lists everybody the viewer can see; without it, only the viewer.
+    """
+    org = db.get(Organization, viewer.org_id)
+    today = svc.local_day(org)
+    year = year or today.year
+    month = month or today.month
+    if team and viewer.sees_others:
+        ids = visible_user_ids(db, viewer)
+        if ids is None:
+            ids = list(db.scalars(select(User.id).where(User.org_id == viewer.org_id, User.is_active.is_(True))).all())
+    else:
+        ids = [viewer.id]
+    rule = db.get(AttendanceSettings, viewer.org_id)
+    names = dict(db.execute(select(User.id, User.full_name).where(User.id.in_(ids))).all()) if ids else {}
+    booked = {
+        b.user_id: b for b in db.scalars(select(LateDeduction).where(
+            LateDeduction.org_id == viewer.org_id, LateDeduction.year == year, LateDeduction.month == month,
+            LateDeduction.user_id.in_(ids),
+        ))
+    } if ids else {}
+    leave_type = db.get(LeaveType, rule.late_leave_type_id) if rule and rule.late_leave_type_id else None
+    absence_on = bool(rule and rule.absence_deduction_enabled)
+    half_type = db.get(LeaveType, rule.half_day_leave_type_id) if absence_on and rule.half_day_leave_type_id else None
+    tallies = attendance_deductions.scan(db, org, ids, year, month) if absence_on else {}
+    att_booked = {
+        b.user_id: b for b in db.scalars(select(AttendanceDeduction).where(
+            AttendanceDeduction.org_id == viewer.org_id, AttendanceDeduction.year == year,
+            AttendanceDeduction.month == month, AttendanceDeduction.user_id.in_(ids),
+        ))
+    } if ids and absence_on else {}
+    rows = [
+        LateMonthRow(
+            user_id=m.user_id, user_name=names.get(m.user_id), late_count=m.late_count,
+            free_count=m.free_count, penalty_milli_days=m.penalty_milli_days,
+            booked_from_leave_milli_days=booked[m.user_id].from_leave_milli_days if m.user_id in booked else None,
+            booked_lop_milli_days=booked[m.user_id].lop_milli_days if m.user_id in booked else None,
+            absent_days=len(tallies[m.user_id].absent) if m.user_id in tallies else 0,
+            half_days=len(tallies[m.user_id].half) if m.user_id in tallies else 0,
+            missing_punch_days=len(tallies[m.user_id].missing) if m.user_id in tallies else 0,
+            attendance_penalty_milli_days=(
+                sum(tallies[m.user_id].split(rule.missing_punch_as)) if m.user_id in tallies else 0
+            ),
+            attendance_from_leave_milli_days=(
+                att_booked[m.user_id].from_leave_milli_days if m.user_id in att_booked else None
+            ),
+            attendance_lop_milli_days=att_booked[m.user_id].lop_milli_days if m.user_id in att_booked else None,
+        )
+        for m in late_rule.summarise(db, org, ids, year, month)
+    ]
+    rows.sort(key=lambda r: (-(r.penalty_milli_days + r.attendance_penalty_milli_days), -r.late_count,
+                             (r.user_name or "").lower()))
+    return LateSummaryOut(
+        enabled=bool(rule and rule.late_rule_enabled), year=year, month=month,
+        free_count=rule.late_free_per_month if rule else 5,
+        penalty_per_late_milli_days=rule.late_penalty_milli_days if rule else 500,
+        leave_type_name=leave_type.name if leave_type else None, rows=rows,
+        absence_enabled=absence_on, half_day_leave_type_name=half_type.name if half_type else None,
+    )
+
+
 # --------------------------------------------------------------------------- #
 # Office locations
 # --------------------------------------------------------------------------- #
@@ -571,6 +647,13 @@ def get_settings(viewer: CurrentUser, db: DbSession) -> AttendanceSettingsOut:
         biometric_enabled=row.biometric_enabled if row else False,
         site_enabled=row.site_enabled if row else False,
         manual_ip_enabled=row.manual_ip_enabled if row else False,
+        late_rule_enabled=row.late_rule_enabled if row else False,
+        late_free_per_month=row.late_free_per_month if row else 5,
+        late_penalty_milli_days=row.late_penalty_milli_days if row else 500,
+        late_leave_type_id=row.late_leave_type_id if row else None,
+        absence_deduction_enabled=row.absence_deduction_enabled if row else False,
+        half_day_leave_type_id=row.half_day_leave_type_id if row else None,
+        missing_punch_as=row.missing_punch_as if row else "half_day",
     )
 
 
@@ -579,6 +662,24 @@ def put_settings(
     payload: AttendanceSettingsIn, admin: AdminUser, request: Request, db: DbSession
 ) -> AttendanceSettingsOut:
     """Set the geofence policy. Refuses ``required`` with no offices (D-014)."""
+    def leave_type_choice(raw: str | None) -> uuid.UUID | None | str:
+        """"keep" when not sent, None when cleared, else a leave type of this company."""
+        if raw is None:
+            return "keep"
+        if not raw.strip():
+            return None
+        try:
+            chosen = uuid.UUID(raw.strip())
+        except ValueError:
+            chosen = None
+        found = db.get(LeaveType, chosen) if chosen else None
+        if found is None or found.org_id != admin.org_id:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail={
+                "code": "unknown_leave_type", "message": "Choose a leave type from the list."})
+        return chosen
+
+    late_type = leave_type_choice(payload.late_leave_type_id)
+    half_type = leave_type_choice(payload.half_day_leave_type_id)
     row = svc.update_settings(
         db,
         admin.org_id,
@@ -597,6 +698,11 @@ def put_settings(
             "site_enabled": payload.site_enabled,
             "manual_ip_enabled": payload.manual_ip_enabled,
             "gps_tracking_enabled": payload.gps_tracking_enabled,
+            "late_rule_enabled": payload.late_rule_enabled,
+            "late_free_per_month": payload.late_free_per_month,
+            "late_penalty_milli_days": payload.late_penalty_milli_days,
+            "absence_deduction_enabled": payload.absence_deduction_enabled,
+            "missing_punch_as": payload.missing_punch_as,
         },
         overtime={
             "overtime_enabled": payload.overtime_enabled,
@@ -614,6 +720,11 @@ def put_settings(
             "overtime_pay_through_payroll": payload.overtime_pay_through_payroll,
         },
     )
+    if late_type != "keep":
+        row.late_leave_type_id = late_type
+    if half_type != "keep":
+        row.half_day_leave_type_id = half_type
+    db.flush()
     audit(db, org_id=admin.org_id, actor=admin, action="attendance.settings_updated",
           request=request, target_type="attendance_settings", target_id=str(admin.org_id),
           detail={
@@ -647,6 +758,13 @@ def put_settings(
         manual_mobile_enabled=row.manual_mobile_enabled, face_enabled=row.face_enabled,
         biometric_enabled=row.biometric_enabled, site_enabled=row.site_enabled,
         manual_ip_enabled=row.manual_ip_enabled,
+        late_rule_enabled=row.late_rule_enabled,
+        late_free_per_month=row.late_free_per_month,
+        late_penalty_milli_days=row.late_penalty_milli_days,
+        late_leave_type_id=row.late_leave_type_id,
+        absence_deduction_enabled=row.absence_deduction_enabled,
+        half_day_leave_type_id=row.half_day_leave_type_id,
+        missing_punch_as=row.missing_punch_as,
     )
 
 

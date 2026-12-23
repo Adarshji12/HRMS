@@ -196,6 +196,9 @@ class ResolvedLeaveSettings:
     carry_forward_max_milli_days: int = 15000
     encash_enabled: bool = False
     manager_before_hr: bool = True
+    short_leave_enabled: bool = False
+    short_leave_per_month: int = 2
+    short_leave_minutes: int = 120
 
     @property
     def optional_holidays_are_unlimited(self) -> bool:
@@ -220,6 +223,9 @@ def resolve_settings(db: Session, org_id: uuid.UUID) -> ResolvedLeaveSettings:
         carry_forward_max_milli_days=row.carry_forward_max_milli_days,
         encash_enabled=row.encash_enabled,
         manager_before_hr=row.manager_before_hr,
+        short_leave_enabled=row.short_leave_enabled,
+        short_leave_per_month=row.short_leave_per_month,
+        short_leave_minutes=row.short_leave_minutes,
     )
 
 
@@ -1064,6 +1070,14 @@ def present_days_in_range(
     )
 
 
+def _refuse_closed_payroll(db: Session, org_id: uuid.UUID, start: date, end: date) -> None:
+    from app.services import payroll_lock
+
+    label = payroll_lock.closed_month(db, org_id, start, end)
+    if label is not None:
+        raise LeaveError("payroll_locked", payroll_lock.message(label), 409)
+
+
 def apply_for_leave(
     db: Session,
     *,
@@ -1083,6 +1097,7 @@ def apply_for_leave(
     """
     if not leave_type.is_active:
         raise LeaveError("leave_type_inactive", "That leave type is no longer available")
+    _refuse_closed_payroll(db, employee.org_id, start_date, end_date)
     if is_half_day and not leave_type.allow_half_day:
         raise LeaveError(
             "half_day_not_allowed", f"{leave_type.name} cannot be taken as a half day"
@@ -1218,6 +1233,8 @@ def decide(
 
     What is still leave's own: the debit, and the attendance write-back.
     """
+    _refuse_closed_payroll(db, application.org_id, application.start_date, application.end_date)
+
     def debit() -> None:
         # Debit first, decide second. debit_for_application re-reads status from
         # the database to detect a concurrent approval, and a flushed "approved"
@@ -1342,6 +1359,7 @@ def cancel(
     db: Session, *, application: LeaveApplication, actor: User, reason: str | None
 ) -> LeaveApplication:
     """Withdraw an application, crediting back if it had been debited."""
+    _refuse_closed_payroll(db, application.org_id, application.start_date, application.end_date)
     if application.status not in (
         LeaveStatus.PENDING.value,
         LeaveStatus.APPROVED.value,

@@ -8,6 +8,7 @@ import { RowMenu } from '../../../components/RowMenu'
 import { IconReturn } from '../../../components/Icons'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../../components/ViewSettings'
 import ApplyDialog from './ApplyLeaveDialog'
+import { ShortLeaveCard } from './ShortLeave'
 import '../../../styles/leave.css'
 
 /* ===========================================================================
@@ -142,6 +143,9 @@ export interface LeaveSettingsOut {
   carry_forward_max_milli_days?: number
   encash_enabled?: boolean
   manager_before_hr?: boolean
+  short_leave_enabled?: boolean
+  short_leave_per_month?: number
+  short_leave_minutes?: number
 }
 
 export interface CompOffCredit {
@@ -401,6 +405,8 @@ export default function MyLeave() {
               ))}
             </div>
           </section>
+
+          <ShortLeaveCard reloadKey={reloadKey} onDone={afterWrite} />
 
           {applying && <ApplyDialog onClose={() => setApplying(false)} onDone={afterWrite} />}
         </>

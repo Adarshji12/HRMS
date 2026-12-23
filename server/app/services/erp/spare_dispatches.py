@@ -236,11 +236,31 @@ def save_spare_dispatch(
     except IntegrityError:
         db.rollback()
         raise ErpError("duplicate_dc", "That D.C number is already used — save again for the next one.", 409) from None
+    copies = _split_units(db, row) if is_dispatch and row_id is None else []
     record_audit(db, viewer, "spare_dispatch.saved", row, request=request,
-                 detail={"spare_name": row.spare_name, "serial_number": row.serial_number})
+                 detail={"spare_name": row.spare_name, "serial_number": row.serial_number, "units": 1 + len(copies)})
     db.commit()
     db.refresh(row)
     return _out(row, moves=_moves(db, viewer.org_id, [row.id]), returned_keys=_returned_keys(db, viewer.org_id))
+
+
+def _split_units(db: Session, row: ErpSpareDispatch) -> list[ErpSpareDispatch]:
+    """A new dispatch of N whole units becomes N rows of one unit each, all under the row's D.C Number.
+
+    Each unit is then returned, sent to TRC and received back on its own. The stock check has already been made
+    for all N together; a fractional quantity is left as one row."""
+    qty = row.qty or ZERO
+    if qty <= 1 or qty != qty.to_integral_value():
+        return []
+    row.qty = Decimal(1)
+    skip = {"id", "created_at"}
+    copies = []
+    for _ in range(int(qty) - 1):
+        copy = ErpSpareDispatch(**{c.key: getattr(row, c.key) for c in ErpSpareDispatch.__table__.columns if c.key not in skip})
+        db.add(copy)
+        copies.append(copy)
+    db.flush()
+    return copies
 
 
 def _check_stock(db: Session, viewer: User, row: ErpSpareDispatch, payload: S.SpareDispatchIn, *, editing: bool) -> None:

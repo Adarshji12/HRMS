@@ -49,6 +49,7 @@ from app.models import (
     LeaveType,
     OptionalHolidayOptIn,
     Role,
+    ShortLeave,
     User,
 )
 from app.models.leave import MILLI_DAYS_PER_DAY
@@ -74,8 +75,13 @@ from app.schemas.leave import (
     OnLeaveOut,
     OptionalHolidayOptInIn,
     OptionalHolidayOptInOut,
+    ShortLeaveDecisionIn,
+    ShortLeaveIn,
+    ShortLeaveMineOut,
+    ShortLeaveOut,
 )
 from app.services import chains, leave as svc
+from app.services import short_leave as short_svc
 
 router = APIRouter(prefix="/leave", tags=["leave"])
 
@@ -162,6 +168,9 @@ def read_settings(viewer: CurrentUser, db: DbSession) -> LeaveSettingsOut:
         carry_forward_enabled=resolved.carry_forward_enabled,
         carry_forward_max_milli_days=resolved.carry_forward_max_milli_days,
         encash_enabled=resolved.encash_enabled, manager_before_hr=resolved.manager_before_hr,
+        short_leave_enabled=resolved.short_leave_enabled,
+        short_leave_per_month=resolved.short_leave_per_month,
+        short_leave_minutes=resolved.short_leave_minutes,
     )
 
 
@@ -176,7 +185,8 @@ def write_settings(
         db.add(row)
     row.leave_year_start_month = payload.leave_year_start_month
     row.optional_holiday_quota = payload.optional_holiday_quota
-    for flag in ("carry_forward_enabled", "carry_forward_max_milli_days", "encash_enabled", "manager_before_hr"):
+    for flag in ("carry_forward_enabled", "carry_forward_max_milli_days", "encash_enabled", "manager_before_hr",
+                 "short_leave_enabled", "short_leave_per_month", "short_leave_minutes"):
         value = getattr(payload, flag)
         if value is not None:
             setattr(row, flag, value)
@@ -1233,3 +1243,101 @@ def overview(
         window_start=window_start,
         window_end=window_end,
     )
+
+
+
+# --------------------------------------------------------------------------- #
+# Short leave
+# --------------------------------------------------------------------------- #
+
+
+def _short_out(row: ShortLeave, names: dict[uuid.UUID, str]) -> ShortLeaveOut:
+    out = ShortLeaveOut.model_validate(row)
+    out.user_name = names.get(row.user_id)
+    return out
+
+
+def _short(db, org_id: uuid.UUID, short_id: uuid.UUID) -> ShortLeave:
+    row = db.get(ShortLeave, short_id)
+    if row is None or row.org_id != org_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Short leave not found")
+    return row
+
+
+@router.get("/short", response_model=ShortLeaveMineOut)
+def my_short_leaves(viewer: CurrentUser, db: DbSession) -> ShortLeaveMineOut:
+    """The viewer's own short leaves, newest first, and how many this month has used."""
+    policy = svc.resolve_settings(db, viewer.org_id)
+    today = svc.org_today(db, viewer.org_id)
+    rows = db.scalars(
+        select(ShortLeave).where(ShortLeave.org_id == viewer.org_id, ShortLeave.user_id == viewer.id)
+        .order_by(ShortLeave.date.desc(), ShortLeave.created_at.desc()).limit(60)
+    ).all()
+    names = {viewer.id: viewer.full_name}
+    return ShortLeaveMineOut(
+        enabled=policy.short_leave_enabled, per_month=policy.short_leave_per_month,
+        minutes=policy.short_leave_minutes, used_this_month=short_svc.used_in_month(db, viewer.id, today),
+        items=[_short_out(r, names) for r in rows],
+    )
+
+
+@router.post("/short", response_model=ShortLeaveOut, status_code=status.HTTP_201_CREATED)
+def apply_short_leave(payload: ShortLeaveIn, viewer: CurrentUser, request: Request, db: DbSession) -> ShortLeaveOut:
+    deny_page(viewer, "leave")
+    try:
+        row = short_svc.apply(db, employee=viewer, day=payload.date, kind=payload.kind, reason=payload.reason)
+    except svc.LeaveError as error:
+        db.rollback()
+        _fail(error)
+    audit(db, org_id=viewer.org_id, actor=viewer, action="leave.short_applied", request=request,
+          target_type="short_leave", target_id=str(row.id),
+          detail={"date": payload.date.isoformat(), "kind": payload.kind})
+    db.commit()
+    return _short_out(row, {viewer.id: viewer.full_name})
+
+
+@router.post("/short/{short_id}/cancel", response_model=ShortLeaveOut)
+def cancel_short_leave(short_id: uuid.UUID, viewer: CurrentUser, request: Request, db: DbSession) -> ShortLeaveOut:
+    row = _short(db, viewer.org_id, short_id)
+    if row.user_id != viewer.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the employee can cancel their short leave")
+    try:
+        short_svc.cancel(db, row=row)
+    except svc.LeaveError as error:
+        db.rollback()
+        _fail(error)
+    audit(db, org_id=viewer.org_id, actor=viewer, action="leave.short_cancelled", request=request,
+          target_type="short_leave", target_id=str(row.id))
+    db.commit()
+    return _short_out(row, {viewer.id: viewer.full_name})
+
+
+@router.get("/short/review", response_model=list[ShortLeaveOut])
+def short_leave_queue(
+    viewer: LeaveApprover,
+    db: DbSession,
+    status_filter: str = Query(default="pending", alias="status"),
+) -> list[ShortLeaveOut]:
+    scope = visible_user_ids(db, viewer)
+    stmt = select(ShortLeave).where(ShortLeave.org_id == viewer.org_id, ShortLeave.status == status_filter)
+    if scope is not None:
+        stmt = stmt.where(ShortLeave.user_id.in_(scope))
+    names = _names(db, viewer.org_id)
+    return [_short_out(r, names) for r in db.scalars(stmt.order_by(ShortLeave.date)).all()]
+
+
+@router.post("/short/{short_id}/decision", response_model=ShortLeaveOut)
+def decide_short_leave(
+    short_id: uuid.UUID, payload: ShortLeaveDecisionIn, viewer: LeaveApprover, request: Request, db: DbSession,
+) -> ShortLeaveOut:
+    row = _short(db, viewer.org_id, short_id)
+    _target_user(db, viewer, row.user_id)
+    try:
+        short_svc.decide(db, row=row, reviewer=viewer, approve=payload.approve, note=payload.note)
+    except svc.LeaveError as error:
+        db.rollback()
+        _fail(error)
+    audit(db, org_id=viewer.org_id, actor=viewer, action="leave.short_decided", request=request,
+          target_type="short_leave", target_id=str(row.id), detail={"approve": payload.approve})
+    db.commit()
+    return _short_out(row, _names(db, viewer.org_id))

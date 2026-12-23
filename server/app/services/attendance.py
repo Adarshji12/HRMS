@@ -50,6 +50,7 @@ from app.models import (
     GeofenceEnforcement,
     Holiday,
     LeaveApplication,
+    ShortLeave,
     LeaveStatus,
     OfficeLocation,
     OptionalHolidayOptIn,
@@ -623,6 +624,11 @@ def branch_needs_selfie(db: Session, org: Organization, user: User) -> bool:
     from app.models import Branch, EmployeeProfile
 
     profile = db.scalar(select(EmployeeProfile).where(EmployeeProfile.user_id == user.id))
+    # The method HR allotted decides: someone set to Manual (or Biometric) punches
+    # without the branch's selfie. Only the Site method, or no method set, takes it.
+    methods = [m.strip() for m in ((profile.attendance_methods if profile else "") or "").split(",") if m.strip()]
+    if methods and "site" not in methods:
+        return False
     place = ((profile.work_location if profile else "") or "").strip().lower()
     if not place:
         return False
@@ -939,11 +945,20 @@ def day_out(
             shift_end += timedelta(days=1)
 
         on_leave = record.status == AttendanceStatus.ON_LEAVE.value or "full" in leave_sessions
+        # An approved short leave moves the line: ``short_late:120`` allows arrival up to two hours
+        # after the shift start, ``short_early:120`` departure up to two hours before its end.
+        short_late = short_early = 0
+        for token in leave_sessions:
+            if token.startswith("short_late:"):
+                short_late = max(short_late, int(token.split(":", 1)[1]))
+            elif token.startswith("short_early:"):
+                short_early = max(short_early, int(token.split(":", 1)[1]))
         if check_in is not None and not on_leave and "first_half" not in leave_sessions:
             # Whole minutes: with a 15-minute grace on a 09:30 shift, 09:45:59 is still on time and
             # 09:46 is late. The seconds of a punch are not part of the policy anyone writes.
             local_in = check_in.astimezone(tz).replace(second=0, microsecond=0)
-            if local_in > shift_start + timedelta(minutes=shift.grace_minutes):
+            allowed = timedelta(minutes=short_late) if short_late else timedelta(minutes=shift.grace_minutes)
+            if local_in > shift_start + allowed:
                 is_late = True
                 # Counted from the shift start, not from the end of grace: grace
                 # decides *whether* somebody is late, not how late they were,
@@ -953,7 +968,7 @@ def day_out(
 
         if check_out is not None and not on_leave and "second_half" not in leave_sessions:
             local_out = check_out.astimezone(tz)
-            if local_out < shift_end:
+            if local_out < shift_end - timedelta(minutes=short_early):
                 is_early_out = True
                 early_out_minutes = int((shift_end - local_out).total_seconds() // 60)
 
@@ -980,6 +995,10 @@ def day_out(
         late_minutes=late_minutes,
         is_early_out=is_early_out,
         early_out_minutes=early_out_minutes,
+        short_leave=(
+            "late_arrival" if any(t.startswith("short_late:") for t in leave_sessions)
+            else "early_leaving" if any(t.startswith("short_early:") for t in leave_sessions) else None
+        ),
         is_missing_punch=check_in is not None and check_out is None,
         is_regularized=(
             record.regularization_id is not None
@@ -1083,6 +1102,14 @@ def approved_leave_sessions(
             LeaveApplication.end_date >= start,
         )
     ).all()
+    for short in db.scalars(
+        select(ShortLeave).where(
+            ShortLeave.org_id == org_id, ShortLeave.user_id.in_(user_ids),
+            ShortLeave.status == "approved", ShortLeave.date >= start, ShortLeave.date <= end,
+        )
+    ).all():
+        side = "short_late" if short.kind == "late_arrival" else "short_early"
+        out.setdefault((short.user_id, short.date), set()).add(f"{side}:{short.minutes}")
     for app in rows:
         session = (app.half_day_session or "first_half") if app.is_half_day else "full"
         day = max(app.start_date, start)

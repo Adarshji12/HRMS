@@ -922,6 +922,7 @@ class SpareDispatchIn(_In):
 class SpareReturnIn(_In):
     """Dispatch Management → Return Detail. Every field optional, as on the sheet."""
     pickup_challan: str | None = Field(default=None, max_length=80)
+    dc_number: str | None = Field(default=None, max_length=60)
     rma_no: str | None = Field(default=None, max_length=60)
     incident_id: str | None = Field(default=None, max_length=60)
     company_name: str | None = Field(default=None, max_length=200)
@@ -952,6 +953,7 @@ class DcFormatIn(_In):
 
 class TrcHandoverIn(_In):
     """Dispatch Management → Handover to TRC. Every field optional, as on the sheet."""
+    dc_number: str | None = Field(default=None, max_length=60)
     rma_no: str | None = Field(default=None, max_length=60)
     incident_id: str | None = Field(default=None, max_length=60)
     company_name: str | None = Field(default=None, max_length=200)

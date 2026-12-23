@@ -16,6 +16,10 @@ import { FieldSettings, useFieldModes, type FieldDef, type FieldSection } from '
 import { Dialog } from '../../crm/parts'
 import '../../../styles/payroll.css'
 
+/** Days paid, half days included: "29.5". */
+const paidDays = (slip: { payable_days: number; payable_milli_days?: number; month_days: number; lop_milli_days: number }) =>
+  String((slip.payable_milli_days ?? slip.payable_days * 1000) / 1000)
+
 // Opening a month: the server takes the period alone, the pay date is optional.
 const OPEN_FIELDS: FieldDef[] = [
   { key: 'pay_date', label: 'Pay date', section: 'run' },
@@ -658,9 +662,9 @@ function RunBody({
                     {slip.employee_code && <div className="muted">{slip.employee_code}</div>}
                   </td>
                   <td className="num">
-                    {slip.payable_days}/{slip.month_days}
+                    {paidDays(slip)}/{slip.month_days}
                     {slip.lop_milli_days > 0 && (
-                      <div className="pr-warn">
+                      <div className="pr-warn" title={slip.note ?? undefined}>
                         {(slip.lop_milli_days / 1000).toFixed(1)}d LOP
                       </div>
                     )}
@@ -1105,7 +1109,7 @@ export function PayslipCard({ slip }: { slip: Payslip }) {
      person costs. */
   const employer = slip.lines.filter((line) => line.kind === 'employer')
 
-  const days = slip.payable_days !== slip.month_days ? `${slip.payable_days} of ${slip.month_days} days paid` : `${slip.month_days} days paid`
+  const days = paidDays(slip) !== String(slip.month_days) ? `${paidDays(slip)} of ${slip.month_days} days paid` : `${slip.month_days} days paid`
   const lines = (rows: typeof earnings, tone: 'earn' | 'deduct' | 'employer') => rows.map((line) => (
     <div key={line.id} className="psl-line">
       <div className="psl-line-name">

@@ -59,6 +59,8 @@ export interface AttendanceDay {
   is_late: boolean
   late_minutes: number
   is_early_out: boolean
+  /** An approved short leave that day. */
+  short_leave?: 'late_arrival' | 'early_leaving' | null
   early_out_minutes: number
   is_missing_punch: boolean
   /** What the employee declared at check-in. Null on rows written before work
@@ -103,6 +105,32 @@ export interface OfficeLocation {
   employee_count?: number
 }
 
+export interface LateSummary {
+  enabled: boolean
+  year: number
+  month: number
+  free_count: number
+  penalty_per_late_milli_days: number
+  leave_type_name: string | null
+  absence_enabled: boolean
+  half_day_leave_type_name: string | null
+  rows: Array<{
+    user_id: string
+    user_name: string | null
+    late_count: number
+    free_count: number
+    penalty_milli_days: number
+    booked_from_leave_milli_days: number | null
+    booked_lop_milli_days: number | null
+    absent_days: number
+    half_days: number
+    missing_punch_days: number
+    attendance_penalty_milli_days: number
+    attendance_from_leave_milli_days: number | null
+    attendance_lop_milli_days: number | null
+  }>
+}
+
 export interface AttendanceSettingsPayload {
   /** Whether employees may share their live position. HR switches it for the whole company. */
   gps_tracking_enabled?: boolean
@@ -137,6 +165,13 @@ export interface AttendanceSettingsPayload {
   biometric_enabled: boolean
   site_enabled?: boolean
   manual_ip_enabled?: boolean
+  late_rule_enabled?: boolean
+  late_free_per_month?: number
+  late_penalty_milli_days?: number
+  late_leave_type_id?: string | null
+  absence_deduction_enabled?: boolean
+  half_day_leave_type_id?: string | null
+  missing_punch_as?: 'half_day' | 'absent' | 'present'
 }
 
 /* ---------------------------------------------------------------- helpers -- */
@@ -288,6 +323,14 @@ export function DayFlags({ day }: { day: AttendanceDay }) {
       className: 'att-flag-early',
       text: `EARLY ${day.early_out_minutes}m`,
       title: `Left ${day.early_out_minutes} minutes before the shift ended`,
+    })
+  }
+  if (day.short_leave) {
+    flags.push({
+      key: 'short',
+      className: 'att-flag-mode',
+      text: 'SHORT LEAVE',
+      title: day.short_leave === 'late_arrival' ? 'Approved short leave: late arrival' : 'Approved short leave: early leaving',
     })
   }
   if (day.is_missing_punch) {
@@ -1006,6 +1049,10 @@ function MonthCalendar({
 
   const { start, end } = monthBounds(month)
   const [firstY, firstM] = start.split('-').map(Number)
+  const lateQ = useQuery<LateSummary>(`att-late:${month}`, () =>
+    api.get<LateSummary>(`/attendance/late-summary?year=${firstY}&month=${firstM}`),
+  )
+  const lateRow = lateQ.data?.enabled ? lateQ.data.rows[0] : undefined
   const leading = (new Date(firstY, firstM - 1, 1).getDay() + 6) % 7
   const total = Number(end.split('-')[2])
   const cells: Array<string | null> = [
@@ -1053,6 +1100,15 @@ function MonthCalendar({
               value={hm(summary.worked)}
               meta={`${summary.late} late · ${summary.missing} missing a check-out`}
             />
+            {lateRow && (
+              <StatTile
+                icon={<IconClock size={15} />}
+                label="Late / early"
+                value={`${lateRow.late_count} / ${lateRow.free_count}`}
+                meta={lateRow.penalty_milli_days > 0 ? `${lateRow.penalty_milli_days / 1000} day deduction` : undefined}
+                accent={lateRow.penalty_milli_days > 0 ? 'var(--status-critical)' : undefined}
+              />
+            )}
           </div>
 
           {/* The grid renders even with nothing in it, rather than being

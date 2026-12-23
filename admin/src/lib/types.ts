@@ -1058,6 +1058,10 @@ export interface Payslip {
   lop_milli_days: number
   month_days: number
   payable_days: number
+  /** Days paid with half days, in milli-days (29500 = 29.5). */
+  payable_milli_days?: number
+  /** Days of the month before the employee joined: not paid, not loss of pay. */
+  not_employed_days?: number
   /** A full month before any loss of pay, so a payslip reads "₹50,000 less two
    *  days" rather than only the prorated figure. */
   full_gross: number

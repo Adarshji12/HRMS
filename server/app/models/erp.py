@@ -1757,8 +1757,9 @@ class ErpSpareDispatch(UUIDMixin, TimestampMixin, Base):
     """
 
     __tablename__ = "erp_spare_dispatches"
-    #: A D.C number names one dispatch: unique within the company (empty is allowed many times).
-    __table_args__ = (UniqueConstraint("org_id", "dc_number", name="uq_erp_spare_dispatches_org_dc"),)
+    #: A D.C number names one dispatch challan. A challan of five units is five rows that share it (one row a unit),
+    #: so it is indexed for lookup, not unique; the series counter is what keeps two challans from getting one number.
+    __table_args__ = (Index("ix_erp_spare_dispatches_org_dc", "org_id", "dc_number"),)
 
     org_id: Mapped[uuid.UUID] = _org_fk()
     #: stock (Master → Stock) | dispatch (Dispatch Management → Dispatch Detail)
@@ -1800,6 +1801,8 @@ class ErpSpareReturn(UUIDMixin, TimestampMixin, Base):
 
     org_id: Mapped[uuid.UUID] = _org_fk()
     pickup_challan: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    #: The Dispatch Detail's D.C Number this job belongs to; typing it fills the rest of the form.
+    dc_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
     rma_no: Mapped[str | None] = mapped_column(String(60), nullable=True)
     incident_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
     company_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -1828,6 +1831,8 @@ class ErpTrcHandover(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "erp_trc_handovers"
 
     org_id: Mapped[uuid.UUID] = _org_fk()
+    #: The Dispatch Detail's D.C Number this job belongs to; typing it fills the rest of the form.
+    dc_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
     rma_no: Mapped[str | None] = mapped_column(String(60), nullable=True)
     incident_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
     company_name: Mapped[str | None] = mapped_column(String(200), nullable=True)

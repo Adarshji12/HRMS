@@ -354,6 +354,15 @@ function StockForm({ noun, full, entry, onClose, onSaved }: { noun: string; full
     setFound({ ok: left > 0, text: `From stock${hit.spare_name ? `: ${hit.spare_name}` : ''} · ${left} available` })
   }
 
+  /* Shown under Qty as it is typed, rather than only when Save refuses: a spare that is not in Stock, or more than Stock
+     has, has to be added under Dispatch Master → Stock first. An older dispatch that was never tied to stock is left alone. */
+  const wantQty = Number(values.qty || 0)
+  const qtyWarn = !full || !(wantQty > 0) || (entry && !entry.stock_id) ? null
+    : !stockRow ? 'This spare is not in Stock. Add it under Master → Dispatch Master → Stock first.'
+      : freeQty !== null && wantQty > freeQty
+        ? `Only ${freeQty} in Stock. Add ${wantQty - freeQty} more under Master → Dispatch Master → Stock first.`
+        : null
+
   function save() {
     if (values.qty && !(Number(values.qty) >= 0)) { setBad('Qty must be a number, 0 or more.'); return }
     if (values.rate && !(Number(values.rate) >= 0)) { setBad('Rate must be a number, 0 or more.'); return }
@@ -426,7 +435,12 @@ function StockForm({ noun, full, entry, onClose, onSaved }: { noun: string; full
                 {boxes.length > 0 && (
                   // Three to a row when that fills the rows evenly (Date / RMA / Incident), else four.
                   <div className={`itx-grid${boxes.length === 5 ? ' itx-grid-5' : boxes.length % 4 !== 0 && boxes.length % 3 === 0 ? ' itx-grid-3' : ''}`}>
-                    {boxes.map((f) => <Field key={f.key} label={f.label}>{input(f, f.key === 'entry_date')}</Field>)}
+                    {boxes.map((f) => (
+                      <Field key={f.key} label={f.label}>
+                        {input(f, f.key === 'entry_date')}
+                        {f.key === 'qty' && qtyWarn && <span className="spd-warn" role="alert">⚠ {qtyWarn}</span>}
+                      </Field>
+                    ))}
                   </div>
                 )}
                 {notes.length > 0 && (

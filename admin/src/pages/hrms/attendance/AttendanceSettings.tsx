@@ -196,12 +196,14 @@ const ENFORCEMENT_COPY: Array<{ value: Enforcement; title: string; desc: string 
 
 /* ------------------------------------------------------------------- page -- */
 
-type AttendanceTab = 'methods' | 'shift' | 'holiday' | 'overtime'
+type AttendanceTab = 'methods' | 'shift' | 'holiday' | 'overtime' | 'late' | 'absence'
 
 const ATTENDANCE_TABS: Array<{ key: AttendanceTab; label: string; icon: ReactNode }> = [
   { key: 'methods', label: 'Methods', icon: <IconPin size={15} /> },
   { key: 'shift', label: 'Shift', icon: <IconClock size={15} /> },
   { key: 'overtime', label: 'Overtime', icon: <IconGauge size={15} /> },
+  { key: 'late', label: 'Late rule', icon: <IconClock size={15} /> },
+  { key: 'absence', label: 'Absent / half day', icon: <IconUser size={15} /> },
 ]
 
 /** `embedded` is how HR Settings shows it: under its own tabs, so the page heading is left out. */
@@ -280,6 +282,24 @@ export default function AttendanceSettings({ embedded = false }: { embedded?: bo
 
       {sub === 'overtime' && (
         <OvertimePolicy
+          settings={settings}
+          loading={settingsQ.loading}
+          error={settingsQ.error}
+          onSaved={() => settingsQ.reload()}
+        />
+      )}
+
+      {sub === 'absence' && (
+        <AbsencePolicy
+          settings={settings}
+          loading={settingsQ.loading}
+          error={settingsQ.error}
+          onSaved={() => settingsQ.reload()}
+        />
+      )}
+
+      {sub === 'late' && (
+        <LatePolicy
           settings={settings}
           loading={settingsQ.loading}
           error={settingsQ.error}
@@ -1246,6 +1266,196 @@ function overtimeBody(f: OvertimeForm) {
     // Day-off work counts whenever a week off or a holiday earns anything.
     overtime_on_off_days: Number(f.off) > 0 || Number(f.holiday) > 0,
   }
+}
+
+/* -------------------------------------------------------------- late rule -- */
+
+interface LateForm { enabled: boolean; free: string; penalty: string; leaveType: string }
+
+function LatePolicy({
+  settings, loading, error, onSaved,
+}: {
+  settings: AttendanceSettingsPayload | undefined
+  loading: boolean
+  error: string | null
+  onSaved: () => void
+}) {
+  const action = useAction(onSaved)
+  const [draft, setDraft] = useState<LateForm | null>(null)
+  const typesQ = useQuery<Array<{ id: string; name: string; is_active?: boolean; is_comp_off?: boolean }>>(
+    'att-late-leave-types', () => api.get('/leave/types'),
+  )
+  if (loading && !settings) return <Loading />
+  if (error) return <ErrorNote>{error}</ErrorNote>
+  if (!settings) return null
+
+  const saved: LateForm = {
+    enabled: settings.late_rule_enabled ?? false,
+    free: String(settings.late_free_per_month ?? 5),
+    penalty: String((settings.late_penalty_milli_days ?? 500) / 1000),
+    leaveType: settings.late_leave_type_id ?? '',
+  }
+  const form = draft ?? saved
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved)
+  const set = (patch: Partial<LateForm>) => setDraft({ ...form, ...patch })
+  const types = (typesQ.data ?? []).filter((t) => t.is_active !== false && !t.is_comp_off)
+  const free = Number(form.free)
+  const penalty = Number(form.penalty)
+  const bad = {
+    free: !(form.free.trim() !== '' && Number.isInteger(free) && free >= 0 && free <= 31),
+    penalty: !(form.penalty.trim() !== '' && penalty >= 0 && penalty <= 5 && Number.isInteger(penalty * 2)),
+  }
+  const typeName = types.find((t) => t.id === form.leaveType)?.name
+
+  return (
+    <Section title="Late rule">
+      <Feedback failure={action.failure} notice={action.notice} />
+      <div className="hs-ot">
+        <label className="hs-ot-box">
+          <input type="checkbox" checked={form.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+          <span><b>Deduct for late arrival and early out</b></span>
+        </label>
+
+        {form.enabled && (
+          <>
+            <div className="hs-ot-grid hs-ot-3">
+              <label className="setting">
+                Free per month
+                <input value={form.free} type="number" data-spin min={0} max={31} step={1} className={bad.free ? 'is-bad' : ''}
+                       onChange={(e) => set({ free: e.target.value })} />
+              </label>
+              <label className="setting">
+                Deduct per extra (days)
+                <input value={form.penalty} type="number" data-spin min={0} max={5} step={0.5} className={bad.penalty ? 'is-bad' : ''}
+                       onChange={(e) => set({ penalty: e.target.value })} />
+              </label>
+              <label className="setting">
+                Deduct from
+                <select value={form.leaveType} onChange={(e) => set({ leaveType: e.target.value })}>
+                  <option value="">Loss of pay</option>
+                  {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </label>
+            </div>
+            {!bad.free && !bad.penalty && (
+              <span className="muted-sm">
+                {`After ${free} free: ${penalty} day per late from ${typeName ? `${typeName}, then loss of pay` : 'pay'}. Applied when payroll is computed.`}
+              </span>
+            )}
+          </>
+        )}
+      </div>
+      <div className="att-form-actions">
+        <button
+          className="btn btn-primary"
+          disabled={!dirty || bad.free || bad.penalty || action.busy}
+          onClick={() =>
+            void action
+              .run(() => api.put('/attendance/settings', {
+                late_rule_enabled: form.enabled,
+                late_free_per_month: free,
+                late_penalty_milli_days: Math.round(penalty * 1000),
+                late_leave_type_id: form.leaveType,
+              }), 'Late rule saved.')
+              .then((ok) => { if (ok) setDraft(null) })
+          }
+        >
+          {action.busy ? 'Saving…' : 'Save'}
+        </button>
+        {dirty && <button className="btn btn-sm" onClick={() => { setDraft(null); action.clear() }}>Cancel</button>}
+      </div>
+    </Section>
+  )
+}
+
+/* ------------------------------------------------------- absent / half day -- */
+
+interface AbsenceForm { enabled: boolean; leaveType: string; missing: 'half_day' | 'absent' | 'present' }
+
+function AbsencePolicy({
+  settings, loading, error, onSaved,
+}: {
+  settings: AttendanceSettingsPayload | undefined
+  loading: boolean
+  error: string | null
+  onSaved: () => void
+}) {
+  const action = useAction(onSaved)
+  const [draft, setDraft] = useState<AbsenceForm | null>(null)
+  const typesQ = useQuery<Array<{ id: string; name: string; is_active?: boolean; is_comp_off?: boolean }>>(
+    'att-late-leave-types', () => api.get('/leave/types'),
+  )
+  if (loading && !settings) return <Loading />
+  if (error) return <ErrorNote>{error}</ErrorNote>
+  if (!settings) return null
+
+  const saved: AbsenceForm = {
+    enabled: settings.absence_deduction_enabled ?? false,
+    leaveType: settings.half_day_leave_type_id ?? '',
+    missing: settings.missing_punch_as ?? 'half_day',
+  }
+  const form = draft ?? saved
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved)
+  const set = (patch: Partial<AbsenceForm>) => setDraft({ ...form, ...patch })
+  const types = (typesQ.data ?? []).filter((t) => t.is_active !== false && !t.is_comp_off)
+  const typeName = types.find((t) => t.id === form.leaveType)?.name
+  const halfFrom = typeName ? `${typeName}, then loss of pay` : 'loss of pay'
+  const missingText = form.missing === 'half_day' ? `half day from ${halfFrom}` : form.missing === 'absent' ? '1 day loss of pay' : 'no deduction'
+
+  return (
+    <Section title="Absent / half day">
+      <Feedback failure={action.failure} notice={action.notice} />
+      <div className="hs-ot">
+        <label className="hs-ot-box">
+          <input type="checkbox" checked={form.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+          <span><b>Deduct for absent, half day and missing check-out</b></span>
+        </label>
+
+        {form.enabled && (
+          <>
+            <div className="hs-ot-grid hs-ot-2">
+              <label className="setting">
+                Half day deducted from
+                <select value={form.leaveType} onChange={(e) => set({ leaveType: e.target.value })}>
+                  <option value="">Loss of pay</option>
+                  {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </label>
+              <label className="setting">
+                Missing check-out counts as
+                <select value={form.missing} onChange={(e) => set({ missing: e.target.value as AbsenceForm['missing'] })}>
+                  <option value="half_day">Half day</option>
+                  <option value="absent">Absent</option>
+                  <option value="present">No deduction</option>
+                </select>
+              </label>
+            </div>
+            <span className="muted-sm">
+              {`Absent: 1 day loss of pay. Half day: 0.5 day from ${halfFrom}. Missing check-out: ${missingText}. Applied when payroll is computed.`}
+            </span>
+          </>
+        )}
+      </div>
+      <div className="att-form-actions">
+        <button
+          className="btn btn-primary"
+          disabled={!dirty || action.busy}
+          onClick={() =>
+            void action
+              .run(() => api.put('/attendance/settings', {
+                absence_deduction_enabled: form.enabled,
+                half_day_leave_type_id: form.leaveType,
+                missing_punch_as: form.missing,
+              }), 'Saved.')
+              .then((ok) => { if (ok) setDraft(null) })
+          }
+        >
+          {action.busy ? 'Saving…' : 'Save'}
+        </button>
+        {dirty && <button className="btn btn-sm" onClick={() => { setDraft(null); action.clear() }}>Cancel</button>}
+      </div>
+    </Section>
+  )
 }
 
 /* --------------------------------------------------------------- helpers -- */

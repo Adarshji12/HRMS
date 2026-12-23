@@ -1132,3 +1132,75 @@ def test_approved_morning_leave_is_not_a_late_arrival(client, tenants, day_shift
     assert day["is_late"] is False
     # Morning leave does not excuse leaving early in the afternoon.
     assert day["is_early_out"] is True
+
+
+def _short_leave_on(client, acme):
+    response = client.put("/api/v1/leave/settings", json={
+        "leave_year_start_month": 1, "optional_holiday_quota": 0,
+        "short_leave_enabled": True, "short_leave_per_month": 2, "short_leave_minutes": 120,
+    }, headers=acme.headers())
+    assert response.status_code == 200, response.text
+
+
+def test_an_approved_short_leave_lets_the_employee_arrive_two_hours_late(client, tenants, day_shift, weekday_schedule):
+    acme, _ = tenants
+    _on_general_shift(acme, day_shift)
+    _short_leave_on(client, acme)
+    _record(acme.id, acme.employee.id, WORKDAY,
+            check_in_at=datetime(2024, 3, 13, 10, 59, tzinfo=timezone.utc), check_in_source="web")
+    assert _my_day(client, acme)["is_late"] is True
+
+    applied = client.post("/api/v1/leave/short", json={"date": WORKDAY.isoformat(), "kind": "late_arrival"},
+                          headers=acme.headers(acme.employee_token))
+    assert applied.status_code == 201, applied.text
+    # Pending changes nothing yet.
+    assert _my_day(client, acme)["is_late"] is True
+
+    # The employee cannot approve it themselves.
+    own = client.post(f"/api/v1/leave/short/{applied.json()['id']}/decision", json={"approve": True},
+                      headers=acme.headers(acme.employee_token))
+    assert own.status_code == 403
+
+    queue = client.get("/api/v1/leave/short/review", headers=acme.headers())
+    assert [r["id"] for r in queue.json()] == [applied.json()["id"]]
+    decided = client.post(f"/api/v1/leave/short/{applied.json()['id']}/decision", json={"approve": True},
+                          headers=acme.headers())
+    assert decided.status_code == 200, decided.text
+
+    day = _my_day(client, acme)
+    assert day["is_late"] is False and day["short_leave"] == "late_arrival"
+
+    # Past the two hours it is late again.
+    with SessionLocal() as db:
+        row = db.scalar(select(AttendanceRecord).where(AttendanceRecord.org_id == acme.id))
+        row.check_in_at = datetime(2024, 3, 13, 11, 1, tzinfo=timezone.utc)
+        db.commit()
+    assert _my_day(client, acme)["is_late"] is True
+
+
+def test_only_two_short_leaves_a_month(client, tenants):
+    acme, _ = tenants
+    _short_leave_on(client, acme)
+    for day in ("2024-03-04", "2024-03-05"):
+        ok = client.post("/api/v1/leave/short", json={"date": day, "kind": "early_leaving"},
+                         headers=acme.headers(acme.employee_token))
+        assert ok.status_code == 201, ok.text
+    third = client.post("/api/v1/leave/short", json={"date": "2024-03-06", "kind": "early_leaving"},
+                        headers=acme.headers(acme.employee_token))
+    assert third.status_code == 409 and third.json()["detail"]["reason"] == "short_leave_quota"
+
+    # Cancelling one frees it; another month has its own two.
+    first = client.get("/api/v1/leave/short", headers=acme.headers(acme.employee_token)).json()["items"][-1]
+    assert client.post(f"/api/v1/leave/short/{first['id']}/cancel",
+                       headers=acme.headers(acme.employee_token)).status_code == 200
+    assert client.post("/api/v1/leave/short", json={"date": "2024-03-06", "kind": "early_leaving"},
+                       headers=acme.headers(acme.employee_token)).status_code == 201
+    assert client.post("/api/v1/leave/short", json={"date": "2024-04-01", "kind": "early_leaving"},
+                       headers=acme.headers(acme.employee_token)).status_code == 201
+
+
+def test_short_leave_is_refused_while_switched_off(client, tenants):
+    acme, _ = tenants
+    response = client.post("/api/v1/leave/short", json={"date": "2024-03-04", "kind": "late_arrival"},
+                           headers=acme.headers(acme.employee_token))
+    assert response.status_code == 422 and response.json()["detail"]["reason"] == "short_leave_off"

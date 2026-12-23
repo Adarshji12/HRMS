@@ -72,6 +72,25 @@ def test_dispatch_dc_number_is_auto_and_unique(client, acme, globex):
     assert g["dc_number"] == "SDC/26-27/0001"
 
 
+def test_dispatch_of_five_units_is_five_rows_under_one_dc_number(client, acme):
+    stock = _stock(client, acme, qty="10")
+    ok(client.post(f"{API}/spare-dispatches", json=_sent(client, acme, stock, qty="5", entry_date="2026-12-18"),
+                   headers=acme.headers()), 201)
+    rows = ok(client.get(f"{API}/spare-dispatches?kind=dispatch", headers=acme.headers()))
+    assert len(rows) == 5
+    assert {r["dc_number"] for r in rows} == {"SDC/26-27/0001"}
+    assert all(float(r["qty"]) == 1 and r["spare_name"] == "Power supply" for r in rows)
+    # Stock goes down by all five, and the next challan gets the next number.
+    left = ok(client.get(f"{API}/spare-dispatches?kind=stock", headers=acme.headers()))[0]
+    assert float(left["available_qty"]) == 5
+    nxt = ok(client.post(f"{API}/spare-dispatches", json=_sent(client, acme, stock, qty="1", entry_date="2026-12-18"),
+                         headers=acme.headers()), 201)
+    assert nxt["dc_number"] == "SDC/26-27/0002"
+    # More than is left is still refused, all together.
+    refused(client.post(f"{API}/spare-dispatches", json=_sent(client, acme, stock, qty="5"), headers=acme.headers()),
+            409, "short_stock")
+
+
 def test_stock_dc_number_cannot_repeat(client, acme):
     ok(client.post(f"{API}/spare-dispatches", json=_s(dc_number="DC-7"), headers=acme.headers()), 201)
     refused(client.post(f"{API}/spare-dispatches", json=_s(dc_number="DC-7"), headers=acme.headers()), 409, "duplicate_dc")
@@ -95,8 +114,8 @@ def test_dispatch_takes_from_stock_and_trc_puts_back(client, acme):
     refused(client.post(f"{API}/spare-dispatches", json=_sent(client, acme, stock, qty="11"), headers=acme.headers()), 409, "short_stock")
     sent = ok(client.post(f"{API}/spare-dispatches", json=_sent(client, acme, stock, qty="4"), headers=acme.headers()), 201)
     assert _avail(client, acme, stock["id"]) == 6
-    # Editing the dispatch counts its own earlier quantity back first.
-    ok(client.put(f"{API}/spare-dispatches/{sent['id']}", json=_sent(client, acme, stock, qty="10"), headers=acme.headers()))
+    # Four units are four rows of one. Editing one counts its own earlier unit back first: 6 free + 1 = 7.
+    ok(client.put(f"{API}/spare-dispatches/{sent['id']}", json=_sent(client, acme, stock, qty="7"), headers=acme.headers()))
     assert _avail(client, acme, stock["id"]) == 0
     # The stock entry cannot go below what has gone out, nor be deleted while used.
     refused(client.put(f"{API}/spare-dispatches/{stock['id']}", json=_s(qty="5", dc_number=None, spare_code="SP-9"), headers=acme.headers()), 409, "qty_below_dispatched")
@@ -108,7 +127,7 @@ def test_dispatch_takes_from_stock_and_trc_puts_back(client, acme):
     assert _avail(client, acme, stock["id"]) == 2
     # Deleting the dispatch puts its quantity back.
     assert client.delete(f"{API}/spare-dispatches/{sent['id']}", headers=acme.headers()).status_code == 204
-    assert _avail(client, acme, stock["id"]) == 12
+    assert _avail(client, acme, stock["id"]) == 9
 
 
 def test_a_dispatch_shows_returned_once_its_return_is_entered(client, acme, globex):

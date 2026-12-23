@@ -17,6 +17,7 @@ import {
   StatusPill,
   type AttendanceDay,
   type AttendanceStatus,
+  type LateSummary,
 } from './MyAttendance'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../../components/ViewSettings'
 import { Dialog } from '../../crm/parts'
@@ -31,7 +32,7 @@ import {
 /** How far back the per-person drill-down reaches. */
 const DETAIL_DAYS = 30
 
-type Panel = 'muster' | 'corrections'
+type Panel = 'muster' | 'late' | 'corrections'
 
 type MusterColumn = ColumnDef & {
   td: (row: AttendanceDay, ctx: { timezone: string | undefined; onOpen: (userId: string, name: string) => void }) => ReactNode
@@ -142,27 +143,35 @@ export default function TeamAttendance() {
               </>
             )}
           </div>
-          {mayDecide && (
-            <div className="ts-toggle">
-              <button
-                className={`ts-toggle-btn${panel === 'muster' ? ' ts-toggle-on' : ''}`}
-                onClick={() => setPanel('muster')}
-              >
-                Muster
-              </button>
+          <div className="ts-toggle">
+            <button
+              className={`ts-toggle-btn${panel === 'muster' ? ' ts-toggle-on' : ''}`}
+              onClick={() => setPanel('muster')}
+            >
+              Muster
+            </button>
+            <button
+              className={`ts-toggle-btn${panel === 'late' ? ' ts-toggle-on' : ''}`}
+              onClick={() => setPanel('late')}
+            >
+              Month
+            </button>
+            {mayDecide && (
               <button
                 className={`ts-toggle-btn${panel === 'corrections' ? ' ts-toggle-on' : ''}`}
                 onClick={() => setPanel('corrections')}
               >
                 Corrections
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
       {mayDecide && panel === 'corrections' && !subject ? (
         <RegularizationQueue timeZone={tz} />
+      ) : panel === 'late' && !subject ? (
+        <LateMonth today={today} onOpen={(id, name) => setSubject({ id, name })} />
       ) : subject ? (
         <PersonHistory
           userId={subject.id}
@@ -211,6 +220,67 @@ export default function TeamAttendance() {
         </>
       )}
     </div>
+  )
+}
+
+/* ------------------------------------------------------------------ late -- */
+
+const days = (milli: number | null | undefined) => (milli == null ? '—' : `${milli / 1000}`)
+
+function LateMonth({ today, onOpen }: { today: string; onOpen: (id: string, name: string) => void }) {
+  const [month, setMonth] = useState(today.slice(0, 7))
+  const [y, m] = month.split('-').map(Number)
+  const { data, error, loading, refetching } = useQuery<LateSummary>(`att-team-late:${month}`, () =>
+    api.get<LateSummary>(`/attendance/late-summary?team=true&year=${y}&month=${m}`),
+  )
+  const anyOn = Boolean(data && (data.enabled || data.absence_enabled))
+  const sum = (a: number | null, b: number | null) => (a == null && b == null ? null : (a ?? 0) + (b ?? 0))
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2 className="card-title">Month summary</h2>
+        <input type="month" value={month} max={today.slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label="Month" />
+      </div>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {loading && !data && <Loading />}
+      {data && !anyOn && <Empty>Deductions are off. Switch them on in Attendance settings → Late rule / Absent / half day.</Empty>}
+      {data && anyOn && (
+        <div className={`table-wrap${refetching ? ' refetching' : ''}`}>
+          <table>
+            <thead>
+              <tr>
+                <th>Employee</th>
+                {data.absence_enabled && <th className="num">Absent</th>}
+                {data.absence_enabled && <th className="num">Half day</th>}
+                {data.absence_enabled && <th className="num">No check-out</th>}
+                {data.enabled && <th className="num">Late / early</th>}
+                <th className="num">Deduction (days)</th>
+                <th className="num">From leave</th>
+                <th className="num">Loss of pay</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((row) => {
+                const total = row.penalty_milli_days + row.attendance_penalty_milli_days
+                return (
+                  <tr key={row.user_id} className="clickable" onClick={() => onOpen(row.user_id, row.user_name ?? '')}>
+                    <td><Identity name={row.user_name ?? '—'} /></td>
+                    {data.absence_enabled && <td className="num">{row.absent_days}</td>}
+                    {data.absence_enabled && <td className="num">{row.half_days}</td>}
+                    {data.absence_enabled && <td className="num">{row.missing_punch_days}</td>}
+                    {data.enabled && <td className="num">{row.late_count} / {row.free_count}</td>}
+                    <td className="num">{total > 0 ? <b style={{ color: 'var(--status-critical)' }}>{days(total)}</b> : '0'}</td>
+                    <td className="num">{days(sum(row.booked_from_leave_milli_days, row.attendance_from_leave_milli_days))}</td>
+                    <td className="num">{days(sum(row.booked_lop_milli_days, row.attendance_lop_milli_days))}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }
 

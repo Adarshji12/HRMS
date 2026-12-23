@@ -36,6 +36,7 @@ from sqlalchemy import (
     Text,
     Uuid,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -262,6 +263,33 @@ class AttendanceSettings(TimestampMixin, Base):
     site_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     #: Manual check-in only from the Wi-Fi / IP address registered on the employee's record.
     manual_ip_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    # --- late rule -----------------------------------------------------------
+    # Late arrivals and early departures in a month, counted together. The first
+    # ``late_free_per_month`` cost nothing; each one after that takes
+    # ``late_penalty_milli_days`` from the chosen leave type, and whatever that leave cannot
+    # cover is loss of pay. Applied when the month's payroll is computed.
+    late_rule_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    late_free_per_month: Mapped[int] = mapped_column(Integer, default=5, server_default="5", nullable=False)
+    late_penalty_milli_days: Mapped[int] = mapped_column(Integer, default=500, server_default="500", nullable=False)
+    late_leave_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("leave_types.id", ondelete="SET NULL"), nullable=True
+    )
+
+    # --- attendance deductions --------------------------------------------------
+    # Booked when payroll is computed. An absent working day is a day's loss of pay; a half day,
+    # and a check-in never checked out (as ``missing_punch_as`` says), take half a day from
+    # ``half_day_leave_type_id``, or loss of pay when that is not set or runs out.
+    absence_deduction_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    half_day_leave_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("leave_types.id", ondelete="SET NULL"), nullable=True
+    )
+    #: half_day | absent | present
+    missing_punch_as: Mapped[str] = mapped_column(
+        String(10), default="half_day", server_default="half_day", nullable=False
+    )
 
     def geofence_for(self, work_mode: str | None) -> str:
         """The enforcement level that applies to one punch.
@@ -621,3 +649,67 @@ class AttendanceDevice(UUIDMixin, TimestampMixin, Base):
     @property
     def location_name(self) -> str | None:
         return self.location.name if self.location is not None else None
+
+
+class LateDeduction(UUIDMixin, TimestampMixin, Base):
+    """What the late rule took from one person for one month.
+
+    Written when the month's payroll is computed, and rewritten on every recompute: the leave
+    taken last time is given back first, so a recompute after a regularisation never takes twice.
+    """
+
+    __tablename__ = "late_deductions"
+    __table_args__ = (
+        UniqueConstraint("org_id", "user_id", "year", "month", name="uq_late_deductions_user_month"),
+    )
+
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    month: Mapped[int] = mapped_column(Integer, nullable=False)
+    late_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    free_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    penalty_milli_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    leave_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("leave_types.id", ondelete="SET NULL"), nullable=True
+    )
+    #: The leave year the deduction was booked against, so it can be given back to the same row.
+    leave_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    from_leave_milli_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    lop_milli_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class AttendanceDeduction(UUIDMixin, TimestampMixin, Base):
+    """What absences, half days and missing check-outs took from one person for one month.
+
+    Written when the month's payroll is computed and rewritten on every recompute, the leave taken
+    last time given back first — the same discipline as :class:`LateDeduction`.
+    """
+
+    __tablename__ = "attendance_deductions"
+    __table_args__ = (
+        UniqueConstraint("org_id", "user_id", "year", "month", name="uq_attendance_deductions_user_month"),
+    )
+
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    month: Mapped[int] = mapped_column(Integer, nullable=False)
+    absent_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    half_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    missing_punch_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    penalty_milli_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    leave_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("leave_types.id", ondelete="SET NULL"), nullable=True
+    )
+    leave_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    from_leave_milli_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    lop_milli_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

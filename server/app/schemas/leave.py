@@ -62,6 +62,9 @@ class LeaveSettingsIn(BaseModel):
     carry_forward_max_milli_days: int | None = Field(default=None, ge=0, le=365_000)
     encash_enabled: bool | None = None
     manager_before_hr: bool | None = None
+    short_leave_enabled: bool | None = None
+    short_leave_per_month: int | None = Field(default=None, ge=0, le=31)
+    short_leave_minutes: int | None = Field(default=None, ge=15, le=480)
 
 
 class LeaveSettingsOut(ORMModel):
@@ -87,6 +90,9 @@ class LeaveSettingsOut(ORMModel):
     carry_forward_max_milli_days: int = 15000
     encash_enabled: bool = False
     manager_before_hr: bool = True
+    short_leave_enabled: bool = False
+    short_leave_per_month: int = 2
+    short_leave_minutes: int = 120
 
 
 # --------------------------------------------------------------------------- #
@@ -549,3 +555,36 @@ class LeaveOverviewOut(BaseModel):
     #: ones it thinks it asked for.
     window_start: date
     window_end: date
+
+
+
+class ShortLeaveIn(BaseModel):
+    date: date
+    kind: str = Field(pattern=r"^(late_arrival|early_leaving)$")
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class ShortLeaveDecisionIn(BaseModel):
+    approve: bool
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ShortLeaveOut(ORMModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    user_name: str | None = None
+    date: date
+    kind: str
+    minutes: int
+    reason: str | None = None
+    status: str
+    decision_note: str | None = None
+    created_at: datetime
+
+
+class ShortLeaveMineOut(BaseModel):
+    enabled: bool
+    per_month: int
+    minutes: int
+    used_this_month: int
+    items: list[ShortLeaveOut]

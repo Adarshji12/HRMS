@@ -1,6 +1,6 @@
 /* Auto-fill for the Dispatch Management popups.
  *
- * Type an RMA No, Incident ID, Serial Number or Spare Code and leave the box (or press Enter):
+ * Type a D.C Number, RMA No, Incident ID, Serial Number or Spare Code and leave the box (or press Enter):
  * the newest entry with that value in the earlier steps of the chain is found, and
  * its details fill the boxes that are still empty. Nothing already typed is ever
  * overwritten.
@@ -30,8 +30,8 @@ export interface FillSource {
   master?: boolean
 }
 
-export const LOOKUP_KEYS = ['rma_no', 'incident_id', 'serial_number', 'spare_code'] as const
-const KEY_LABEL: Record<string, string> = { rma_no: 'RMA No', incident_id: 'Incident ID', serial_number: 'Serial Number', spare_code: 'Spare Code' }
+export const LOOKUP_KEYS = ['dc_number', 'rma_no', 'incident_id', 'serial_number', 'spare_code'] as const
+const KEY_LABEL: Record<string, string> = { dc_number: 'D.C Number', rma_no: 'RMA No', incident_id: 'Incident ID', serial_number: 'Serial Number', spare_code: 'Spare Code' }
 
 /* A spare code names a kind of spare, not a job: looked up by it, only the spare's own
    details are filled — never the RMA, incident, company or anything else of another job. */
@@ -60,6 +60,8 @@ export function useAutoFill(
     if (key === 'spare_code') order.sort((a, b) => Number(Boolean(b.src.master)) - Number(Boolean(a.src.master)))
     const allowed = ONLY[key]
     for (const { src, i } of order) {
+      // A D.C Number names a dispatch, not a stock entry: Stock is not searched by it.
+      if (key === 'dc_number' && src.master) continue
       let rows = cache.current.get(i)
       if (!rows) {
         try { rows = await src.load() } catch { continue }

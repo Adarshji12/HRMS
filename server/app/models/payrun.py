@@ -221,6 +221,23 @@ class Payslip(UUIDMixin, TimestampMixin, Base):
     #: this ₹1,612 short" is answered by these two numbers.
     month_days: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
     payable_days: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    #: Days of the month before the employee joined: not paid, and not loss of pay either.
+    not_employed_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+
+    @property
+    def payable_milli_days(self) -> int:
+        """Days paid for, half days included: the month less loss of pay."""
+        employed = (self.month_days or 0) - (self.not_employed_days or 0)
+        return max(0, employed * 1000 - (self.lop_milli_days or 0))
+
+    @property
+    def is_part_month(self) -> bool:
+        return self.payable_milli_days < (self.month_days or 0) * 1000
+
+    @property
+    def paid_days_label(self) -> str:
+        """"29.5", "30"."""
+        return f"{self.payable_milli_days / 1000:g}"
 
     #: Paise. Gross after any loss-of-pay proration.
     gross: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

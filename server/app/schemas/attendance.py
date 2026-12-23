@@ -129,6 +129,17 @@ class AttendanceSettingsIn(BaseModel):
     site_enabled: bool | None = None
     manual_ip_enabled: bool | None = None
 
+    # Late rule. None leaves it as it is; an empty leave type id clears it (loss of pay only).
+    late_rule_enabled: bool | None = None
+    late_free_per_month: int | None = Field(default=None, ge=0, le=31)
+    late_penalty_milli_days: int | None = Field(default=None, ge=0, le=5000)
+    late_leave_type_id: str | None = None
+
+    # Absent / half day / missing check-out deductions. Empty leave type id = loss of pay only.
+    absence_deduction_enabled: bool | None = None
+    half_day_leave_type_id: str | None = None
+    missing_punch_as: str | None = Field(default=None, pattern=r"^(half_day|absent|present)$")
+
 
 class AttendanceSettingsOut(ORMModel):
     geofence_enforcement: str
@@ -166,6 +177,45 @@ class AttendanceSettingsOut(ORMModel):
     biometric_enabled: bool = False
     site_enabled: bool = False
     manual_ip_enabled: bool = False
+
+    late_rule_enabled: bool = False
+    late_free_per_month: int = 5
+    late_penalty_milli_days: int = 500
+    late_leave_type_id: uuid.UUID | None = None
+
+    absence_deduction_enabled: bool = False
+    half_day_leave_type_id: uuid.UUID | None = None
+    missing_punch_as: str = "half_day"
+
+
+class LateMonthRow(BaseModel):
+    user_id: uuid.UUID
+    user_name: str | None = None
+    late_count: int
+    free_count: int
+    penalty_milli_days: int
+    #: What the last payroll compute actually took, when it has run for the month.
+    booked_from_leave_milli_days: int | None = None
+    booked_lop_milli_days: int | None = None
+    # Absent / half day / missing check-out, up to yesterday, and what payroll booked for them.
+    absent_days: int = 0
+    half_days: int = 0
+    missing_punch_days: int = 0
+    attendance_penalty_milli_days: int = 0
+    attendance_from_leave_milli_days: int | None = None
+    attendance_lop_milli_days: int | None = None
+
+
+class LateSummaryOut(BaseModel):
+    enabled: bool
+    year: int
+    month: int
+    free_count: int
+    penalty_per_late_milli_days: int
+    leave_type_name: str | None = None
+    absence_enabled: bool = False
+    half_day_leave_type_name: str | None = None
+    rows: list[LateMonthRow]
 
 
 # --- devices -----------------------------------------------------------------
@@ -495,6 +545,8 @@ class AttendanceDayOut(ORMModel):
     late_minutes: int = 0
     is_early_out: bool = False
     early_out_minutes: int = 0
+    #: An approved short leave that day: late_arrival or early_leaving.
+    short_leave: str | None = None
     #: No check-out on a day that has a check-in. Its own flag because it is the
     #: single most common thing an employee needs to fix, and the calendar has
     #: to surface it without the reader inferring it from two nulls.

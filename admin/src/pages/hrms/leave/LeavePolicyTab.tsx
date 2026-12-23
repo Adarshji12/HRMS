@@ -57,7 +57,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 function Policy() {
   const q = useQuery<LeaveSettingsOut>('leave-policy', () => api.get<LeaveSettingsOut>('/leave/settings'))
-  const [draft, setDraft] = useState<{ month: string; carryMax: string; carry: boolean; encash: boolean; managerFirst: boolean } | null>(null)
+  const [draft, setDraft] = useState<{ month: string; carryMax: string; carry: boolean; encash: boolean; managerFirst: boolean; short: boolean; shortPer: string; shortHours: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -72,11 +72,18 @@ function Policy() {
     carry: s.carry_forward_enabled ?? true,
     encash: s.encash_enabled ?? false,
     managerFirst: s.manager_before_hr ?? true,
+    short: s.short_leave_enabled ?? false,
+    shortPer: String(s.short_leave_per_month ?? 2),
+    shortHours: String((s.short_leave_minutes ?? 120) / 60),
   }
   const form = draft ?? stored
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(stored)
   const set = (patch: Partial<typeof form>) => { setSaved(false); setDraft({ ...form, ...patch }) }
   const carryBad = form.carryMax.trim() === '' || !(Number(form.carryMax) >= 0 && Number(form.carryMax) <= 365)
+  const shortBad = form.short && (
+    !(Number.isInteger(Number(form.shortPer)) && Number(form.shortPer) >= 0 && Number(form.shortPer) <= 31 && form.shortPer.trim() !== '')
+    || !(Number(form.shortHours) * 60 >= 15 && Number(form.shortHours) <= 8 && Number.isInteger(Number(form.shortHours) * 4))
+  )
   const known = YEARS.some((y) => String(y.month) === form.month)
 
   async function save() {
@@ -90,6 +97,11 @@ function Policy() {
         carry_forward_max_milli_days: Math.round(Number(form.carryMax) * 1000),
         encash_enabled: form.encash,
         manager_before_hr: form.managerFirst,
+        short_leave_enabled: form.short,
+        ...(form.short ? {
+          short_leave_per_month: Number(form.shortPer),
+          short_leave_minutes: Math.round(Number(form.shortHours) * 60),
+        } : {}),
       })
       setDraft(null)
       setSaved(true)
@@ -126,12 +138,27 @@ function Policy() {
           <label className="crm-check"><input type="checkbox" checked={form.carry} onChange={(e) => set({ carry: e.target.checked })} /> Unused leave carries into the next year</label>
           <label className="crm-check"><input type="checkbox" checked={form.encash} onChange={(e) => set({ encash: e.target.checked })} /> Leave can be encashed</label>
           <label className="crm-check"><input type="checkbox" checked={form.managerFirst} onChange={(e) => set({ managerFirst: e.target.checked })} /> Reporting manager approves before HR</label>
+          <label className="crm-check"><input type="checkbox" checked={form.short} onChange={(e) => set({ short: e.target.checked })} /> Short leave</label>
         </div>
+        {form.short && (
+          <div className="lp-grid">
+            <label className="hs-field">
+              <span className="hs-label">Short leaves per month</span>
+              <input type="number" data-spin min={0} max={31} step={1} value={form.shortPer}
+                     className={shortBad ? 'is-bad' : ''} onChange={(e) => set({ shortPer: e.target.value })} />
+            </label>
+            <label className="hs-field">
+              <span className="hs-label">Hours each</span>
+              <input type="number" data-spin min={0.25} max={8} step={0.5} value={form.shortHours}
+                     className={shortBad ? 'is-bad' : ''} onChange={(e) => set({ shortHours: e.target.value })} />
+            </label>
+          </div>
+        )}
       </div>
       <div className="hs-actions">
         {saved && !dirty && <span className="hs-saved">Saved</span>}
         <button className="btn" disabled={!dirty || busy} onClick={() => { setDraft(null); setSaved(false) }}>Discard</button>
-        <button className="btn btn-primary" disabled={!dirty || busy || carryBad} onClick={() => void save()}>
+        <button className="btn btn-primary" disabled={!dirty || busy || carryBad || shortBad} onClick={() => void save()}>
           {busy ? 'Saving…' : 'Save changes'}
         </button>
       </div>

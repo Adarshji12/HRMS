@@ -9,11 +9,13 @@ from app.models.assets import (
 )
 from app.models.attendance import (
     AttendanceRecord,
+    AttendanceDeduction,
     AttendanceDevice,
     AttendanceSettings,
     WorkMode,
     AttendanceStatus,
     GeofenceEnforcement,
+    LateDeduction,
     OfficeLocation,
     PunchSource,
     Shift,
@@ -40,6 +42,7 @@ from app.models.leave import (
     LeaveSettings,
     LeaveStatus,
     LeaveType,
+    ShortLeave,
     OptionalHolidayOptIn,
 )
 from app.models.offboarding import (
@@ -317,6 +320,8 @@ __all__ = [
     "AssetStatus",
     "AttendanceRecord",
     "AttendanceSettings",
+    "AttendanceDeduction",
+    "LateDeduction",
     "ChannelKind",
     "ChatChannel",
     "ChatChannelMember",
@@ -368,6 +373,7 @@ __all__ = [
     "LeaveSettings",
     "LeaveStatus",
     "LeaveType",
+    "ShortLeave",
     "LetterStatus",
     "LetterTemplate",
     "LetterType",

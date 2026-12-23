@@ -75,6 +75,9 @@ class PayslipOut(ORMModel):
     lop_milli_days: int
     month_days: int
     payable_days: int
+    #: Days paid for with half days, in milli-days (29500 = 29.5).
+    payable_milli_days: int = 0
+    not_employed_days: int = 0
     #: What a full month would have been, before any loss of pay. Kept so a
     #: payslip reads "₹50,000 less two days" rather than only the prorated
     #: figure, which looks like a pay cut.

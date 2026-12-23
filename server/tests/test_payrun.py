@@ -305,7 +305,8 @@ def test_unpaid_leave_is_derived_from_the_leave_module(client, tenants):
     # Two working days docked, derived — no override was passed.
     assert slip["lop_milli_days"] == 2000
     assert slip["payable_days"] == 28
-    assert slip["note"] is None
+    # Derived, so the note explains it rather than saying a human entered it.
+    assert slip["note"] == "Loss of pay 2 day(s): 2 unpaid leave."
 
 
 # --------------------------------------------------------------------------- #
@@ -663,3 +664,304 @@ def test_a_structure_a_payslip_used_cannot_be_deleted(client, tenants):
                     effective="2027-01-01")
     assert client.delete(f"/api/v1/payroll/structures/{spare['id']}",
                          headers=acme.headers()).status_code == 204
+
+
+# --------------------------------------------------------------------------- #
+# Late rule: free lates, then leave, then loss of pay
+# --------------------------------------------------------------------------- #
+
+
+def _late_month(client, tenant, *, lates: int, cl_milli: int) -> str:
+    """A 09:00 shift, ``lates`` late arrivals in June 2026, a CL balance, and the rule on (5 free, 0.5 each)."""
+    import uuid
+    from datetime import datetime, timedelta, timezone
+
+    from app.models import AttendanceRecord, LeaveType, Shift, ShiftAssignment
+    from app.services import leave as leave_svc
+
+    with SessionLocal() as db:
+        shift = Shift(id=uuid.uuid4(), org_id=tenant.id, name="General", start_time="09:00",
+                      end_time="18:00", grace_minutes=15, half_day_threshold_minutes=240,
+                      is_night_shift=False, is_active=True)
+        db.add(shift)
+        db.flush()
+        db.add(ShiftAssignment(id=uuid.uuid4(), org_id=tenant.id, user_id=tenant.employee.id,
+                               shift_id=shift.id, effective_from=date(2024, 1, 1)))
+        cl = LeaveType(id=uuid.uuid4(), org_id=tenant.id, name="Casual Leave", code="CL", accrual_type="none")
+        db.add(cl)
+        db.flush()
+        day, made = date(2026, 6, 1), 0
+        while made < lates:
+            if day.weekday() < 5:
+                db.add(AttendanceRecord(
+                    id=uuid.uuid4(), org_id=tenant.id, user_id=tenant.employee.id, date=day,
+                    status="present", check_in_source="web", check_out_source="web",
+                    check_in_at=datetime(day.year, day.month, day.day, 10, 0, tzinfo=timezone.utc),
+                    check_out_at=datetime(day.year, day.month, day.day, 18, 30, tzinfo=timezone.utc),
+                ))
+                made += 1
+            day += timedelta(days=1)
+        resolved = leave_svc.resolve_settings(db, tenant.id)
+        year = leave_svc.balance_year_for(cl, date(2026, 6, 30), resolved)
+        admin = db.get(User, tenant.owner.id)
+        leave_svc.adjust_balance(db, org_id=tenant.id, user_id=tenant.employee.id, leave_type=cl, year=year,
+                                 delta_milli_days=cl_milli, reason="Opening", actor=admin)
+        db.commit()
+        cl_id = str(cl.id)
+    response = client.put("/api/v1/attendance/settings", json={
+        "late_rule_enabled": True, "late_free_per_month": 5, "late_penalty_milli_days": 500,
+        "late_leave_type_id": cl_id}, headers=tenant.headers())
+    assert response.status_code == 200, response.text
+    assert response.json()["late_leave_type_id"] == cl_id
+    return cl_id
+
+
+def _cl_balance(tenant, cl_id) -> int:
+    import uuid
+
+    from app.models import LeaveBalance
+
+    with SessionLocal() as db:
+        row = db.scalar(select(LeaveBalance).where(
+            LeaveBalance.user_id == tenant.employee.id, LeaveBalance.leave_type_id == uuid.UUID(cl_id)))
+        return row.balance_milli_days
+
+
+def test_lates_after_the_free_five_come_out_of_cl_once_per_month(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue)
+    cl_id = _late_month(client, acme, lates=7, cl_milli=5000)
+
+    summary = client.get("/api/v1/attendance/late-summary", params={"year": 2026, "month": 6},
+                         headers=acme.headers(acme.employee_token))
+    assert summary.status_code == 200, summary.text
+    row = summary.json()["rows"][0]
+    assert row["late_count"] == 7 and row["penalty_milli_days"] == 1000
+    assert row["booked_from_leave_milli_days"] is None
+
+    run = _run(client, acme, month=6)
+    slip = _computed(client, acme, run["id"])["payslips"][0]
+    assert slip["lop_milli_days"] == 0
+    assert _cl_balance(acme, cl_id) == 4000
+
+    # A recompute gives the last deduction back first: still one day, not two.
+    _computed(client, acme, run["id"])
+    assert _cl_balance(acme, cl_id) == 4000
+
+    # Cancelling the run gives it back.
+    cancelled = client.post(f"/api/v1/payruns/{run['id']}/cancel", headers=acme.headers())
+    assert cancelled.status_code == 200, cancelled.text
+    assert _cl_balance(acme, cl_id) == 5000
+
+
+def test_what_cl_cannot_cover_is_loss_of_pay(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue)
+    cl_id = _late_month(client, acme, lates=9, cl_milli=500)
+
+    slip = _computed(client, acme, _run(client, acme, month=6)["id"])["payslips"][0]
+    # Four extra lates = 2 days: half a day from CL, the rest is loss of pay.
+    assert _cl_balance(acme, cl_id) == 0
+    assert slip["lop_milli_days"] == 1500
+
+
+def test_five_lates_cost_nothing(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue)
+    cl_id = _late_month(client, acme, lates=5, cl_milli=5000)
+
+    slip = _computed(client, acme, _run(client, acme, month=6)["id"])["payslips"][0]
+    assert slip["lop_milli_days"] == 0
+    assert _cl_balance(acme, cl_id) == 5000
+
+
+# --------------------------------------------------------------------------- #
+# Attendance deductions: absent, half day, missing check-out; half-day proration; month lock
+# --------------------------------------------------------------------------- #
+
+
+def _june_attendance(tenant, *, absent=(), half=(), missing=(), half_leave=()):
+    """Every June 2026 weekday present 09:00-18:00, except the days named."""
+    import uuid
+    from datetime import datetime, timedelta, timezone
+
+    from app.models import AttendanceRecord, LeaveApplication, LeaveType
+
+    with SessionLocal() as db:
+        day = date(2026, 6, 1)
+        while day.month == 6:
+            if day.weekday() < 5 and day.day not in absent:
+                out = (12 if day.day in half or day.day in half_leave else 18)
+                db.add(AttendanceRecord(
+                    id=uuid.uuid4(), org_id=tenant.id, user_id=tenant.employee.id, date=day,
+                    status="present", check_in_source="web",
+                    check_out_source=None if day.day in missing else "web",
+                    check_in_at=datetime(2026, 6, day.day, 9, 0, tzinfo=timezone.utc),
+                    check_out_at=None if day.day in missing else datetime(2026, 6, day.day, out, 0, tzinfo=timezone.utc),
+                ))
+            day += timedelta(days=1)
+        if half_leave:
+            paid = LeaveType(id=uuid.uuid4(), org_id=tenant.id, name="Sick", code="SL", accrual_type="none")
+            db.add(paid)
+            db.flush()
+            for d in half_leave:
+                db.add(LeaveApplication(
+                    id=uuid.uuid4(), org_id=tenant.id, user_id=tenant.employee.id, leave_type_id=paid.id,
+                    start_date=date(2026, 6, d), end_date=date(2026, 6, d), is_half_day=True,
+                    half_day_session="second_half", duration_milli_days=500, status="approved",
+                    applied_at=datetime(2026, 5, 30, tzinfo=timezone.utc),
+                ))
+        db.commit()
+
+
+def _cl(tenant, milli: int) -> str:
+    import uuid
+
+    from app.models import LeaveType
+    from app.services import leave as leave_svc
+
+    with SessionLocal() as db:
+        cl = LeaveType(id=uuid.uuid4(), org_id=tenant.id, name="Casual Leave", code="CL", accrual_type="none")
+        db.add(cl)
+        db.flush()
+        year = leave_svc.balance_year_for(cl, date(2026, 6, 30), leave_svc.resolve_settings(db, tenant.id))
+        leave_svc.adjust_balance(db, org_id=tenant.id, user_id=tenant.employee.id, leave_type=cl, year=year,
+                                 delta_milli_days=milli, reason="Opening", actor=db.get(User, tenant.owner.id))
+        db.commit()
+        return str(cl.id)
+
+
+def _deductions_on(client, tenant, *, cl_id: str = "", missing_as: str = "half_day"):
+    response = client.put("/api/v1/attendance/settings", json={
+        "absence_deduction_enabled": True, "half_day_leave_type_id": cl_id, "missing_punch_as": missing_as,
+    }, headers=tenant.headers())
+    assert response.status_code == 200, response.text
+    assert response.json()["absence_deduction_enabled"] is True
+
+
+def test_absent_working_days_are_loss_of_pay(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue, gross=3000000)
+    _june_attendance(acme, absent=(9, 10))
+    _deductions_on(client, acme)
+
+    slip = _computed(client, acme, _run(client, acme, month=6)["id"])["payslips"][0]
+    assert slip["lop_milli_days"] == 2000 and slip["payable_days"] == 28
+    assert slip["gross"] == 2800000
+    assert "2 absent" in slip["note"]
+
+
+def test_attendance_is_ignored_while_the_rule_is_off(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue)
+    _june_attendance(acme, absent=(9, 10))
+
+    slip = _computed(client, acme, _run(client, acme, month=6)["id"])["payslips"][0]
+    assert slip["lop_milli_days"] == 0
+
+
+def test_half_days_come_out_of_cl_then_pay_by_the_half_day(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue, gross=3000000)
+    # One short day and one forgotten check-out: a day's worth of halves. CL has half a day.
+    _june_attendance(acme, half=(3,), missing=(4,))
+    cl_id = _cl(acme, 500)
+    _deductions_on(client, acme, cl_id=cl_id)
+
+    run = _run(client, acme, month=6)
+    slip = _computed(client, acme, run["id"])["payslips"][0]
+    assert _cl_balance(acme, cl_id) == 0
+    # Half a day of loss of pay is paid as 29.5 of 30 days, not rounded away.
+    assert slip["lop_milli_days"] == 500
+    assert slip["payable_milli_days"] == 29500
+    assert slip["gross"] == 2950000
+
+    # Recomputing does not take the CL twice.
+    _computed(client, acme, run["id"])
+    assert _cl_balance(acme, cl_id) == 0
+    cancelled = client.post(f"/api/v1/payruns/{run['id']}/cancel", headers=acme.headers())
+    assert cancelled.status_code == 200
+    assert _cl_balance(acme, cl_id) == 500
+
+
+def test_half_day_leave_with_the_other_half_worked_costs_nothing(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue)
+    _june_attendance(acme, half_leave=(5,))
+    _deductions_on(client, acme)
+
+    slip = _computed(client, acme, _run(client, acme, month=6)["id"])["payslips"][0]
+    assert slip["lop_milli_days"] == 0
+
+
+def test_a_missing_check_out_can_count_as_absent(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue)
+    _june_attendance(acme, missing=(4,))
+    _deductions_on(client, acme, missing_as="absent")
+
+    slip = _computed(client, acme, _run(client, acme, month=6)["id"])["payslips"][0]
+    assert slip["lop_milli_days"] == 1000
+
+
+def test_an_approved_payroll_locks_the_month(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue)
+    run = _run(client, acme, month=6)
+    _computed(client, acme, run["id"])
+    assert client.post(f"/api/v1/payruns/{run['id']}/approve", headers=acme.headers()).status_code == 200
+
+    fix = client.post("/api/v1/regularization", json={
+        "date": "2026-06-10", "requested_check_out": "2026-06-10T18:00:00Z", "reason": "Forgot"},
+        headers=acme.headers(acme.employee_token))
+    assert fix.status_code == 409 and fix.json()["detail"]["reason"] == "payroll_locked"
+
+    leave_type = client.post("/api/v1/leave/types", json={
+        "name": "Casual", "code": "CL", "accrual_type": "yearly", "accrual_rate_milli_days": 12000},
+        headers=acme.headers()).json()
+    leave = client.post("/api/v1/leave/applications", json={
+        "leave_type_id": leave_type["id"], "start_date": "2026-06-30", "end_date": "2026-07-01", "reason": "x"},
+        headers=acme.headers(acme.employee_token))
+    assert leave.status_code == 409 and leave.json()["detail"]["reason"] == "payroll_locked"
+
+
+def test_a_joiner_is_paid_from_the_joining_date(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue, gross=3000000, effective="2026-06-16")
+    with SessionLocal() as db:
+        db.get(User, acme.employee.id).joined_on = date(2026, 6, 16)
+        db.commit()
+    # The days before joining are not absences either.
+    _deductions_on(client, acme)
+
+    slip = _computed(client, acme, _run(client, acme, month=6)["id"])["payslips"][0]
+    assert slip["not_employed_days"] == 15
+    # No punches at all: only the 11 working days from the 16th are absent, not the whole month.
+    assert slip["lop_milli_days"] == 11000 and slip["payable_milli_days"] == 4000
+    assert slip["note"].startswith("Joined 16 Jun")
+
+
+def test_a_joiner_with_full_attendance_has_no_loss_of_pay(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue, gross=3000000, effective="2026-06-16")
+    with SessionLocal() as db:
+        db.get(User, acme.employee.id).joined_on = date(2026, 6, 16)
+        db.commit()
+    _june_attendance(acme)
+    _deductions_on(client, acme)
+
+    slip = _computed(client, acme, _run(client, acme, month=6)["id"])["payslips"][0]
+    assert slip["lop_milli_days"] == 0
+    assert slip["payable_milli_days"] == 15000 and slip["payable_days"] == 15
+    assert slip["gross"] == 1500000

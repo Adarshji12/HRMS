@@ -193,6 +193,7 @@ function LeaveTypeDialog({
     half: type?.allow_half_day ?? true,
     carry: type ? carries(type) : false,
     encash: type?.is_encashable ?? false,
+    maxEncash: String((type?.max_encash_milli_days ?? 0) / MILLI),
     is_active: type?.is_active ?? true,
   })
   const [busy, setBusy] = useState(false)
@@ -209,6 +210,8 @@ function LeaveTypeDialog({
     if (!whole(form.notice, 365)) return setError('Notice days is a whole number, 0 to 365.')
     if (!whole(form.service, 120)) return setError('Minimum service is a whole number of months, 0 to 120.')
     if (!whole(form.proof, 365)) return setError('Proof after is a whole number of days, 0 to 365.')
+    const maxEncash = Number(form.maxEncash)
+    if (form.encash && !(form.maxEncash.trim() !== '' && maxEncash >= 0 && maxEncash <= 365)) return setError('Max encash days is between 0 and 365.')
 
     // How the yearly figure is stored depends on how the type already accrues: a monthly type stays
     // monthly (a twelfth a month), anything else credits the year's quota in one go. A type that
@@ -244,6 +247,7 @@ function LeaveTypeDialog({
       min_notice_days: Number(form.notice),
       allow_half_day: form.half,
       is_encashable: form.encash,
+      max_encash_milli_days: form.encash ? Math.round(maxEncash * MILLI) : 0,
       is_active: form.is_active,
       color: form.color,
       offered_to: form.offered_to,
@@ -315,6 +319,14 @@ function LeaveTypeDialog({
           <label className="crm-check"><input type="checkbox" checked={form.encash} onChange={(e) => set({ encash: e.target.checked })} /> Can be encashed</label>
           <label className="crm-check"><input type="checkbox" checked={form.is_active} onChange={(e) => set({ is_active: e.target.checked })} /> Active</label>
         </div>
+
+        {form.encash && (
+          <div className="crm-form-wide lt-row-3">
+            <Field label="Max encash days" hint={Number(form.maxEncash) > 0 ? `At most ${form.maxEncash} days paid in Full & Final` : '0 = whole balance'}>
+              <input type="number" data-spin min={0} step={0.5} value={form.maxEncash} onChange={(e) => set({ maxEncash: e.target.value })} />
+            </Field>
+          </div>
+        )}
 
         <div className="crm-form-wide">
           <span className="crm-field-label">Colour</span>

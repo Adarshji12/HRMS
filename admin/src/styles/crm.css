@@ -4841,3 +4841,10 @@ table.sol .crm-icon-btn:disabled { opacity: .35; cursor: not-allowed; }
 .crm .cs-dup-grid { grid-template-columns: 1fr; gap: 12px; background: transparent; border: 0; border-radius: 0; overflow: visible; box-shadow: none; }
 .crm .cs-dup-grid > .cs-card { border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 1px 3px rgba(20, 18, 31, .05); overflow: hidden; }
 .crm .cs-dup-grid > .cs-card + .cs-card { border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
+
+/* Dispatch Detail: the warning under Qty when the spare is not in Stock, or Stock has fewer than asked. */
+.spd-warn {
+  display: block; margin-top: 6px; padding: 6px 9px; border-radius: 8px;
+  font-size: 12px; font-weight: 600; line-height: 1.35;
+  color: #9a3412; background: #fff4e5; border: 1px solid #fcd9a8;
+}

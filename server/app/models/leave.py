@@ -71,6 +71,7 @@ from sqlalchemy import (
     Text,
     Uuid,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -222,6 +223,10 @@ class LeaveSettings(TimestampMixin, Base):
     encash_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     #: The reporting manager approves before HR does.
     manager_before_hr: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    #: Short leave: a few hours off at the start or end of the day, a fixed number a month.
+    short_leave_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    short_leave_per_month: Mapped[int] = mapped_column(Integer, default=2, server_default="2", nullable=False)
+    short_leave_minutes: Mapped[int] = mapped_column(Integer, default=120, server_default="120", nullable=False)
 
     @property
     def optional_holidays_are_unlimited(self) -> bool:
@@ -681,3 +686,33 @@ class CompOffCredit(UUIDMixin, TimestampMixin, Base):
         Deliberately does not consult ``expired_at`` — see the note there.
         """
         return self.used_in_application_id is None and on <= self.expires_at
+
+
+class ShortLeave(UUIDMixin, TimestampMixin, Base):
+    """A few hours off at the start (``late_arrival``) or end (``early_leaving``) of one day.
+
+    No balance and no salary effect: an approved one only moves the time a person counts as
+    late or early on that day. ``minutes`` is copied from the policy when applied, so a later
+    policy change does not rewrite past days.
+    """
+
+    __tablename__ = "short_leaves"
+
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    date: Mapped[date] = mapped_column(Date, nullable=False)
+    #: late_arrival | early_leaving
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: pending | approved | rejected | cancelled
+    status: Mapped[str] = mapped_column(String(12), default="pending", nullable=False)
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
