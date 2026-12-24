@@ -5,17 +5,17 @@
  * Its own register (/erp/spare-dispatches): not linked to items, stock,
  * dispatches or tickets. Every field is optional, as on the sheet. */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import '../../styles/crm.css'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconBriefcase, IconCheck, IconEdit, IconPlus, IconSearch, IconSheet, IconTrash, IconTruck } from '../../components/Icons'
+import { IconBriefcase, IconCheck, IconEdit, IconPlus, IconSearch, IconTrash, IconTruck } from '../../components/Icons'
 import { ColumnSettings, useColumns } from '../../components/ViewSettings'
 import { RowMenu } from '../../components/RowMenu'
 import ImportExport, { type IoColumn } from '../../components/ImportExport'
 import { erp, type SpareDispatch } from '../erp/api'
 import { crm } from '../crm/api'
-import { DateText, Dialog, Field, useRun } from '../erp/parts'
+import { DateText, Dialog, Field, SearchSelect, useRun, type PickOption } from '../erp/parts'
 import { cells, heads, type Col } from '../erp/listColumns'
 
 const MODE: Record<string, string> = { courier: 'Courier', by_hand: 'By Hand' }
@@ -36,6 +36,7 @@ const COLUMNS: Array<Col<SpareDispatch>> = [
   { key: 'location', label: 'Location', td: (r) => text(r.location) },
   { key: 'spare_code', label: 'Spare Code', className: 'itl-mono', td: (r) => text(r.spare_code) },
   { key: 'spare_name', label: 'Spare Name', td: (r) => text(r.spare_name) },
+  { key: 'category', label: 'Category', td: (r) => text(r.category ?? null) },
   { key: 'part_number', label: 'Part Number', className: 'itl-mono', td: (r) => text(r.part_number) },
   { key: 'spare_description', label: 'Spare Description', title: (r) => r.spare_description || undefined, td: (r) => text(r.spare_description) },
   { key: 'serial_number', label: 'Serial Number', className: 'itl-mono', td: (r) => text(r.serial_number) },
@@ -59,48 +60,43 @@ const AVAILABLE: Col<SpareDispatch> = {
   },
 }
 
-/* Stock only: Fresh until a unit of it comes back from the TRC (repaired or replaced), then Returned. */
+/* Stock only: Fresh, or how many times this entry came back from the TRC repaired. */
 const STOCK_STATUS: Col<SpareDispatch> = {
   key: 'stock_status', label: 'Status',
-  title: (r) => (Number(r.returned_qty ?? 0) > 0 ? `${Number(r.returned_qty)} back from TRC` : undefined),
-  td: (r) => (Number(r.returned_qty ?? 0) > 0
-    ? <span className="badge badge-info">Returned</span>
-    : <span className="badge badge-success">Fresh</span>),
+  td: (r) => {
+    const n = Number(r.repaired_times ?? 0)
+    return n > 0
+      ? <span className="spl-rep" title={`Repaired ${n} ${n === 1 ? 'time' : 'times'}`}>{n}× repaired</span>
+      : <span className="spl-rep is-fresh">Fresh</span>
+  },
 }
 
 /* Master → Stock lists exactly what its popup asks for, in the same order. */
 const pick = (k: string) => COLUMNS.find((c) => c.key === k)!
 const BASIC_COLUMNS: Array<Col<SpareDispatch>> = [
-  'entry_date', 'spare_code', 'spare_name', 'part_number', 'serial_number', 'available', 'rate', 'stock_status', 'spare_description', 'remarks',
+  'entry_date', 'category', 'spare_name', 'part_number', 'serial_number', 'stock_status', 'available', 'rate', 'spare_description', 'remarks',
 ].map((k) => (k === 'available' ? AVAILABLE : k === 'stock_status' ? STOCK_STATUS : pick(k)))
 
-/* Dispatch Detail: the popup's order, with related fields stacked in one cell so the
-   table fits the screen. Part number, description, delivery date and remarks start hidden. */
 const BADGE: Record<string, string> = { in_transit: 'badge badge-warning', delivered: 'badge badge-success', returned: 'badge badge-info' }
-const two = (main: string | null, sub: string | null, mono = false) => (
-  <>
-    <div>{main || '—'}</div>
-    {sub && <div className={mono ? 'itl-mono' : 'itl-muted'} style={{ fontSize: 12, marginTop: 2 }}>{sub}</div>}
-  </>
-)
+/* Dispatch Detail: one column for each field of the New dispatch popup, in its order: no more, no fewer.
+   The ones needed day to day show at first; the rest are a tick away under Columns. */
 const FULL_COLUMNS: Array<Col<SpareDispatch>> = [
-  pick('entry_date'), pick('dc_number'), pick('rma_no'), pick('incident_id'),
-  { key: 'customer', label: 'Company', td: (r) => two(r.company_name, r.location) },
-  { key: 'spare', label: 'Spare', td: (r) => two(r.spare_name, r.serial_number, true) },
-  { ...pick('spare_code'), initial: false },
+  pick('entry_date'), pick('dc_number'), pick('company_name'),
+  { ...pick('location'), initial: false },
+  { ...pick('send_mode'), initial: false },
+  { ...pick('docket_no'), initial: false },
+  pick('serial_number'), pick('spare_name'), pick('rma_no'), pick('incident_id'),
   { ...pick('part_number'), initial: false },
-  pick('qty'), pick('rate'),
-  { key: 'sent_by', label: 'Courier / Docket', td: (r) => two(r.send_mode ? MODE[r.send_mode] : null, r.docket_no, true) },
+  pick('qty'),
+  { ...pick('rate'), initial: false },
   pick('dispatch_date'),
   { ...pick('delivery_date'), initial: false },
-  { key: 'delivery_status', label: 'Status', td: (r) => { const st = shownStatus(r); return st ? <span className={BADGE[st]}>{STATUS[st]}</span> : '—' } },
-  { ...pick('ageing'), label: 'Ageing' },
-  { ...pick('spare_description'), initial: false },
   { ...pick('remarks'), initial: false },
+  { key: 'delivery_status', label: 'Delivery Status', td: (r) => { const st = shownStatus(r); return st ? <span className={BADGE[st]}>{STATUS[st]}</span> : '—' } },
 ]
 
 const SEARCHED: Array<keyof SpareDispatch> = [
-  'spare_name', 'spare_code', 'serial_number', 'part_number', 'company_name', 'docket_no', 'dc_number', 'rma_no', 'incident_id', 'location',
+  'spare_name', 'spare_code', 'serial_number', 'part_number', 'company_name', 'docket_no', 'dc_number', 'rma_no', 'incident_id', 'location', 'category',
 ]
 
 /* Import / Export for Dispatch Detail. */
@@ -119,9 +115,10 @@ const IO: Array<IoColumn<SpareDispatch>> = [
 ]
 
 /* Import / Export for Master → Stock: the same fields as the New stock popup, in the same order. */
-const pickIo = (k: string) => IO.find((c) => c.key === k)!
+const IO_CATEGORY: IoColumn<SpareDispatch> = { key: 'category', label: 'Category', get: (r) => r.category ?? '', sample: 'Laptop' }
+const pickIo = (k: string) => (k === 'category' ? IO_CATEGORY : IO.find((c) => c.key === k)!)
 const IO_STOCK: Array<IoColumn<SpareDispatch>> = [
-  ...['entry_date', 'spare_code', 'spare_name', 'part_number', 'serial_number', 'qty', 'rate', 'spare_description', 'remarks'].map(pickIo),
+  ...['entry_date', 'category', 'spare_code', 'spare_name', 'part_number', 'serial_number', 'qty', 'rate', 'spare_description', 'remarks'].map(pickIo),
 ]
 
 /** A date as Excel or a person writes it — 2026-12-18, 18-12-2026 or 18/12/2026 — as YYYY-MM-DD. */
@@ -147,7 +144,7 @@ function buildRow(rec: Record<string, string>): Record<string, unknown> {
   return {
     entry_date: isoDate(rec.entry_date ?? ''), rma_no: t('rma_no'), incident_id: t('incident_id'), location: t('location'),
     spare_code: t('spare_code'), spare_name: t('spare_name'), part_number: t('part_number'), serial_number: t('serial_number'), qty, rate,
-    delivery_status: status, spare_description: t('spare_description'), remarks: t('remarks'),
+    delivery_status: status, spare_description: t('spare_description'), remarks: t('remarks'), category: t('category'),
   }
 }
 
@@ -159,12 +156,16 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
   const list = useQuery(`spare-dispatch-list:${kind}`, () => erp.spareDispatches(kind))
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
+  const [cat, setCat] = useState('')
+  const categories = useSpareCategories(!full)
+  const catNames = [...new Set([...categories, ...(list.data ?? []).map((r) => r.category ?? '').filter(Boolean)])]
   const [editing, setEditing] = useState<SpareDispatch | 'new' | null>(null)
   const removing = useRun(() => list.reload())
 
   const needle = q.trim().toLowerCase()
   const rows = (list.data ?? []).filter((r) =>
     (!status || shownStatus(r) === status)
+    && (!cat || (r.category ?? '') === cat)
     && (!needle || SEARCHED.some((k) => String(r[k] ?? '').toLowerCase().includes(needle))))
 
   function remove(r: SpareDispatch) {
@@ -186,9 +187,15 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
             {Object.entries(STATUS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         )}
-        {list.data && <span className="itl-count">{rows.length} of {list.data.length} entries</span>}
+        {!full && (
+          <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category">
+            <option value="">All categories</option>
+            {catNames.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        )}
+        {list.data && (!full && cat ? <CategorySummary name={cat} rows={rows} /> : <span className="itl-count">{rows.length} of {list.data.length} entries</span>)}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport name="stock" columns={full ? IO : IO_STOCK} rows={rows} build={buildRow}
+          <ImportExport excel name={full ? 'dispatch' : 'stock'} columns={full ? IO : IO_STOCK} rows={rows} build={buildRow}
             save={(body) => erp.saveSpareDispatch({ ...body, kind })} onDone={() => list.reload()} />
           <ColumnSettings defs={DEFS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
@@ -229,255 +236,110 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
       {editing === 'new' && !full && (
         <StockLinesForm onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />
       )}
-      {editing && !(editing === 'new' && !full) && (
-        <StockForm noun={noun} full={full} entry={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
-                   onSaved={() => { setEditing(null); list.reload() }} />
+      {editing === 'new' && full && (
+        <DispatchLinesForm onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />
+      )}
+      {editing && editing !== 'new' && !full && (
+        <StockLinesForm entry={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />
+      )}
+      {editing && editing !== 'new' && full && (
+        <DispatchLinesForm entry={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />
       )}
     </div>
   )
 }
 
-/* ------------------------------------------------------------- the form --- */
-
-type FieldSpec = {
-  key: keyof SpareDispatch; label: string; section: 'reference' | 'spare' | 'dispatch' | 'notes'
-  type?: 'date' | 'number' | 'textarea' | 'select' | 'customer' | 'check'; options?: Record<string, string>; placeholder?: string
-  /** Shown but not typed in, e.g. the D.C number the server assigns. */
-  readOnly?: boolean
+/** Dispatch Master → Category: the active category names, in the master's order. */
+function useSpareCategories(enabled = true): string[] {
+  const q = useQuery('crm-master-spare-categories', () => crm.masters<{ name: string; is_active?: boolean }>('spare-categories'), { enabled })
+  return (q.data ?? []).filter((c) => c.is_active !== false).map((c) => c.name)
 }
 
-/* What the popup asks for. D.C number, company, location, courier / by hand, docket, the
-   dispatch and delivery dates and the delivery status stay on the record and in the list, but are not
-   entered here; editing an entry keeps whatever they already hold. */
-const FIELDS: FieldSpec[] = [
-  { key: 'entry_date', label: 'Date', section: 'reference', type: 'date' },
-  { key: 'rma_no', label: 'RMA No', section: 'reference', placeholder: 'e.g. RMA-1024' },
-  { key: 'incident_id', label: 'Incident ID', section: 'reference', placeholder: 'e.g. INC-5531' },
-  { key: 'spare_name', label: 'Spare Name', section: 'spare', placeholder: 'e.g. Power supply' },
-  { key: 'part_number', label: 'Part Number', section: 'spare', placeholder: 'Manufacturer part no.' },
-  { key: 'serial_number', label: 'Serial Number', section: 'spare', placeholder: 'Unit serial' },
-  { key: 'qty', label: 'Qty', section: 'spare', type: 'number', placeholder: '0' },
-  { key: 'rate', label: 'Rate per unit', section: 'spare', type: 'number', placeholder: '0.00' },
-  { key: 'spare_description', label: 'Spare Description', section: 'notes', type: 'textarea', placeholder: 'What the spare is, its condition…' },
-  { key: 'remarks', label: 'Remarks', section: 'notes', type: 'textarea', placeholder: 'Anything worth noting' },
-]
+/** One line for the chosen category: how much is in stock, and how much of it is fresh or repaired. */
+function CategorySummary({ name, rows }: { name: string; rows: SpareDispatch[] }) {
+  let total = 0, fresh = 0
+  for (const r of rows) {
+    const n = Math.max(0, Number(r.available_qty ?? r.qty ?? 0))
+    total += n
+    if (!(Number(r.repaired_times ?? 0) > 0)) fresh += n
+  }
+  const f = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 3 })
+  return <span className="itl-count"><strong>{name}</strong> · {f(total)} in stock · Fresh {f(fresh)} · Repaired {f(total - fresh)}</span>
+}
 
-/* Dispatch Management → Dispatch Detail asks for every column of the sheet: the fields above,
-   plus D.C number, company, courier / by hand, docket and the dispatch and delivery dates. */
-const ALL_FIELDS: FieldSpec[] = [
-  FIELDS[0],
-  // Given by the server on save (SDC/26-27/0001) and unique; never typed.
-  { key: 'dc_number', label: 'D.C Number', section: 'reference', placeholder: 'Assigned when saved', readOnly: true },
-  FIELDS[1], FIELDS[2],
-  { key: 'company_name', label: 'Company Name', section: 'reference', type: 'customer' },
-  { key: 'location', label: 'Location', section: 'reference', placeholder: 'City or site' },
-  { key: 'spare_code', label: 'Spare Code', section: 'spare', placeholder: 'e.g. SP-001' },
-  ...FIELDS.filter((f) => f.section === 'spare'),
-  { key: 'send_mode', label: 'Courier / By Hand', section: 'dispatch', type: 'select', options: MODE },
-  { key: 'docket_no', label: 'Docket No', section: 'dispatch', placeholder: 'Courier docket' },
-  { key: 'dispatch_date', label: 'Dispatch Date', section: 'dispatch', type: 'date' },
-  { key: 'delivery_date', label: 'Delivery Date', section: 'dispatch', type: 'date' },
-  // One tick: Delivered. Left clear, the dispatch has no status yet.
-  { key: 'delivery_status', label: 'Delivery Status', section: 'notes', type: 'check' },
-  ...FIELDS.filter((f) => f.section === 'notes'),
-]
-
-/* Master → Stock: Date, Spare Code and Spare Name on the first row; part, serial, qty and rate on the next. */
-const BASIC_FIELDS: FieldSpec[] = [
-  FIELDS[0],
-  { key: 'spare_code', label: 'Spare Code', section: 'reference', placeholder: 'e.g. SP-001' },
-  { ...FIELDS.find((f) => f.key === 'spare_name')!, section: 'reference' },
-  ...FIELDS.filter((f) => f.section === 'spare' && f.key !== 'spare_name'),
-  ...FIELDS.filter((f) => f.section === 'notes'),
-]
-
-const SECTIONS: Array<{ id: FieldSpec['section']; title: string; icon: JSX.Element }> = [
-  { id: 'reference', title: 'Reference', icon: <IconSheet size={14} /> },
-  { id: 'spare', title: 'Spare details', icon: <IconBriefcase size={14} /> },
-  { id: 'dispatch', title: 'Dispatch', icon: <IconTruck size={14} /> },
-  { id: 'notes', title: 'Status & notes', icon: <IconEdit size={14} /> },
-]
+/* ------------------------------------------------------------- the form --- */
 
 /** Every column the server stores, so an edit sends back what the popup does not show. */
 const STORED: Array<keyof SpareDispatch> = [
   'entry_date', 'remarks', 'dc_number', 'rma_no', 'incident_id', 'company_name', 'location', 'spare_code', 'spare_name', 'part_number',
   'spare_description', 'serial_number', 'qty', 'rate', 'send_mode', 'docket_no', 'dispatch_date', 'delivery_date', 'delivery_status',
-]
-
-/* The keys that look a spare up in Stock, and the details copied over when one matches. */
-const LOOKUP: Array<keyof SpareDispatch> = ['rma_no', 'incident_id', 'spare_code', 'serial_number']
-const FILLED: Array<keyof SpareDispatch> = [
-  'rma_no', 'incident_id', 'spare_code', 'spare_name', 'part_number', 'serial_number', 'rate', 'spare_description',
+  'stock_condition', 'repair_count', 'category',
 ]
 
 const today = () => new Date().toISOString().slice(0, 10)
 
-function StockForm({ noun, full, entry, onClose, onSaved }: { noun: string; full: boolean; entry: SpareDispatch | null; onClose: () => void; onSaved: () => void }) {
-  const FIELDS = full ? ALL_FIELDS : BASIC_FIELDS
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(FIELDS.map((f) => {
-      const v = entry?.[f.key]
-      if (!entry && f.key === 'entry_date') return [f.key, today()]
-      if (!full && entry && f.key === 'qty' && entry.available_qty !== undefined) return [f.key, String(Number(entry.available_qty))]
-      return [f.key, v === null || v === undefined ? '' : f.key === 'qty' || f.key === 'rate' ? String(Number(v)) : String(v)]
-    })))
-  const { busy, error, run } = useRun()
-  const [bad, setBad] = useState<string | null>(null)
-  const set = (key: string, value: string) => { setValues((v) => ({ ...v, [key]: value })); setBad(null) }
+/* ------------------------------------------------- moving around a line table --- */
 
-  /* Dispatch Detail: typing an RMA No, Incident ID, Spare Code or Serial Number that is in Stock fills the spare's details from it. */
-  const stock = useQuery('spare-dispatch-list:stock', () => (full ? erp.spareDispatches('stock') : Promise.resolve([])))
-  const [found, setFound] = useState<{ ok: boolean; text: string } | null>(null)
-  /* The Stock entry this dispatch takes from. Required for a new dispatch. */
-  const [stockId, setStockId] = useState<string | null>(entry?.stock_id ?? null)
-  const stockRow = (stock.data ?? []).find((r) => r.id === stockId) ?? null
-  const freeQty = stockRow ? Number(stockRow.available_qty ?? stockRow.qty ?? 0) + (entry && entry.stock_id === stockId ? Number(entry.qty ?? 0) : 0) : null
-  /* A new dispatch shows the D.C number it will get; the server still hands it out on save. */
-  const nextDc = useQuery(`spare-dc-next:${values.entry_date || ''}`,
-    () => (full && !entry ? erp.nextSpareDc(values.entry_date || undefined) : Promise.resolve(null)))
-  /* Company Name picks from the CRM customers; a name saved earlier that is not one of them is kept as an option. */
-  const customers = useQuery('dispatch-customers', () => (full ? crm.customers({}) : Promise.resolve([])))
-  const companies = [...new Set((customers.data ?? []).map((c) => (c.company || c.name || '').trim()).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b))
-  function lookUp(key: keyof SpareDispatch) {
-    if (!full || !LOOKUP.includes(key)) return
-    const needle = (values[key as string] ?? '').trim().toLowerCase()
-    if (!needle) { setFound(null); return }
-    const matches = (stock.data ?? []).filter((r) => String(r[key] ?? '').trim().toLowerCase() === needle)
-    const hit = matches.find((r) => Number(r.available_qty ?? 0) > 0) ?? matches[0]
-    if (!hit) {
-      // A new RMA No / Incident ID belongs to this dispatch, not to stock: keep the spare already picked.
-      if (stockId && (key === 'rma_no' || key === 'incident_id')) { setFound(null); return }
-      setStockId(null); setFound({ ok: false, text: 'Not found in stock' }); return
+/** Arrow keys and Enter move between the cells of a line table, as in a spreadsheet.
+ *  ↑ ↓ keep the column; ← → move once the caret is at the start / end of the text; Enter goes down,
+ *  and on the last line adds a new one (`onAdd`) and lands in the same column of it. */
+export function useGridKeys(rowCount: number, onAdd: () => void, onEnter?: (row: number) => void) {
+  const table = useRef<HTMLTableElement>(null)
+  const pending = useRef<number | null>(null)
+  const cellsOf = (tr: Element | null | undefined) =>
+    tr ? [...tr.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>('input, select, .ss-btn')].filter((n) => !n.closest('.ss-pop')) : []
+  useEffect(() => {
+    if (pending.current === null || !table.current) return
+    const rows = table.current.tBodies[0]?.rows
+    const last = rows?.[rows.length - 1]
+    cellsOf(last)[pending.current]?.focus()
+    pending.current = null
+  }, [rowCount])
+  function onKeyDown(e: KeyboardEvent<HTMLTableElement>) {
+    const el = e.target as HTMLElement
+    // The dropdown's own list takes the arrows while it is open.
+    if (el.closest('.ss-pop') || el.closest('.ss.is-open') || el.closest('.spl-ac.is-open')) return
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el.classList.contains('ss-btn'))) return
+    const tr = el.closest('tr')
+    if (!tr || !tr.parentElement || tr.parentElement.tagName !== 'TBODY') return
+    const col = cellsOf(tr).indexOf(el as HTMLInputElement)
+    const go = (target: Element | null | undefined, at: number) => {
+      const next = cellsOf(target)[at]
+      if (!next) return false
+      e.preventDefault()
+      next.focus()
+      if (next instanceof HTMLInputElement) next.select()
+      return true
     }
-    setStockId(hit.id)
-    setValues((v) => {
-      const next = { ...v }
-      for (const k of FILLED) {
-        const val = hit[k]
-        // Never overwrite an RMA No / Incident ID already typed for this dispatch.
-        if ((k === 'rma_no' || k === 'incident_id') && k !== key && next[k]?.trim()) continue
-        if (val !== null && val !== undefined && val !== '') next[k] = k === 'qty' || k === 'rate' ? String(Number(val)) : String(val)
-      }
-      if (!next.qty) next.qty = '1'
-      return next
-    })
-    const left = Number(hit.available_qty ?? hit.qty ?? 0)
-    setFound({ ok: left > 0, text: `From stock${hit.spare_name ? `: ${hit.spare_name}` : ''} · ${left} available` })
-  }
-
-  /* Shown under Qty as it is typed, rather than only when Save refuses: a spare that is not in Stock, or more than Stock
-     has, has to be added under Dispatch Master → Stock first. An older dispatch that was never tied to stock is left alone. */
-  const wantQty = Number(values.qty || 0)
-  const qtyWarn = !full || !(wantQty > 0) || (entry && !entry.stock_id) ? null
-    : !stockRow ? 'This spare is not in Stock. Add it under Master → Dispatch Master → Stock first.'
-      : freeQty !== null && wantQty > freeQty
-        ? `Only ${freeQty} in Stock. Add ${wantQty - freeQty} more under Master → Dispatch Master → Stock first.`
-        : null
-
-  function save() {
-    if (values.qty && !(Number(values.qty) >= 0)) { setBad('Qty must be a number, 0 or more.'); return }
-    if (values.rate && !(Number(values.rate) >= 0)) { setBad('Rate must be a number, 0 or more.'); return }
-    if (full && !stockId && !(entry && !entry.stock_id)) { setBad('Pick the spare from stock — type its Spare Code, Serial Number or RMA No.'); return }
-    if (full && freeQty !== null && Number(values.qty || 0) > freeQty) { setBad(`Only ${freeQty} available in stock.`); return }
-    const body: Record<string, unknown> = Object.fromEntries(STORED.map((k) => [k, entry?.[k] ?? null]))
-    for (const f of FIELDS) body[f.key] = values[f.key]?.trim() ? values[f.key].trim() : null
-    // The spare code is not on the dispatch popup; it comes over from Stock with the rest.
-    if (values.spare_code !== undefined && !FIELDS.some((f) => f.key === 'spare_code')) body.spare_code = values.spare_code || null
-    body.kind = entry?.kind ?? (full ? 'dispatch' : 'stock')
-    if (full) body.stock_id = stockId
-    // Stock: the popup's Qty is what is in stock now; the server stores what was received (now + out − back).
-    if (!full && entry && entry.available_qty !== undefined && body.qty !== null) {
-      body.qty = String(Number(body.qty) + Number(entry.qty ?? 0) - Number(entry.available_qty))
+    const isText = el instanceof HTMLInputElement
+    // On a closed dropdown Enter / Space open it; the arrows still move between cells.
+    if (el.classList.contains('ss-btn') && (e.key === 'Enter' || e.key === ' ')) return
+    const start = isText ? el.selectionStart ?? 0 : 0
+    const end = isText ? el.selectionEnd ?? 0 : 0
+    const len = isText ? el.value.length : 0
+    if (e.key === 'ArrowUp' && !(el instanceof HTMLSelectElement)) go(tr.previousElementSibling, col)
+    else if (e.key === 'ArrowDown' && !(el instanceof HTMLSelectElement)) go(tr.nextElementSibling, col)
+    else if (e.key === 'ArrowLeft' && start === 0 && end === 0) {
+      if (!go(tr, col - 1)) go(tr.previousElementSibling, cellsOf(tr.previousElementSibling).length - 1)
+    } else if (e.key === 'ArrowRight' && start === len && end === len) {
+      if (!go(tr, col + 1)) go(tr.nextElementSibling, 0)
+    } else if (e.key === 'Enter') {
+      onEnter?.([...tr.parentElement.children].indexOf(tr))
+      if (!go(tr.nextElementSibling, col)) { e.preventDefault(); pending.current = col; onAdd() }
     }
-    void run(async () => { await erp.saveSpareDispatch(body, entry?.id); onSaved() }, 'This entry could not be saved')
   }
-
-  const input = (f: FieldSpec, first: boolean) =>
-    f.type === 'textarea' ? (
-      <textarea rows={3} style={{ width: '100%', resize: 'vertical' }} value={values[f.key]} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} />
-    ) : f.type === 'check' ? (
-      <span className="crm-check" style={{ alignItems: 'center', minHeight: 38, cursor: 'pointer' }}>
-        <input type="checkbox" checked={values[f.key] === 'delivered'}
-               onChange={(e) => set(f.key, e.target.checked ? 'delivered' : '')} style={{ margin: 0 }} />
-        <span>Delivered</span>
-      </span>
-    ) : f.type === 'customer' ? (
-      <select value={values[f.key]} onChange={(e) => set(f.key, e.target.value)}>
-        <option value="">{customers.data ? 'Select customer' : 'Loading…'}</option>
-        {values[f.key] && !companies.includes(values[f.key]) && <option value={values[f.key]}>{values[f.key]}</option>}
-        {companies.map((c) => <option key={c} value={c}>{c}</option>)}
-      </select>
-    ) : f.type === 'select' ? (
-      <select value={values[f.key]} onChange={(e) => set(f.key, e.target.value)}>
-        <option value="">Select</option>
-        {Object.entries(f.options!).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-    ) : (
-      <input type={f.type ?? 'text'} value={f.key === 'dc_number' && !entry ? nextDc.data?.number ?? '' : values[f.key]} placeholder={f.placeholder} autoFocus={first && !f.readOnly}
-             {...(f.readOnly ? { readOnly: true, tabIndex: -1, title: 'Assigned automatically — unique for every dispatch', style: { cursor: 'not-allowed' } } : {})}
-             {...(f.type === 'number' ? { min: '0', step: 'any', inputMode: 'decimal' as const, style: { width: '100%', maxWidth: 'none' } } : {})}
-             onChange={(e) => set(f.key, e.target.value)}
-             onBlur={() => lookUp(f.key)}
-             onKeyDown={(e) => { if (e.key === 'Enter') lookUp(f.key) }} />
-    )
-
-  return (
-    <Dialog wide title={entry ? `Edit ${noun}` : `New ${noun}`} subtitle="Fresh spare dispatch details" onClose={onClose}
-            footer={<>
-              {(bad || error) ? <span className="error">{bad || error}</span>
-                : found && <span style={{ fontSize: 13, fontWeight: 500, color: found.ok ? 'var(--status-good)' : 'var(--text-muted)' }}>{found.text}</span>}
-              <span className="crm-push" />
-              <button className="btn" onClick={onClose}>Cancel</button>
-              <button className="btn btn-primary" disabled={busy} onClick={save}>
-                <IconCheck size={14} /> {busy ? 'Saving…' : entry ? 'Save changes' : `Save ${noun}`}
-              </button>
-            </>}>
-      {/* The item form's layout (.itx), without its side panel. */}
-      <div className="itx" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
-        <div className="itx-main">
-          {SECTIONS.map((sec) => {
-            const fields = FIELDS.filter((f) => f.section === sec.id)
-            if (fields.length === 0) return null
-            const boxes = fields.filter((f) => f.type !== 'textarea')
-            const notes = fields.filter((f) => f.type === 'textarea')
-            return (
-              <section key={sec.id} className="itx-section">
-                <h3 className="itx-title">{sec.icon} {!full && sec.id === 'notes' ? 'Notes' : !full && sec.id === 'reference' ? 'Basic details' : sec.title}</h3>
-                {boxes.length > 0 && (
-                  // Three to a row when that fills the rows evenly (Date / RMA / Incident), else four.
-                  <div className={`itx-grid${boxes.length === 5 ? ' itx-grid-5' : boxes.length % 4 !== 0 && boxes.length % 3 === 0 ? ' itx-grid-3' : ''}`}>
-                    {boxes.map((f) => (
-                      <Field key={f.key} label={f.label}>
-                        {input(f, f.key === 'entry_date')}
-                        {f.key === 'qty' && qtyWarn && <span className="spd-warn" role="alert">⚠ {qtyWarn}</span>}
-                      </Field>
-                    ))}
-                  </div>
-                )}
-                {notes.length > 0 && (
-                  <div className="itx-grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', marginTop: boxes.length ? 12 : 0 }}>
-                    {notes.map((f) => <Field key={f.key} label={f.label}>{input(f, false)}</Field>)}
-                  </div>
-                )}
-              </section>
-            )
-          })}
-        </div>
-      </div>
-    </Dialog>
-  )
+  return { ref: table, onKeyDown }
 }
 
 /* ------------------------------------------------------- new stock, as lines --- */
 
 type StockLine = {
-  key: number; spare_code: string; spare_name: string; part_number: string; serial_number: string
+  key: number; category: string; spare_code: string; spare_name: string; part_number: string; serial_number: string
   qty: string; rate: string; spare_description: string
 }
 let lineSeq = 0
 const blankLine = (from?: StockLine): StockLine => ({
-  key: ++lineSeq, serial_number: '', qty: '1',
+  key: ++lineSeq, serial_number: '', qty: '1', category: from?.category ?? '',
   spare_code: from?.spare_code ?? '', spare_name: from?.spare_name ?? '', part_number: from?.part_number ?? '',
   rate: from?.rate ?? '', spare_description: from?.spare_description ?? '',
 })
@@ -485,29 +347,49 @@ const lineUsed = (l: StockLine) =>
   Boolean(l.spare_code.trim() || l.spare_name.trim() || l.part_number.trim() || l.serial_number.trim() || l.rate.trim() || l.spare_description.trim())
 
 /** Dispatch Master → New stock: a date, then one line a spare, as on the ERP's item tables. Each line is saved as its own
- *  Stock entry. "Add item" copies the line above without its serial, so five units of one spare are quick to enter. */
-function StockLinesForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const [date, setDate] = useState(today())
-  const [remarks, setRemarks] = useState('')
-  const [lines, setLines] = useState<StockLine[]>(() => [blankLine()])
+ *  Stock entry. "Add item" copies the line above without its serial, so five units of one spare are quick to enter.
+ *  Edit (`entry`) shows the same table with that entry as its one line; Qty there is what is in stock now. */
+function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; onClose: () => void; onSaved: () => void }) {
+  const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
+  const num = (v: unknown) => (v === null || v === undefined || v === '' ? '' : String(Number(v)))
+  const [date, setDate] = useState(entry ? str(entry.entry_date) : today())
+  const [remarks, setRemarks] = useState(entry ? str(entry.remarks) : '')
+  const [lines, setLines] = useState<StockLine[]>(() => entry
+    ? [{
+        key: ++lineSeq, category: str(entry.category), spare_code: str(entry.spare_code), spare_name: str(entry.spare_name), part_number: str(entry.part_number),
+        serial_number: str(entry.serial_number), qty: num(entry.available_qty ?? entry.qty), rate: num(entry.rate), spare_description: str(entry.spare_description),
+      }]
+    : Array.from({ length: 5 }, () => blankLine()))
   const [bad, setBad] = useState<string | null>(null)
   const { busy, error, run } = useRun()
   const set = (key: number, patch: Partial<StockLine>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); setBad(null) }
-  const add = () => setLines((ls) => [...ls, blankLine(ls[ls.length - 1])])
+  const add = () => { if (!entry) setLines((ls) => [...ls, blankLine(ls[ls.length - 1])]) }
+  /* Enter on a filled line copies it into the empty line below (all but the serial number); a click does not. */
+  const copyDown = (row: number) => setLines((ls) => {
+    const from = ls[row], below = ls[row + 1]
+    if (!from || !below || !lineUsed(from) || lineUsed(below)) return ls
+    return ls.map((l, i) => (i === row + 1 ? { ...blankLine(from), key: l.key, qty: from.qty } : l))
+  })
+  const grid = useGridKeys(lines.length, add, copyDown)
   const remove = (key: number) => setLines((ls) => (ls.length === 1 ? [blankLine()] : ls.filter((l) => l.key !== key)))
+  const categories = useSpareCategories()
 
   const used = lines.filter(lineUsed)
-  const totalQty = used.reduce((n, l) => n + (Number(l.qty) || 0), 0)
-  const totalValue = used.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.rate) || 0), 0)
+  /* A serial number names one unit, so a line with one has Qty 1; more units each need a line and a serial of their own. */
+  const serialMany = (l: StockLine) => Boolean(l.serial_number.trim()) && Number(l.qty) > 1
+  const manyMsg = (n: number, l: StockLine) =>
+    `Line ${n + 1}: serial number ${l.serial_number.trim()} can be on one unit only. Keep Qty 1, or add ${Number(l.qty)} lines, each with its own serial number.`
   const serialCount = new Map<string, number>()
   for (const l of used) { const k = l.serial_number.trim().toLowerCase(); if (k) serialCount.set(k, (serialCount.get(k) ?? 0) + 1) }
 
   function save() {
+    if (entry) { saveEdit(); return }
     if (used.length === 0) { setBad('Add at least one spare.'); return }
     for (const [n, l] of lines.entries()) {
       if (!lineUsed(l)) continue
-      if (!l.spare_code.trim() && !l.spare_name.trim()) { setBad(`Line ${n + 1}: enter the Spare Code or Spare Name.`); return }
+      if (!l.spare_code.trim() && !l.spare_name.trim()) { setBad(`Line ${n + 1}: enter the Spare Name.`); return }
       if (!(Number(l.qty) > 0)) { setBad(`Line ${n + 1}: enter a Qty of 1 or more.`); return }
+      if (serialMany(l)) { setBad(manyMsg(n, l)); return }
       if (l.rate && !(Number(l.rate) >= 0)) { setBad(`Line ${n + 1}: Rate must be a number.`); return }
       if (l.serial_number.trim() && (serialCount.get(l.serial_number.trim().toLowerCase()) ?? 0) > 1) { setBad(`Serial number ${l.serial_number.trim()} is entered twice.`); return }
     }
@@ -515,7 +397,7 @@ function StockLinesForm({ onClose, onSaved }: { onClose: () => void; onSaved: ()
     void run(async () => {
       await erp.saveStockLines({
         lines: used.map((l) => ({
-          kind: 'stock', entry_date: date || null, remarks: t(remarks),
+          kind: 'stock', entry_date: date || null, remarks: t(remarks), category: t(l.category),
           spare_code: t(l.spare_code), spare_name: t(l.spare_name), part_number: t(l.part_number), serial_number: t(l.serial_number),
           qty: t(l.qty), rate: t(l.rate), spare_description: t(l.spare_description),
         })),
@@ -524,62 +406,451 @@ function StockLinesForm({ onClose, onSaved }: { onClose: () => void; onSaved: ()
     }, 'This stock could not be saved')
   }
 
+  /* Edit: one entry, saved over itself. What the table does not show (Spare Code, dispatch fields) is sent back as it is. */
+  function saveEdit() {
+    if (!entry) return
+    const l = lines[0]
+    if (!l.spare_name.trim() && !l.spare_code.trim()) { setBad('Enter the Spare Name.'); return }
+    if (!l.qty.trim() || !(Number(l.qty) >= 0)) { setBad('Qty must be a number, 0 or more.'); return }
+    if (serialMany(l)) { setBad(manyMsg(0, l)); return }
+    if (l.rate && !(Number(l.rate) >= 0)) { setBad('Rate must be a number.'); return }
+    const t = (v: string) => v.trim() || null
+    const body: Record<string, unknown> = Object.fromEntries(STORED.map((k) => [k, entry[k] ?? null]))
+    Object.assign(body, {
+      kind: entry.kind, entry_date: date || null, remarks: t(remarks),
+      spare_name: t(l.spare_name), part_number: t(l.part_number), serial_number: t(l.serial_number),
+      rate: t(l.rate), spare_description: t(l.spare_description), category: t(l.category),
+      // The table's Qty is what is in stock now; the server stores what was received (now + out − back).
+      qty: entry.available_qty !== undefined && entry.available_qty !== null
+        ? String(Number(l.qty) + Number(entry.qty ?? 0) - Number(entry.available_qty)) : t(l.qty),
+    })
+    body.stock_condition = body.stock_condition === 'repaired' ? 'repaired' : 'fresh'
+    body.repair_count = body.stock_condition === 'repaired' ? Math.max(1, Number(body.repair_count) || 1) : 0
+    void run(async () => { await erp.saveSpareDispatch(body, entry.id); onSaved() }, 'This entry could not be saved')
+  }
+
   return (
-    <Dialog wide title="New stock" subtitle="Fresh spare details" onClose={onClose}
+    <Dialog wide title={entry ? 'Edit stock' : 'New stock'} subtitle="Fresh spare details" onClose={onClose}
             footer={<>
-              {(bad || error) && <span className="error">{bad || error}</span>}
+              {(bad || error) ? <span className="error">{bad || error}</span> : (() => {
+                const n = lines.findIndex(serialMany)
+                return n >= 0 ? <span className="error">{manyMsg(n, lines[n])}</span> : null
+              })()}
               <span className="crm-push" />
               <button className="btn" onClick={onClose}>Cancel</button>
               <button className="btn btn-primary" disabled={busy} onClick={save}>
-                <IconCheck size={14} /> {busy ? 'Saving…' : 'Save stock'}
+                <IconCheck size={14} /> {busy ? 'Saving…' : entry ? 'Save changes' : 'Save stock'}
               </button>
             </>}>
       <div className="spl">
         <div className="spl-head">
           <h3 className="itx-title"><IconBriefcase size={14} /> Spare details</h3>
-          <span className="spl-count">{used.length} {used.length === 1 ? 'line' : 'lines'} · Qty {totalQty} · ₹{totalValue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
         </div>
         <div className="spl-wrap">
-          <table className="spl-table">
+          <table className="spl-table" ref={grid.ref} onKeyDown={grid.onKeyDown}>
             <colgroup>
-              <col style={{ width: 40 }} /><col style={{ width: '11%' }} /><col style={{ width: '20%' }} /><col style={{ width: '12%' }} /><col style={{ width: '13%' }} />
-              <col style={{ width: 64 }} /><col style={{ width: 96 }} /><col /><col style={{ width: 110 }} /><col style={{ width: 40 }} />
+              <col style={{ width: 40 }} /><col style={{ width: '14%' }} /><col style={{ width: '18%' }} /><col style={{ width: '11%' }} /><col style={{ width: '13%' }} />
+              <col style={{ width: 64 }} /><col style={{ width: 96 }} /><col /><col style={{ width: 40 }} />
             </colgroup>
             <thead><tr>
-              <th className="spl-no">#</th><th>Spare Code</th><th>Spare Name</th><th>Part Number</th><th>Serial Number</th>
-              <th className="spl-num">Qty</th><th className="spl-num">Rate (₹)</th><th>Description</th><th className="spl-num">Amount (₹)</th><th />
+              <th className="spl-no">#</th><th>Category</th><th>Spare Name</th><th>Part Number</th><th>Serial Number</th>
+              <th className="spl-num">Qty</th><th className="spl-num">Rate (₹)</th><th>Description</th><th />
             </tr></thead>
             <tbody>
               {lines.map((l, n) => {
                 const dup = Boolean(l.serial_number.trim()) && (serialCount.get(l.serial_number.trim().toLowerCase()) ?? 0) > 1
-                const amount = (Number(l.qty) || 0) * (Number(l.rate) || 0)
                 return (
                   <tr key={l.key}>
                     <td className="spl-no">{n + 1}</td>
-                    <td><input value={l.spare_code} placeholder="Code" autoFocus={n === 0} onChange={(e) => set(l.key, { spare_code: e.target.value })} aria-label={`Spare code, line ${n + 1}`} /></td>
+                    <td>
+                      <select value={l.category} onChange={(e) => set(l.key, { category: e.target.value })} aria-label={`Category, line ${n + 1}`}
+                              className={l.category ? '' : 'spl-dim'} autoFocus={n === 0}>
+                        <option value="">Select</option>
+                        {(l.category && !categories.includes(l.category) ? [l.category, ...categories] : categories).map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </td>
                     <td><input value={l.spare_name} placeholder="Spare name" onChange={(e) => set(l.key, { spare_name: e.target.value })} aria-label={`Spare name, line ${n + 1}`} /></td>
                     <td><input value={l.part_number} placeholder="Part no." onChange={(e) => set(l.key, { part_number: e.target.value })} aria-label={`Part number, line ${n + 1}`} /></td>
                     <td><input value={l.serial_number} placeholder="No serial" className={dup ? 'is-bad' : ''} title={dup ? 'Entered twice' : undefined}
                                onChange={(e) => set(l.key, { serial_number: e.target.value })} aria-label={`Serial number, line ${n + 1}`} /></td>
-                    <td className="spl-num"><input inputMode="decimal" value={l.qty} placeholder="1" className={lineUsed(l) && !(Number(l.qty) > 0) ? 'is-bad' : ''}
+                    <td className="spl-num"><input inputMode="decimal" value={l.qty} placeholder="1" className={(lineUsed(l) && !(Number(l.qty) > 0)) || serialMany(l) ? 'is-bad' : ''}
+                               title={serialMany(l) ? 'One serial number is one unit: keep Qty 1' : undefined}
                                onChange={(e) => set(l.key, { qty: e.target.value })} aria-label={`Qty, line ${n + 1}`} /></td>
                     <td className="spl-num"><input inputMode="decimal" value={l.rate} placeholder="0.00" onChange={(e) => set(l.key, { rate: e.target.value })} aria-label={`Rate, line ${n + 1}`} /></td>
                     <td><input value={l.spare_description} placeholder="Condition, notes" onChange={(e) => set(l.key, { spare_description: e.target.value })} aria-label={`Description, line ${n + 1}`} /></td>
-                    <td className="spl-num spl-amt">{amount > 0 ? amount.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—'}</td>
                     <td className="spl-x">
-                      <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
-                              onClick={() => remove(l.key)}><IconTrash size={13} /></button>
+                      {!entry && (
+                        <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
+                                onClick={() => remove(l.key)}><IconTrash size={13} /></button>
+                      )}
                     </td>
                   </tr>
                 )
               })}
             </tbody>
           </table>
-          <button type="button" className="spl-add" onClick={add}><IconPlus size={13} /> Add item</button>
+          {!entry && <button type="button" className="spl-add" onClick={add}><IconPlus size={13} /> Add item</button>}
         </div>
         <div className="spl-meta">
           <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Remarks"><input value={remarks} placeholder="Anything worth noting" onChange={(e) => setRemarks(e.target.value)} /></Field>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+/* ---------------------------------------------------- new dispatch, as lines --- */
+
+/** A cell that suggests from Stock by one field (serial or part number): five on focus, every match once
+ *  something is typed. ↑ ↓ and Enter pick while the list is open; Escape closes it. */
+/** Fresh, or repaired (and how many times) — what a Stock entry's spares are. */
+function conditionOf(r: SpareDispatch | undefined): { repaired: boolean; text: string } {
+  const times = Number(r?.repaired_times ?? 0)
+  const repaired = r?.stock_condition === 'repaired' || times > 0
+  return { repaired, text: repaired ? `${Math.max(1, times)}X Repaired` : 'Fresh' }
+}
+
+function FieldPicker({ field, value, placeholder, options, rows, label, autoFocus, onType, onPick, onLeave }: {
+  field: 'spare_code' | 'serial_number' | 'part_number'; value: string; placeholder: string; options: PickOption[]; rows: SpareDispatch[]
+  label: string; autoFocus?: boolean; onType: (v: string) => void; onPick: (hit: SpareDispatch) => void; onLeave: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [at, setAt] = useState(0)
+  const [typed, setTyped] = useState(false)
+  const list = useRef<HTMLUListElement>(null)
+  const rowOf = (id: string) => rows.find((r) => r.id === id)
+  const needle = typed ? value.trim().toLowerCase() : ''
+  const matched = options.filter((o) => {
+    if (!needle) return true
+    const r = rowOf(o.value)
+    return `${r?.[field] ?? ''} ${o.label} ${r?.spare_code ?? ''} ${r?.serial_number ?? ''} ${r?.part_number ?? ''}`.toLowerCase().includes(needle)
+  })
+  const shown = needle ? matched : matched.slice(0, 5)
+  useEffect(() => { list.current?.querySelector('.is-at')?.scrollIntoView({ block: 'nearest' }) }, [at, open])
+  function pick(o: PickOption) {
+    if (o.disabled) return
+    const hit = rowOf(o.value)
+    if (hit) onPick(hit)
+    setOpen(false); setTyped(false)
+  }
+  /* First line: this field's value and the spare's name; under it the other two identifiers. */
+  const others = (r: SpareDispatch | undefined) => {
+    if (!r) return ''
+    const bits: string[] = []
+    if (field !== 'serial_number' && r.serial_number) bits.push(`SN ${r.serial_number}`)
+    if (field !== 'part_number' && r.part_number) bits.push(`Part ${r.part_number}`)
+    if (field !== 'spare_code' && r.spare_code) bits.push(`Code ${r.spare_code}`)
+    return bits.join(' · ')
+  }
+  return (
+    <div className={`spl-ac${open ? ' is-open' : ''}`}>
+      <input value={value} placeholder={placeholder} autoFocus={autoFocus} aria-label={label} autoComplete="off"
+             // Opened by a click or by typing, not on focus: the form focuses the first line as it opens,
+             // and the arrow keys move into these cells from their neighbours.
+             onClick={() => { if (!open) { setOpen(true); setAt(0); setTyped(false) } }}
+             onChange={(e) => { onType(e.target.value); setTyped(true); setOpen(true); setAt(0) }}
+             onBlur={() => { setOpen(false); onLeave() }}
+             onKeyDown={(e) => {
+               if (!open) return
+               if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); setAt((n) => Math.min(shown.length - 1, n + 1)) }
+               else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); setAt((n) => Math.max(0, n - 1)) }
+               else if (e.key === 'Enter' && shown[at] && (typed || at > 0 || !value.trim())) { e.preventDefault(); e.stopPropagation(); pick(shown[at]) }
+               else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) }
+             }} />
+      {open && (
+        <ul className="ss-list spl-ac-list" role="listbox" ref={list}>
+          {shown.length === 0 ? <li className="ss-empty">No spare in stock matches</li> : shown.map((o, n) => {
+            const r = rowOf(o.value)
+            const extra = others(r)
+            return (
+              <li key={o.value} role="option" aria-selected={n === at} aria-disabled={o.disabled}
+                  className={`${n === at ? 'is-at' : ''}${o.disabled ? ' is-off' : ''}`}
+                  onMouseEnter={() => setAt(n)} onMouseDown={(e) => { e.preventDefault(); pick(o) }}>
+                <span className="ss-opt"><b>{(r?.[field] as string | null) || '—'} · {o.label}</b>{extra && <small>{extra}</small>}</span>
+                {r && (() => { const c = conditionOf(r); return <em className={`ss-tag spl-cond${c.repaired ? ' is-repaired' : ' is-fresh'}`}>{c.text}</em> })()}
+                {o.tag && <em className="ss-tag">{o.tag}</em>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** A text box with suggestions under it: five on focus, every match once something is typed. Anything may still be typed. */
+function Suggest({ value, onChange, items, placeholder, label }: {
+  value: string; onChange: (v: string) => void; items: Array<{ value: string; hint?: string }>; placeholder?: string; label: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [at, setAt] = useState(0)
+  const [typed, setTyped] = useState(false)
+  const needle = typed ? value.trim().toLowerCase() : ''
+  const matched = items.filter((i) => !needle || i.value.toLowerCase().includes(needle))
+  const shown = needle ? matched.slice(0, 50) : matched.slice(0, 5)
+  const pick = (v: string) => { onChange(v); setOpen(false); setTyped(false) }
+  return (
+    <div className="spl-ac">
+      <input value={value} placeholder={placeholder} aria-label={label} autoComplete="off"
+             onFocus={() => { setOpen(true); setAt(0); setTyped(false) }}
+             onChange={(e) => { onChange(e.target.value); setTyped(true); setOpen(true); setAt(0) }}
+             onBlur={() => setOpen(false)}
+             onKeyDown={(e) => {
+               if (!open || shown.length === 0) return
+               if (e.key === 'ArrowDown') { e.preventDefault(); setAt((n) => Math.min(shown.length - 1, n + 1)) }
+               else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((n) => Math.max(0, n - 1)) }
+               else if (e.key === 'Enter') { e.preventDefault(); pick(shown[at].value) }
+               else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) }
+             }} />
+      {open && shown.length > 0 && (
+        <ul className="ss-list spl-ac-list" role="listbox" style={{ minWidth: '100%' }}>
+          {shown.map((i, n) => (
+            <li key={i.value} role="option" aria-selected={n === at} className={n === at ? 'is-at' : ''}
+                onMouseEnter={() => setAt(n)} onMouseDown={(e) => { e.preventDefault(); pick(i.value) }}>
+              <span className="ss-opt"><b>{i.value}</b></span>
+              {i.hint && <em className="ss-tag">{i.hint}</em>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+type DispatchLine = {
+  key: number; stock_id: string | null; rma_no: string; incident_id: string; spare_code: string; serial_number: string; spare_name: string; part_number: string
+  spare_description: string; qty: string; rate: string; note: string | null
+}
+const blankDispatchLine = (): DispatchLine => ({
+  key: ++lineSeq, stock_id: null, rma_no: '', incident_id: '', spare_code: '', serial_number: '', spare_name: '', part_number: '', spare_description: '', qty: '1', rate: '', note: null,
+})
+
+/** Dispatch Management → New dispatch: the challan's details once, then one line a spare taken from Stock.
+ *  Every line goes out under the same D.C Number. */
+function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; onClose: () => void; onSaved: () => void }) {
+  const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
+  const [head, setHead] = useState<Record<string, string>>(() => entry
+    ? {
+        entry_date: str(entry.entry_date), company_name: str(entry.company_name), location: str(entry.location),
+        send_mode: str(entry.send_mode), docket_no: str(entry.docket_no), dispatch_date: str(entry.dispatch_date),
+        delivery_date: str(entry.delivery_date), delivery_status: str(entry.delivery_status), remarks: str(entry.remarks),
+      }
+    : {
+        entry_date: today(), company_name: '', location: '',
+        send_mode: '', docket_no: '', dispatch_date: '', delivery_date: '', delivery_status: '', remarks: '',
+      })
+  /* Edit: the same table, with this entry as its one line. */
+  const [lines, setLines] = useState<DispatchLine[]>(() => entry
+    ? [{
+        key: ++lineSeq, stock_id: entry.stock_id ?? null, rma_no: str(entry.rma_no), incident_id: str(entry.incident_id),
+        spare_code: str(entry.spare_code), serial_number: str(entry.serial_number), spare_name: str(entry.spare_name),
+        part_number: str(entry.part_number), spare_description: str(entry.spare_description),
+        qty: entry.qty === null ? '' : String(Number(entry.qty)), rate: entry.rate === null ? '' : String(Number(entry.rate)), note: null,
+      }]
+    : Array.from({ length: 5 }, blankDispatchLine))
+  /* An older dispatch that was never tied to a Stock entry is not held to Stock. */
+  const untied = Boolean(entry && !entry.stock_id)
+  const [bad, setBad] = useState<string | null>(null)
+  const { busy, error, run } = useRun()
+  const stock = useQuery('spare-dispatch-list:stock', () => erp.spareDispatches('stock'))
+  const nextDc = useQuery(`spare-dc-next:${head.entry_date || ''}`, () => (entry ? Promise.resolve(null) : erp.nextSpareDc(head.entry_date || undefined)))
+  const customers = useQuery('dispatch-customers', () => crm.customers({}))
+  const companies = [...new Set((customers.data ?? []).map((c) => (c.company || c.name || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const setH = (k: string, v: string) => { setHead((h) => ({ ...h, [k]: v })); setBad(null) }
+  /* Location suggests the chosen company's city first, then places used on earlier dispatches, then other customers' cities. */
+  const past = useQuery('spare-dispatch-list:dispatch', () => erp.spareDispatches('dispatch'))
+  const places = (() => {
+    const out = new Map<string, { value: string; hint?: string }>()
+    const add = (v: string | null | undefined, hint?: string) => { const t = (v ?? '').trim(); if (t && !out.has(t.toLowerCase())) out.set(t.toLowerCase(), { value: t, hint }) }
+    for (const c of customers.data ?? []) if ((c.company || c.name || '').trim() === head.company_name.trim() && head.company_name) add(c.city_name, 'Customer')
+    for (const d of past.data ?? []) add(d.location, 'Used before')
+    for (const c of customers.data ?? []) add(c.city_name)
+    return [...out.values()]
+  })()
+  const set = (key: number, patch: Partial<DispatchLine>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); setBad(null) }
+  const remove = (key: number) => setLines((ls) => (ls.length === 1 ? [blankDispatchLine()] : ls.filter((l) => l.key !== key)))
+  const addLine = () => { if (!entry) setLines((ls) => [...ls, blankDispatchLine()]) }
+  const grid = useGridKeys(lines.length, addLine)
+
+  const rowsOf = stock.data ?? []
+  // On edit, this entry's own qty is back in its Stock entry while it is being changed.
+  const avail = (id: string | null) => Number(rowsOf.find((r) => r.id === id)?.available_qty ?? 0)
+    + (entry && entry.stock_id && entry.stock_id === id ? Number(entry.qty ?? 0) : 0)
+  /* What is left of a Stock entry after the other lines of this challan take theirs. */
+  const leftFor = (l: DispatchLine) =>
+    l.stock_id ? avail(l.stock_id) - lines.filter((o) => o.key !== l.key && o.stock_id === l.stock_id).reduce((n, o) => n + (Number(o.qty) || 0), 0) : null
+  /* Shown as the Qty is typed, and again if Save is pressed: more than Stock has cannot be dispatched. */
+  const overMsg = (n: number, l: DispatchLine) => {
+    const left = Math.max(0, leftFor(l) ?? 0)
+    return left === 0
+      ? `Line ${n + 1}: ${l.spare_name || 'this spare'} is out of stock. Add it under Master → Dispatch Master → Stock first.`
+      : `Line ${n + 1}: only ${left} of ${l.spare_name || 'this spare'} in stock, you entered ${Number(l.qty)}. Lower the Qty, or add ${Number(l.qty) - left} more under Master → Dispatch Master → Stock.`
+  }
+  const isOver = (l: DispatchLine) => { const left = leftFor(l); return !untied && left !== null && Number(l.qty) > left }
+
+  const fill = (l: DispatchLine, hit: SpareDispatch) => set(l.key, {
+    stock_id: hit.id, note: null,
+    spare_code: hit.spare_code ?? '', serial_number: hit.serial_number ?? '',
+    spare_name: hit.spare_name ?? '', part_number: hit.part_number ?? '', spare_description: hit.spare_description ?? '',
+    rate: hit.rate === null || hit.rate === undefined ? '' : String(Number(hit.rate)),
+  })
+  function lookUp(l: DispatchLine, key: 'spare_code' | 'serial_number' | 'part_number') {
+    const needle = l[key].trim().toLowerCase()
+    if (!needle) return
+    const matches = rowsOf.filter((r) => String(r[key] ?? '').trim().toLowerCase() === needle)
+    const hit = matches.find((r) => Number(r.available_qty ?? 0) > 0) ?? matches[0]
+    if (!hit) { set(l.key, { stock_id: null, note: 'Not in stock' }); return }
+    if (hit.id !== l.stock_id) fill(l, hit)
+  }
+  /* Spare Name opens the Stock list: name, then code · serial · part, and what is left. */
+  const optionsFor = (l: DispatchLine): PickOption[] => rowsOf.map((r) => {
+    const left = avail(r.id) - lines.filter((o) => o.key !== l.key && o.stock_id === r.id).reduce((n, o) => n + (Number(o.qty) || 0), 0)
+    return {
+      value: r.id, label: r.spare_name || r.spare_code || 'Unnamed spare',
+      hint: [conditionOf(r).text, r.spare_code, r.serial_number && `SN ${r.serial_number}`, r.part_number].filter(Boolean).join(' · '),
+      tag: `${left} left`, disabled: left <= 0 && r.id !== l.stock_id,
+    }
+  })
+
+  const used = lines.filter((l) => l.stock_id || l.spare_code.trim() || l.serial_number.trim() || l.rma_no.trim() || l.incident_id.trim())
+  const totalQty = used.reduce((n, l) => n + (Number(l.qty) || 0), 0)
+  const totalValue = used.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.rate) || 0), 0)
+
+  function save() {
+    if (used.length === 0) { setBad('Add at least one spare.'); return }
+    for (const [n, l] of lines.entries()) {
+      if (!used.includes(l)) continue
+      if (!l.stock_id && !untied) { setBad(`Line ${n + 1}: pick the spare from stock — type its Serial Number or select the Spare Name.`); return }
+      if (!(Number(l.qty) > 0)) { setBad(`Line ${n + 1}: enter the quantity to dispatch.`); return }
+      if (isOver(l)) { setBad(overMsg(n, l)); return }
+    }
+    const t = (v: string) => v.trim() || null
+    const shared = Object.fromEntries(Object.entries(head).map(([k, v]) => [k, t(v)]))
+    if (entry) {
+      // Edit: this one entry saved over itself; what the table does not show is sent back as it is.
+      const l = used[0]
+      const body: Record<string, unknown> = Object.fromEntries(STORED.map((k) => [k, entry[k] ?? null]))
+      Object.assign(body, shared, {
+        kind: 'dispatch', stock_id: l.stock_id, rma_no: t(l.rma_no), incident_id: t(l.incident_id), spare_code: t(l.spare_code),
+        serial_number: t(l.serial_number), spare_name: t(l.spare_name), part_number: t(l.part_number),
+        spare_description: t(l.spare_description), qty: t(l.qty), rate: t(l.rate), dc_number: entry.dc_number,
+      })
+      body.stock_condition = body.stock_condition === 'repaired' ? 'repaired' : 'fresh'
+      body.repair_count = body.stock_condition === 'repaired' ? Math.max(1, Number(body.repair_count) || 1) : 0
+      void run(async () => { await erp.saveSpareDispatch(body, entry.id); onSaved() }, 'This dispatch could not be saved')
+      return
+    }
+    void run(async () => {
+      await erp.saveDispatchLines({
+        lines: used.map((l) => ({
+          ...shared, kind: 'dispatch', stock_id: l.stock_id, rma_no: t(l.rma_no), incident_id: t(l.incident_id), spare_code: t(l.spare_code), serial_number: t(l.serial_number),
+          spare_name: t(l.spare_name), part_number: t(l.part_number), spare_description: t(l.spare_description), qty: t(l.qty), rate: t(l.rate),
+        })),
+      })
+      onSaved()
+    }, 'This dispatch could not be saved')
+  }
+
+  const LABEL = { spare_code: 'Spare code', serial_number: 'Serial number', part_number: 'Part number' } as const
+  const cell = (l: DispatchLine, n: number, k: 'spare_code' | 'serial_number' | 'part_number', ph: string) => (
+    <FieldPicker field={k} value={l[k]} placeholder={ph} options={optionsFor(l)} rows={rowsOf} autoFocus={n === 0 && k === 'serial_number'}
+      label={`${LABEL[k]}, line ${n + 1}`}
+      onType={(v) => set(l.key, { [k]: v, ...(l.stock_id ? { stock_id: null } : {}) })}
+      onPick={(hit) => fill(l, hit)} onLeave={() => lookUp(l, k)} />
+  )
+
+  return (
+    <Dialog wide title={entry ? 'Edit dispatch' : 'New dispatch'} subtitle="Fresh spare dispatch details" onClose={onClose}
+            footer={<>
+              {(bad || error) ? <span className="error">{bad || error}</span> : (() => {
+                const n = lines.findIndex(isOver)
+                return n >= 0 ? <span className="error">{overMsg(n, lines[n])}</span> : null
+              })()}
+              <span className="crm-push" />
+              <button className="btn" onClick={onClose}>Cancel</button>
+              <button className="btn btn-primary" disabled={busy} onClick={save}>
+                <IconCheck size={14} /> {busy ? 'Saving…' : entry ? 'Save changes' : 'Save dispatch'}
+              </button>
+            </>}>
+      <div className="spl">
+        <div className="spl-grid spl-grid-3">
+          <Field label="D.C Number"><input value={entry ? str(entry.dc_number) : nextDc.data?.number ?? ''} readOnly tabIndex={-1} className="spl-ro" title="Assigned automatically when saved" /></Field>
+          <Field label="Date"><input type="date" value={head.entry_date} onChange={(e) => setH('entry_date', e.target.value)} /></Field>
+          <Field label="Company Name">
+            <select value={head.company_name} onChange={(e) => setH('company_name', e.target.value)}>
+              <option value="">{customers.data ? 'Select customer' : 'Loading…'}</option>
+              {head.company_name && !companies.includes(head.company_name) && <option value={head.company_name}>{head.company_name}</option>}
+              {companies.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </Field>
+          <Field label="Location"><Suggest value={head.location} onChange={(v) => setH('location', v)} items={places} placeholder="City or site" label="Location" /></Field>
+          <Field label="Courier / By Hand">
+            <select value={head.send_mode} onChange={(e) => setH('send_mode', e.target.value)}>
+              <option value="">Select</option>
+              {Object.entries(MODE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </Field>
+          <Field label="Docket No"><input value={head.docket_no} placeholder="Courier docket" onChange={(e) => setH('docket_no', e.target.value)} /></Field>
+        </div>
+
+        <div className="spl-head">
+          <h3 className="itx-title"><IconBriefcase size={14} /> Spare details</h3>
+          <span className="spl-count">{used.length} {used.length === 1 ? 'line' : 'lines'} · Qty {totalQty} · ₹{totalValue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+        </div>
+        <div className="spl-wrap">
+          <table className="spl-table" ref={grid.ref} onKeyDown={grid.onKeyDown}>
+            <colgroup>
+              <col style={{ width: 40 }} /><col style={{ width: '14%' }} /><col /><col style={{ width: '11%' }} /><col style={{ width: '11%' }} />
+              <col style={{ width: '10%' }} /><col style={{ width: 60 }} /><col style={{ width: 88 }} /><col style={{ width: 40 }} />
+            </colgroup>
+            <thead><tr>
+              <th className="spl-no">#</th><th>Serial Number</th><th>Spare Name</th><th>RMA No</th><th>Incident ID</th><th>Part Number</th>
+              <th className="spl-num">Qty</th><th className="spl-num">Rate (₹)</th><th />
+            </tr></thead>
+            <tbody>
+              {lines.map((l, n) => {
+                const left = leftFor(l)
+                const over = left !== null && Number(l.qty) > left
+                return (
+                  <tr key={l.key}>
+                    <td className="spl-no">{n + 1}</td>
+                    <td className="spl-ac-cell">{cell(l, n, 'serial_number', 'Serial no.')}</td>
+                    <td className={`spl-pick${l.note ? ' spl-miss' : ''}`}>
+                      <SearchSelect label={`Spare name, line ${n + 1}`} value={l.stock_id ?? ''} options={optionsFor(l)}
+                        placeholder={l.note ?? 'Select spare'} empty={stock.data ? 'No spare in stock matches' : 'Loading…'} limit={5} inGrid
+                        onChange={(id) => { const hit = rowsOf.find((r) => r.id === id); if (hit) fill(l, hit) }} />
+                    </td>
+                    <td><input value={l.rma_no} placeholder="RMA-1024" onChange={(e) => set(l.key, { rma_no: e.target.value })} aria-label={`RMA No, line ${n + 1}`} /></td>
+                    <td><input value={l.incident_id} placeholder="INC-5531" onChange={(e) => set(l.key, { incident_id: e.target.value })} aria-label={`Incident ID, line ${n + 1}`} /></td>
+                    <td className="spl-ac-cell">{cell(l, n, 'part_number', 'Part no.')}</td>
+                    <td className="spl-num"><input inputMode="decimal" value={l.qty} placeholder="1" className={over ? 'is-bad' : ''} title={over ? `Only ${left} in stock` : undefined}
+                               onChange={(e) => set(l.key, { qty: e.target.value })} aria-label={`Qty, line ${n + 1}`} /></td>
+                    <td className="spl-num"><input inputMode="decimal" value={l.rate} placeholder="0.00" onChange={(e) => set(l.key, { rate: e.target.value })} aria-label={`Rate, line ${n + 1}`} /></td>
+                    <td className="spl-x">
+                      {!entry && (
+                        <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
+                                onClick={() => remove(l.key)}><IconTrash size={13} /></button>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          {!entry && <button type="button" className="spl-add" onClick={addLine}><IconPlus size={13} /> Add item</button>}
+        </div>
+
+        <div className="spl-grid">
+          <Field label="Dispatch Date"><input type="date" value={head.dispatch_date} onChange={(e) => setH('dispatch_date', e.target.value)} /></Field>
+          <Field label="Delivery Date"><input type="date" value={head.delivery_date} onChange={(e) => setH('delivery_date', e.target.value)} /></Field>
+          <Field label="Remarks"><input value={head.remarks} placeholder="Anything worth noting" onChange={(e) => setH('remarks', e.target.value)} /></Field>
+          <Field label="Delivery Status">
+            <span className="crm-check spl-check">
+              <input type="checkbox" checked={head.delivery_status === 'delivered'} onChange={(e) => setH('delivery_status', e.target.checked ? 'delivered' : '')} style={{ margin: 0 }} />
+              <span>Delivered</span>
+            </span>
+          </Field>
         </div>
       </div>
     </Dialog>

@@ -146,6 +146,13 @@ export interface SpareDispatch {
   id: string
   /** stock = Master → Stock; dispatch = Dispatch Management → Dispatch Detail. */
   kind: 'stock' | 'dispatch'
+  /** Stock: how the spare came in, and when repaired, how many times. */
+  stock_condition?: 'fresh' | 'repaired'
+  repair_count?: number
+  /** Stock: repairs from the TRC, and those plus the ones entered. */
+  trc_repairs?: number
+  repaired_times?: number
+  category?: string | null
   spare_code: string | null
   /** Dispatch Detail: the Stock entry this dispatch was taken from. */
   stock_id: string | null
@@ -1243,6 +1250,7 @@ export const erp = {
   spareDispatches: (kind?: 'stock' | 'dispatch') => api.get<SpareDispatch[]>(`${B}/spare-dispatches${kind ? `?kind=${kind}` : ''}`),
   saveSpareDispatch: (body: Body, id?: string) =>
     id ? api.put<SpareDispatch>(`${B}/spare-dispatches/${id}`, body) : api.post<SpareDispatch>(`${B}/spare-dispatches`, body),
+  saveDispatchLines: (body: Body) => api.post<SpareDispatch[]>(`${B}/spare-dispatches/dispatch-lines`, body),
   saveStockLines: (body: Body) => api.post<SpareDispatch[]>(`${B}/spare-dispatches/stock-lines`, body),
   nextSpareDc: (on?: string) => api.get<{ number: string }>(`${B}/spare-dispatches/next-dc${on ? `?on=${on}` : ''}`),
   dcFormat: () => api.get<DcFormat>(`${B}/dispatch-settings/dc-format`),

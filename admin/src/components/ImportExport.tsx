@@ -11,7 +11,7 @@
 import { useState } from 'react'
 import { Dialog } from '../pages/crm/parts'
 import { splitCsvLine } from '../pages/crm/MyLeads'
-import { downloadCsv, type Cell } from '../lib/sheet'
+import { downloadCsv, downloadTemplate, readXlsx, type Cell } from '../lib/sheet'
 
 export interface IoColumn<T> {
   /** The key the import hands to `build`. */
@@ -34,8 +34,10 @@ const Arrow = ({ up }: { up?: boolean }) => (
 )
 
 export default function ImportExport<T>({
-  name, columns, rows, build, save, onDone, canImport = true,
+  name, columns, rows, build, save, onDone, canImport = true, excel = false,
 }: {
+  /** The template is an Excel file with sized, text-formatted columns, and an .xlsx can be imported as well as a CSV. */
+  excel?: boolean
   /** File name stem and the word used in messages, e.g. "items". */
   name: string
   columns: IoColumn<T>[]
@@ -64,15 +66,16 @@ export default function ImportExport<T>({
         <Arrow />
       </button>
       {open && (
-        <ImportDialog name={name} columns={columns} build={build} save={save}
+        <ImportDialog name={name} columns={columns} build={build} save={save} excel={excel}
                       onClose={() => setOpen(false)} onDone={() => { setOpen(false); onDone() }} />
       )}
     </>
   )
 }
 
-export function ImportDialog<T>({ name, columns, build, save, onClose, onDone }: {
+export function ImportDialog<T>({ name, columns, build, save, onClose, onDone, excel = false }: {
   name: string
+  excel?: boolean
   columns: IoColumn<T>[]
   build: (record: Record<string, string>) => Record<string, unknown>
   save: (body: Record<string, unknown>) => Promise<unknown>
@@ -87,14 +90,25 @@ export function ImportDialog<T>({ name, columns, build, save, onClose, onDone }:
   const [created, setCreated] = useState<number | null>(null)
 
   function template() {
-    downloadCsv(`${name}-import-template.csv`, columns.map((c) => c.label), [columns.map((c) => c.sample ?? '')])
+    const header = columns.map((c) => c.label)
+    const sample = [columns.map((c) => c.sample ?? '')]
+    if (excel) downloadTemplate(`${name}-import-template.xlsx`, header, sample)
+    else downloadCsv(`${name}-import-template.csv`, header, sample)
   }
 
   async function readFile(file: File) {
     setError(null); setFailed([]); setCreated(null)
-    const lines = (await file.text()).replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim())
-    if (lines.length < 2) { setError('That file has a header but no rows.'); setRecords([]); return }
-    const header = splitCsvLine(lines[0]).map((h) => h.trim().toLowerCase().replace(/\s*\*$/, ''))
+    let table: string[][]
+    try {
+      table = /\.xlsx$/i.test(file.name)
+        ? await readXlsx(file)
+        : (await file.text()).replace(/^﻿/, '').split(/\r?\n/).map((l) => splitCsvLine(l))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That file could not be read.'); setRecords([]); return
+    }
+    table = table.filter((r) => r.some((c) => (c ?? '').trim()))
+    if (table.length < 2) { setError('That file has a header but no rows.'); setRecords([]); return }
+    const header = table[0].map((h) => (h ?? '').trim().toLowerCase().replace(/\s*\*$/, ''))
     const index = new Map<string, number>()
     columns.forEach((c) => {
       const at = header.findIndex((h) => h === c.label.toLowerCase() || h === c.key.toLowerCase())
@@ -103,8 +117,7 @@ export function ImportDialog<T>({ name, columns, build, save, onClose, onDone }:
     const missing = columns.filter((c) => c.required && !index.has(c.key)).map((c) => c.label)
     if (missing.length) { setError(`The file has no “${missing.join('”, “')}” column. Download the template to see the layout.`); setRecords([]); return }
     setFileName(file.name)
-    setRecords(lines.slice(1).map((line) => {
-      const cells = splitCsvLine(line)
+    setRecords(table.slice(1).map((cells) => {
       const rec: Record<string, string> = {}
       index.forEach((at, key) => { rec[key] = (cells[at] ?? '').trim() })
       return rec
@@ -133,7 +146,7 @@ export function ImportDialog<T>({ name, columns, build, save, onClose, onDone }:
 
   return (
     <Dialog title={`Import ${name}`} medium onClose={created !== null && created > 0 ? onDone : onClose}
-            subtitle={`A CSV with a header row.${columns.some((c) => c.required) ? ` ${columns.filter((c) => c.required).map((c) => c.label).join(', ')} ${columns.filter((c) => c.required).length === 1 ? 'is' : 'are'} required.` : ''}`}
+            subtitle={`${excel ? 'An Excel or CSV file' : 'A CSV'} with a header row.${columns.some((c) => c.required) ? ` ${columns.filter((c) => c.required).map((c) => c.label).join(', ')} ${columns.filter((c) => c.required).length === 1 ? 'is' : 'are'} required.` : ''}`}
             footer={<>
               {created !== null && created > 0
                 ? <button className="btn btn-primary" onClick={onDone}>Done</button>
@@ -146,7 +159,7 @@ export function ImportDialog<T>({ name, columns, build, save, onClose, onDone }:
             </>}>
       <div style={{ display: 'grid', gap: 14, padding: '8px 24px 20px' }}>
         <div>
-          <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) void readFile(f) }} />
+          <input type="file" accept={excel ? '.xlsx,.csv,text/csv' : '.csv,text/csv'} onChange={(e) => { const f = e.target.files?.[0]; if (f) void readFile(f) }} />
           <p className="muted-sm" style={{ margin: '8px 0 0' }}>
             Not sure of the layout?{' '}
             <button type="button" className="vw-link" onClick={template}>Download the template</button>

@@ -9,18 +9,24 @@ import { useState } from 'react'
 import '../../styles/crm.css'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
-import { IconBriefcase, IconCheck, IconEdit, IconPlus, IconReturn, IconSearch, IconSheet, IconTrash, IconUpload } from '../../components/Icons'
+import { IconBriefcase, IconCheck, IconEdit, IconPlus, IconSearch, IconTrash, IconUpload } from '../../components/Icons'
 import { ColumnSettings, useColumns } from '../../components/ViewSettings'
 import { RowMenu } from '../../components/RowMenu'
 import ImportExport, { type IoColumn } from '../../components/ImportExport'
 import { erp, type TrcHandover } from '../erp/api'
 import { DateText, Dialog, Field, useRun } from '../erp/parts'
 import { cells, heads, type Col } from '../erp/listColumns'
-import { useAutoFill, type FillSource } from './autoFill'
+import { useGridKeys } from '../masters/SpareDispatches'
+import { itemsOf, PickBox, type PickItem } from './PickBox'
 
 const REPAIR: Record<string, string> = { repaired: 'Repaired', replaced: 'Replaced', not_repairable: 'Not Repairable' }
 const CONDITION: Record<string, string> = { ok: 'Physically OK', damaged: 'Damaged' }
-const LABELS: Record<string, Record<string, string>> = { repair_status: REPAIR, condition: CONDITION }
+/* Where the spare stands at the TRC. Stored as these keys in the handover's Status. */
+const TRC_STATUS: Record<string, string> = {
+  repair: 'Repair', scrap: 'Scrap (Non Repairable)', part_pending: 'Part Pending',
+  component_level_ok: 'Component Level OK', replaced: 'Replaced',
+}
+const LABELS: Record<string, Record<string, string>> = { repair_status: REPAIR, condition: CONDITION, status: TRC_STATUS }
 
 const text = (v: string | null) => v || '—'
 const days = (n: number | null) => (n === null ? '—' : `${n} ${n === 1 ? 'day' : 'days'}`)
@@ -42,6 +48,7 @@ const COLUMNS: Array<Col<TrcHandover>> = [
   { key: 'use_spares', label: 'Use Spares', td: (r) => text(r.use_spares) },
   { key: 'final_remarks', label: 'Final Remarks', title: (r) => r.final_remarks || undefined, td: (r) => text(r.final_remarks) },
   { key: 'returned_date', label: 'Returned Date (if Returned by TRC)', td: (r) => <DateText iso={r.returned_date} /> },
+  { key: 'status', label: 'Status', td: (r) => (r.status ? TRC_STATUS[r.status] ?? r.status : '—') },
   { key: 'repair_status', label: 'Repair Status', td: (r) => (r.repair_status ? REPAIR[r.repair_status] ?? r.repair_status : '—') },
   { key: 'condition', label: 'Condition', td: (r) => (r.condition ? CONDITION[r.condition] ?? r.condition : '—') },
   { key: 'returned_ageing', label: 'Returned Ageing', thClass: 'crm-num', className: 'crm-num', td: (r) => days(r.returned_ageing_days) },
@@ -69,6 +76,7 @@ const FIELDS: FieldSpec[] = [
   { key: 'part_number', label: 'Part Number', section: 'spare', placeholder: 'Manufacturer part no.' },
   { key: 'serial_number', label: 'Serial Number', section: 'spare', placeholder: 'Unit serial' },
   { key: 'qty', label: 'Qty', section: 'spare', type: 'number', placeholder: '0' },
+  { key: 'status', label: 'Status', section: 'trc', type: 'select', options: TRC_STATUS },
   { key: 'repair_status', label: 'Repair Status', section: 'trc', type: 'select', options: REPAIR },
   { key: 'condition', label: 'Condition', section: 'trc', type: 'select', options: CONDITION },
   { key: 'use_spares', label: 'Use Spares', section: 'trc', placeholder: 'Spares used in the repair' },
@@ -79,12 +87,6 @@ const FIELDS: FieldSpec[] = [
   { key: 'final_remarks', label: 'Final Remarks', section: 'notes', type: 'textarea', placeholder: 'Anything worth noting' },
 ]
 
-const SECTIONS: Array<{ id: FieldSpec['section']; title: string; icon: JSX.Element }> = [
-  { id: 'reference', title: 'Reference', icon: <IconSheet size={14} /> },
-  { id: 'spare', title: 'Spare details', icon: <IconBriefcase size={14} /> },
-  { id: 'trc', title: 'TRC & repair result', icon: <IconUpload size={14} /> },
-  { id: 'notes', title: 'Fault & remarks', icon: <IconReturn size={14} /> },
-]
 
 /* Import / Export: the same fields as the popup, in the same order. */
 const IO: Array<IoColumn<TrcHandover>> = FIELDS.map((f) => ({
@@ -153,7 +155,7 @@ export default function TrcHandovers() {
         </div>
         {list.data && <span className="itl-count">{rows.length} of {list.data.length} entries</span>}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport name="trc-handover" columns={IO} rows={rows} build={buildRow}
+          <ImportExport excel name="trc-handover" columns={IO} rows={rows} build={buildRow}
             save={(body) => erp.saveTrcHandover(body)} onDone={() => list.reload()} />
           <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
@@ -199,79 +201,264 @@ export default function TrcHandovers() {
   )
 }
 
-/* Where RMA No / Incident ID / Serial Number / Spare Code look for earlier entries, in order. */
-const FILL_FROM: FillSource[] = [
-  { label: 'Return Detail', load: () => erp.spareReturns() as unknown as Promise<Array<Record<string, unknown>>> },
-  { label: 'Dispatch Detail', load: () => erp.spareDispatches('dispatch') as unknown as Promise<Array<Record<string, unknown>>>, noSerial: true },
-  { label: 'Stock', load: () => erp.spareDispatches('stock') as unknown as Promise<Array<Record<string, unknown>>>, noSerial: true, master: true },
-]
+/* ------------------------------------------------------ the handover, as lines --- */
 
+type HandoverLine = {
+  key: number; spare_code: string; serial_number: string; spare_name: string; rma_no: string; incident_id: string
+  part_number: string; qty: string; reported_fault: string; spare_description: string
+}
+let lineSeq = 0
+const blankLine = (): HandoverLine => ({
+  key: ++lineSeq, spare_code: '', serial_number: '', spare_name: '', rma_no: '', incident_id: '', part_number: '', qty: '1',
+  reported_fault: '', spare_description: '',
+})
+const lineUsed = (l: HandoverLine) =>
+  Boolean(l.serial_number.trim() || l.spare_name.trim() || l.rma_no.trim() || l.incident_id.trim() || l.part_number.trim()
+    || l.reported_fault.trim() || l.spare_description.trim())
+const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
+const norm = (v: unknown) => str(v).trim().toLowerCase()
+type Earlier = Record<string, unknown>
+
+/** An earlier entry (a return, else a dispatch) as a handover line, serial number included. */
+const lineFrom = (r: Earlier, key: number, _isReturn: boolean): HandoverLine => ({
+  key, spare_code: str(r.spare_code), serial_number: str(r.serial_number), spare_name: str(r.spare_name),
+  rma_no: str(r.rma_no), incident_id: str(r.incident_id), part_number: str(r.part_number),
+  qty: r.qty === null || r.qty === undefined ? '1' : String(Number(r.qty)), reported_fault: '', spare_description: str(r.spare_description),
+})
+
+/** New handover / Edit handover, laid out like New dispatch: the challan on top, one line a faulty spare, then the TRC's result.
+ *  Typing the D.C Number brings in that challan's returned spares (else its dispatched ones) as lines; an RMA No or Incident ID
+ *  on a line fills that line. Each line is saved as its own handover entry, with the details above and below it. */
 function HandoverForm({ entry, onClose, onSaved }: { entry: TrcHandover | null; onClose: () => void; onSaved: () => void }) {
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(FIELDS.map((f) => {
-      const v = entry?.[f.key]
-      return [f.key, v === null || v === undefined ? '' : f.key === 'qty' ? String(Number(v)) : String(v)]
-    })))
-  const { busy, error, run } = useRun()
+  const [head, setHead] = useState(() => ({
+    dc_number: str(entry?.dc_number), company_name: str(entry?.company_name), location: str(entry?.location),
+    status: str(entry?.status), repair_status: str(entry?.repair_status), condition: str(entry?.condition),
+    use_spares: str(entry?.use_spares), returned_date: str(entry?.returned_date),
+    fault_finding: str(entry?.fault_finding), final_remarks: str(entry?.final_remarks),
+  }))
+  const [lines, setLines] = useState<HandoverLine[]>(() => entry
+    ? [{
+        key: ++lineSeq, spare_code: str(entry.spare_code), serial_number: str(entry.serial_number), spare_name: str(entry.spare_name),
+        rma_no: str(entry.rma_no), incident_id: str(entry.incident_id), part_number: str(entry.part_number),
+        qty: entry.qty === null ? '' : String(Number(entry.qty)), reported_fault: str(entry.reported_fault), spare_description: str(entry.spare_description),
+      }]
+    : Array.from({ length: 3 }, blankLine))
   const [bad, setBad] = useState<string | null>(null)
-  const set = (key: string, value: string) => { setValues((v) => ({ ...v, [key]: value })); setBad(null) }
-  // RMA No, Incident ID, Serial Number or Spare Code fills the empty boxes from earlier entries (see autoFill.ts).
-  const fill = useAutoFill(FILL_FROM, FIELDS.map((f) => String(f.key)), values, setValues)
+  const [note, setNote] = useState<string | null>(null)
+  const { busy, error, run } = useRun()
+  const setH = (k: keyof typeof head, v: string) => { setHead((h) => ({ ...h, [k]: v })); setBad(null) }
+  const set = (key: number, patch: Partial<HandoverLine>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); setBad(null) }
+  const add = () => { if (!entry) setLines((ls) => [...ls, blankLine()]) }
+  const remove = (key: number) => setLines((ls) => (ls.length === 1 ? [blankLine()] : ls.filter((l) => l.key !== key)))
+  const grid = useGridKeys(lines.length, add)
 
-  function save() {
-    if (values.qty && !(Number(values.qty) >= 0)) { setBad('Qty must be a number, 0 or more.'); return }
-    const body: Record<string, unknown> = {}
-    for (const f of FIELDS) body[f.key] = values[f.key]?.trim() ? values[f.key].trim() : null
-    void run(async () => { await erp.saveTrcHandover(body, entry?.id); onSaved() }, 'This entry could not be saved')
+  const returns = useQuery('dispatch-returns-list', () => erp.spareReturns())
+  const dispatches = useQuery('spare-dispatch-list:dispatch', () => erp.spareDispatches('dispatch'))
+  const earlier = (): Array<{ rows: Earlier[]; isReturn: boolean; label: string }> => [
+    { rows: (returns.data ?? []) as unknown as Earlier[], isReturn: true, label: 'Return Detail' },
+    { rows: (dispatches.data ?? []) as unknown as Earlier[], isReturn: false, label: 'Dispatch Detail' },
+  ]
+
+  const fillHead = (r: Earlier) => setHead((h) => ({
+    ...h, dc_number: h.dc_number || str(r.dc_number ?? r.pickup_challan), company_name: h.company_name || str(r.company_name),
+    location: h.location || str(r.location),
+  }))
+
+  /* D.C Number: the challan's returned spares come in as lines (its dispatched ones when nothing is returned yet). */
+  function lookUpDc(typed = head.dc_number) {
+    const needle = norm(typed)
+    if (!needle || entry) return
+    for (const src of earlier()) {
+      const hits = src.rows.filter((r) => norm(r.dc_number) === needle || (src.isReturn && norm(r.pickup_challan) === needle))
+      if (hits.length === 0) continue
+      fillHead(hits[0])
+      setLines((ls) => {
+        const kept = ls.filter(lineUsed)
+        const id = (l: HandoverLine) => `${norm(l.rma_no)}|${norm(l.incident_id)}|${norm(l.serial_number)}|${norm(l.spare_name)}`
+        const have = new Set(kept.map(id))
+        const added = hits.map((r) => lineFrom(r, ++lineSeq, src.isReturn)).filter((l) => !have.has(id(l)))
+        return [...kept, ...added].length ? [...kept, ...added] : [blankLine()]
+      })
+      setNote(`Filled ${hits.length} ${hits.length === 1 ? 'spare' : 'spares'} from ${src.label}.`)
+      return
+    }
+    setNote(null)
   }
 
-  const input = (f: FieldSpec, first: boolean) =>
-    f.type === 'textarea' ? (
-      <textarea rows={3} style={{ width: '100%', resize: 'vertical' }} value={values[f.key]} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} />
-    ) : f.type === 'select' ? (
-      <select value={values[f.key]} onChange={(e) => set(f.key, e.target.value)}>
-        <option value="">Select</option>
-        {Object.entries(f.options!).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-    ) : (
-      <input type={f.type ?? 'text'} value={values[f.key]} placeholder={f.placeholder} autoFocus={first} {...fill.boxProps(String(f.key))}
-             {...(f.type === 'number' ? { min: '0', step: 'any', inputMode: 'decimal' as const, style: { width: '100%', maxWidth: 'none' } } : {})}
-             onChange={(e) => set(f.key, e.target.value)} />
-    )
+  /* RMA No / Incident ID / Serial Number on a line: that line's empty boxes (and the header's) from the newest entry with it. */
+  function lookUpLine(l: HandoverLine, k: 'rma_no' | 'incident_id' | 'serial_number', typed = l[k]) {
+    const needle = norm(typed)
+    if (!needle) return
+    for (const src of earlier()) {
+      if (k === 'serial_number' && !src.isReturn) continue
+      const r = src.rows.find((x) => norm(x[k]) === needle)
+      if (!r) continue
+      const from = lineFrom(r, l.key, src.isReturn)
+      setLines((ls) => ls.map((x) => {
+        if (x.key !== l.key) return x
+        const next = { ...x }
+        for (const f of ['spare_code', 'serial_number', 'spare_name', 'rma_no', 'incident_id', 'part_number', 'spare_description'] as const) {
+          if (!next[f].trim() && from[f]) next[f] = from[f]
+        }
+        return next
+      }))
+      fillHead(r)
+      setNote(`Filled from ${src.label}.`)
+      return
+    }
+    setNote(null)
+  }
+
+  const used = lines.filter(lineUsed)
+  const totalQty = used.reduce((n, l) => n + (Number(l.qty) || 0), 0)
+
+  /* What the boxes offer, and what they accept: a D.C Number, RMA No or Incident ID from Return Detail or Dispatch Detail.
+     A serial number is offered from Return Detail (the faulty units) but not required to be there. */
+  const all = earlier()
+  const hintOf = (r: Earlier) => [r.company_name, r.spare_name].filter(Boolean).join(' · ')
+  const merge = (...lists: PickItem[][]) => {
+    const seen = new Set<string>()
+    return lists.flat().filter((i) => { const k = i.value.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true })
+  }
+  const dcItems = merge(itemsOf(all[0].rows, 'pickup_challan', hintOf), itemsOf(all[0].rows, 'dc_number', hintOf), itemsOf(all[1].rows, 'dc_number', hintOf))
+  const rmaItems = merge(itemsOf(all[0].rows, 'rma_no', hintOf), itemsOf(all[1].rows, 'rma_no', hintOf))
+  const incidentItems = merge(itemsOf(all[0].rows, 'incident_id', hintOf), itemsOf(all[1].rows, 'incident_id', hintOf))
+  const serialItems = itemsOf(all[0].rows, 'serial_number', hintOf, 'return')
+  const loaded = Boolean(returns.data && dispatches.data)
+  const known = (items: PickItem[], v: string) => !v.trim() || !loaded || items.some((i) => norm(i.value) === norm(v))
+  // An old handover keeps whatever it was saved with; a new one is checked.
+  const dcBad = !entry && !known(dcItems, head.dc_number)
+  const lineBad = (l: HandoverLine, k: 'rma_no' | 'incident_id') => !entry && !known(k === 'rma_no' ? rmaItems : incidentItems, l[k])
+  const problem = dcBad ? `D.C Number “${head.dc_number.trim()}” is not in Return Detail or Dispatch Detail. Pick one from the list.`
+    : (() => {
+        const n = lines.findIndex((l) => lineUsed(l) && (lineBad(l, 'rma_no') || lineBad(l, 'incident_id')))
+        if (n < 0) return null
+        const l = lines[n]
+        return lineBad(l, 'rma_no') ? `Line ${n + 1}: RMA No “${l.rma_no.trim()}” is not in Return Detail or Dispatch Detail. Pick one from the list.`
+          : `Line ${n + 1}: Incident ID “${l.incident_id.trim()}” is not in Return Detail or Dispatch Detail. Pick one from the list.`
+      })()
+
+  function save() {
+    if (used.length === 0) { setBad('Add at least one spare.'); return }
+    if (problem) { setBad(problem); return }
+    for (const [n, l] of lines.entries()) {
+      if (lineUsed(l) && l.qty.trim() && !(Number(l.qty) >= 0)) { setBad(`Line ${n + 1}: Qty must be a number, 0 or more.`); return }
+    }
+    const t = (v: string) => v.trim() || null
+    const shared = Object.fromEntries(Object.entries(head).map(([k, v]) => [k, t(v)]))
+    const bodies = used.map((l) => ({
+      ...shared, spare_code: t(l.spare_code), serial_number: t(l.serial_number), spare_name: t(l.spare_name), rma_no: t(l.rma_no),
+      incident_id: t(l.incident_id), part_number: t(l.part_number), qty: t(l.qty), reported_fault: t(l.reported_fault),
+      spare_description: t(l.spare_description),
+    }))
+    void run(async () => {
+      let done = 0
+      try {
+        for (const body of bodies) { await erp.saveTrcHandover(body, entry?.id); done += 1 }
+      } catch (e) {
+        if (done > 0) throw new Error(`${done} of ${bodies.length} lines were saved; line ${done + 1} could not be: ${(e as Error).message}`)
+        throw e
+      }
+      onSaved()
+    }, 'This handover could not be saved')
+  }
+
+  const lineInput = (l: HandoverLine, n: number, k: keyof Omit<HandoverLine, 'key'>, ph: string, extra: Record<string, unknown> = {}) => (
+    <input value={l[k]} placeholder={ph} aria-label={`${ph}, line ${n + 1}`} autoComplete="off"
+           onChange={(e) => set(l.key, { [k]: e.target.value })} {...extra} />
+  )
+  const choose = (k: 'status' | 'repair_status' | 'condition', opts: Record<string, string>) => (
+    <select value={head[k]} onChange={(e) => setH(k, e.target.value)}>
+      <option value="">Select</option>
+      {Object.entries(opts).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
+  )
 
   return (
     <Dialog wide title={entry ? 'Edit handover' : 'New handover'} subtitle="Handover to TRC" onClose={onClose}
             footer={<>
-              {(bad || error) && <span className="error">{bad || error}</span>}
-              {!bad && !error && fill.note && <span className="muted-sm">{fill.note}</span>}
+              {(bad || error || problem) ? <span className="error">{bad || error || problem}</span> : note && <span className="muted-sm">{note}</span>}
               <span className="crm-push" />
               <button className="btn" onClick={onClose}>Cancel</button>
               <button className="btn btn-primary" disabled={busy} onClick={save}>
                 <IconCheck size={14} /> {busy ? 'Saving…' : entry ? 'Save changes' : 'Save handover'}
               </button>
             </>}>
-      <div className="itx" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
-        <div className="itx-main">
-          {SECTIONS.map((sec) => {
-            const fields = FIELDS.filter((f) => f.section === sec.id)
-            const boxes = fields.filter((f) => f.type !== 'textarea')
-            const notes = fields.filter((f) => f.type === 'textarea')
-            return (
-              <section key={sec.id} className="itx-section">
-                <h3 className="itx-title">{sec.icon} {sec.title}</h3>
-                {boxes.length > 0 && (
-                  <div className="itx-grid" style={boxes.length === 5 ? { gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' } : undefined}>
-                    {boxes.map((f) => <Field key={f.key} label={f.label}>{input(f, f.key === 'rma_no')}</Field>)}
-                  </div>
-                )}
-                {notes.length > 0 && (
-                  <div className="itx-grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', marginTop: boxes.length ? 12 : 0 }}>
-                    {notes.map((f) => <Field key={f.key} label={f.label}>{input(f, false)}</Field>)}
-                  </div>
-                )}
-              </section>
-            )
-          })}
+      <div className="spl">
+        <div className="spl-grid spl-grid-3">
+          <Field label="D.C Number">
+            <PickBox value={head.dc_number} items={dcItems} label="D.C Number" autoFocus={!entry}
+                     placeholder="Select or type the D.C Number" empty={loaded ? 'No return or dispatch with that D.C Number' : 'Loading…'}
+                     onChange={(v) => setH('dc_number', v)} onPick={(v) => lookUpDc(v)} onLeave={() => lookUpDc()}
+                     invalid={dcBad} invalidText="Not in Return Detail or Dispatch Detail" />
+          </Field>
+          <Field label="Company Name"><input value={head.company_name} placeholder="Customer company" onChange={(e) => setH('company_name', e.target.value)} /></Field>
+          <Field label="Location"><input value={head.location} placeholder="City or site" onChange={(e) => setH('location', e.target.value)} /></Field>
+        </div>
+
+        <div className="spl-head">
+          <h3 className="itx-title"><IconBriefcase size={14} /> Spare details</h3>
+          <span className="spl-count">{used.length} {used.length === 1 ? 'line' : 'lines'} · Qty {totalQty}</span>
+        </div>
+        <div className="spl-wrap">
+          <table className="spl-table" ref={grid.ref} onKeyDown={grid.onKeyDown}>
+            <colgroup>
+              <col style={{ width: 40 }} /><col style={{ width: '13%' }} /><col style={{ width: '15%' }} /><col style={{ width: '11%' }} /><col style={{ width: '11%' }} />
+              <col style={{ width: '11%' }} /><col style={{ width: 56 }} /><col /><col style={{ width: '14%' }} /><col style={{ width: 40 }} />
+            </colgroup>
+            <thead><tr>
+              <th className="spl-no">#</th><th>Serial Number</th><th>Spare Name</th><th>RMA No</th><th>Incident ID</th><th>Part Number</th>
+              <th className="spl-num">Qty</th><th>Reported Fault</th><th>Description</th><th />
+            </tr></thead>
+            <tbody>
+              {lines.map((l, n) => (
+                <tr key={l.key}>
+                  <td className="spl-no">{n + 1}</td>
+                  <td className="spl-ac-cell">
+                    <PickBox value={l.serial_number} items={serialItems} label={`Serial number, line ${n + 1}`} placeholder="Faulty unit serial" empty="No return with that serial"
+                             onChange={(v) => set(l.key, { serial_number: v })} onPick={(v) => lookUpLine(l, 'serial_number', v)} onLeave={() => lookUpLine(l, 'serial_number')} />
+                  </td>
+                  <td>{lineInput(l, n, 'spare_name', 'Spare name')}</td>
+                  <td className="spl-ac-cell">
+                    <PickBox value={l.rma_no} items={rmaItems} label={`RMA No, line ${n + 1}`} placeholder="RMA No" empty="No return or dispatch with that RMA No"
+                             onChange={(v) => set(l.key, { rma_no: v })} onPick={(v) => lookUpLine(l, 'rma_no', v)} onLeave={() => lookUpLine(l, 'rma_no')}
+                             invalid={lineBad(l, 'rma_no')} invalidText="Not in Return Detail or Dispatch Detail" />
+                  </td>
+                  <td className="spl-ac-cell">
+                    <PickBox value={l.incident_id} items={incidentItems} label={`Incident ID, line ${n + 1}`} placeholder="Incident ID" empty="No return or dispatch with that Incident ID"
+                             onChange={(v) => set(l.key, { incident_id: v })} onPick={(v) => lookUpLine(l, 'incident_id', v)} onLeave={() => lookUpLine(l, 'incident_id')}
+                             invalid={lineBad(l, 'incident_id')} invalidText="Not in Return Detail or Dispatch Detail" />
+                  </td>
+                  <td>{lineInput(l, n, 'part_number', 'Part no.')}</td>
+                  <td className="spl-num">{lineInput(l, n, 'qty', '1', { inputMode: 'decimal', className: l.qty.trim() && !(Number(l.qty) >= 0) ? 'is-bad' : '' })}</td>
+                  <td>{lineInput(l, n, 'reported_fault', 'The fault as reported')}</td>
+                  <td>{lineInput(l, n, 'spare_description', 'Condition, notes')}</td>
+                  <td className="spl-x">
+                    {!entry && (
+                      <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
+                              onClick={() => remove(l.key)}><IconTrash size={13} /></button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!entry && <button type="button" className="spl-add" onClick={add}><IconPlus size={13} /> Add item</button>}
+        </div>
+
+        <div className="spl-head">
+          <h3 className="itx-title"><IconUpload size={14} /> TRC &amp; repair result</h3>
+        </div>
+        <div className="spl-grid">
+          <Field label="Status">{choose('status', TRC_STATUS)}</Field>
+          <Field label="Repair Status">{choose('repair_status', REPAIR)}</Field>
+          <Field label="Condition">{choose('condition', CONDITION)}</Field>
+          <Field label="Returned Date (if Returned by TRC)"><input type="date" value={head.returned_date} onChange={(e) => setH('returned_date', e.target.value)} /></Field>
+        </div>
+        <div className="spl-grid spl-grid-3">
+          <Field label="Use Spares"><input value={head.use_spares} placeholder="Spares used in the repair" onChange={(e) => setH('use_spares', e.target.value)} /></Field>
+          <Field label="Fault Finding"><input value={head.fault_finding} placeholder="What the TRC found" onChange={(e) => setH('fault_finding', e.target.value)} /></Field>
+          <Field label="Final Remarks"><input value={head.final_remarks} placeholder="Anything worth noting" onChange={(e) => setH('final_remarks', e.target.value)} /></Field>
         </div>
       </div>
     </Dialog>

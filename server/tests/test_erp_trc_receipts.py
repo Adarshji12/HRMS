@@ -39,3 +39,19 @@ def test_trc_receipt_isolation_and_delete(client, acme, globex):
     assert client.put(f"{API}/trc-receipts/{row['id']}", json=_r(), headers=globex.headers()).status_code == 404
     assert client.delete(f"{API}/trc-receipts/{row['id']}", headers=acme.headers()).status_code == 204
     assert ok(client.get(f"{API}/trc-receipts", headers=acme.headers())) == []
+
+
+def test_receipt_results_part_pending_and_component_level_ok(client, acme):
+    """Component Level OK puts the spare back into stock and counts as a repair; Part Pending does not come back."""
+    stock = ok(client.post(f"{API}/spare-dispatches", json={"kind": "stock", "spare_name": "SMPS", "serial_number": "SN-CL1", "qty": "1"},
+                           headers=acme.headers()), 201)
+    ok(client.post(f"{API}/spare-dispatches", json={"kind": "dispatch", "stock_id": stock["id"], "qty": "1"}, headers=acme.headers()), 201)
+    pending = ok(client.post(f"{API}/trc-receipts", json={"serial_number": "SN-CL1", "qty": "1", "repair_status": "part_pending"},
+                             headers=acme.headers()), 201)
+    assert pending["adds_to_stock"] is False
+    fixed = ok(client.post(f"{API}/trc-receipts", json={"serial_number": "SN-CL1", "qty": "1", "repair_status": "component_level_ok"},
+                           headers=acme.headers()), 201)
+    assert fixed["adds_to_stock"] is True
+    row = next(r for r in ok(client.get(f"{API}/spare-dispatches?kind=stock", headers=acme.headers())) if r["id"] == stock["id"])
+    assert float(row["available_qty"]) == 1  # sent out 1, back 1 (component level OK); part pending adds nothing
+    assert row["repaired_times"] >= 1

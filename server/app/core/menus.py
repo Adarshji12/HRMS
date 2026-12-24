@@ -160,6 +160,7 @@ GROUPS: tuple[Group, ...] = (
        # Add / Edit / Delete follow the Dispatch Detail row; this row switches the list on or off.
        _m("/masters/dispatch-stock", "Dispatch Master: Stock", "masters", parent="/masters",
           note="Add, edit and delete follow Dispatch Detail"),
+       _m("/masters/spare-categories", "Dispatch Master: Category", "masters", ("/crm/masters/spare-categories",), parent="/masters"),
        # Organisation
        _m("/departments", "Department", "masters", ("/org/departments", "/org/teams", "/org/schedules"), parent="/masters"),
        _m("/designations", "Designation", "masters", ("/org/designations",), parent="/masters"),

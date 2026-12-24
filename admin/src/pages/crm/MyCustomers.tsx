@@ -12,6 +12,7 @@
  */
 
 import SampleFile from '../../components/SampleFile'
+import { readTable } from '../../lib/sheet'
 import ColumnExport from '../../components/ColumnExport'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import '../../styles/invoice.css'
@@ -468,7 +469,7 @@ export default function MyCustomers() {
           />
         )}
         <button className="ml-icon-btn" onClick={() => setImporting(true)}
-                title="Import customers from a CSV file" aria-label="Import customers from a CSV file">
+                title="Import customers from a file" aria-label="Import customers from a file">
           <IconUpload size={15} />
         </button>
         <button className="btn btn-primary ml-add" onClick={() => setAdding(true)}>
@@ -1643,17 +1644,16 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
     setError(null)
     setResult(null)
     setFileName(file.name)
-    const text = await file.text()
-    const lines = text.split(/\r?\n/).filter((l) => l.trim())
+    let lines: string[][]
+    try { lines = await readTable(file, csvCells) } catch (err) { setRows([]); setError(err instanceof Error ? err.message : 'That file could not be read.'); return }
     if (lines.length < 2) { setRows([]); setError('The file has no rows under its header.'); return }
-    const head = csvCells(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_|_$/g, ''))
+    const head = lines[0].map((h) => h.toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_|_$/g, ''))
     if (!head.includes('name') || !head.includes('mobile')) {
       setRows([])
       setError('The first line must be a header with at least "name" and "mobile" columns.')
       return
     }
-    setRows(lines.slice(1).map((line) => {
-      const cells = csvCells(line)
+    setRows(lines.slice(1).map((cells) => {
       return Object.fromEntries(head.map((h, i) => [h, cells[i] ?? '']))
     }))
   }
@@ -1713,7 +1713,7 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
   return (
     <Dialog
       title="Import customers"
-      subtitle="A CSV with a header row. name and mobile are required; company, email, whatsapp, industry, lead source, city, state, gstin, pincode, address, notes and status (active, on hold, expired or churned; blank means active) are read when present."
+      subtitle="An Excel or CSV file with a header row. name and mobile are required; company, email, whatsapp, industry, lead source, city, state, gstin, pincode, address, notes and status (active, on hold, expired or churned; blank means active) are read when present."
       onClose={onClose}
       footer={
         result ? (
@@ -1731,7 +1731,7 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
       <div className="crm-form">
         {error && <div className="crm-form-wide"><ErrorNote>{error}</ErrorNote></div>}
         <Field label="File" wide>
-          <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f) }} />
+          <input type="file" accept=".xlsx,.csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f) }} />
         
           <SampleFile filename="customers-sample.csv"
             headers={['Name', 'Mobile', 'Company', 'Email', 'WhatsApp', 'Industry', 'Lead Source', 'City', 'State', 'GSTIN', 'Pincode', 'Address', 'Notes', 'Status']}

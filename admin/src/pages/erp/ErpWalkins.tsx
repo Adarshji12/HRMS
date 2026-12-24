@@ -90,7 +90,7 @@ export default function Walkins() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '14px 18px', flexWrap: 'wrap' }}>
           <h2 className="card-title" style={{ margin: 0 }}>Walk-In Customers</h2>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <ImportExport name="walk-in customers" columns={IO} rows={rows} canImport={manage} build={buildFromRow}
+            <ImportExport excel name="walk-in customers" columns={IO} rows={rows} canImport={manage} build={buildFromRow}
               save={(b) => erp.saveWalkin(b)} onDone={() => list.reload()} />
             <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
               onSave={columns.save} onReset={columns.reset} />

@@ -42,6 +42,7 @@ const TAGLINES: Record<string, string> = {
   'visit-types': 'Kinds of field visit',
   'item-categories': 'Groups for ERP items',
   'item-companies': 'Makes / OEMs you stock',
+  'spare-categories': 'Groups for dispatch stock',
   'requirement-types': 'What an opportunity is for',
 }
 

@@ -76,6 +76,7 @@ from app.models import (
     CrmCompetitor,
     CrmContactDesignation,
     CrmItemCategory,
+    CrmSpareCategory,
     CrmItemCompany,
     CrmOpportunity,
     CrmRequirementType,
@@ -585,6 +586,7 @@ MASTER_MODELS: dict[str, Any] = {
     "competitors": CrmCompetitor,
     "contact-designations": CrmContactDesignation,
     "item-categories": CrmItemCategory,
+    "spare-categories": CrmSpareCategory,
     "item-companies": CrmItemCompany,
     "lost-reasons": CrmLostReason,
     "opportunity-stages": CrmOpportunityStage,
@@ -807,6 +809,18 @@ def delete_master(db: Session, org_id: uuid.UUID, kind: str, row_id: uuid.UUID) 
     if kind == "opportunity-stages":
         # Same rule as switching it off: the last open stage has to stay.
         prepare_master(db, org_id, kind, {"behaviour": "open", "is_active": False}, row_id)
+    if kind == "spare-categories":
+        from app.models.erp import ErpSpareDispatch
+        used = db.scalar(select(func.count()).select_from(ErpSpareDispatch).where(
+            ErpSpareDispatch.org_id == org_id, ErpSpareDispatch.kind == "stock",
+            func.lower(ErpSpareDispatch.category) == row.name.lower()))
+        if used:
+            raise HTTPException(
+                http_status.HTTP_409_CONFLICT,
+                detail={"reason": "master_in_use",
+                        "message": f"{used} stock entr{'ies' if used != 1 else 'y'} still use this category. "
+                                   "Switch it off instead of deleting it."},
+            )
     for model, column, noun in MASTER_GUARDS.get(kind, []):
         used = db.scalar(
             select(func.count()).select_from(model).where(

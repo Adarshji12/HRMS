@@ -12,6 +12,7 @@
  */
 
 import SampleFile from '../../components/SampleFile'
+import { readTable } from '../../lib/sheet'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import '../../styles/crm.css'
@@ -719,15 +720,15 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
   async function readFile(file: File) {
     setError(null)
     setResult(null)
-    const lines = (await file.text()).split(/\r?\n/).filter((line) => line.trim())
+    let lines: string[][]
+    try { lines = await readTable(file, splitCsvLine) } catch (err) { setError(err instanceof Error ? err.message : 'That file could not be read.'); return }
     if (lines.length < 2) {
       setError('That file has a header but no rows.')
       return
     }
-    const header = splitCsvLine(lines[0]).map((cell) => cell.trim().toLowerCase())
+    const header = lines[0].map((cell) => cell.trim().toLowerCase())
     setRows(
-      lines.slice(1).map((line) => {
-        const cells = splitCsvLine(line)
+      lines.slice(1).map((cells) => {
         const row: Record<string, string> = {}
         header.forEach((column, index) => {
           // The sample writes mobiles and dates as ="…" so Excel keeps them as typed; read that back as plain text.
@@ -776,7 +777,7 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
   return (
     <Dialog
       title="Import follow-ups"
-      subtitle="A CSV with a header row: Contact (Lead ID, customer code or mobile), Due date, and optionally Time, Follow-up type, Purpose, Notes."
+      subtitle="An Excel or CSV file with a header row: Contact (Lead ID, customer code or mobile), Due date, and optionally Time, Follow-up type, Purpose, Notes."
       onClose={result ? onDone : onClose}
       footer={
         result ? (
@@ -799,7 +800,7 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
         <Field label="File" wide>
           <input
             type="file"
-            accept=".csv,text/csv"
+            accept=".xlsx,.csv,text/csv"
             onChange={(event) => {
               const file = event.target.files?.[0]
               if (file) void readFile(file)

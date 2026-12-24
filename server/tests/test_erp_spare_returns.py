@@ -44,3 +44,20 @@ def test_spare_code_is_kept_on_return_and_handover(client, acme):
     assert r["spare_code"] == "SP-001"
     h = ok(client.post(f"{API}/trc-handovers", json={"spare_code": "SP-002"}, headers=acme.headers()), 201)
     assert h["spare_code"] == "SP-002"
+
+
+def test_return_takes_its_dispatch_dc_as_pickup_challan(client, acme):
+    """The pick-up challan is the dispatch's D.C number: typed, it is the D.C number too; left blank, the dispatch's is used."""
+    stock = ok(client.post(f"{API}/spare-dispatches", json={"kind": "stock", "spare_name": "SMPS", "qty": "2"}, headers=acme.headers()), 201)
+    sent = ok(client.post(f"{API}/spare-dispatches", json={"kind": "dispatch", "stock_id": stock["id"], "qty": "1",
+                                                             "rma_no": "RMA-77", "incident_id": "INC-77"}, headers=acme.headers()), 201)
+    dc = sent["dc_number"]
+    assert dc
+    by_rma = ok(client.post(f"{API}/spare-returns", json={"rma_no": "rma-77"}, headers=acme.headers()), 201)
+    assert by_rma["pickup_challan"] == dc and by_rma["dc_number"] == dc
+    by_incident = ok(client.post(f"{API}/spare-returns", json={"incident_id": "INC-77"}, headers=acme.headers()), 201)
+    assert by_incident["pickup_challan"] == dc
+    typed = ok(client.post(f"{API}/spare-returns", json={"pickup_challan": "PC-9", "rma_no": "RMA-77"}, headers=acme.headers()), 201)
+    assert typed["pickup_challan"] == "PC-9" and typed["dc_number"] == "PC-9"
+    none = ok(client.post(f"{API}/spare-returns", json={"rma_no": "NOPE"}, headers=acme.headers()), 201)
+    assert none["pickup_challan"] is None and none["dc_number"] is None

@@ -208,3 +208,58 @@ def test_new_stock_saves_every_line_as_its_own_entry(client, acme):
                         json={"lines": [{**line, "serial_number": "sn-a", "qty": "1"}]}, headers=acme.headers()), 409)
     refused(client.post(f"{API}/spare-dispatches/stock-lines", json={"lines": [{**line}]}, headers=acme.headers()), 422)
     assert len(ok(client.get(f"{API}/spare-dispatches?kind=stock", headers=acme.headers()))) == 3
+
+
+def test_new_dispatch_lines_share_one_dc_and_respect_stock(client, acme):
+    fan = _stock(client, acme, qty="3", serial_number=None, spare_name="Fan")
+    psu = _stock(client, acme, qty="1", serial_number="PSU-1", spare_name="PSU")
+    head = {"kind": "dispatch", "entry_date": date.today().isoformat(), "company_name": "Acme Hospital", "rma_no": "RMA-77"}
+    body = {"lines": [{**head, "stock_id": fan["id"], "spare_name": "Fan", "qty": "2"},
+                      {**head, "stock_id": psu["id"], "spare_name": "PSU", "serial_number": "PSU-1", "qty": "1"}]}
+    saved = ok(client.post(f"{API}/spare-dispatches/dispatch-lines", json=body, headers=acme.headers()), 201)
+    assert len(saved) == 3 and len({r["dc_number"] for r in saved}) == 1 and saved[0]["dc_number"]
+    stock = {r["id"]: r for r in ok(client.get(f"{API}/spare-dispatches?kind=stock", headers=acme.headers()))}
+    assert float(stock[fan["id"]]["available_qty"]) == 1 and float(stock[psu["id"]]["available_qty"]) == 0
+    # Two lines asking the same entry for more than it has together: refused, nothing saved.
+    over = {"lines": [{**head, "stock_id": fan["id"], "qty": "1"}, {**head, "stock_id": fan["id"], "qty": "1"}]}
+    refused(client.post(f"{API}/spare-dispatches/dispatch-lines", json=over, headers=acme.headers()), 409)
+    refused(client.post(f"{API}/spare-dispatches/dispatch-lines", json={"lines": [{**head, "qty": "1", "spare_code": "X"}]},
+                        headers=acme.headers()), 422)
+    assert len(ok(client.get(f"{API}/spare-dispatches?kind=dispatch", headers=acme.headers()))) == 3
+
+
+def test_new_stock_records_fresh_or_repaired_with_the_count(client, acme):
+    body = {"lines": [
+        {"spare_name": "Fan", "qty": "1", "serial_number": "R-1", "stock_condition": "repaired", "repair_count": 2},
+        {"spare_name": "Fan", "qty": "1", "serial_number": "R-2", "stock_condition": "repaired", "repair_count": 0},
+        {"spare_name": "Fan", "qty": "2", "stock_condition": "fresh", "repair_count": 5},
+    ]}
+    saved = ok(client.post(f"{API}/spare-dispatches/stock-lines", json=body, headers=acme.headers()), 201)
+    assert [(r["stock_condition"], r["repair_count"]) for r in saved] == [("repaired", 2), ("repaired", 1), ("fresh", 0)]
+
+
+def test_repaired_times_adds_the_trc_repairs_to_what_was_entered(client, acme):
+    saved = ok(client.post(f"{API}/spare-dispatches/stock-lines", json={"lines": [
+        {"spare_code": "RP-1", "spare_name": "Board", "serial_number": "RP-SN", "qty": "1", "stock_condition": "repaired", "repair_count": 1},
+    ]}, headers=acme.headers()), 201)[0]
+    assert saved["repaired_times"] == 1
+    ok(client.post(f"{API}/trc-receipts", json={"serial_number": "RP-SN", "qty": "1", "repair_status": "repaired"}, headers=acme.headers()), 201)
+    ok(client.post(f"{API}/trc-receipts", json={"serial_number": "RP-SN", "qty": "1", "repair_status": "replaced"}, headers=acme.headers()), 201)
+    row = next(r for r in ok(client.get(f"{API}/spare-dispatches?kind=stock", headers=acme.headers())) if r["id"] == saved["id"])
+    assert row["trc_repairs"] == 1 and row["repaired_times"] == 2
+
+
+def test_stock_keeps_its_category_and_a_used_category_cannot_be_deleted(client, acme):
+    cat = ok(client.post("/api/v1/crm/masters/spare-categories", json={"name": "Laptop"}, headers=acme.headers()), 201)
+    line = {"spare_name": "Dell laptop", "qty": "1"}
+    saved = ok(client.post(f"{API}/spare-dispatches/stock-lines", json={"lines": [
+        {**line, "category": " Laptop ", "serial_number": "DL-1"}, {**line, "category": "", "serial_number": "DL-2"},
+    ]}, headers=acme.headers()), 201)
+    assert [r["category"] for r in saved] == ["Laptop", None]
+    edited = ok(client.put(f"{API}/spare-dispatches/{saved[1]['id']}",
+                           json=_s(dc_number=None, serial_number="DL-2", category="Laptop"), headers=acme.headers()))
+    assert edited["category"] == "Laptop"
+    # Two stock entries are filed under it, so it can only be switched off.
+    refused(client.delete(f"/api/v1/crm/masters/spare-categories/{cat['id']}", headers=acme.headers()), 409)
+    spare = ok(client.post("/api/v1/crm/masters/spare-categories", json={"name": "Printer"}, headers=acme.headers()), 201)
+    assert client.delete(f"/api/v1/crm/masters/spare-categories/{spare['id']}", headers=acme.headers()).status_code == 204

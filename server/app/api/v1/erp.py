@@ -297,6 +297,11 @@ def create_stock_lines(payload: S.SpareStockBulkIn, viewer: CurrentUser, db: DbS
     return spare_dispatches.save_stock_lines(db, viewer, payload, request=request)
 
 
+@router.post("/spare-dispatches/dispatch-lines", status_code=status.HTTP_201_CREATED)
+def create_dispatch_lines(payload: S.SpareStockBulkIn, viewer: CurrentUser, db: DbSession, request: Request) -> list[dict]:
+    return spare_dispatches.save_dispatch_lines(db, viewer, payload, request=request)
+
+
 @router.put("/spare-dispatches/{row_id}")
 def update_spare_dispatch(row_id: uuid.UUID, payload: S.SpareDispatchIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
     return spare_dispatches.save_spare_dispatch(db, viewer, payload, row_id, request=request)

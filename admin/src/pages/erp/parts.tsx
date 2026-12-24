@@ -372,7 +372,7 @@ export interface PickOption {
 
 /** A dropdown you can type into: a button that opens a searchable list.
  *  Arrow keys, Enter and Escape work as in a native select. */
-export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€¦', empty = 'Nothing found', clearable, invalid, label, footer }: {
+export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€¦', empty = 'Nothing found', clearable, invalid, label, footer, limit, inGrid }: {
   value: string
   onChange: (value: string) => void
   options: PickOption[]
@@ -382,8 +382,13 @@ export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€
   invalid?: boolean
   label?: string
   footer?: ReactNode
+  /** Before anything is typed, list only this many. */
+  limit?: number
+  /** In a line table the arrows move between cells, so â†“ does not open the list (Enter or Space does). */
+  inGrid?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const btn = useRef<HTMLButtonElement>(null)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
   const root = useRef<HTMLDivElement>(null)
@@ -393,7 +398,8 @@ export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€
   const [flip, setFlip] = useState(false)
   const chosen = options.find((o) => o.value === value)
   const needle = q.trim().toLowerCase()
-  const shown = options.filter((o) => !needle || `${o.label} ${o.hint ?? ''} ${o.tag ?? ''}`.toLowerCase().includes(needle))
+  const matched = options.filter((o) => !needle || `${o.label} ${o.hint ?? ''} ${o.tag ?? ''}`.toLowerCase().includes(needle))
+  const shown = limit && !needle ? matched.slice(0, limit) : matched
 
   useEffect(() => {
     if (!open) return
@@ -419,19 +425,20 @@ export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€
     if (o.disabled) return
     onChange(o.value)
     setOpen(false)
+    btn.current?.focus()
   }
   function key(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown') { e.preventDefault(); setAt((n) => Math.min(shown.length - 1, n + 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((n) => Math.max(0, n - 1)) }
     else if (e.key === 'Enter') { e.preventDefault(); if (shown[at]) pick(shown[at]) }
-    else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) }
+    else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus() }
   }
 
   return (
     <div className={`ss${open ? ' is-open' : ''}${invalid ? ' is-invalid' : ''}`} ref={root}>
-      <button type="button" className="ss-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={label}
+      <button type="button" ref={btn} className="ss-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={label}
         onClick={() => (open ? setOpen(false) : openList())}
-        onKeyDown={(e) => { if (!open && (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openList() } }}>
+        onKeyDown={(e) => { if (!open && ((e.key === 'ArrowDown' && !inGrid) || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openList() } }}>
         {chosen ? (
           <span className="ss-val"><b>{chosen.label}</b>{chosen.hint && <small>{chosen.hint}</small>}</span>
         ) : <span className="ss-ph">{placeholder}</span>}

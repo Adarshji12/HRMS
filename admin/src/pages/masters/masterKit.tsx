@@ -351,6 +351,16 @@ export const LISTS: ListDef[] = [
     ],
   },
   {
+    kind: 'spare-categories',
+    label: 'Category',
+    description: 'Groups for Dispatch Master stock. The New stock table picks each spare\u2019s category from this list.',
+    columns: [{ key: 'name', label: 'Category' }],
+    fields: [
+      { key: 'name', label: 'Name', kind: 'text', placeholder: 'e.g. Laptop' },
+      { key: 'sort_order', label: 'Order', kind: 'number', placeholder: '10' },
+    ],
+  },
+  {
     kind: 'item-companies',
     label: 'Company Master',
     keepMaster: true,
@@ -1061,8 +1071,9 @@ export const MASTER_GROUPS: MasterGroup[] = [
     key: 'dispatch',
     title: 'Dispatch Master',
     description: 'Fresh spares sent out — a register of its own.',
-    kinds: [],
+    kinds: ['spare-categories'],
     links: [{ label: 'Stock', to: '/masters/dispatch-stock' }],
+    rowOrder: ['/masters/dispatch-stock', 'spare-categories'],
   },
 ]
 

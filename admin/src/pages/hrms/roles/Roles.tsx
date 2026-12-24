@@ -455,7 +455,7 @@ const MASTER_SECTIONS: Array<{ key: string; label: string; menus: string[] }> = 
   { key: 'update', label: 'Update Master', menus: ['/masters/erp/ledger-openings', '/masters/erp/stock-openings'] },
   { key: 'service', label: 'Service Master', menus: ['/masters/dispositions', '/masters/visit-types'] },
   { key: 'organisation', label: 'Organisation Master', menus: ['/departments', '/designations', '/branches', '/locations', '/holidays'] },
-  { key: 'dispatch', label: 'Dispatch Master', menus: ['/masters/dispatch-stock'] },
+  { key: 'dispatch', label: 'Dispatch Master', menus: ['/masters/dispatch-stock', '/masters/spare-categories'] },
 ]
 
 /** The order groups show in the matrix. Groups not named here follow, in the server's order. */

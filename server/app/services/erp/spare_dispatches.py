@@ -121,7 +121,11 @@ def _ageing(row: ErpSpareDispatch, today: date, returned: bool = False) -> int |
 
 
 #: TRC receipts that put a spare back into stock.
-BACK_IN_STOCK = ("repaired", "replaced")
+#: Receive from TRC results that put the spare back into its Stock entry. Component Level OK is a repair
+#: done at component level; Part Pending and Not Repairable (scrap) do not come back into stock.
+BACK_IN_STOCK = ("repaired", "component_level_ok", "replaced")
+#: Results that count as one repair of the spare.
+REPAIRS = ("repaired", "component_level_ok")
 ZERO = Decimal("0")
 
 
@@ -139,6 +143,15 @@ def _moves(db: Session, org_id: uuid.UUID, stock_ids: list[uuid.UUID] | None = N
     sent = {k: Decimal(str(v)) for k, v in db.execute(out_q.group_by(ErpSpareDispatch.stock_id))}
     back = {k: Decimal(str(v)) for k, v in db.execute(in_q.group_by(ErpTrcReceipt.stock_id))}
     return sent, back
+
+
+def _repairs(db: Session, org_id: uuid.UUID, stock_ids: list[uuid.UUID] | None = None) -> dict:
+    """Per Stock entry: how many times a spare of it has come back from the TRC repaired."""
+    q = (select(ErpTrcReceipt.stock_id, func.count(ErpTrcReceipt.id))
+         .where(ErpTrcReceipt.org_id == org_id, ErpTrcReceipt.stock_id.is_not(None), ErpTrcReceipt.repair_status.in_(REPAIRS)))
+    if stock_ids is not None:
+        q = q.where(ErpTrcReceipt.stock_id.in_(stock_ids))
+    return {k: int(v) for k, v in db.execute(q.group_by(ErpTrcReceipt.stock_id))}
 
 
 def available(db: Session, stock: ErpSpareDispatch) -> Decimal:
@@ -168,7 +181,7 @@ def _is_returned(row: ErpSpareDispatch, keys: set[tuple[str, str]] | None) -> bo
 
 
 def _out(row: ErpSpareDispatch, today: date | None = None, moves: tuple[dict, dict] | None = None,
-         returned_keys: set[tuple[str, str]] | None = None) -> dict:
+         returned_keys: set[tuple[str, str]] | None = None, repairs: dict | None = None) -> dict:
     out = row_dict(row)
     returned = _is_returned(row, returned_keys)
     # Worked out, not stored: the saved Delivery Status is left as it is.
@@ -180,6 +193,11 @@ def _out(row: ErpSpareDispatch, today: date | None = None, moves: tuple[dict, di
         out["dispatched_qty"] = str(d)
         out["returned_qty"] = str(b)
         out["available_qty"] = str((row.qty or ZERO) - d + b)
+    if row.kind == "stock":
+        # Repaired before it came in (as entered), plus every time it has come back from the TRC repaired.
+        trc = (repairs or {}).get(row.id, 0)
+        out["trc_repairs"] = trc
+        out["repaired_times"] = (row.repair_count or 0) + trc
     return out
 
 
@@ -194,7 +212,8 @@ def list_spare_dispatches(db: Session, viewer: User, kind: str | None = None) ->
     today = date.today()
     moves = _moves(db, viewer.org_id)
     returned_keys = _returned_keys(db, viewer.org_id)
-    return [_out(r, today, moves, returned_keys) for r in rows]
+    repairs = _repairs(db, viewer.org_id)
+    return [_out(r, today, moves, returned_keys, repairs) for r in rows]
 
 
 def save_spare_dispatch(
@@ -228,6 +247,7 @@ def save_spare_dispatch(
             *([ErpSpareDispatch.id != row_id] if row_id else [])))
         if clash is not None:
             raise ErpError("duplicate_dc", f"D.C number {data['dc_number'].strip()} is already used.", 409)
+    _condition(data)
     for field, value in data.items():
         setattr(row, field, value.strip() if isinstance(value, str) else value)
     db.add(row)
@@ -241,7 +261,18 @@ def save_spare_dispatch(
                  detail={"spare_name": row.spare_name, "serial_number": row.serial_number, "units": 1 + len(copies)})
     db.commit()
     db.refresh(row)
-    return _out(row, moves=_moves(db, viewer.org_id, [row.id]), returned_keys=_returned_keys(db, viewer.org_id))
+    return _out(row, moves=_moves(db, viewer.org_id, [row.id]), returned_keys=_returned_keys(db, viewer.org_id),
+                repairs=_repairs(db, viewer.org_id, [row.id]))
+
+
+def _condition(data: dict) -> None:
+    """Fresh carries no repairs; a repaired spare has been repaired at least once."""
+    if data.get("stock_condition") == "repaired":
+        data["repair_count"] = max(1, int(data.get("repair_count") or 0))
+    else:
+        data["stock_condition"], data["repair_count"] = "fresh", 0
+    # Category is a Stock entry's own; a blank one is no category.
+    data["category"] = (data.get("category") or "").strip() or None
 
 
 def save_stock_lines(db: Session, viewer: User, payload: S.SpareStockBulkIn, request: Request | None = None) -> list[dict]:
@@ -276,6 +307,7 @@ def save_stock_lines(db: Session, viewer: User, payload: S.SpareStockBulkIn, req
     for line in lines:
         data = line.model_dump()
         data.update(kind="stock", stock_id=None, dc_number=None)
+        _condition(data)
         row = ErpSpareDispatch(org_id=viewer.org_id, created_by=viewer.id,
                                **{k: (v.strip() or None) if isinstance(v, str) else v for k, v in data.items()})
         db.add(row)
@@ -288,6 +320,55 @@ def save_stock_lines(db: Session, viewer: User, payload: S.SpareStockBulkIn, req
     moves = _moves(db, viewer.org_id, [r.id for r in rows])
     keys = _returned_keys(db, viewer.org_id)
     return [_out(r, moves=moves, returned_keys=keys) for r in rows]
+
+
+def save_dispatch_lines(db: Session, viewer: User, payload: S.SpareStockBulkIn, request: Request | None = None) -> list[dict]:
+    """New dispatch as a table: one challan, several spares, each taken from its Stock entry.
+
+    Every line gets the same D.C number. The quantity asked of one Stock entry across all lines must fit what it has
+    available. Each line of N units is then split into N rows of one, as a single dispatch is. All saved, or none."""
+    require_menu_or(viewer, "can_manage_erp_masters")
+    lines = [l for l in payload.lines if l.stock_id is not None or (l.qty or ZERO) > 0
+             or (l.spare_code or "").strip() or (l.serial_number or "").strip()]
+    if not lines:
+        raise ErpError("no_lines", "Add at least one spare.")
+    wanted: dict[uuid.UUID, Decimal] = {}
+    stocks: dict[uuid.UUID, ErpSpareDispatch] = {}
+    for n, line in enumerate(lines, start=1):
+        if line.stock_id is None:
+            raise ErpError("stock_required", f"Line {n}: pick the spare from stock — type its Spare Code or Serial Number.")
+        if not (line.qty and line.qty > 0):
+            raise ErpError("qty_required", f"Line {n}: enter the quantity to dispatch.")
+        if line.stock_id not in stocks:
+            stock = get_owned(db, ErpSpareDispatch, viewer.org_id, line.stock_id, "stock entry")
+            if stock.kind != "stock":
+                raise ErpError("stock_required", f"Line {n}: that entry is not a stock entry.")
+            stocks[line.stock_id] = stock
+        wanted[line.stock_id] = wanted.get(line.stock_id, ZERO) + line.qty
+    for stock_id, qty in wanted.items():
+        free = available(db, stocks[stock_id])
+        if qty > free:
+            name = f" of {stocks[stock_id].spare_name}" if stocks[stock_id].spare_name else ""
+            raise ErpError("short_stock", f"Only {free.normalize():f}{name} available in stock.", 409)
+
+    first = lines[0]
+    dc = _take_dc(db, viewer.org_id, first.entry_date or date.today())
+    rows: list[ErpSpareDispatch] = []
+    for line in lines:
+        data = line.model_dump()
+        data.update(kind="dispatch", dc_number=dc)
+        row = ErpSpareDispatch(org_id=viewer.org_id, created_by=viewer.id,
+                               **{k: (v.strip() or None) if isinstance(v, str) else v for k, v in data.items()})
+        db.add(row)
+        db.flush()
+        rows.append(row)
+        rows.extend(_split_units(db, row))
+    for row in rows:
+        record_audit(db, viewer, "spare_dispatch.saved", row, request=request,
+                     detail={"spare_name": row.spare_name, "serial_number": row.serial_number, "dc_number": dc})
+    db.commit()
+    keys = _returned_keys(db, viewer.org_id)
+    return [_out(r, returned_keys=keys) for r in rows]
 
 
 def _split_units(db: Session, row: ErpSpareDispatch) -> list[ErpSpareDispatch]:

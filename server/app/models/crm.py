@@ -541,6 +541,24 @@ class CrmItemCategory(UUIDMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
+class CrmSpareCategory(UUIDMixin, TimestampMixin, Base):
+    """A category for Dispatch Master → Stock spares -- "Laptop", "Keyboard", "RAM".
+
+    Stock rows store the category's *name*, like items do, so renaming or
+    retiring one here never rewrites a stock entry already saved.
+    """
+
+    __tablename__ = "crm_spare_categories"
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_crm_spare_categories_org_name"),)
+
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
 class CrmItemCompany(UUIDMixin, TimestampMixin, Base):
     """A company whose products you stock -- the make / OEM on an ERP item.
 

@@ -272,7 +272,7 @@ function Items() {
         </select>
         {list.data && <span className="itl-count">{rows.length} of {list.data.length} items</span>}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport name="items" columns={ITEM_IO} rows={rows} canImport={manage} build={buildItem}
+          <ImportExport excel name="items" columns={ITEM_IO} rows={rows} canImport={manage} build={buildItem}
             save={(b) => erp.saveItem(b)} onDone={() => list.reload()} />
           <ColumnSettings defs={ITEM_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
@@ -853,7 +853,7 @@ function Warehouses() {
             <p className="muted-sm" style={{ margin: '2px 0 0' }}>Shops, godowns and cold rooms where stock is kept. Racks are made inside a store.</p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <ImportExport name="stores" columns={WAREHOUSE_IO} rows={rows} canImport={manage} build={buildWarehouse}
+            <ImportExport excel name="stores" columns={WAREHOUSE_IO} rows={rows} canImport={manage} build={buildWarehouse}
               save={(b) => erp.saveWarehouse(b)} onDone={() => list.reload()} />
             <ColumnSettings defs={WAREHOUSE_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
               onSave={columns.save} onReset={columns.reset} />
@@ -1132,7 +1132,7 @@ function Vendors() {
         {filtered && <button type="button" className="btn btn-sm" onClick={() => { setQ(''); setStatus(''); setType(''); setView('') }}>Clear</button>}
         {list.data && <span className="itl-count">{rows.length} of {all.length} vendors</span>}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport name="vendors" columns={VENDOR_IO} rows={rows} canImport={manage} build={buildVendor}
+          <ImportExport excel name="vendors" columns={VENDOR_IO} rows={rows} canImport={manage} build={buildVendor}
             save={(b) => erp.saveVendor(b)} onDone={() => list.reload()} />
           <ColumnSettings defs={VENDOR_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />

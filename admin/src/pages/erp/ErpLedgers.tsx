@@ -206,7 +206,7 @@ export default function Ledgers() {
         </button>
         {list.data && <span className="itl-count">Total no. of ledgers: {rows.length}</span>}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport name="ledgers" columns={IO} rows={rows} canImport={manage} build={buildFromRow}
+          <ImportExport excel name="ledgers" columns={IO} rows={rows} canImport={manage} build={buildFromRow}
             save={(b) => erp.saveLedger(b)} onDone={() => list.reload()} />
           <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />

@@ -87,7 +87,7 @@ export default function Companies() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <ImportExport name="companies" columns={IO} rows={rows} canImport={manage}
+            <ImportExport excel name="companies" columns={IO} rows={rows} canImport={manage}
               build={(r) => ({
                 name: r.name, short_name: r.short_name || null, is_active: true,
                 contacts: r.contact || r.mobile || r.email ? [{ name: r.contact || null, mobile: r.mobile || null, email: r.email || null }] : [],

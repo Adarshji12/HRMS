@@ -70,7 +70,7 @@ export default function Stations() {
             <p className="muted-sm" style={{ margin: 0 }}>The towns your ledgers are at, with how many ledgers each has. A station in use cannot be deleted.</p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <ImportExport name="stations" columns={IO} rows={rows} canImport={false} build={() => ({})} save={async () => undefined} onDone={() => list.reload()} />
+            <ImportExport excel name="stations" columns={IO} rows={rows} canImport={false} build={() => ({})} save={async () => undefined} onDone={() => list.reload()} />
             <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
             {manage && <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> New station</button>}
           </div>

@@ -13,11 +13,11 @@ import uuid
 from datetime import date
 
 from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import User
-from app.models.erp import ErpSpareReturn
+from app.models.erp import ErpSpareDispatch, ErpSpareReturn
 from app.schemas import erp as S
 from app.services.erp.common import get_owned, record_audit, require_menu_or, row_dict
 
@@ -43,6 +43,24 @@ def list_spare_returns(db: Session, viewer: User) -> list[dict]:
     return [_out(r, today) for r in rows]
 
 
+def dispatch_dc(db: Session, org_id: uuid.UUID, rma_no: str | None, incident_id: str | None) -> str | None:
+    """The D.C number of the newest dispatch with this RMA No, else this Incident ID.
+
+    A return is picked up on the same challan the spare went out on, so a return saved
+    without a D.C number takes its dispatch's. The serial number is not used: a dispatch
+    carries the fresh spare's serial, not the faulty unit's.
+    """
+    for column, value in ((ErpSpareDispatch.rma_no, rma_no), (ErpSpareDispatch.incident_id, incident_id)):
+        if value and value.strip():
+            hit = db.scalar(select(ErpSpareDispatch.dc_number).where(
+                ErpSpareDispatch.org_id == org_id, ErpSpareDispatch.kind == "dispatch",
+                ErpSpareDispatch.dc_number.is_not(None), func.lower(column) == value.strip().lower(),
+            ).order_by(ErpSpareDispatch.created_at.desc()).limit(1))
+            if hit:
+                return hit
+    return None
+
+
 def save_spare_return(
     db: Session, viewer: User, payload: S.SpareReturnIn, row_id: uuid.UUID | None = None, request: Request | None = None,
 ) -> dict:
@@ -51,6 +69,10 @@ def save_spare_return(
            if row_id else ErpSpareReturn(org_id=viewer.org_id, created_by=viewer.id))
     for field, value in payload.model_dump().items():
         setattr(row, field, value.strip() if isinstance(value, str) else value)
+    # The pick-up challan is the dispatch's D.C number: the two are kept the same.
+    dc = row.pickup_challan or row.dc_number or dispatch_dc(db, viewer.org_id, row.rma_no, row.incident_id)
+    row.pickup_challan = dc
+    row.dc_number = dc[:60] if dc else None  # the D.C column is narrower than the challan's
     db.add(row)
     db.flush()
     record_audit(db, viewer, "spare_return.saved", row, request=request,

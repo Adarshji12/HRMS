@@ -91,7 +91,7 @@ export default function Salesmen() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <ImportExport name="salesmen" columns={IO} rows={rows} canImport={manage} build={buildFromRow}
+            <ImportExport excel name="salesmen" columns={IO} rows={rows} canImport={manage} build={buildFromRow}
               save={(b) => erp.saveSalesman(b)} onDone={() => list.reload()} />
             <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
               onSave={columns.save} onReset={columns.reset} />

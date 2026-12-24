@@ -14,7 +14,7 @@
  * lies about the pipeline.
  */
 
-import { downloadCsv } from '../../lib/sheet'
+import { downloadTemplate, readTable } from '../../lib/sheet'
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { canAdminister, useAuth } from '../../lib/auth'
@@ -1359,19 +1359,18 @@ function ImportDialog({
   async function readFile(file: File) {
     setError(null)
     setProblems([])
-    if (!/\.csv$/i.test(file.name)) {
-      setError('Choose a .csv file. In Excel: File → Save As → CSV (Comma delimited).')
+    if (!/\.(csv|xlsx)$/i.test(file.name)) {
+      setError('Choose an Excel (.xlsx) or .csv file.')
       return
     }
-    const text = await file.text()
-    const lines = text.split(/\r?\n/).filter((line) => line.trim())
+    let lines: string[][]
+    try { lines = await readTable(file, splitCsvLine) } catch (err) { setError(err instanceof Error ? err.message : 'That file could not be read.'); return }
     if (lines.length < 2) {
       setError('That file has a header but no rows.')
       return
     }
-    const header = splitCsvLine(lines[0]).map((cell) => cell.trim().toLowerCase())
-    const parsed = lines.slice(1).map((line) => {
-      const cells = splitCsvLine(line)
+    const header = lines[0].map((cell) => cell.trim().toLowerCase())
+    const parsed = lines.slice(1).map((cells) => {
       const row: Record<string, string> = {}
       header.forEach((column, index) => {
         row[column] = (cells[index] ?? '').trim()
@@ -1431,7 +1430,7 @@ function ImportDialog({
   return (
     <Dialog
       title="Import leads"
-      subtitle="Fill the template, save it as CSV and upload it. You see every lead before anything is saved."
+      subtitle="Fill the template and upload it. You see every lead before anything is saved."
       onClose={onClose}
       wide
       footer={
@@ -1465,7 +1464,7 @@ function ImportDialog({
               <b>Download the template</b>
               <span>The columns this import reads, with two example rows.</span>
             </div>
-            <button type="button" className="btn btn-sm" onClick={() => downloadCsv('leads-sample.csv', LEAD_IMPORT_HEADERS, leadImportSampleRows())}>
+            <button type="button" className="btn btn-sm" onClick={() => downloadTemplate('leads-sample.xlsx', LEAD_IMPORT_HEADERS, leadImportSampleRows())}>
               <IconDownload size={14} /> Template
             </button>
           </div>
@@ -1484,7 +1483,7 @@ function ImportDialog({
             <span className="ei-step-num">{fileName ? <IconCheck size={14} /> : 2}</span>
             <div className="ei-step-body">
               <b>{fileName ? fileName : 'Choose the filled file'}</b>
-              <span>{fileName ? `${rows.length} row${rows.length === 1 ? '' : 's'} read` : 'Drop a .csv here, or browse for it.'}</span>
+              <span>{fileName ? `${rows.length} row${rows.length === 1 ? '' : 's'} read` : 'Drop an Excel or .csv file here, or browse for it.'}</span>
             </div>
             {fileName && (
               <button type="button" className="btn btn-sm" onClick={reset}>Remove</button>
@@ -1495,7 +1494,7 @@ function ImportDialog({
             <input
               ref={input}
               type="file"
-              accept=".csv,text/csv"
+              accept=".xlsx,.csv,text/csv"
               hidden
               onChange={(event) => {
                 const file = event.target.files?.[0]

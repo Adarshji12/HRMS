@@ -917,6 +917,10 @@ class SpareDispatchIn(_In):
     dispatch_date: date | None = None
     delivery_date: date | None = None
     delivery_status: Literal["in_transit", "delivered", "returned"] | None = None
+    #: Stock: how the spare came in, and when repaired, how many times.
+    stock_condition: Literal["fresh", "repaired"] = "fresh"
+    repair_count: int = Field(default=0, ge=0, le=99)
+    category: str | None = Field(default=None, max_length=80)
 
 
 class SpareStockBulkIn(_In):
@@ -975,7 +979,7 @@ class TrcHandoverIn(_In):
     status: str | None = Field(default=None, max_length=60)
     final_remarks: str | None = Field(default=None, max_length=2000)
     returned_date: date | None = None
-    repair_status: Literal["repaired", "replaced", "not_repairable"] | None = None
+    repair_status: Literal["repaired", "replaced", "not_repairable", "part_pending", "component_level_ok"] | None = None
     condition: Literal["ok", "damaged"] | None = None
 
 
@@ -995,7 +999,7 @@ class TrcReceiptIn(_In):
     received_by: str | None = Field(default=None, max_length=160)
     send_mode: Literal["courier", "by_hand"] | None = None
     docket_no: str | None = Field(default=None, max_length=80)
-    repair_status: Literal["repaired", "replaced", "not_repairable"] | None = None
+    repair_status: Literal["repaired", "replaced", "not_repairable", "part_pending", "component_level_ok"] | None = None
     condition: Literal["ok", "damaged"] | None = None
     repair_done: str | None = Field(default=None, max_length=2000)
     remarks: str | None = Field(default=None, max_length=2000)

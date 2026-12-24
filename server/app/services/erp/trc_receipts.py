@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.models import User
 from app.models.erp import ErpSpareDispatch, ErpTrcReceipt
 from app.schemas import erp as S
+from app.services.erp.spare_dispatches import BACK_IN_STOCK
 from app.services.erp.common import get_owned, record_audit, require_menu_or, row_dict
 
 
@@ -32,7 +33,7 @@ def _out(row: ErpTrcReceipt, today: date | None = None, names: dict | None = Non
     out = row_dict(row)
     out["tat_days"] = _tat(row, today or date.today())
     out["stock_name"] = (names or {}).get(row.stock_id) if row.stock_id else None
-    out["adds_to_stock"] = bool(row.stock_id) and row.repair_status in ("repaired", "replaced")
+    out["adds_to_stock"] = bool(row.stock_id) and row.repair_status in BACK_IN_STOCK
     return out
 
 

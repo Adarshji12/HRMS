@@ -4887,3 +4887,73 @@ table.sol .crm-icon-btn:disabled { opacity: .35; cursor: not-allowed; }
 @media (max-width: 900px) { .spl-wrap { overflow-x: auto; } .spl-table { min-width: 900px; } .spl-meta { grid-template-columns: 1fr; } }
 .spl-table th.spl-no, .spl-table td.spl-no { border-right: 1px solid var(--border) !important; }
 .spl-table td.spl-no { background: var(--surface-2); font-weight: 600; }
+
+/* New dispatch: the challan's details in a compact grid around the spare table. */
+.spl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; }
+.spl-grid input, .spl-grid select { width: 100%; }
+.spl-ro { background: var(--surface-2) !important; cursor: not-allowed; color: var(--text-secondary); }
+.spl-check { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; cursor: pointer; }
+.spl-table td.spl-txt { padding: 0 8px !important; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spl-table td.spl-miss { color: var(--status-critical); font-weight: 600; }
+@media (max-width: 900px) { .spl-grid { grid-template-columns: 1fr 1fr; } }
+
+
+
+/* New dispatch: Spare Name picks from Stock; the list opens over the table, so the table does not clip it. */
+.spl-wrap { overflow: visible; }
+.spl-table thead th:first-child { border-top-left-radius: 10px; }
+.spl-table thead th:last-child { border-top-right-radius: 10px; }
+.spl-table td.spl-pick { padding: 0 !important; }
+.spl-pick .ss { width: 100%; }
+.spl-pick .ss-btn { width: 100%; min-height: 35px; height: 35px; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; padding: 0 26px 0 8px; font-size: 13px; }
+.spl-pick .ss-btn:focus-visible, .spl-pick .ss.is-open .ss-btn { outline: 2px solid var(--brand); outline-offset: -2px; }
+.spl-pick .ss-val small { display: none; }
+.spl-pick .ss-pop { min-width: 380px; z-index: 30; }
+.spl-pick.spl-miss .ss-ph { color: var(--status-critical); font-weight: 600; }
+
+/* New dispatch: Spare Code suggests from Stock under the cell. */
+.spl-table td.spl-ac-cell { padding: 0 !important; overflow: visible; }
+.spl-ac { position: relative; }
+.spl-ac-list {
+  position: absolute; left: 0; top: calc(100% + 2px); z-index: 30; min-width: 380px; max-height: 240px; overflow-y: auto; margin: 0; padding: 4px;
+  list-style: none; background: var(--surface-1, #fff); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 28px rgba(15, 23, 42, .14);
+}
+.spl-ac-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 7px; cursor: pointer; }
+.spl-ac-list li.is-at { background: color-mix(in srgb, var(--brand) 8%, transparent); }
+.spl-ac-list li.is-off { opacity: .5; cursor: not-allowed; }
+
+/* The line-table dialogs let their dropdowns hang past the dialog edge; a very long form scrolls the backdrop instead. */
+.crm-backdrop:has(.spl) { overflow-y: auto; }
+.crm-dialog:has(.spl) { overflow: visible; max-height: none; }
+.crm-dialog:has(.spl) .crm-dialog-head { border-radius: 18px 18px 0 0; }
+.crm-dialog:has(.spl) .crm-dialog-foot { border-radius: 0 0 18px 18px; }
+.spl-grid.spl-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Line-table popups (New stock, New dispatch): headers, line numbers and field labels a shade darker, so they read clearly. */
+.spl-table thead th { color: var(--text-secondary, #475569); }
+.spl-table td.spl-no { color: var(--text-primary, #0f172a); }
+.spl .crm-field-label { color: var(--text-secondary, #475569); }
+
+/* Stock list: "2× repaired" tag beside the serial */
+.spl-rep { display: inline-block; padding: 1px 7px; border-radius: 999px; font-family: var(--font); font-size: 11px; font-weight: 600; line-height: 16px; color: var(--status-warn); background: color-mix(in srgb, var(--status-warn) 12%, transparent); white-space: nowrap; vertical-align: middle; }
+.spl-rep.is-fresh { color: var(--status-good); background: color-mix(in srgb, var(--status-good) 12%, transparent); }
+
+/* New dispatch pickers: whether the stock entry's spare is fresh or repaired. */
+.ss-tag.spl-cond { margin-right: 4px; }
+.ss-tag.spl-cond.is-fresh { background: color-mix(in srgb, var(--status-good) 14%, transparent); color: var(--status-good); }
+.ss-tag.spl-cond.is-repaired { background: color-mix(in srgb, var(--status-warning, #d97706) 16%, transparent); color: var(--status-warning, #b45309); }
+
+/* A choice inside a line table (Receive from TRC: Repair Status, Condition), flat like the cells' text boxes. */
+.spl-table select {
+  display: block; width: 100% !important; max-width: none !important; min-width: 0 !important; height: 35px !important; min-height: 0 !important;
+  margin: 0; padding: 0 6px !important; border: 0 !important; border-radius: 0 !important; background-color: transparent !important; box-shadow: none !important; font-size: 13px !important;
+}
+.spl-table select:focus { outline: 2px solid var(--brand); outline-offset: -2px; }
+.spl-table select.spl-dim { color: var(--text-muted); }
+.spl-table select.spl-dim option { color: var(--text-primary); }
+
+/* A pick box shows a down arrow, like the form's selects. */
+.spl-ac-arrow > input { padding-right: 34px !important; }
+.spl-ac-caret { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--text-primary); pointer-events: none; transition: transform .15s; }
+.spl-ac-arrow.is-open .spl-ac-caret { transform: translateY(-50%) rotate(180deg); }
+.spl-table .spl-ac-caret { right: 8px; width: 14px; height: 14px; color: var(--text-secondary); }

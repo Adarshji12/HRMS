@@ -1,6 +1,6 @@
 /* Auto-fill for the Dispatch Management popups.
  *
- * Type a D.C Number, RMA No, Incident ID, Serial Number or Spare Code and leave the box (or press Enter):
+ * Type a D.C Number (on a return: its Pick Up Challan), RMA No, Incident ID, Serial Number or Spare Code and leave the box (or press Enter):
  * the newest entry with that value in the earlier steps of the chain is found, and
  * its details fill the boxes that are still empty. Nothing already typed is ever
  * overwritten.
@@ -30,8 +30,10 @@ export interface FillSource {
   master?: boolean
 }
 
-export const LOOKUP_KEYS = ['dc_number', 'rma_no', 'incident_id', 'serial_number', 'spare_code'] as const
-const KEY_LABEL: Record<string, string> = { dc_number: 'D.C Number', rma_no: 'RMA No', incident_id: 'Incident ID', serial_number: 'Serial Number', spare_code: 'Spare Code' }
+export const LOOKUP_KEYS = ['dc_number', 'pickup_challan', 'rma_no', 'incident_id', 'serial_number', 'spare_code'] as const
+/* A return's Pick Up Challan is its dispatch's D.C number, so it is looked up in the earlier entries' D.C Number. */
+const LOOKS_IN: Record<string, string> = { pickup_challan: 'dc_number' }
+const KEY_LABEL: Record<string, string> = { dc_number: 'D.C Number', pickup_challan: 'Pick Up Challan', rma_no: 'RMA No', incident_id: 'Incident ID', serial_number: 'Serial Number', spare_code: 'Spare Code' }
 
 /* A spare code names a kind of spare, not a job: looked up by it, only the spare's own
    details are filled — never the RMA, incident, company or anything else of another job. */
@@ -61,14 +63,15 @@ export function useAutoFill(
     const allowed = ONLY[key]
     for (const { src, i } of order) {
       // A D.C Number names a dispatch, not a stock entry: Stock is not searched by it.
-      if (key === 'dc_number' && src.master) continue
+      const col = LOOKS_IN[key] ?? key
+      if (col === 'dc_number' && src.master) continue
       let rows = cache.current.get(i)
       if (!rows) {
         try { rows = await src.load() } catch { continue }
         cache.current.set(i, rows)
       }
       // Lists come newest first, so the first match is the latest entry.
-      const hit = rows.find((r) => norm(r[key]) === needle)
+      const hit = rows.find((r) => norm(r[col]) === needle)
       if (!hit) continue
       from ??= src.label
       for (const f of fields) {

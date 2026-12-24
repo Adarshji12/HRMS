@@ -1788,6 +1788,12 @@ class ErpSpareDispatch(UUIDMixin, TimestampMixin, Base):
     delivery_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     #: in_transit | delivered | returned
     delivery_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    #: Stock: fresh | repaired — how the spare came in.
+    stock_condition: Mapped[str] = mapped_column(String(10), default="fresh", server_default="fresh", nullable=False)
+    #: Stock, when repaired: how many times it has been repaired.
+    repair_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    #: Stock only: the Dispatch Master category it is filed under, by name.
+    category: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_by: Mapped[uuid.UUID | None] = _user_fk()
 
 

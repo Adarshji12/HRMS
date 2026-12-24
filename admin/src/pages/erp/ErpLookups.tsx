@@ -123,7 +123,7 @@ export default function Lookups({ kind }: { kind: LookupKind }) {
             <p className="muted-sm" style={{ margin: '2px 0 0' }}>{rows.length} {rows.length === 1 ? spec.one : `${spec.one}s`.replace('HSN / SAC codes', 'HSN / SAC codes')} · {spec.blurb}</p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <ImportExport name={spec.title.toLowerCase()} columns={io} rows={rows} canImport={manage}
+            <ImportExport excel name={spec.title.toLowerCase()} columns={io} rows={rows} canImport={manage}
               build={(r) => ({ name: r.name, parent_name: r.parent_name || null, description: r.description || null, data: {}, is_active: true })}
               save={(b) => erp.saveLookup(kind, b)} onDone={() => list.reload()} />
             <ColumnSettings defs={defs} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
