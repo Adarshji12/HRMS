@@ -10,7 +10,7 @@ import { useQuery } from '../../../lib/useQuery'
 import { money } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { RowMenu } from '../../../components/RowMenu'
-import { IconBuilding, IconChart, IconDownload, IconFolder, IconPrinter, IconSheet, IconShield } from '../../../components/Icons'
+import { IconBuilding, IconChart, IconDownload, IconFolder, IconPrinter, IconSheet, IconShield, IconTrash } from '../../../components/Icons'
 import type { PayRun, PayRunDetail, PayrollRegister, Payslip } from '../../../lib/types'
 import { FieldSettings, useFieldModes, type FieldDef, type FieldSection } from '../../../components/ViewSettings'
 import { Dialog } from '../../crm/parts'
@@ -131,6 +131,7 @@ function RunsList({ runs, loading, error, onOpen, onReload }: {
   const [year, setYear] = useState(now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear())
   const [busy, setBusy] = useState(false)
   const [fail, setFail] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<PayRun | null>(null)
   const years = [now.getFullYear() - 2, now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]
 
   async function generate() {
@@ -218,7 +219,14 @@ function RunsList({ runs, loading, error, onOpen, onReload }: {
                     <td className={`num${r.total_deductions ? ' prl-ded' : ''}`}>{r.total_deductions ? `−${money(r.total_deductions)}` : money(0)}</td>
                     <td className="num"><strong>{money(r.total_net)}</strong></td>
                     <td><StatusPill status={r.status} /></td>
-                    <td className="prl-go" aria-hidden>›</td>
+                    <td className="prl-go" onClick={(e) => e.stopPropagation()}>
+                      {r.can_delete ? (
+                        <RowMenu label={`Actions for ${periodName(r)}`} vertical items={[
+                          { label: 'Open', icon: <IconFolder size={15} />, onClick: () => onOpen(r.period_year, r.period_month) },
+                          { label: 'Delete', icon: <IconTrash size={15} />, danger: true, onClick: () => setRemoving(r) },
+                        ]} />
+                      ) : <span aria-hidden>›</span>}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -250,7 +258,55 @@ function RunsList({ runs, loading, error, onOpen, onReload }: {
           </div>
         </Dialog>
       )}
+      {removing && <DeleteRunDialog run={removing} onClose={() => setRemoving(null)} onDeleted={() => { setRemoving(null); onReload() }} />}
     </div>
+  )
+}
+
+/** What deleting this run undoes, in the words of its state. */
+function deleteWarning(r: PayRun): string {
+  const base = 'The run and every payslip in it go for good. Leave deducted for late marks, absence and half days in this month is given back.'
+  if (r.status === 'paid') return `${base} Loan instalments, expense claims and incentives this run paid become due again. The salary already credited to bank accounts is not reversed, and payslips already sent cannot be recalled. Run the month again to rebuild it from attendance.`
+  if (r.status === 'approved') return `${base} The month opens again for leave and attendance changes. Run the month again to rebuild it from attendance.`
+  if (r.status === 'cancelled') return 'The cancelled run is removed from the list for good.'
+  return `${base} Run the month again to rebuild it from attendance.`
+}
+
+function DeleteRunDialog({ run, onClose, onDeleted }: { run: PayRun; onClose: () => void; onDeleted: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [fail, setFail] = useState<string | null>(null)
+  async function remove() {
+    setBusy(true); setFail(null)
+    try {
+      await api.del(`/payruns/${run.id}`)
+      onDeleted()
+    } catch (caught) {
+      setFail((caught as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog title="Delete this payroll run?" narrow onClose={() => { if (!busy) onClose() }}
+            footer={<>
+              <button className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+              <button className="btn btn-danger" disabled={busy} onClick={() => void remove()}>
+                <IconTrash size={15} /> {busy ? 'Deleting…' : 'Delete permanently'}
+              </button>
+            </>}>
+      <div className="prl-del">
+        <div className="prl-del-run">
+          <b>{periodName(run)}</b>
+          <StatusPill status={run.status} />
+          <span>{run.employee_count} employee{run.employee_count === 1 ? '' : 's'}</span>
+          {run.total_net > 0 && <span>· {money(run.total_net)}</span>}
+        </div>
+        <div className="prl-del-warn" role="alert">
+          <span aria-hidden>⚠</span>
+          <p>{deleteWarning(run)}</p>
+        </div>
+        {fail && <ErrorNote>{fail}</ErrorNote>}
+      </div>
+    </Dialog>
   )
 }
 

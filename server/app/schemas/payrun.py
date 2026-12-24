@@ -133,6 +133,7 @@ class RunOut(ORMModel):
     can_approve: bool = False
     can_pay: bool = False
     can_cancel: bool = False
+    can_delete: bool = False
 
 
 class RunDetailOut(RunOut):

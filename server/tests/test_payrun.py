@@ -480,6 +480,45 @@ def test_paying_the_last_instalment_closes_the_loan(client, tenants):
                       ).status == LoanStatus.CLOSED.value
 
 
+def test_deleting_a_paid_run_reopens_what_it_settled(client, tenants):
+    acme, _ = tenants
+    catalogue = _catalogue(client, acme)
+    _salary(client, acme, acme.employee.id, catalogue, gross=5000000)
+    loan = _loan(client, acme, principal=200000, months=1)
+
+    run = _run(client, acme, month=6)
+    _computed(client, acme, run["id"])
+    client.post(f"/api/v1/payruns/{run['id']}/approve", headers=acme.headers())
+    client.post(f"/api/v1/payruns/{run['id']}/pay", json={}, headers=acme.headers())
+
+    listed = client.get("/api/v1/payruns", headers=acme.headers()).json()
+    assert any(r["id"] == run["id"] and r["can_delete"] for r in listed)
+
+    response = client.delete(f"/api/v1/payruns/{run['id']}", headers=acme.headers())
+    assert response.status_code == 204
+    assert all(r["id"] != run["id"] for r in client.get("/api/v1/payruns", headers=acme.headers()).json())
+
+    with SessionLocal() as db:
+        instalment = db.get(LoanInstalment, __import__("uuid").UUID(loan["instalments"][0]["id"]))
+        assert instalment.status == InstalmentStatus.PENDING.value
+        assert instalment.paid_amount is None
+        assert db.get(Loan, __import__("uuid").UUID(loan["id"])).status == LoanStatus.ACTIVE.value
+
+    # The month is free to run again from scratch.
+    again = _run(client, acme, month=6)
+    assert again["status"] == "draft"
+
+
+def test_deleting_an_unpaid_run_removes_it(client, tenants):
+    acme, _ = tenants
+    _, run = _ready(client, acme)
+    _computed(client, acme, run["id"])
+    assert client.delete(f"/api/v1/payruns/{run['id']}",
+                         headers=acme.headers(acme.employee_token)).status_code == 403
+    assert client.delete(f"/api/v1/payruns/{run['id']}", headers=acme.headers()).status_code == 204
+    assert client.get(f"/api/v1/payruns/{run['id']}", headers=acme.headers()).status_code == 404
+
+
 def test_an_instalment_settled_by_hand_before_payment_is_left_alone(client, tenants):
     """Somebody recorded it deliberately and this run has no better
     information."""

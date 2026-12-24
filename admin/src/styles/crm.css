@@ -4848,3 +4848,42 @@ table.sol .crm-icon-btn:disabled { opacity: .35; cursor: not-allowed; }
   font-size: 12px; font-weight: 600; line-height: 1.35;
   color: #9a3412; background: #fff4e5; border: 1px solid #fcd9a8;
 }
+
+/* New stock as lines: a compact sheet — spare table on top, date and remarks below. */
+.crm-dialog:has(.spl) { width: min(1200px, 94vw); max-width: none; }
+.spl { padding: 14px 24px 18px; display: grid; gap: 14px; }
+.spl-head { display: flex; align-items: center; gap: 12px; }
+.spl-head .itx-title { margin: 0; }
+.spl-count { margin-left: auto; font-size: 12.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.spl-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.spl-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; margin: 0; }
+.spl-table thead th {
+  position: static !important; background: var(--surface-2); padding: 7px 8px !important; text-align: left; white-space: nowrap;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted);
+  border-bottom: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis;
+}
+.spl-table td { padding: 0 !important; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); height: 36px; vertical-align: middle; }
+.spl-table td:last-child, .spl-table td:nth-last-child(2) { border-right: 0; }
+.spl-table tbody tr:hover td { background: color-mix(in srgb, var(--brand) 3%, transparent); }
+.spl-table input {
+  display: block; width: 100% !important; max-width: none !important; min-width: 0 !important; height: 35px !important; min-height: 0 !important;
+  margin: 0; padding: 0 8px !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; font-size: 13px !important;
+}
+.spl-table input:focus { outline: 2px solid var(--brand); outline-offset: -2px; background: var(--surface-1, #fff) !important; }
+.spl-table input.is-bad { outline: 2px solid var(--status-critical); outline-offset: -2px; }
+.spl-table input::placeholder { color: var(--text-muted); opacity: .6; }
+.spl-no { text-align: center !important; color: var(--text-muted); font-size: 12px; }
+.spl-num, .spl-num input { text-align: right !important; font-variant-numeric: tabular-nums; }
+.spl-table td.spl-amt { padding: 0 8px !important; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+.spl-x { text-align: center; }
+.spl-x .crm-icon-btn { width: 26px; height: 26px; }
+.spl-add {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 12px; border: 0; background: transparent;
+  color: var(--brand); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left;
+}
+.spl-add:hover { background: color-mix(in srgb, var(--brand) 5%, transparent); }
+.spl-meta { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; }
+.spl-meta input { width: 100%; }
+@media (max-width: 900px) { .spl-wrap { overflow-x: auto; } .spl-table { min-width: 900px; } .spl-meta { grid-template-columns: 1fr; } }
+.spl-table th.spl-no, .spl-table td.spl-no { border-right: 1px solid var(--border) !important; }
+.spl-table td.spl-no { background: var(--surface-2); font-weight: 600; }

@@ -919,6 +919,11 @@ class SpareDispatchIn(_In):
     delivery_status: Literal["in_transit", "delivered", "returned"] | None = None
 
 
+class SpareStockBulkIn(_In):
+    """Dispatch Master → New stock: several lines saved together, one Stock entry a line."""
+    lines: list[SpareDispatchIn] = Field(min_length=1, max_length=200)
+
+
 class SpareReturnIn(_In):
     """Dispatch Management → Return Detail. Every field optional, as on the sheet."""
     pickup_challan: str | None = Field(default=None, max_length=80)

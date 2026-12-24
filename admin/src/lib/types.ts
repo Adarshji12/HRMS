@@ -1109,6 +1109,7 @@ export interface PayRun {
   can_approve: boolean
   can_pay: boolean
   can_cancel: boolean
+  can_delete?: boolean
 }
 
 export interface PayRunDetail extends PayRun {

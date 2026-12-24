@@ -1090,3 +1090,17 @@ tr.is-off td { opacity: 0.55; }
 .prl-table tr.is-empty .prl-ded, .prl-table tr.is-empty strong { color: var(--text-muted); font-weight: 600; }
 .prl-go { width: 28px; text-align: right; font-size: 18px; color: var(--text-muted); }
 .prl-table tbody tr:hover .prl-go { color: var(--brand); }
+
+/* Delete a payroll run: the run named, then what goes with it. */
+.prl-del { padding: 6px 24px 18px; display: grid; gap: 14px; }
+.prl-del-run { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--text-muted); font-size: 13.5px; }
+.prl-del-run b { color: var(--text); font-size: 15px; }
+.prl-del-warn {
+  display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px;
+  background: color-mix(in srgb, var(--status-warn) 12%, var(--surface-1));
+  border: 1px solid color-mix(in srgb, var(--status-warn) 35%, transparent);
+  color: var(--warn-ink); font-size: 13px; line-height: 1.5;
+}
+.prl-del-warn > span { font-size: 15px; line-height: 1.3; }
+.prl-del-warn p { margin: 0; }
+.prl-go .rm-btn, .prl-go button { color: var(--text-muted); }

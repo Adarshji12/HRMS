@@ -59,11 +59,20 @@ const AVAILABLE: Col<SpareDispatch> = {
   },
 }
 
+/* Stock only: Fresh until a unit of it comes back from the TRC (repaired or replaced), then Returned. */
+const STOCK_STATUS: Col<SpareDispatch> = {
+  key: 'stock_status', label: 'Status',
+  title: (r) => (Number(r.returned_qty ?? 0) > 0 ? `${Number(r.returned_qty)} back from TRC` : undefined),
+  td: (r) => (Number(r.returned_qty ?? 0) > 0
+    ? <span className="badge badge-info">Returned</span>
+    : <span className="badge badge-success">Fresh</span>),
+}
+
 /* Master → Stock lists exactly what its popup asks for, in the same order. */
 const pick = (k: string) => COLUMNS.find((c) => c.key === k)!
 const BASIC_COLUMNS: Array<Col<SpareDispatch>> = [
-  'entry_date', 'spare_code', 'spare_name', 'part_number', 'serial_number', 'available', 'rate', 'spare_description', 'remarks',
-].map((k) => (k === 'available' ? AVAILABLE : pick(k)))
+  'entry_date', 'spare_code', 'spare_name', 'part_number', 'serial_number', 'available', 'rate', 'stock_status', 'spare_description', 'remarks',
+].map((k) => (k === 'available' ? AVAILABLE : k === 'stock_status' ? STOCK_STATUS : pick(k)))
 
 /* Dispatch Detail: the popup's order, with related fields stacked in one cell so the
    table fits the screen. Part number, description, delivery date and remarks start hidden. */
@@ -217,7 +226,10 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
           </table></div>
         )}
       </section>
-      {editing && (
+      {editing === 'new' && !full && (
+        <StockLinesForm onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />
+      )}
+      {editing && !(editing === 'new' && !full) && (
         <StockForm noun={noun} full={full} entry={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
                    onSaved={() => { setEditing(null); list.reload() }} />
       )}
@@ -451,6 +463,123 @@ function StockForm({ noun, full, entry, onClose, onSaved }: { noun: string; full
               </section>
             )
           })}
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+/* ------------------------------------------------------- new stock, as lines --- */
+
+type StockLine = {
+  key: number; spare_code: string; spare_name: string; part_number: string; serial_number: string
+  qty: string; rate: string; spare_description: string
+}
+let lineSeq = 0
+const blankLine = (from?: StockLine): StockLine => ({
+  key: ++lineSeq, serial_number: '', qty: '1',
+  spare_code: from?.spare_code ?? '', spare_name: from?.spare_name ?? '', part_number: from?.part_number ?? '',
+  rate: from?.rate ?? '', spare_description: from?.spare_description ?? '',
+})
+const lineUsed = (l: StockLine) =>
+  Boolean(l.spare_code.trim() || l.spare_name.trim() || l.part_number.trim() || l.serial_number.trim() || l.rate.trim() || l.spare_description.trim())
+
+/** Dispatch Master → New stock: a date, then one line a spare, as on the ERP's item tables. Each line is saved as its own
+ *  Stock entry. "Add item" copies the line above without its serial, so five units of one spare are quick to enter. */
+function StockLinesForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const [date, setDate] = useState(today())
+  const [remarks, setRemarks] = useState('')
+  const [lines, setLines] = useState<StockLine[]>(() => [blankLine()])
+  const [bad, setBad] = useState<string | null>(null)
+  const { busy, error, run } = useRun()
+  const set = (key: number, patch: Partial<StockLine>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); setBad(null) }
+  const add = () => setLines((ls) => [...ls, blankLine(ls[ls.length - 1])])
+  const remove = (key: number) => setLines((ls) => (ls.length === 1 ? [blankLine()] : ls.filter((l) => l.key !== key)))
+
+  const used = lines.filter(lineUsed)
+  const totalQty = used.reduce((n, l) => n + (Number(l.qty) || 0), 0)
+  const totalValue = used.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.rate) || 0), 0)
+  const serialCount = new Map<string, number>()
+  for (const l of used) { const k = l.serial_number.trim().toLowerCase(); if (k) serialCount.set(k, (serialCount.get(k) ?? 0) + 1) }
+
+  function save() {
+    if (used.length === 0) { setBad('Add at least one spare.'); return }
+    for (const [n, l] of lines.entries()) {
+      if (!lineUsed(l)) continue
+      if (!l.spare_code.trim() && !l.spare_name.trim()) { setBad(`Line ${n + 1}: enter the Spare Code or Spare Name.`); return }
+      if (!(Number(l.qty) > 0)) { setBad(`Line ${n + 1}: enter a Qty of 1 or more.`); return }
+      if (l.rate && !(Number(l.rate) >= 0)) { setBad(`Line ${n + 1}: Rate must be a number.`); return }
+      if (l.serial_number.trim() && (serialCount.get(l.serial_number.trim().toLowerCase()) ?? 0) > 1) { setBad(`Serial number ${l.serial_number.trim()} is entered twice.`); return }
+    }
+    const t = (v: string) => v.trim() || null
+    void run(async () => {
+      await erp.saveStockLines({
+        lines: used.map((l) => ({
+          kind: 'stock', entry_date: date || null, remarks: t(remarks),
+          spare_code: t(l.spare_code), spare_name: t(l.spare_name), part_number: t(l.part_number), serial_number: t(l.serial_number),
+          qty: t(l.qty), rate: t(l.rate), spare_description: t(l.spare_description),
+        })),
+      })
+      onSaved()
+    }, 'This stock could not be saved')
+  }
+
+  return (
+    <Dialog wide title="New stock" subtitle="Fresh spare details" onClose={onClose}
+            footer={<>
+              {(bad || error) && <span className="error">{bad || error}</span>}
+              <span className="crm-push" />
+              <button className="btn" onClick={onClose}>Cancel</button>
+              <button className="btn btn-primary" disabled={busy} onClick={save}>
+                <IconCheck size={14} /> {busy ? 'Saving…' : 'Save stock'}
+              </button>
+            </>}>
+      <div className="spl">
+        <div className="spl-head">
+          <h3 className="itx-title"><IconBriefcase size={14} /> Spare details</h3>
+          <span className="spl-count">{used.length} {used.length === 1 ? 'line' : 'lines'} · Qty {totalQty} · ₹{totalValue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+        </div>
+        <div className="spl-wrap">
+          <table className="spl-table">
+            <colgroup>
+              <col style={{ width: 40 }} /><col style={{ width: '11%' }} /><col style={{ width: '20%' }} /><col style={{ width: '12%' }} /><col style={{ width: '13%' }} />
+              <col style={{ width: 64 }} /><col style={{ width: 96 }} /><col /><col style={{ width: 110 }} /><col style={{ width: 40 }} />
+            </colgroup>
+            <thead><tr>
+              <th className="spl-no">#</th><th>Spare Code</th><th>Spare Name</th><th>Part Number</th><th>Serial Number</th>
+              <th className="spl-num">Qty</th><th className="spl-num">Rate (₹)</th><th>Description</th><th className="spl-num">Amount (₹)</th><th />
+            </tr></thead>
+            <tbody>
+              {lines.map((l, n) => {
+                const dup = Boolean(l.serial_number.trim()) && (serialCount.get(l.serial_number.trim().toLowerCase()) ?? 0) > 1
+                const amount = (Number(l.qty) || 0) * (Number(l.rate) || 0)
+                return (
+                  <tr key={l.key}>
+                    <td className="spl-no">{n + 1}</td>
+                    <td><input value={l.spare_code} placeholder="Code" autoFocus={n === 0} onChange={(e) => set(l.key, { spare_code: e.target.value })} aria-label={`Spare code, line ${n + 1}`} /></td>
+                    <td><input value={l.spare_name} placeholder="Spare name" onChange={(e) => set(l.key, { spare_name: e.target.value })} aria-label={`Spare name, line ${n + 1}`} /></td>
+                    <td><input value={l.part_number} placeholder="Part no." onChange={(e) => set(l.key, { part_number: e.target.value })} aria-label={`Part number, line ${n + 1}`} /></td>
+                    <td><input value={l.serial_number} placeholder="No serial" className={dup ? 'is-bad' : ''} title={dup ? 'Entered twice' : undefined}
+                               onChange={(e) => set(l.key, { serial_number: e.target.value })} aria-label={`Serial number, line ${n + 1}`} /></td>
+                    <td className="spl-num"><input inputMode="decimal" value={l.qty} placeholder="1" className={lineUsed(l) && !(Number(l.qty) > 0) ? 'is-bad' : ''}
+                               onChange={(e) => set(l.key, { qty: e.target.value })} aria-label={`Qty, line ${n + 1}`} /></td>
+                    <td className="spl-num"><input inputMode="decimal" value={l.rate} placeholder="0.00" onChange={(e) => set(l.key, { rate: e.target.value })} aria-label={`Rate, line ${n + 1}`} /></td>
+                    <td><input value={l.spare_description} placeholder="Condition, notes" onChange={(e) => set(l.key, { spare_description: e.target.value })} aria-label={`Description, line ${n + 1}`} /></td>
+                    <td className="spl-num spl-amt">{amount > 0 ? amount.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—'}</td>
+                    <td className="spl-x">
+                      <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
+                              onClick={() => remove(l.key)}><IconTrash size={13} /></button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          <button type="button" className="spl-add" onClick={add}><IconPlus size={13} /> Add item</button>
+        </div>
+        <div className="spl-meta">
+          <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Remarks"><input value={remarks} placeholder="Anything worth noting" onChange={(e) => setRemarks(e.target.value)} /></Field>
         </div>
       </div>
     </Dialog>

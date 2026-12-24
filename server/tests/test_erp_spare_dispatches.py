@@ -186,3 +186,25 @@ def test_a_role_with_only_dispatch_menus_can_save_dispatch_entries(client, acme)
     no_add = _employee_with_menus(acme, {"/dispatch/detail": {**full, "add": False}})
     assert client.post(f"{API}/spare-dispatches", json=_s(), headers=no_add).status_code == 403
     ok(client.put(f"{API}/spare-dispatches/{row['id']}", json=_s(remarks="y"), headers=no_add))
+
+
+
+def test_new_stock_saves_every_line_as_its_own_entry(client, acme):
+    line = {"spare_code": "SP-9", "spare_name": "Fan", "part_number": "F-1", "rate": "350"}
+    body = {"lines": [
+        {**line, "serial_number": "SN-A", "qty": "1"},
+        {**line, "serial_number": "SN-B", "qty": "1"},
+        {**line, "qty": "3"},
+        {},  # an untouched line is skipped
+    ]}
+    saved = ok(client.post(f"{API}/spare-dispatches/stock-lines", json=body, headers=acme.headers()), 201)
+    assert [(r["serial_number"], float(r["qty"])) for r in saved] == [("SN-A", 1.0), ("SN-B", 1.0), (None, 3.0)]
+    assert all(r["kind"] == "stock" for r in saved)
+    # Same serial twice, a serial already in stock, a line with no qty: nothing is saved.
+    refused(client.post(f"{API}/spare-dispatches/stock-lines",
+                        json={"lines": [{**line, "serial_number": "X", "qty": "1"}, {**line, "serial_number": "x", "qty": "1"}]},
+                        headers=acme.headers()), 409)
+    refused(client.post(f"{API}/spare-dispatches/stock-lines",
+                        json={"lines": [{**line, "serial_number": "sn-a", "qty": "1"}]}, headers=acme.headers()), 409)
+    refused(client.post(f"{API}/spare-dispatches/stock-lines", json={"lines": [{**line}]}, headers=acme.headers()), 422)
+    assert len(ok(client.get(f"{API}/spare-dispatches?kind=stock", headers=acme.headers()))) == 3

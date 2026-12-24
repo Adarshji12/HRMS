@@ -82,6 +82,7 @@ def _run_out(run: PayRun, viewer: User, names: dict) -> RunOut:
     out.can_approve = manages and state.value == "computed" and run.employee_count > 0
     out.can_pay = manages and state.value == "approved"
     out.can_cancel = manages and state.value not in ("paid", "cancelled")
+    out.can_delete = manages
     return out
 
 
@@ -279,6 +280,17 @@ def cancel(
     except svc.PayRunError as error:
         _fail(error)
     return _run_out(run, viewer, {})
+
+
+@router.delete("/{run_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+def delete_run(
+    run_id: uuid.UUID, viewer: CurrentUser, request: Request, db: DbSession
+) -> None:
+    """Remove a run and every payslip in it. A paid run's settlements are reopened."""
+    try:
+        svc.delete_run(db, viewer, run_id, request=request)
+    except svc.PayRunError as error:
+        _fail(error)
 
 
 # --------------------------------------------------------------------------- #

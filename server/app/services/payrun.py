@@ -966,6 +966,80 @@ def mark_paid(
     return run
 
 
+def delete_run(
+    db: Session, viewer: User, run_id: uuid.UUID, *, request: Request | None = None
+) -> None:
+    """Remove a run and its payslips for good, whatever its state.
+
+    A paid run is unwound first: the loan instalments, expense claims and sales
+    incentives it settled go back to waiting, so the next run of the month picks
+    them up again. Leave drawn by the late and attendance rules is given back.
+    The audit trail keeps the record that the run existed and who removed it.
+    """
+    from app.models import IncentiveStatus, SalesIncentive
+
+    _require_manager(viewer)
+    run = get_run(db, viewer, run_id)
+    was_paid = run.status_enum is PayRunStatus.PAID
+    reopened = {"loan_instalments": 0, "expense_claims": 0, "incentives": 0}
+
+    if was_paid:
+        lines = list(
+            db.scalars(
+                select(PayslipLine)
+                .join(Payslip, Payslip.id == PayslipLine.payslip_id)
+                .where(
+                    Payslip.run_id == run.id,
+                    PayslipLine.source.in_(
+                        (LineSource.LOAN.value, LineSource.EXPENSE.value, LineSource.INCENTIVE.value)
+                    ),
+                )
+            )
+        )
+        for line in lines:
+            if line.source_id is None:
+                continue
+            if line.source == LineSource.LOAN.value:
+                instalment = db.get(LoanInstalment, line.source_id)
+                if instalment is None or instalment.status != InstalmentStatus.PAID.value:
+                    continue
+                instalment.status = InstalmentStatus.PENDING.value
+                instalment.paid_amount = None
+                instalment.paid_on = None
+                instalment.recorded_by = None
+                instalment.reference = None
+                loan = db.get(Loan, instalment.loan_id)
+                if loan is not None and loan.status == LoanStatus.CLOSED.value:
+                    loan.status = LoanStatus.ACTIVE.value
+                    loan.closed_on = None
+                reopened["loan_instalments"] += 1
+            elif line.source == LineSource.INCENTIVE.value:
+                incentive = db.get(SalesIncentive, line.source_id)
+                if incentive is not None and incentive.status == IncentiveStatus.PAID.value:
+                    incentive.status = IncentiveStatus.APPROVED.value
+                    incentive.paid_at = None
+                    reopened["incentives"] += 1
+            else:
+                claim = db.get(ExpenseClaim, line.source_id)
+                if claim is None or claim.status != ClaimStatus.REIMBURSED.value:
+                    continue
+                claim.status = ClaimStatus.APPROVED.value
+                claim.reimbursed_at = None
+                claim.reimbursed_by = None
+                claim.payment_reference = None
+                reopened["expense_claims"] += 1
+
+    late_rule.release_month(db, viewer.org_id, run.period_year, run.period_month, actor=viewer)
+    attendance_deductions.release_month(db, viewer.org_id, run.period_year, run.period_month, actor=viewer)
+
+    audit(db, org_id=viewer.org_id, actor=viewer, action="payrun.deleted",
+          request=request, target_type="pay_run", target_id=str(run.id),
+          detail={"period": run.period_label, "status": run.status,
+                  "employees": run.employee_count, "net": run.total_net, **reopened})
+    db.delete(run)
+    db.commit()
+
+
 def cancel(
     db: Session, viewer: User, run_id: uuid.UUID, *, request: Request | None = None
 ) -> PayRun:

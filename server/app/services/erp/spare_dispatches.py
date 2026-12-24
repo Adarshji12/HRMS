@@ -244,6 +244,52 @@ def save_spare_dispatch(
     return _out(row, moves=_moves(db, viewer.org_id, [row.id]), returned_keys=_returned_keys(db, viewer.org_id))
 
 
+def save_stock_lines(db: Session, viewer: User, payload: S.SpareStockBulkIn, request: Request | None = None) -> list[dict]:
+    """New stock as a table: every line becomes its own Stock entry, all saved together or none.
+
+    Lines left fully empty are skipped. A serial number may appear once across the lines and must not
+    already be in Stock, so a dispatch that looks a unit up by serial finds exactly one."""
+    require_menu_or(viewer, "can_manage_erp_masters")
+    keep = ("spare_code", "spare_name", "part_number", "serial_number", "qty", "rate", "spare_description", "remarks")
+    lines = [l for l in payload.lines if any(
+        (getattr(l, k).strip() if isinstance(getattr(l, k), str) else getattr(l, k)) for k in keep)]
+    if not lines:
+        raise ErpError("no_lines", "Add at least one spare.")
+    seen: dict[str, int] = {}
+    for n, line in enumerate(lines, start=1):
+        if not ((line.spare_name or "").strip() or (line.spare_code or "").strip()):
+            raise ErpError("spare_required", f"Line {n}: enter the Spare Code or Spare Name.")
+        if not (line.qty and line.qty > 0):
+            raise ErpError("qty_required", f"Line {n}: enter a Qty of 1 or more.")
+        serial = (line.serial_number or "").strip().lower()
+        if serial:
+            if serial in seen:
+                raise ErpError("duplicate_serial", f"Serial number {line.serial_number.strip()} is on line {seen[serial]} and line {n}.", 409)
+            seen[serial] = n
+    if seen:
+        taken = db.scalar(select(ErpSpareDispatch.serial_number).where(
+            ErpSpareDispatch.org_id == viewer.org_id, ErpSpareDispatch.kind == "stock",
+            func.lower(func.trim(ErpSpareDispatch.serial_number)).in_(list(seen))))
+        if taken:
+            raise ErpError("duplicate_serial", f"Serial number {taken} is already in stock.", 409)
+    rows = []
+    for line in lines:
+        data = line.model_dump()
+        data.update(kind="stock", stock_id=None, dc_number=None)
+        row = ErpSpareDispatch(org_id=viewer.org_id, created_by=viewer.id,
+                               **{k: (v.strip() or None) if isinstance(v, str) else v for k, v in data.items()})
+        db.add(row)
+        rows.append(row)
+    db.flush()
+    for row in rows:
+        record_audit(db, viewer, "spare_dispatch.saved", row, request=request,
+                     detail={"spare_name": row.spare_name, "serial_number": row.serial_number, "units": str(row.qty)})
+    db.commit()
+    moves = _moves(db, viewer.org_id, [r.id for r in rows])
+    keys = _returned_keys(db, viewer.org_id)
+    return [_out(r, moves=moves, returned_keys=keys) for r in rows]
+
+
 def _split_units(db: Session, row: ErpSpareDispatch) -> list[ErpSpareDispatch]:
     """A new dispatch of N whole units becomes N rows of one unit each, all under the row's D.C Number.
 

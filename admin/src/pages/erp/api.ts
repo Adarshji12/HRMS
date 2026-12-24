@@ -1243,6 +1243,7 @@ export const erp = {
   spareDispatches: (kind?: 'stock' | 'dispatch') => api.get<SpareDispatch[]>(`${B}/spare-dispatches${kind ? `?kind=${kind}` : ''}`),
   saveSpareDispatch: (body: Body, id?: string) =>
     id ? api.put<SpareDispatch>(`${B}/spare-dispatches/${id}`, body) : api.post<SpareDispatch>(`${B}/spare-dispatches`, body),
+  saveStockLines: (body: Body) => api.post<SpareDispatch[]>(`${B}/spare-dispatches/stock-lines`, body),
   nextSpareDc: (on?: string) => api.get<{ number: string }>(`${B}/spare-dispatches/next-dc${on ? `?on=${on}` : ''}`),
   dcFormat: () => api.get<DcFormat>(`${B}/dispatch-settings/dc-format`),
   saveDcFormat: (body: Body) => api.put<DcFormat>(`${B}/dispatch-settings/dc-format`, body),
