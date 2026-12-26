@@ -189,12 +189,34 @@ def enforcement_for(
     punches, and hand every existing tenant a row the additive migration
     deliberately did not create for them.
     """
-    if user is not None and user.can_punch_anywhere:
+    if user is not None and user.id in geo_exempt_ids(db, org_id, [user.id]):
         return GeofenceEnforcement.OFF.value
     row = db.get(AttendanceSettings, org_id)
     if row is not None:
         return row.geofence_for(work_mode)
     return app_settings.geofence_enforcement_default
+
+
+def geo_exempt_ids(db: Session, org_id: uuid.UUID, user_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """The people whose punches are not measured against an office.
+
+    "Punch from anywhere" people, and those HR allotted Manual (or Biometric) attendance without
+    the Site method: manual attendance is a punch from wherever the person is, so "outside the
+    office" says nothing about it. Same rule as the selfie (:func:`branch_needs_selfie`).
+    People with no method set are fenced as before.
+    """
+    if not user_ids:
+        return set()
+    from app.models import EmployeeProfile
+
+    out = set(db.scalars(select(User.id).where(User.org_id == org_id, User.id.in_(user_ids), User.can_punch_anywhere.is_(True))))
+    for uid, methods in db.execute(
+        select(EmployeeProfile.user_id, EmployeeProfile.attendance_methods).where(EmployeeProfile.user_id.in_(user_ids))
+    ):
+        chosen = [m.strip() for m in (methods or "").split(",") if m.strip()]
+        if chosen and "site" not in chosen:
+            out.add(uid)
+    return out
 
 
 def require_manual_allowed(db: Session, org_id: uuid.UUID, source: str) -> None:
@@ -915,6 +937,7 @@ def day_out(
     include_user: bool = False,
     has_pending_regularization: bool = False,
     leave_sessions: frozenset[str] | set[str] = frozenset(),
+    geo_exempt: bool = False,
 ) -> AttendanceDayOut:
     """One calendar cell: the stored row plus the punctuality verdicts.
 
@@ -982,6 +1005,7 @@ def day_out(
         worked_minutes=record.worked_minutes,
         is_geo_verified_in=record.is_geo_verified_in,
         is_geo_verified_out=record.is_geo_verified_out,
+        geo_exempt=geo_exempt,
         check_in_distance_m=record.check_in_distance_m,
         check_out_distance_m=record.check_out_distance_m,
         has_selfie=bool(record.check_in_selfie),
@@ -1068,6 +1092,7 @@ def history(
     }
 
     leave = approved_leave_sessions(db, org.id, user_ids, start, end)
+    exempt = geo_exempt_ids(db, org.id, user_ids)
 
     return [
         day_out(
@@ -1078,6 +1103,7 @@ def history(
             include_user=include_user,
             has_pending_regularization=(record.user_id, record.date) in pending,
             leave_sessions=leave.get((record.user_id, record.date), frozenset()),
+            geo_exempt=record.user_id in exempt,
         )
         for record in records
     ]

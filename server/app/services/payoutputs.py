@@ -657,10 +657,21 @@ def _designed_payslip(db, slip, lines, *, org, employee, profile, designation, p
         "deductions": [(l.name, l.amount) for l in lines if l.kind == "deduction"],
         "employer": [(l.name, l.amount) for l in lines if l.kind == "employer"],
         "gross": slip.gross, "total_deductions": slip.total_deductions, "net": slip.net, "ytd": ytd,
-        "note": (f"Paid for {slip.paid_days_label} of {slip.month_days} days. A full month would be "
-                 f"{slip.full_gross / 100:,.2f}.") if slip.is_part_month else None,
+        "note": _part_month_note(slip) if slip.is_part_month else None,
     }
     return pr.render(settings, data).encode("utf-8")
+
+
+def _part_month_note(slip) -> str:
+    """Paid days, the full month, and what loss of pay took off, in rupees."""
+    note = (f"Paid for {slip.paid_days_label} of {slip.month_days} days. A full month would be "
+            f"{slip.full_gross / 100:,.2f}.")
+    cut = max(0, (slip.full_gross or 0) - slip.gross)
+    lop_days = (slip.lop_milli_days or 0) / 1000
+    if cut and lop_days:
+        lop = round(slip.full_gross * lop_days / slip.month_days) if slip.not_employed_days else cut
+        note += f" Loss of pay (LOP): {lop_days:g} day{'' if lop_days == 1 else 's'}, {lop / 100:,.2f}."
+    return note
 
 
 def _payslip_html(slip, lines, *, org, employee, profile, designation,

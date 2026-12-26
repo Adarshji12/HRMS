@@ -872,6 +872,7 @@ tr.is-off td { opacity: 0.55; }
   border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2);
 }
 .psl-stat span { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+.psl-stat-of { font-size: 11.5px; color: var(--text-muted); margin-top: -2px; }
 .psl-stat b { font-size: 18px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .psl-stat.is-net { border-color: color-mix(in srgb, var(--success-text, #0f9d6a) 35%, transparent);
   background: color-mix(in srgb, var(--success-text, #0f9d6a) 8%, var(--surface-1)); }
@@ -1104,3 +1105,10 @@ tr.is-off td { opacity: 0.55; }
 .prl-del-warn > span { font-size: 15px; line-height: 1.3; }
 .prl-del-warn p { margin: 0; }
 .prl-go .rm-btn, .prl-go button { color: var(--text-muted); }
+
+/* Delete: the OTP asked for before a run goes. */
+.prl-del-otp { display: grid; gap: 6px; }
+.prl-del-otp label { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.prl-del-otp > .btn { justify-self: start; }
+.prl-del-otp-row { display: flex; gap: 8px; }
+.prl-del-otp-row input { flex: 0 0 160px; letter-spacing: .3em; font-size: 15px; font-weight: 600; }

@@ -50,6 +50,8 @@ export interface AttendanceDay {
   worked_minutes: number
   is_geo_verified_in: boolean
   is_geo_verified_out: boolean
+  /** Not measured against an office: Manual attendance, or "punch from anywhere". Never flagged UNVERIFIED. */
+  geo_exempt?: boolean
   check_in_distance_m: number | null
   check_out_distance_m: number | null
   shift_id: string | null
@@ -83,6 +85,8 @@ interface PunchResult {
   distance_m: number | null
   nearest_office_name: string | null
   enforcement: Enforcement
+  /** Why the location was not checked: Manual attendance, or allowed to punch from anywhere. */
+  exempt_reason?: 'manual' | 'anywhere' | null
 }
 
 export interface OfficeLocation {
@@ -367,7 +371,7 @@ export function DayFlags({ day }: { day: AttendanceDay }) {
      09:02 is not evidence for a check-in a manager reset to 08:30. Flagging it
      UNVERIFIED beside FIXED reads as a second problem when it is the same one,
      already explained. */
-  if (day.check_in_at && !day.is_geo_verified_in && day.check_in_source !== 'regularized') {
+  if (day.check_in_at && !day.is_geo_verified_in && !day.geo_exempt && day.check_in_source !== 'regularized') {
     flags.push({
       key: 'geo',
       className: 'att-flag-geo',
@@ -935,7 +939,9 @@ function PunchVerdict({ notice, timezone }: { notice: PunchNotice; timezone: str
         <b>
           {verb} at {stamp}.
         </b>{' '}
-        Location checks are switched off for this organisation, so nothing was measured.
+        {result.exempt_reason === 'manual' ? 'You are on Manual attendance, so you can punch from anywhere.'
+          : result.exempt_reason === 'anywhere' ? 'You can punch from anywhere, so your location is not checked.'
+          : 'Location checks are switched off for this organisation, so nothing was measured.'}
         {kind === 'out' && result.record.worked_minutes > 0 && (
           <div className="att-verdict-detail">
             Worked today: {hm(result.record.worked_minutes)}.

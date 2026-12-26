@@ -1416,3 +1416,18 @@ def test_a_contact_number_on_a_leave_application_must_be_ten_digits():
     for bad in ("12345", "98765432101", "abcdefghij"):
         with pytest.raises(ValidationError):
             LeaveApplyIn(**base, contact_phone=bad)
+
+
+def test_unpaid_leave_needs_no_balance(client, leave_org):
+    """Loss of Pay is the leave taken when there is no balance: it is filed with none, and payroll deducts it.
+    A paid type with nothing left is still refused."""
+    tenant = leave_org["tenant"]
+    with SessionLocal() as db:
+        _balance(db, leave_org).accrued_milli_days = 0
+        lop = _make_type(db, tenant.id, name="Loss of Pay", code="LOP", is_paid=False, accrual_type="none", accrual_rate_milli_days=0)
+        db.commit()
+        lop_id = lop.id
+    paid = _apply(client, tenant, leave_org, start=BASE_MONDAY, end=BASE_MONDAY + timedelta(days=1))
+    assert paid.status_code == 422 and paid.json()["detail"]["reason"] == "insufficient_balance"
+    unpaid = _apply(client, tenant, {**leave_org, "leave_type_id": lop_id}, start=BASE_MONDAY, end=BASE_MONDAY + timedelta(days=1))
+    assert unpaid.status_code == 201, unpaid.text

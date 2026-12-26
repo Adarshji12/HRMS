@@ -25,7 +25,7 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { money, toPaise } from '../../../lib/format'
 import { ErrorNote, Loading } from '../../../components/ui'
-import { IconBuilding, IconCalendar, IconCard, IconCheck, IconGauge, IconTrash, IconUsers } from '../../../components/Icons'
+import { IconBuilding, IconCalendar, IconCard, IconCheck, IconGauge, IconShield, IconTrash, IconUsers } from '../../../components/Icons'
 import { RowMenu } from '../../../components/RowMenu'
 import type { PtSlab, StatutoryConfig, StatutoryPreview } from '../../../lib/types'
 import '../../../styles/payroll.css'
@@ -403,6 +403,52 @@ function ConfigForm({
           {busy ? 'Saving…' : 'Save settings'}
         </button>
         {saved && <span className="ok-note">Saved</span>}
+      </div>
+
+      <DeleteOtpCard />
+    </>
+  )
+}
+
+/** Where the OTP for deleting a pay run is mailed. Until mail (SMTP) is set up, the OTP is the temporary one. */
+function DeleteOtpCard() {
+  const q = useQuery<{ email: string | null; smtp_ready: boolean }>('payrun-delete-otp', () => api.get('/payruns/delete-otp/settings'))
+  const [draft, setDraft] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+  if (!q.data) return null
+  const value = draft ?? q.data.email ?? ''
+  const dirty = draft !== null && draft.trim() !== (q.data.email ?? '')
+  async function save() {
+    setBusy(true); setError(null)
+    try {
+      await api.put('/payruns/delete-otp/settings', { email: value.trim() || null })
+      setDraft(null); setSaved(true); q.reload()
+    } catch (caught) {
+      setError((caught as Error).message)
+    }
+    setBusy(false)
+  }
+  return (
+    <>
+      <Card icon={<IconShield size={18} />} tone="amber" title="Payroll delete OTP" sub="">
+        <div className="st-three">
+          <Field label="Send OTP to">
+            <input className="st-plain" type="email" value={value} placeholder="name@company.com"
+                   onChange={(e) => { setSaved(false); setDraft(e.target.value) }} />
+          </Field>
+          <Field label="Status">
+            <input className="st-plain" value={q.data.smtp_ready ? 'Sent by email' : 'Email not set up: temporary OTP'} readOnly tabIndex={-1} />
+          </Field>
+        </div>
+        {error && <ErrorNote>{error}</ErrorNote>}
+      </Card>
+      <div className="st-save">
+        <button className="btn btn-primary" disabled={!dirty || busy} onClick={() => void save()}>
+          {busy ? 'Saving…' : 'Save OTP email'}
+        </button>
+        {saved && !dirty && <span className="ok-note">Saved</span>}
       </div>
     </>
   )

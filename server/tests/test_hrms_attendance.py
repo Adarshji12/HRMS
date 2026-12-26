@@ -33,6 +33,7 @@ from app.models import (
     PunchSource,
     Shift,
     ShiftAssignment,
+    User,
     WorkSchedule,
 )
 from app.models.attendance import MAX_WORKED_MINUTES_PER_DAY
@@ -874,6 +875,38 @@ def test_team_view_covers_the_reporting_subtree(client, tenants, weekday_schedul
     assert rows[0]["is_missing_punch"] is True
 
 
+def test_person_month_fills_gaps_from_joining_and_skips_before(client, tenants, weekday_schedule):
+    acme, globex = tenants
+    with SessionLocal() as db:
+        db.get(User, acme.employee.id).joined_on = date(2024, 3, 11)  # a Monday
+        db.commit()
+    _record(acme.id, acme.employee.id, WORKDAY, check_in_source="web",
+            check_in_at=datetime(2024, 3, 13, 4, 0, tzinfo=timezone.utc))
+
+    r = client.get("/api/v1/attendance/team/month",
+                   params={"user_id": str(acme.employee.id), "year": 2024, "month": 3},
+                   headers=acme.headers())
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["joined_on"] == "2024-03-11"
+    by_day = {d["date"]: d["status"] for d in body["days"]}
+    assert "2024-03-10" not in by_day          # before joining
+    assert by_day["2024-03-11"] == "absent"     # never stamped, so classified
+    assert by_day["2024-03-13"] == "present"    # the stored record wins
+    assert by_day["2024-03-17"] == "weekly_off"
+    assert len(by_day) == 21                    # 11th..31st
+
+    # Another tenant's employee is not reachable, and an employee cannot look.
+    other = client.get("/api/v1/attendance/team/month",
+                       params={"user_id": str(globex.employee.id), "year": 2024, "month": 3},
+                       headers=acme.headers())
+    assert other.status_code == 404
+    mine = client.get("/api/v1/attendance/team/month",
+                      params={"user_id": str(acme.employee.id), "year": 2024, "month": 3},
+                      headers=acme.headers(acme.employee_token))
+    assert mine.status_code == 403
+
+
 def test_an_employee_cannot_open_the_team_view(client, tenants):
     acme, _ = tenants
     response = client.get(
@@ -1204,3 +1237,29 @@ def test_short_leave_is_refused_while_switched_off(client, tenants):
     response = client.post("/api/v1/leave/short", json={"date": "2024-03-04", "kind": "late_arrival"},
                            headers=acme.headers(acme.employee_token))
     assert response.status_code == 422 and response.json()["detail"]["reason"] == "short_leave_off"
+
+
+def test_manual_attendance_punches_from_anywhere_unflagged(client, tenants, office):
+    """Someone HR allotted Manual attendance punches from anywhere: even with the fence required,
+    a punch far from every office is accepted, not measured, and not flagged unverified."""
+    from app.models import EmployeeProfile
+
+    acme, _ = tenants
+    _set_enforcement(acme.id, "required")
+    with SessionLocal() as db:
+        profile = db.scalar(select(EmployeeProfile).where(EmployeeProfile.user_id == acme.employee.id))
+        if profile is None:
+            profile = EmployeeProfile(org_id=acme.id, user_id=acme.employee.id)
+            db.add(profile)
+        profile.attendance_methods = "manual"
+        db.commit()
+
+    response = client.post("/api/v1/attendance/punch/in", json={"lat": 12.9800, "lng": 77.7500},
+                           headers=acme.headers(acme.employee_token))
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["enforcement"] == "off" and body["exempt_reason"] == "manual"
+    assert body["distance_m"] is None and body["record"]["geo_exempt"] is True
+    with SessionLocal() as db:
+        row = db.scalar(select(AttendanceRecord).where(AttendanceRecord.org_id == acme.id))
+        assert row.check_in_distance_m is None

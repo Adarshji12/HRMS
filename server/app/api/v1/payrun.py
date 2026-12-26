@@ -22,11 +22,13 @@ may be recomputed twice before anybody signs it.
 
 from __future__ import annotations
 
+import calendar
 import uuid
 from datetime import date
 from typing import NoReturn
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
@@ -45,6 +47,7 @@ from app.schemas.payrun import (
 )
 from app.services import payrun as svc
 from app.services import payroll as structure_svc
+from app.services import payrun_otp
 
 router = APIRouter(prefix="/payruns", tags=["payroll-runs"])
 
@@ -143,6 +146,31 @@ def read_payslip(
 # --------------------------------------------------------------------------- #
 # Runs
 # --------------------------------------------------------------------------- #
+
+
+class OtpConfigIn(BaseModel):
+    email: str | None = Field(default=None, max_length=255)
+
+
+@router.get("/delete-otp/settings")
+def get_delete_otp_settings(viewer: CurrentUser, db: DbSession) -> dict:
+    """Where the delete OTP goes, and whether mail is set up to send it."""
+    try:
+        svc._require_manager(viewer)
+    except svc.PayRunError as error:
+        _fail(error)
+    return payrun_otp.get_config(db, viewer.org_id)
+
+
+@router.put("/delete-otp/settings")
+def save_delete_otp_settings(payload: OtpConfigIn, viewer: CurrentUser, db: DbSession) -> dict:
+    try:
+        svc._require_manager(viewer)
+        return payrun_otp.save_email(db, viewer.org_id, payload.email)
+    except svc.PayRunError as error:
+        _fail(error)
+    except payrun_otp.OtpError as error:
+        _otp_fail(error)
 
 
 @router.get("", response_model=list[RunOut])
@@ -282,15 +310,42 @@ def cancel(
     return _run_out(run, viewer, {})
 
 
-@router.delete("/{run_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
-def delete_run(
-    run_id: uuid.UUID, viewer: CurrentUser, request: Request, db: DbSession
-) -> None:
-    """Remove a run and every payslip in it. A paid run's settlements are reopened."""
+def _otp_fail(error: payrun_otp.OtpError) -> NoReturn:
+    raise HTTPException(error.status_code, detail={"reason": error.code, "message": error.message})
+
+
+class DeleteIn(BaseModel):
+    otp: str = Field(default="", max_length=12)
+
+
+@router.post("/{run_id}/delete-otp")
+def request_delete_otp(run_id: uuid.UUID, viewer: CurrentUser, db: DbSession) -> dict:
+    """The OTP to delete this run: mailed to the Payroll settings address, or the temporary code until mail is set up."""
     try:
+        svc._require_manager(viewer)
+        run = svc.get_run(db, viewer, run_id)
+        label = f"{calendar.month_name[run.period_month]} {run.period_year}"
+        return payrun_otp.request(db, viewer, run.id, label)
+    except svc.PayRunError as error:
+        _fail(error)
+    except payrun_otp.OtpError as error:
+        _otp_fail(error)
+
+
+@router.post("/{run_id}/delete", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+def delete_run(
+    run_id: uuid.UUID, payload: DeleteIn, viewer: CurrentUser, request: Request, db: DbSession
+) -> None:
+    """Remove a run and every payslip in it, once the OTP is right. A paid run's settlements are reopened."""
+    try:
+        svc._require_manager(viewer)
+        run = svc.get_run(db, viewer, run_id)
+        payrun_otp.check(db, viewer, run.id, payload.otp)
         svc.delete_run(db, viewer, run_id, request=request)
     except svc.PayRunError as error:
         _fail(error)
+    except payrun_otp.OtpError as error:
+        _otp_fail(error)
 
 
 # --------------------------------------------------------------------------- #

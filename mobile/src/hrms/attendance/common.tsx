@@ -15,7 +15,7 @@ export interface AttendanceDay {
   check_in_at: string | null; check_out_at: string | null
   check_in_source: string | null; check_out_source: string | null
   worked_minutes: number
-  is_geo_verified_in: boolean; is_geo_verified_out: boolean
+  is_geo_verified_in: boolean; is_geo_verified_out: boolean; geo_exempt?: boolean
   check_in_distance_m: number | null; check_out_distance_m: number | null
   shift_id: string | null; shift_name: string | null; shift_start_time: string | null; shift_end_time: string | null
   is_late: boolean; late_minutes: number; is_early_out: boolean; early_out_minutes: number
@@ -26,7 +26,7 @@ export interface AttendanceDay {
 }
 export interface PunchResult {
   record: AttendanceDay; is_geo_verified: boolean; distance_m: number | null
-  nearest_office_name: string | null; enforcement: Enforcement
+  nearest_office_name: string | null; enforcement: Enforcement; exempt_reason?: 'manual' | 'anywhere' | null
 }
 export interface OfficeLocation { id: string; name: string; address: string | null; lat: number | null; lng: number | null; radius_m: number; is_active: boolean }
 export interface AttSettings {
@@ -187,7 +187,7 @@ export function DayFlags({ day }: { day: AttendanceDay }) {
   if (day.is_missing_punch) f.push({ k: 'x', cls: 'bad', t: 'NO OUT' })
   if (day.is_regularized) f.push({ k: 'r', cls: 'mode', t: 'FIXED' })
   if (day.has_pending_regularization) f.push({ k: 'p', cls: 'mode', t: 'PENDING' })
-  if (day.check_in_at && !day.is_geo_verified_in && day.check_in_source !== 'regularized') f.push({ k: 'g', cls: 'geo', t: 'UNVERIFIED' })
+  if (day.check_in_at && !day.is_geo_verified_in && !day.geo_exempt && day.check_in_source !== 'regularized') f.push({ k: 'g', cls: 'geo', t: 'UNVERIFIED' })
   if (!f.length) return null
   return <div className="at-flags">{f.map((x) => <span key={x.k} className={`at-flag ${x.cls}`}>{x.t}</span>)}</div>
 }

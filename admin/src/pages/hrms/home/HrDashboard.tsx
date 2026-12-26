@@ -11,7 +11,7 @@
  * so a manager does not fill the network tab with refusals.
  */
 
-import { useState, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import '../../../styles/hrdash.css'
 import { api } from '../../../lib/api'
@@ -21,6 +21,7 @@ import { money, shortDate, todayISO } from '../../../lib/format'
 import type { ApprovalCounts, EmployeeDocument, User } from '../../../lib/types'
 import { Avatar, Loading } from '../../../components/ui'
 import { Donut, type Slice } from '../../../components/charts'
+import { useTooltip } from '../../../components/Tooltip'
 import {
   IconAlert, IconCheck, IconChevronRight, IconClock, IconLifebuoy,
   IconChart, IconPlus, IconReturn, IconUsers,
@@ -149,7 +150,7 @@ export default function HrDashboard() {
   const slices: Slice[] = [
     { key: 'present', label: 'Present', value: present.length - late, color: 'var(--status-good)' },
     { key: 'late', label: 'Late', value: late, color: 'var(--status-warn)' },
-    { key: 'leave', label: 'On leave', value: onLeaveRows, color: 'var(--series-2, var(--brand))' },
+    { key: 'leave', label: 'On leave', value: onLeaveRows, color: '#7c3aed' },
     { key: 'absent', label: 'Absent', value: absent, color: 'var(--status-critical)' },
     { key: 'none', label: 'Not marked', value: notMarked, color: 'var(--neutral-mark, var(--border-strong))' },
   ]
@@ -228,18 +229,18 @@ export default function HrDashboard() {
         <Panel title="Today’s attendance" note={rows ? `${marked} of ${headcount} accounted for` : undefined}
                link={team ? { to: '/attendance/team', label: 'Team attendance' } : undefined}>
           {!rows ? <NA what="Attendance is visible to managers and administrators." /> : (
-            <div className="hrd-att">
-              <Donut slices={slices} total={present.length} caption="present" unit="people" size={176} />
-              <ul className="hrd-legend">
-                {slices.map((s) => (
-                  <li key={s.key}>
-                    <span className="hrd-swatch" style={{ background: s.color }} aria-hidden />
-                    <span className="hrd-legend-name">{s.label}</span>
-                    <span className="hrd-legend-value">{s.value}</span>
-                    <span className="hrd-legend-pct">{headcount ? Math.round((s.value / headcount) * 100) : 0}%</span>
-                  </li>
+            <div className="hrd-att2">
+              <Gauge value={present.length} total={headcount} />
+              <div className="hrd-att2-tiles">
+                {slices.map((sl) => (
+                  <div key={sl.key} className="hrd-att2-tile" style={{ '--tone': sl.color } as CSSProperties}>
+                    <span className="hrd-att2-name"><i aria-hidden />{sl.label}</span>
+                    <b>{sl.value}</b>
+                    <span className="hrd-att2-meter"><span style={{ width: `${headcount ? (sl.value / headcount) * 100 : 0}%` }} /></span>
+                    <small>{headcount ? Math.round((sl.value / headcount) * 100) : 0}% of team</small>
+                  </div>
                 ))}
-              </ul>
+              </div>
             </div>
           )}
         </Panel>
@@ -407,6 +408,10 @@ const EMPLOYMENT_LABELS: Record<string, string> = {
 }
 const STATUS_LABELS: Record<string, string> = { active: 'Active', pending_setup: 'Pre-joining', inactive: 'Inactive' }
 
+/** Identity colours for the groups, in fixed order; the rest fold into "Other". */
+const WF_SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)']
+const WF_OTHER = 'var(--neutral-mark, #9aa7b4)'
+
 /**
  * Headcount split four ways, with today's present / leave / absent beside each
  * group. People are the active roster; the attendance columns are blank for
@@ -418,6 +423,7 @@ function Workforce({ people, attendance, headcount }: {
   headcount: number
 }) {
   const [tab, setTab] = useState<WfTab>('department')
+  const tooltip = useTooltip()
   const byUser = new Map((attendance ?? []).filter((r) => r.user_id).map((r) => [r.user_id!, r.status]))
 
   const keyOf = (p: User): string => {
@@ -437,11 +443,15 @@ function Workforce({ people, attendance, headcount }: {
     else if (st === 'absent') g.absent += 1
     groups.set(keyOf(p), g)
   }
-  const list = [...groups.entries()].sort((a, b) => b[1].people - a[1].people)
-  const max = Math.max(1, ...list.map(([, g]) => g.people))
+  const list = [...groups.entries()].sort((a, b) => b[1].people - a[1].people || a[0].localeCompare(b[0]))
+  const total = list.reduce((n, [, g]) => n + g.people, 0)
+  const colorOf = (i: number) => (i < WF_SERIES.length ? WF_SERIES[i] : WF_OTHER)
+  const slices: Slice[] = list.slice(0, WF_SERIES.length).map(([name, g], i) => ({ key: name, label: name, value: g.people, color: colorOf(i) }))
+  const rest = list.slice(WF_SERIES.length).reduce((n, [, g]) => n + g.people, 0)
+  if (rest) slices.push({ key: '__other', label: 'Other', value: rest, color: WF_OTHER })
   const tabs: Array<[WfTab, string]> = [['department', 'Department'], ['branch', 'Branch'], ['type', 'Employment type'], ['status', 'Status']]
   const label = tabs.find(([k]) => k === tab)![1]
-  const cell = (n: number) => (attendance ? <span className={n ? undefined : 'hrd-muted'}>{n}</span> : <span className="hrd-muted">—</span>)
+  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0)
 
   return (
     <section className="hrd-panel">
@@ -461,23 +471,56 @@ function Workforce({ people, attendance, headcount }: {
           ))}
         </div>
         {list.length === 0 ? <p className="hrd-empty">No active employees yet.</p> : (
-          <div className="hrd-wf">
-            <div className="hrd-wf-row hrd-wf-head">
-              <span>{label}</span><span>People</span><span>Present</span><span>Leave</span><span>Absent</span>
+          <div className="hrd-wf2">
+            <div className="hrd-wf2-ring">
+              <Donut slices={slices} total={total} caption="employees" unit="people" size={150} />
             </div>
-            <div className="hrd-wf-body">
-              {list.map(([name, g]) => (
-                <div className="hrd-wf-row" key={name}>
-                  <span className="hrd-wf-name">
-                    <span title={name}>{name}</span>
-                    <span className="hrd-wf-track"><span style={{ width: `${(g.people / max) * 100}%` }} /></span>
-                  </span>
-                  <b>{g.people}</b>
-                  {cell(g.present)}
-                  {cell(g.leave)}
-                  {cell(g.absent)}
+            <div className="hrd-wf2-list" role="table" aria-label={`Employees by ${label.toLowerCase()}`}>
+              <div className="hrd-wf2-row hrd-wf2-head" role="row">
+                <span role="columnheader">{label}</span>
+                <span role="columnheader">Today</span>
+                <span role="columnheader">People</span>
+              </div>
+              <div className="hrd-wf2-body">
+                {list.map(([name, g], i) => {
+                  const unmarked = Math.max(0, g.people - g.present - g.leave - g.absent)
+                  const seg = (n: number, cls: string, what: string) => n > 0 && (
+                    <span className={cls} style={{ flexGrow: n }}
+                          onMouseMove={(e) => tooltip.show(e, { title: name, rows: [[what, `${n} of ${g.people}`]] })}
+                          onMouseLeave={tooltip.hide} />
+                  )
+                  return (
+                    <div className="hrd-wf2-row" role="row" key={name}>
+                      <span className="hrd-wf2-name" role="cell">
+                        <i style={{ background: colorOf(i) }} aria-hidden />
+                        <span title={name}>{name}</span>
+                      </span>
+                      <span role="cell" className="hrd-wf2-today">
+                        {attendance ? (
+                          <>
+                            <span className="hrd-wf2-bar" aria-label={`${g.present} present, ${g.leave} on leave, ${g.absent} absent`}>
+                              {seg(g.present, 'is-present', 'Present')}
+                              {seg(g.leave, 'is-leave', 'On leave')}
+                              {seg(g.absent, 'is-absent', 'Absent')}
+                              {seg(unmarked, 'is-none', 'Not marked')}
+                            </span>
+                            <small><b>{g.present}</b> present · <b>{g.leave}</b> leave · <b>{g.absent}</b> absent</small>
+                          </>
+                        ) : <span className="hrd-muted">—</span>}
+                      </span>
+                      <span role="cell" className="hrd-wf2-count"><b>{g.people}</b><small>{pct(g.people)}%</small></span>
+                    </div>
+                  )
+                })}
+              </div>
+              {attendance && (
+                <div className="hrd-wf2-key">
+                  <span><i className="is-present" />Present</span>
+                  <span><i className="is-leave" />On leave</span>
+                  <span><i className="is-absent" />Absent</span>
+                  <span><i className="is-none" />Not marked</span>
                 </div>
-              ))}
+              )}
             </div>
           </div>
         )}
@@ -486,12 +529,37 @@ function Workforce({ people, attendance, headcount }: {
   )
 }
 
+/** Half-ring meter: the share of the team present today. */
+function Gauge({ value, total }: { value: number; total: number }) {
+  const share = total ? Math.min(1, value / total) : 0
+  const R = 70, C = Math.PI * R
+  return (
+    <div className="hrd-gauge">
+      <svg viewBox="0 0 180 100" role="img" aria-label={`${value} of ${total} present`}>
+        <path d="M20,90 A70,70 0 0 1 160,90" className="hrd-gauge-track" />
+        {share > 0 && <path d="M20,90 A70,70 0 0 1 160,90" className="hrd-gauge-fill" strokeDasharray={`${share * C} ${C}`} />}
+      </svg>
+      <div className="hrd-gauge-text">
+        <b>{Math.round(share * 100)}%</b>
+        <span>{value} of {total} present</span>
+      </div>
+    </div>
+  )
+}
+
 /* ------------------------------------------------- joining & exit summary --- */
 
 /** The day an exit took effect: the agreed last day, else when it was closed. */
 const exitDay = (x: ExitRow) => x.last_working_day ?? (x.status === 'completed' && x.completed_at ? x.completed_at.slice(0, 10) : null)
 
+/** A column with only its top corners rounded, standing on the baseline. */
+const colPath = (x: number, y: number, w: number, h: number) => {
+  const r = Math.min(4, w / 2, h)
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`
+}
+
 function JoinExit({ today, people, exits }: { today: string; people: User[]; exits: ExitRow[] | null }) {
+  const tooltip = useTooltip()
   const monthKey = today.slice(0, 7)
   const y = Number(today.slice(0, 4))
   const m = Number(today.slice(5, 7)) - 1
@@ -515,57 +583,69 @@ function JoinExit({ today, people, exits }: { today: string; people: User[]; exi
     if (d && d >= first && d <= today) left.set(d.slice(0, 7), (left.get(d.slice(0, 7)) ?? 0) + 1)
   }
   const sum = (map: Map<string, number>) => [...map.values()].reduce((a, b) => a + b, 0)
+  const net = sum(joined) - (exits ? sum(left) : 0)
   const tiles = [
-    { label: 'Joined this month', value: joined.get(monthKey) ?? 0, tone: 'brand' },
-    { label: 'Exited this month', value: exits ? left.get(monthKey) ?? 0 : '—', tone: 'bad' },
-    { label: 'Joined (12 mo)', value: sum(joined), tone: 'good' },
-    { label: 'Left (12 mo)', value: exits ? sum(left) : '—', tone: 'warn' },
+    { label: 'Joined this month', value: joined.get(monthKey) ?? 0, tone: 'brand', icon: <IconPlus size={14} /> },
+    { label: 'Exited this month', value: exits ? left.get(monthKey) ?? 0 : '—', tone: 'bad', icon: <IconReturn size={14} /> },
+    { label: 'Joined (12 mo)', value: sum(joined), tone: 'good', icon: <IconUsers size={14} /> },
+    { label: 'Left (12 mo)', value: exits ? sum(left) : '—', tone: 'warn', icon: <IconChart size={14} /> },
   ]
 
   /* Grouped columns: joined and left side by side for each month. */
-  const W = 560, H = 170, padL = 26, padB = 22, padT = 10
+  const W = 600, H = 200, padL = 28, padR = 6, padB = 24, padT = 18
   const plotH = H - padT - padB
   const peak = Math.max(1, ...months.map((k) => Math.max(joined.get(k) ?? 0, left.get(k) ?? 0)))
-  const slot = (W - padL) / months.length
-  const bar = Math.min(14, slot / 3)
-  const yOf = (v: number) => padT + plotH - (v / peak) * plotH
-  const ticks = peak <= 4 ? Array.from({ length: peak + 1 }, (_, i) => i) : [0, Math.round(peak / 2), peak]
+  const top = peak <= 4 ? peak : Math.ceil(peak / 2) * 2
+  const slot = (W - padL - padR) / months.length
+  const bar = Math.min(16, slot / 3)
+  const yOf = (v: number) => padT + plotH - (v / top) * plotH
+  const ticks = top <= 4 ? Array.from({ length: top + 1 }, (_, i) => i) : [0, top / 2, top]
+  const base = padT + plotH
 
   return (
     <section className="hrd-panel">
       <header className="hrd-panel-head">
         <div>
           <h2 className="hrd-panel-title"><IconChart size={15} /> Joining &amp; exit summary</h2>
-          <span className="hrd-panel-note">Last 12 months</span>
+          <span className="hrd-panel-note">Last 12 months · net {net > 0 ? `+${net}` : net}</span>
         </div>
       </header>
       <div className="hrd-panel-body">
         <div className="hrd-je-tiles">
           {tiles.map((t) => (
             <div key={t.label} className={`hrd-je-tile tone-${t.tone}`}>
-              <b>{t.value}</b>
-              <span>{t.label}</span>
+              <span className="hrd-je-ico" aria-hidden>{t.icon}</span>
+              <div>
+                <b>{t.value}</b>
+                <span title={t.label}>{t.label}</span>
+              </div>
             </div>
           ))}
         </div>
         <svg className="hrd-je-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Joined and left by month">
           {ticks.map((v) => (
             <g key={v}>
-              <line x1={padL} x2={W} y1={yOf(v)} y2={yOf(v)} className="hrd-je-grid" />
-              <text x={padL - 6} y={yOf(v) + 3} textAnchor="end" className="hrd-je-axis">{v}</text>
+              <line x1={padL} x2={W - padR} y1={yOf(v)} y2={yOf(v)} className={v === 0 ? 'hrd-je-base' : 'hrd-je-grid'} />
+              <text x={padL - 8} y={yOf(v) + 3.5} textAnchor="end" className="hrd-je-axis">{v}</text>
             </g>
           ))}
           {months.map((k, i) => {
             const j = joined.get(k) ?? 0
             const l = left.get(k) ?? 0
-            const cx = padL + slot * i + slot / 2
+            const x0 = padL + slot * i
+            const cx = x0 + slot / 2
             const label = `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`
+            const now = k === monthKey
             return (
-              <g key={k}>
-                <title>{`${label}: ${j} joined, ${l} left`}</title>
-                {j > 0 && <rect x={cx - bar - 1} y={yOf(j)} width={bar} height={padT + plotH - yOf(j)} rx="2" className="hrd-je-join" />}
-                {l > 0 && <rect x={cx + 1} y={yOf(l)} width={bar} height={padT + plotH - yOf(l)} rx="2" className="hrd-je-left" />}
-                <text x={cx} y={H - 6} textAnchor="middle" className="hrd-je-axis">{MONTHS[Number(k.slice(5)) - 1]}</text>
+              <g key={k}
+                 onMouseMove={(e) => tooltip.show(e, { title: label, rows: [['Joined', String(j)], ['Left', exits ? String(l) : '—']] })}
+                 onMouseLeave={tooltip.hide}>
+                <rect x={x0} y={padT - 6} width={slot} height={plotH + 6} className={`hrd-je-hit${now ? ' is-now' : ''}`} />
+                {j > 0 && <path d={colPath(cx - bar - 1, yOf(j), bar, base - yOf(j))} className="hrd-je-join" />}
+                {l > 0 && <path d={colPath(cx + 1, yOf(l), bar, base - yOf(l))} className="hrd-je-left" />}
+                {j > 0 && <text x={cx - bar / 2 - 1} y={yOf(j) - 5} textAnchor="middle" className="hrd-je-val">{j}</text>}
+                {l > 0 && <text x={cx + bar / 2 + 1} y={yOf(l) - 5} textAnchor="middle" className="hrd-je-val">{l}</text>}
+                <text x={cx} y={H - 7} textAnchor="middle" className={`hrd-je-axis${now ? ' is-now' : ''}`}>{MONTHS[Number(k.slice(5)) - 1]}</text>
               </g>
             )
           })}

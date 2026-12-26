@@ -16,11 +16,13 @@ half the product. See :func:`punch_actor`.
 
 from __future__ import annotations
 
+import calendar
 import json
 import uuid
 from datetime import date, timedelta
 from typing import Annotated
 
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 
@@ -210,17 +212,20 @@ def _client_ip(request: Request) -> str | None:
 
 def _punch_result(db, actor: PunchActor, outcome: svc.PunchOutcome) -> PunchResultOut:
     shift = svc.shift_on(db, actor.org.id, actor.user.id, outcome.record.date)
+    exempt = actor.user.id in svc.geo_exempt_ids(db, actor.org.id, [actor.user.id])
     return PunchResultOut(
         record=svc.day_out(
             outcome.record, actor.org, shift,
             leave_sessions=svc.approved_leave_sessions(
                 db, actor.org.id, [actor.user.id], outcome.record.date, outcome.record.date,
             ).get((actor.user.id, outcome.record.date), frozenset()),
+            geo_exempt=exempt,
         ),
         is_geo_verified=outcome.verdict.is_verified,
         distance_m=outcome.verdict.distance_m,
         nearest_office_name=outcome.verdict.office_name,
         enforcement=outcome.enforcement,
+        exempt_reason=("anywhere" if actor.user.can_punch_anywhere else "manual") if exempt else None,
     )
 
 
@@ -412,6 +417,7 @@ def team_attendance(
     start: date | None = None,
     end: date | None = None,
     user_id: uuid.UUID | None = None,
+    everyone: bool = False,
 ) -> list[AttendanceDayOut]:
     """The daily muster for the viewer's reporting subtree.
 
@@ -433,7 +439,94 @@ def team_attendance(
         # for somebody outside the subtree returns nothing rather than their day.
         allowed = [uid for uid in allowed if uid == user_id]
 
-    return svc.history(db, org, allowed, *window, include_user=True)
+    rows = svc.history(db, org, allowed, *window, include_user=True)
+    if everyone and window[0] == window[1] and user_id is None:
+        # The one-day muster lists the whole team: anyone with no record that day
+        # still gets a row, marked absent, so nobody drops off the list.
+        day = window[0]
+        have = {r.user_id for r in rows}
+        people = db.execute(
+            select(User.id, User.full_name).where(
+                User.org_id == viewer.org_id,
+                User.id.in_(allowed),
+                User.is_active.is_(True),
+                User.status == "active",
+            )
+        ).all()
+        missing = [p for p in people if p[0] not in have]
+        if missing:
+            resolver = svc.ShiftResolver(db, org.id, [p[0] for p in missing])
+            for uid, name in missing:
+                shift = resolver.shift_for(uid, day)
+                rows.append(AttendanceDayOut(
+                    date=day, status="absent", user_id=uid, user_name=name,
+                    shift_id=shift.id if shift else None,
+                    shift_name=shift.name if shift else None,
+                    shift_start_time=shift.start_time if shift else None,
+                    shift_end_time=shift.end_time if shift else None,
+                ))
+    return rows
+
+
+class PersonMonthOut(BaseModel):
+    user_id: uuid.UUID
+    user_name: str | None = None
+    employee_code: str | None = None
+    joined_on: date | None = None
+    today: date
+    days: list[AttendanceDayOut]
+
+
+@router.get("/team/month", response_model=PersonMonthOut)
+def person_month(
+    viewer: TeamViewer,
+    db: DbSession,
+    user_id: uuid.UUID,
+    year: int = Query(ge=2000, le=2100),
+    month: int = Query(ge=1, le=12),
+) -> PersonMonthOut:
+    """One person's month for the grid: every past day has a status.
+
+    Days the nightly job never stamped (it starts from the day it was set up)
+    are classified here, read-only, with the same rules, so the grid shows
+    an absence instead of a gap. Nothing before joining, nothing after today.
+    """
+    org = db.get(Organization, viewer.org_id)
+    allowed = visible_user_ids(db, viewer)
+    if allowed is not None and user_id not in allowed:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Employee not found")
+    user = db.get(User, user_id)
+    if user is None or user.org_id != viewer.org_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Employee not found")
+
+    first = date(year, month, 1)
+    last = date(year, month, calendar.monthrange(year, month)[1])
+    today = svc.local_day(org)
+    rows = svc.history(db, org, [user_id], first, last, include_user=True)
+    have = {r.date for r in rows}
+
+    day = max(first, user.joined_on) if user.joined_on else first
+    stop = min(last, today - timedelta(days=1))
+    while day <= stop:
+        if day not in have:
+            ctx = svc.DayContext(db, org, day, [user_id])
+            if ctx.users:
+                shift = ctx.shifts.shift_for(user_id, day)
+                rows.append(AttendanceDayOut(
+                    date=day, status=svc.classify(ctx, ctx.users[0], None),
+                    user_id=user_id, user_name=user.full_name,
+                    shift_id=shift.id if shift else None,
+                    shift_name=shift.name if shift else None,
+                    shift_start_time=shift.start_time if shift else None,
+                    shift_end_time=shift.end_time if shift else None,
+                ))
+        day += timedelta(days=1)
+    rows.sort(key=lambda r: r.date)
+    return PersonMonthOut(
+        user_id=user_id, user_name=user.full_name,
+        employee_code=user.employee_code,
+        joined_on=user.joined_on, today=today, days=rows,
+    )
 
 
 @router.get("/late-summary", response_model=LateSummaryOut)

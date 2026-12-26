@@ -202,7 +202,7 @@ function Verdict({ n, tz }: { n: Notice; tz: string | undefined }) {
   const stamp = clockTime(kind === 'in' ? result.record.check_in_at : result.record.check_out_at, tz)
   const verb = kind === 'in' ? 'Punched in' : 'Punched out'
   const worked = kind === 'out' && result.record.worked_minutes > 0 ? ` Worked today: ${hm(result.record.worked_minutes)}.` : ''
-  if (result.enforcement === 'off') return <div className="at-verdict"><b>{verb} at {stamp}.</b> Location checks are switched off for this organisation, so nothing was measured.{worked}</div>
+  if (result.enforcement === 'off') return <div className="at-verdict"><b>{verb} at {stamp}.</b>{result.exempt_reason ? '' : ' Location checks are switched off for this organisation, so nothing was measured.'}{worked}</div>
   if (result.is_geo_verified) return <div className="at-verdict ok"><b>{verb} at {stamp}{result.nearest_office_name ? ` — verified at ${result.nearest_office_name}` : ' — verified'}.</b>{worked}</div>
   return (
     <div className="at-verdict flag"><b>{verb} at {stamp}. Recorded, but not verified against an office.</b>{' '}

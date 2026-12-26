@@ -7,7 +7,6 @@ import { canViewTeam, useAuth } from '../../../lib/auth'
 import { clockTime } from '../../../lib/format'
 import { Empty, EmptyState, ErrorNote, Identity, Loading, StatTile } from '../../../components/ui'
 import {
-  addDays,
   DayDetail,
   DayFlags,
   hm,
@@ -28,9 +27,6 @@ import {
   RegularizationQueue,
   type RegRequest,
 } from './regularization'
-
-/** How far back the per-person drill-down reaches. */
-const DETAIL_DAYS = 30
 
 type Panel = 'muster' | 'late' | 'corrections'
 
@@ -57,7 +53,7 @@ const MUSTER_COLUMNS: MusterColumn[] = [
             className="link-btn"
             onClick={() => ctx.onOpen(row.user_id!, row.user_name ?? 'Employee')}
           >
-            Last {DETAIL_DAYS} days
+            Monthly
           </button>
         ) : null
       }
@@ -303,7 +299,7 @@ function Muster({
 }) {
   const columns = useColumns('attendance-muster', MUSTER_COLUMNS)
   const { data, error, loading, refetching } = useQuery<AttendanceDay[]>(`att-team:${day}`, () =>
-    api.get<AttendanceDay[]>(`/attendance/team?start=${day}&end=${day}`),
+    api.get<AttendanceDay[]>(`/attendance/team?start=${day}&end=${day}&everyone=true`),
   )
 
   const counts = useMemo(() => {
@@ -425,15 +421,13 @@ function PersonHistory({
   onBack: () => void
 }) {
   const { user } = useAuth()
-  const start = addDays(end, -(DETAIL_DAYS - 1))
+  const [ym, setYm] = useState(() => ({ y: Number(end.slice(0, 4)), m: Number(end.slice(5, 7)) }))
   const [open, setOpen] = useState<string | null>(null)
-  const { data, error, loading, refetching, reload } = useQuery<AttendanceDay[]>(
-    `att-team-person:${userId}:${end}`,
-    () =>
-      api.get<AttendanceDay[]>(
-        `/attendance/team?user_id=${userId}&start=${start}&end=${end}`,
-      ),
+  const { data: month, error, loading, refetching, reload } = useQuery<PersonMonth>(
+    `att-team-month:${userId}:${ym.y}-${ym.m}`,
+    () => api.get<PersonMonth>(`/attendance/team/month?user_id=${userId}&year=${ym.y}&month=${ym.m}`),
   )
+  const data = month?.days
 
   /* Same endpoint as the employee's own history, with the subject named. The
      hierarchy service scopes it exactly as it scopes the review queue: an
@@ -444,6 +438,18 @@ function PersonHistory({
   )
 
   const openDay = open ? (data ?? []).find((row) => row.date === open) ?? null : null
+  const step = (by: number) => {
+    setOpen(null)
+    setYm(({ y, m }) => {
+      const t = y * 12 + (m - 1) + by
+      return { y: Math.floor(t / 12), m: (t % 12) + 1 }
+    })
+  }
+  const years = useMemo(() => {
+    const now = Number(end.slice(0, 4))
+    const from = Math.min(Number((month?.joined_on ?? end).slice(0, 4)), ym.y, now - 1)
+    return Array.from({ length: now + 1 - from + 1 }, (_, i) => from + i)
+  }, [end, month?.joined_on, ym.y])
 
   const totals = useMemo(() => {
     let worked = 0
@@ -472,83 +478,44 @@ function PersonHistory({
         <span className="tap-avatar" aria-hidden>{name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
         <div className="tap-who">
           <h2>{name}</h2>
-          <span>{shortDay(start)} – {shortDay(end)}</span>
+          <span>{month?.employee_code ?? ''}{month?.joined_on ? `${month.employee_code ? ' · ' : ''}Joined ${shortDay(month.joined_on)}` : ''}</span>
         </div>
+        {month && data && (
+          <div className="tap-kpis">
+            <div className="tap-kpi"><span>Present</span><b style={{ color: 'var(--status-good)' }}>{totals.present}</b></div>
+            <div className="tap-kpi"><span>Worked</span><b>{hm(totals.worked)}</b></div>
+            <div className="tap-kpi">
+              <span>Late</span>
+              <b style={totals.late ? { color: 'var(--status-warn)' } : undefined}>{totals.late}</b>
+              {totals.late > 0 && <small>{hm(totals.lateMinutes)}</small>}
+            </div>
+            <div className="tap-kpi">
+              <span>Missing check-out</span>
+              <b style={totals.missing ? { color: 'var(--status-critical)' } : undefined}>{totals.missing}</b>
+            </div>
+          </div>
+        )}
       </div>
 
       {error && <ErrorNote>{error}</ErrorNote>}
-      {loading && !data && <Loading />}
+      {loading && !month && <Loading />}
 
-      {data && (
+      {month && data && (
         <div className={refetching ? 'refetching' : undefined}>
-          <div className="grid grid-tiles ms-tiles tap-tiles">
-            <StatTile label="Present" value={String(totals.present)} accent="var(--status-good)" />
-            <StatTile label="Worked" value={hm(totals.worked)} />
-            <StatTile
-              label="Late"
-              value={String(totals.late)}
-              meta={totals.late ? `${hm(totals.lateMinutes)} in total` : 'never late'}
-              accent={totals.late ? 'var(--status-warn)' : undefined}
-            />
-            <StatTile
-              label="Missing check-out"
-              value={String(totals.missing)}
-              accent={totals.missing ? 'var(--status-critical)' : undefined}
-            />
-          </div>
-
           <section className="card">
-            <div className="card-head">
-              <h2 className="card-title">Last {DETAIL_DAYS} days</h2>
+            <div className="amg-bar">
+              <h3 className="tap-sec-title">Monthly attendance</h3>
+              <button className="btn btn-sm amg-step" onClick={() => step(-1)} aria-label="Previous month">‹</button>
+              <select value={ym.m} onChange={(e) => { setOpen(null); setYm({ ...ym, m: Number(e.target.value) }) }} aria-label="Month">
+                {MONTHS.map((label, i) => <option key={label} value={i + 1}>{label}</option>)}
+              </select>
+              <select value={ym.y} onChange={(e) => { setOpen(null); setYm({ ...ym, y: Number(e.target.value) }) }} aria-label="Year">
+                {years.map((y) => <option key={y} value={y}>{y}</option>)}
+              </select>
+              <button className="btn btn-sm amg-step" onClick={() => step(1)} aria-label="Next month">›</button>
             </div>
-            {data.length === 0 ? (
-              <EmptyState
-                title="No records in this window"
-                body="Either this person has not punched in the last thirty days, or they have moved out of your reporting line."
-              />
-            ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Shift</th>
-                      <th>In</th>
-                      <th>Out</th>
-                      <th className="num">Worked</th>
-                      <th>Status</th>
-                      <th>Flags</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...data].reverse().map((row) => (
-                      <tr key={row.date}>
-                        <td>
-                          <button
-                            className="link-btn"
-                            onClick={() => setOpen(open === row.date ? null : row.date)}
-                          >
-                            {longDate(row.date)}
-                          </button>
-                        </td>
-                        <td className="muted-sm">{row.shift_name ?? 'Unassigned'}</td>
-                        <td>{clockTime(row.check_in_at, timezone)}</td>
-                        <td>{clockTime(row.check_out_at, timezone)}</td>
-                        <td className="num">
-                          <b>{hm(row.worked_minutes)}</b>
-                        </td>
-                        <td>
-                          <StatusPill status={row.status} />
-                        </td>
-                        <td>
-                          <DayFlags day={row} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+
+            <MonthGrid month={month} year={ym.y} mon={ym.m} name={name} open={open} onPick={(d) => setOpen(open === d ? null : d)} />
 
             {open && (
               <>
@@ -578,9 +545,177 @@ function PersonHistory({
               </>
             )}
           </section>
+
+          {data.length > 0 && (
+            <section className="card tap-log">
+              <div className="tap-log-head">
+                <h3 className="tap-sec-title">Daily log</h3>
+                <span className="ms-chip">{data.length} days</span>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Shift</th>
+                      <th>In</th>
+                      <th>Out</th>
+                      <th className="num">Worked</th>
+                      <th>Status</th>
+                      <th>Flags</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...data].reverse().map((row) => (
+                      <tr key={row.date}>
+                        <td>
+                          <button className="link-btn" onClick={() => setOpen(open === row.date ? null : row.date)}>
+                            {longDate(row.date)}
+                          </button>
+                        </td>
+                        <td className="muted-sm">{row.shift_name ?? 'Unassigned'}</td>
+                        <td>{clockTime(row.check_in_at, timezone)}</td>
+                        <td>{clockTime(row.check_out_at, timezone)}</td>
+                        <td className="num"><b>{hm(row.worked_minutes)}</b></td>
+                        <td><StatusPill status={row.status} /></td>
+                        <td><DayFlags day={row} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
         </div>
       )}
     </div>
+  )
+}
+
+interface PersonMonth {
+  user_id: string
+  user_name: string | null
+  employee_code: string | null
+  joined_on: string | null
+  today: string
+  days: AttendanceDay[]
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const WEEKDAY = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+
+/** The letter and colour of one day box. Work from home is a present day with that work mode. */
+function cellOf(row: AttendanceDay): { cls: string; letter: string } {
+  if (row.status === 'present') return row.work_mode === 'work_from_home' ? { cls: 'wfh', letter: 'W' } : { cls: 'p', letter: 'P' }
+  if (row.status === 'absent') return { cls: 'a', letter: 'A' }
+  if (row.status === 'half_day') return { cls: 'hd', letter: 'HD' }
+  if (row.status === 'on_leave') return { cls: 'l', letter: 'L' }
+  if (row.status === 'holiday') return { cls: 'h', letter: 'H' }
+  return { cls: 'wo', letter: '' }
+}
+
+function MonthGrid({ month, year, mon, name, open, onPick }: {
+  month: PersonMonth
+  year: number
+  mon: number
+  name: string
+  open: string | null
+  onPick: (day: string) => void
+}) {
+  const count = new Date(year, mon, 0).getDate()
+  const byDate = new Map(month.days.map((d) => [d.date, d]))
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const t = { p: 0, a: 0, hd: 0, l: 0, payable: 0 }
+  for (const d of month.days) {
+    if (d.status === 'present') { t.p += 1; t.payable += 1 }
+    else if (d.status === 'absent') t.a += 1
+    else if (d.status === 'half_day') { t.hd += 1; t.payable += 0.5 }
+    else if (d.status === 'on_leave') { t.l += 1; t.payable += 1 }
+    else t.payable += 1
+  }
+  const worked = month.days.reduce((s, d) => s + d.worked_minutes, 0)
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+
+  return (
+    <>
+      <div className="table-wrap amg-wrap">
+        <table className="amg">
+          <thead>
+            <tr>
+              <th className="amg-emp">Employee</th>
+              {Array.from({ length: count }, (_, i) => {
+                const wd = new Date(year, mon - 1, i + 1).getDay()
+                return (
+                  <th key={i} className={wd === 0 || wd === 6 ? 'amg-we' : undefined}>
+                    {i + 1}<small>{WEEKDAY[wd]}</small>
+                  </th>
+                )
+              })}
+              <th className="amg-n">P</th>
+              <th className="amg-n">A</th>
+              <th className="amg-n">HD</th>
+              <th className="amg-n">L</th>
+              <th className="amg-pay">Payable</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td className="amg-emp">
+                <span className="amg-who">
+                  <span className="amg-av">{initials}</span>
+                  <span>
+                    <b>{name}</b>
+                    {month.employee_code && <small>{month.employee_code}</small>}
+                  </span>
+                </span>
+              </td>
+              {Array.from({ length: count }, (_, i) => {
+                const iso = `${year}-${pad(mon)}-${pad(i + 1)}`
+                const wd = new Date(year, mon - 1, i + 1).getDay()
+                const row = byDate.get(iso)
+                const we = wd === 0 || wd === 6 ? ' amg-we' : ''
+                if (!row) {
+                  const before = month.joined_on != null && iso < month.joined_on
+                  return (
+                    <td key={iso} className={we.trim() || undefined}>
+                      <span className={`amg-box ${before ? 'is-none' : 'is-future'}`} title={before ? 'Not employed' : undefined} />
+                    </td>
+                  )
+                }
+                const c = cellOf(row)
+                return (
+                  <td key={iso} className={we.trim() || undefined}>
+                    <button
+                      type="button"
+                      className={`amg-box is-${c.cls}${open === iso ? ' is-open' : ''}${row.is_late ? ' is-late' : ''}`}
+                      title={`${longDate(iso)} · ${STATUS[row.status]?.label ?? row.status}`}
+                      onClick={() => onPick(iso)}
+                    >
+                      {c.letter}
+                    </button>
+                  </td>
+                )
+              })}
+              <td className="amg-n" style={{ color: 'var(--status-good)' }}>{t.p}</td>
+              <td className="amg-n" style={{ color: 'var(--status-critical)' }}>{t.a}</td>
+              <td className="amg-n">{t.hd}</td>
+              <td className="amg-n">{t.l}</td>
+              <td className="amg-pay"><b>{t.payable}</b><small>{worked ? hm(worked) : '—'}</small></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="amg-legend">
+        <span><i className="is-p" />Present</span>
+        <span><i className="is-hd" />Half Day</span>
+        <span><i className="is-wfh" />Work From Home</span>
+        <span><i className="is-l" />On Leave</span>
+        <span><i className="is-a" />Absent</span>
+        <span><i className="is-wo" />Week Off</span>
+        <span><i className="is-h" />Holiday</span>
+        <span><i className="is-none" />Not employed</span>
+      </div>
+    </>
   )
 }
 

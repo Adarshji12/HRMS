@@ -44,6 +44,10 @@ class HrSettings(UUIDMixin, TimestampMixin, Base):
     #: How far ahead upcoming birthdays are listed on the HR dashboard. 0 lists none.
     birthday_lookahead_days: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
 
+    # --- payroll -------------------------------------------------------------
+    #: Where the OTP for deleting a pay run is mailed.
+    payrun_delete_otp_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
 
 class EmployeeCategory(UUIDMixin, TimestampMixin, Base):
     """A kind of employee with its own ID series: Project ``PRJ-0001``,

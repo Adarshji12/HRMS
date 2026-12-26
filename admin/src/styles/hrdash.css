@@ -417,3 +417,78 @@ a.hrd-person-name:hover { color: var(--brand-ink, var(--brand)); text-decoration
 .hrd-row-auto { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
 .hrd-row-auto3 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 @media (max-width: 760px) { .hrd-row-auto, .hrd-row-auto3 { grid-template-columns: minmax(0, 1fr); } }
+
+/* Workforce breakdown: a ring for the split, a status bar per group for today. */
+.hrd-wf2 { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: start; margin-top: 14px; }
+.hrd-wf2-ring { padding-top: 6px; }
+.hrd-wf2-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 1.1fr) 62px;
+  align-items: center; gap: 14px; padding: 9px 0;
+  border-bottom: 1px solid var(--gridline, var(--border)); font-size: 13.5px; font-variant-numeric: tabular-nums;
+}
+.hrd-wf2-head { padding: 4px 0 6px; font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
+.hrd-wf2-head > :last-child { text-align: right; }
+.hrd-wf2-body { max-height: 232px; overflow-y: auto; }
+.hrd-wf2-body .hrd-wf2-row:last-child { border-bottom: 0; }
+.hrd-wf2-name { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.hrd-wf2-name i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.hrd-wf2-name span { color: var(--text-primary); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hrd-wf2-today { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hrd-wf2-bar { display: flex; gap: 2px; height: 8px; border-radius: 99px; overflow: hidden; background: var(--surface-2); }
+.hrd-wf2-bar > span { flex-basis: 0; min-width: 4px; height: 100%; }
+.hrd-wf2-today small { font-size: 11px; color: var(--text-muted); letter-spacing: .01em; }
+.hrd-wf2-today small b { font-weight: 650; color: var(--text-secondary); }
+.hrd-wf2-count { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+.hrd-wf2-count b { font-size: 15px; color: var(--text-primary); }
+.hrd-wf2-count small { font-size: 11px; color: var(--text-muted); }
+.hrd-wf2 .is-present { background: var(--status-good); }
+.hrd-wf2 .is-leave { background: #7c3aed; }
+.hrd-wf2 .is-absent { background: var(--status-critical); }
+.hrd-wf2 .is-none { background: color-mix(in srgb, var(--text-muted) 22%, var(--surface-2)); }
+.hrd-wf2-key { display: flex; flex-wrap: wrap; gap: 14px; padding-top: 10px; margin-top: 2px; border-top: 1px solid var(--gridline, var(--border)); font-size: 11.5px; color: var(--text-secondary); }
+.hrd-wf2-key span { display: inline-flex; align-items: center; gap: 6px; }
+.hrd-wf2-key i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+
+/* Joining & exit: icon tiles and a column chart with direct labels. */
+.hrd-je-tile { flex-direction: column; align-items: flex-start; gap: 8px; padding: 11px 12px; }
+.hrd-je-tile > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; width: 100%; }
+.hrd-je-tile b { color: var(--text-primary); font-size: 21px; }
+.hrd-je-ico { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; flex: none;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, transparent); }
+.hrd-je-tile { border-left: 3px solid var(--tone); }
+.hrd-je-base { stroke: var(--border-strong, var(--border)); }
+.hrd-je-val { font-size: 11px; font-weight: 700; fill: var(--text-primary); }
+.hrd-je-axis.is-now { fill: var(--text-primary); font-weight: 700; }
+.hrd-je-hit { fill: transparent; }
+.hrd-je-hit.is-now { fill: color-mix(in srgb, var(--brand) 6%, transparent); }
+g:hover > .hrd-je-hit { fill: color-mix(in srgb, var(--brand) 9%, transparent); }
+
+@media (max-width: 720px) {
+  .hrd-wf2 { grid-template-columns: 1fr; justify-items: center; }
+  .hrd-wf2-list { width: 100%; }
+}
+.hrd-je-tile span[title] { white-space: normal; line-height: 1.25; }
+
+/* Today's attendance: a half-ring for the rate, a tile per status. */
+.hrd-att2 { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: center; }
+.hrd-gauge { position: relative; width: 200px; }
+.hrd-gauge svg { width: 100%; display: block; }
+.hrd-gauge-track, .hrd-gauge-fill { fill: none; stroke-width: 16; stroke-linecap: round; }
+.hrd-gauge-track { stroke: var(--surface-2); }
+.hrd-gauge-fill { stroke: var(--status-good); }
+.hrd-gauge-text { position: absolute; left: 0; right: 0; bottom: 2px; display: flex; flex-direction: column; align-items: center; }
+.hrd-gauge-text b { font-size: 28px; line-height: 1; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.hrd-gauge-text span { margin-top: 4px; font-size: 12px; color: var(--text-muted); }
+.hrd-att2-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; }
+.hrd-att2-tile {
+  display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; min-width: 0;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1);
+  border-top: 3px solid var(--tone);
+}
+.hrd-att2-name { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+.hrd-att2-name i { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
+.hrd-att2-tile b { font-size: 22px; line-height: 1; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.hrd-att2-meter { display: block; height: 4px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.hrd-att2-meter span { display: block; height: 100%; border-radius: 99px; background: var(--tone); }
+.hrd-att2-tile small { font-size: 11px; color: var(--text-muted); }
+@media (max-width: 720px) { .hrd-att2 { grid-template-columns: 1fr; justify-items: center; } .hrd-att2-tiles { width: 100%; } }

@@ -272,13 +272,28 @@ function deleteWarning(r: PayRun): string {
   return `${base} Run the month again to rebuild it from attendance.`
 }
 
+/** Deleting a run needs an OTP: mailed to the address under Payroll settings, or the temporary code until mail is set up. */
 function DeleteRunDialog({ run, onClose, onDeleted }: { run: PayRun; onClose: () => void; onDeleted: () => void }) {
   const [busy, setBusy] = useState(false)
   const [fail, setFail] = useState<string | null>(null)
+  const [sent, setSent] = useState<{ mode: 'email' | 'fixed'; sent_to: string | null } | null>(null)
+  const [sending, setSending] = useState(false)
+  const [otp, setOtp] = useState('')
+  async function sendOtp() {
+    setSending(true); setFail(null)
+    try {
+      setSent(await api.post<{ mode: 'email' | 'fixed'; sent_to: string | null }>(`/payruns/${run.id}/delete-otp`, {}))
+      setOtp('')
+    } catch (caught) {
+      setFail((caught as Error).message)
+    }
+    setSending(false)
+  }
   async function remove() {
+    if (!otp.trim()) { setFail('Enter the OTP.'); return }
     setBusy(true); setFail(null)
     try {
-      await api.del(`/payruns/${run.id}`)
+      await api.post(`/payruns/${run.id}/delete`, { otp: otp.trim() })
       onDeleted()
     } catch (caught) {
       setFail((caught as Error).message)
@@ -289,7 +304,7 @@ function DeleteRunDialog({ run, onClose, onDeleted }: { run: PayRun; onClose: ()
     <Dialog title="Delete this payroll run?" narrow onClose={() => { if (!busy) onClose() }}
             footer={<>
               <button className="btn" disabled={busy} onClick={onClose}>Cancel</button>
-              <button className="btn btn-danger" disabled={busy} onClick={() => void remove()}>
+              <button className="btn btn-danger" disabled={busy || !sent || !otp.trim()} onClick={() => void remove()}>
                 <IconTrash size={15} /> {busy ? 'Deleting…' : 'Delete permanently'}
               </button>
             </>}>
@@ -303,6 +318,29 @@ function DeleteRunDialog({ run, onClose, onDeleted }: { run: PayRun; onClose: ()
         <div className="prl-del-warn" role="alert">
           <span aria-hidden>⚠</span>
           <p>{deleteWarning(run)}</p>
+        </div>
+        <div className="prl-del-otp">
+          <label htmlFor="prl-del-otp">OTP</label>
+          {sent ? (
+            <div className="prl-del-otp-row">
+              <input id="prl-del-otp" value={otp} inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus
+                     placeholder={sent.mode === 'email' ? '6-digit OTP' : 'OTP'} disabled={busy}
+                     onChange={(e) => { setOtp(e.target.value.replace(/\D/g, '')); setFail(null) }}
+                     onKeyDown={(e) => { if (e.key === 'Enter') void remove() }} />
+              <button type="button" className="btn" disabled={sending || busy} onClick={() => void sendOtp()}>
+                {sending ? 'Sending…' : 'Resend'}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="btn" disabled={sending} onClick={() => void sendOtp()}>
+              {sending ? 'Sending…' : 'Send OTP'}
+            </button>
+          )}
+          {sent && (
+            <span className="muted-sm">
+              {sent.mode === 'email' ? `Sent to ${sent.sent_to}. Valid for 10 minutes.` : 'Email is not set up yet. Enter the temporary OTP.'}
+            </span>
+          )}
         </div>
         {fail && <ErrorNote>{fail}</ErrorNote>}
       </div>
@@ -1166,6 +1204,13 @@ export function PayslipCard({ slip }: { slip: Payslip }) {
   const employer = slip.lines.filter((line) => line.kind === 'employer')
 
   const days = paidDays(slip) !== String(slip.month_days) ? `${paidDays(slip)} of ${slip.month_days} days paid` : `${slip.month_days} days paid`
+  /* Loss of pay is already taken off the earnings above, so it is shown on its
+     own and is not added to the deductions total. */
+  const cut = Math.max(0, (slip.full_gross ?? slip.gross) - slip.gross)
+  const lopDays = slip.lop_milli_days / 1000
+  const notEmployed = slip.not_employed_days ?? 0
+  const lopAmount = !cut ? 0 : notEmployed ? Math.round((slip.full_gross * lopDays) / slip.month_days) : cut
+  const joinAmount = cut - lopAmount
   const lines = (rows: typeof earnings, tone: 'earn' | 'deduct' | 'employer') => rows.map((line) => (
     <div key={line.id} className="psl-line">
       <div className="psl-line-name">
@@ -1188,7 +1233,7 @@ export function PayslipCard({ slip }: { slip: Payslip }) {
       </div>
 
       <div className="psl-stats">
-        <div className="psl-stat"><span>Gross earnings</span><b>{money(slip.gross)}</b></div>
+        <div className="psl-stat"><span>Gross earnings</span><b>{money(slip.gross)}</b>{cut > 0 && <small className="psl-stat-of">of {money(slip.full_gross)}</small>}</div>
         <div className="psl-stat"><span>Deductions</span><b className={slip.total_deductions ? 'is-deduct' : undefined}>{slip.total_deductions ? `−${money(slip.total_deductions)}` : money(0)}</b></div>
         <div className="psl-stat is-net"><span>Net pay</span><b>{money(slip.net)}</b></div>
         {slip.employer_contributions > 0 && (
@@ -1204,6 +1249,29 @@ export function PayslipCard({ slip }: { slip: Payslip }) {
         <section className="psl-panel">
           <header className="psl-panel-head"><span>Deductions</span><b className={slip.total_deductions ? 'is-deduct' : undefined}>{money(slip.total_deductions)}</b></header>
           {deductions.length ? lines(deductions, 'deduct') : <p className="psl-empty">Nothing deducted this month.</p>}
+          {cut > 0 && (
+            <>
+              <header className="psl-panel-head is-sub"><span>Loss of pay</span><b className="is-deduct">{money(cut)}</b></header>
+              {lopAmount > 0 && (
+                <div className="psl-line">
+                  <div className="psl-line-name">
+                    <span>Loss of pay (LOP)</span>
+                    <span className="psl-line-code">LOP · {lopDays % 1 ? lopDays.toFixed(1) : lopDays} day{lopDays === 1 ? '' : 's'} unpaid</span>
+                  </div>
+                  <span className="psl-line-amt is-deduct">−{money(lopAmount)}</span>
+                </div>
+              )}
+              {joinAmount > 0 && (
+                <div className="psl-line">
+                  <div className="psl-line-name">
+                    <span>Before joining</span>
+                    <span className="psl-line-code">{notEmployed} day{notEmployed === 1 ? '' : 's'} not employed</span>
+                  </div>
+                  <span className="psl-line-amt is-deduct">−{money(joinAmount)}</span>
+                </div>
+              )}
+            </>
+          )}
           {employer.length > 0 && (
             <>
               <header className="psl-panel-head is-sub"><span>Paid by the company</span><b>{money(slip.employer_contributions)}</b></header>

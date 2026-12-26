@@ -1155,7 +1155,9 @@ def apply_for_leave(
     view = balance_view(
         db, user=employee, leave_type=leave_type, on=start_date, resolved=resolved
     )
-    if duration > view.available_milli_days:
+    # Unpaid leave (Loss of Pay) is not drawn from a balance: it is the leave taken when there is
+    # none, and payroll deducts it. Only paid types are held to what is available.
+    if leave_type.is_paid and duration > view.available_milli_days:
         raise LeaveError(
             "insufficient_balance",
             f"{leave_type.name}: {_days(duration)} requested, "

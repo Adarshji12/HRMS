@@ -438,6 +438,9 @@ class PunchResultOut(ORMModel):
     nearest_office_name: str | None = None
     #: The policy that was applied — off / flag_only / required.
     enforcement: str
+    #: Why the location was not checked for this person: "manual" (allotted Manual attendance)
+    #: or "anywhere" (may punch from anywhere). None when the company policy applied.
+    exempt_reason: str | None = None
 
 
 # --- attendance records ------------------------------------------------------
@@ -519,6 +522,9 @@ class AttendanceDayOut(ORMModel):
 
     is_geo_verified_in: bool = False
     is_geo_verified_out: bool = False
+    #: Not measured against an office at all: Manual attendance, or "punch from anywhere".
+    #: Such a punch is not "unverified", so it carries no such flag.
+    geo_exempt: bool = False
     check_in_distance_m: int | None = None
     check_out_distance_m: int | None = None
 

@@ -313,3 +313,28 @@ class PayslipLine(UUIDMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
 
     payslip: Mapped["Payslip"] = relationship(back_populates="lines")
+
+
+class PayRunDeleteOtp(UUIDMixin, TimestampMixin, Base):
+    """The one-time code that has to be typed before a pay run is deleted.
+
+    Asked for by one person for one run; only a hash of the code is kept. It lapses
+    after ten minutes or five wrong tries, and goes with the run when it is deleted.
+    """
+
+    __tablename__ = "pay_run_delete_otps"
+
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("pay_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    requested_by: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: email (a code was mailed) | fixed (mail is not set up: the temporary code)
+    mode: Mapped[str] = mapped_column(String(10), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

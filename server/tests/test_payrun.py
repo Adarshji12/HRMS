@@ -494,7 +494,7 @@ def test_deleting_a_paid_run_reopens_what_it_settled(client, tenants):
     listed = client.get("/api/v1/payruns", headers=acme.headers()).json()
     assert any(r["id"] == run["id"] and r["can_delete"] for r in listed)
 
-    response = client.delete(f"/api/v1/payruns/{run['id']}", headers=acme.headers())
+    response = _delete(client, acme, run["id"])
     assert response.status_code == 204
     assert all(r["id"] != run["id"] for r in client.get("/api/v1/payruns", headers=acme.headers()).json())
 
@@ -513,10 +513,49 @@ def test_deleting_an_unpaid_run_removes_it(client, tenants):
     acme, _ = tenants
     _, run = _ready(client, acme)
     _computed(client, acme, run["id"])
-    assert client.delete(f"/api/v1/payruns/{run['id']}",
-                         headers=acme.headers(acme.employee_token)).status_code == 403
-    assert client.delete(f"/api/v1/payruns/{run['id']}", headers=acme.headers()).status_code == 204
+    assert client.post(f"/api/v1/payruns/{run['id']}/delete-otp",
+                       headers=acme.headers(acme.employee_token)).status_code == 403
+    assert client.post(f"/api/v1/payruns/{run['id']}/delete", json={"otp": "1234"},
+                       headers=acme.headers(acme.employee_token)).status_code == 403
+    assert _delete(client, acme, run["id"]).status_code == 204
     assert client.get(f"/api/v1/payruns/{run['id']}", headers=acme.headers()).status_code == 404
+
+
+def _delete(client, who, run_id, otp="1234"):
+    """Ask for the delete OTP (the temporary code while mail is not set up), then delete with it."""
+    asked = client.post(f"/api/v1/payruns/{run_id}/delete-otp", headers=who.headers())
+    assert asked.status_code == 200, asked.text
+    return client.post(f"/api/v1/payruns/{run_id}/delete", json={"otp": otp}, headers=who.headers())
+
+
+def test_deleting_a_run_needs_the_otp(client, tenants):
+    acme, _ = tenants
+    _, run = _ready(client, acme)
+    url = f"/api/v1/payruns/{run['id']}"
+    # No OTP asked for, or none typed: refused.
+    assert client.post(f"{url}/delete", json={"otp": "1234"}, headers=acme.headers()).json()["detail"]["reason"] == "otp_required"
+    asked = client.post(f"{url}/delete-otp", headers=acme.headers()).json()
+    assert asked["mode"] == "fixed" and asked["sent_to"] is None  # mail is not set up in tests
+    assert client.post(f"{url}/delete", json={"otp": ""}, headers=acme.headers()).json()["detail"]["reason"] == "otp_required"
+    # Wrong codes count down, then lock the code.
+    for left in (4, 3, 2, 1):
+        wrong = client.post(f"{url}/delete", json={"otp": "9999"}, headers=acme.headers()).json()["detail"]
+        assert wrong["reason"] == "otp_wrong" and f"{left} tr" in wrong["message"]
+    client.post(f"{url}/delete", json={"otp": "9999"}, headers=acme.headers())
+    assert client.post(f"{url}/delete", json={"otp": "1234"}, headers=acme.headers()).json()["detail"]["reason"] == "otp_locked"
+    assert client.get(url, headers=acme.headers()).status_code == 200
+    # A fresh code works once.
+    assert _delete(client, acme, run["id"]).status_code == 204
+
+
+def test_the_delete_otp_email_is_a_payroll_setting(client, tenants):
+    acme, _ = tenants
+    url = "/api/v1/payruns/delete-otp/settings"
+    assert client.get(url, headers=acme.headers()).json() == {"email": None, "smtp_ready": False}
+    assert client.put(url, json={"email": "not-an-email"}, headers=acme.headers()).status_code == 422
+    saved = client.put(url, json={"email": " owner@acme.test "}, headers=acme.headers()).json()
+    assert saved["email"] == "owner@acme.test"
+    assert client.get(url, headers=acme.headers(acme.employee_token)).status_code == 403
 
 
 def test_an_instalment_settled_by_hand_before_payment_is_left_alone(client, tenants):
@@ -1004,3 +1043,25 @@ def test_a_joiner_with_full_attendance_has_no_loss_of_pay(client, tenants):
     assert slip["lop_milli_days"] == 0
     assert slip["payable_milli_days"] == 15000 and slip["payable_days"] == 15
     assert slip["gross"] == 1500000
+
+
+def test_once_mail_is_set_up_the_otp_is_mailed_and_1234_stops_working(client, tenants, monkeypatch):
+    from app.services import payrun_otp
+
+    acme, _ = tenants
+    _, run = _ready(client, acme)
+    url = f"/api/v1/payruns/{run['id']}"
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(payrun_otp, "smtp_ready", lambda org_id: True)
+    monkeypatch.setattr(payrun_otp.email_svc, "send", lambda to, subject, body, **kw: sent.append((to, body)) or True)
+    # No address to send it to yet.
+    assert client.post(f"{url}/delete-otp", headers=acme.headers()).json()["detail"]["reason"] == "otp_email_missing"
+    client.put("/api/v1/payruns/delete-otp/settings", json={"email": "owner@acme.test"}, headers=acme.headers())
+    asked = client.post(f"{url}/delete-otp", headers=acme.headers()).json()
+    assert asked["mode"] == "email" and asked["sent_to"].endswith("@acme.test") and sent[0][0] == "owner@acme.test"
+    code = sent[0][1].split("OTP: ")[1][:6]
+    # Asking again at once is held back; the temporary code is not accepted.
+    assert client.post(f"{url}/delete-otp", headers=acme.headers()).status_code == 429
+    if code != "1234":
+        assert client.post(f"{url}/delete", json={"otp": "1234"}, headers=acme.headers()).json()["detail"]["reason"] == "otp_wrong"
+    assert client.post(f"{url}/delete", json={"otp": code}, headers=acme.headers()).status_code == 204

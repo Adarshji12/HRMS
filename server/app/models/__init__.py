@@ -134,6 +134,7 @@ from app.models.statutory import (
 from app.models.payrun import (
     LineSource,
     PayRun,
+    PayRunDeleteOtp,
     PayRunStatus,
     Payslip,
     PayslipLine,
@@ -443,6 +444,7 @@ __all__ = [
     "OrgSettings",
     "PayComponent",
     "PayRun",
+    "PayRunDeleteOtp",
     "PayRunStatus",
     "Payment",
     "Payslip",
