@@ -722,6 +722,8 @@ export function LedgerForm({ ledger, known, initialGroup, onClose, onSaved }: { 
     <Dialog wide title={ledger ? `Edit ledger · ${ledger.code}` : 'Create ledger'}
             subtitle="A customer or supplier, with its own account in the books"
             onClose={onClose}
+            headAction={<FieldSettings defs={LEDGER_FIELDS} sections={LEDGER_SECTIONS} modes={fields.modes} order={fields.order}
+                                       onSave={fields.save} onReset={fields.reset} title="Ledger fields" />}
             footer={<>
               {error && <span className="error">{error}</span>}
               {!error && missing && <span className="lf-foot-note lf-foot-link">Fill in the fields marked <b className="lf-req">*</b></span>}
@@ -729,11 +731,7 @@ export function LedgerForm({ ledger, known, initialGroup, onClose, onSaved }: { 
               <button className="btn crm-push" onClick={onClose}>Cancel</button>
               <button className="btn btn-primary" disabled={busy || missing || invalid} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
             </>}>
-      <div style={{ display: 'grid', gap: 16, padding: '8px 24px 20px', overflowY: 'auto', minHeight: 0, flex: 1, alignContent: 'start' }}>
-        <div className="lf-settings">
-          <FieldSettings defs={LEDGER_FIELDS} sections={LEDGER_SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} title="Ledger fields" />
-        </div>
+      <div style={{ display: 'grid', gap: 16, padding: '18px 24px 20px', overflowY: 'auto', minHeight: 0, flex: 1, alignContent: 'start' }}>
         <div style={grid('minmax(0,1.6fr) minmax(0,1fr)')}>
           <div style={{ display: 'grid', gap: 14, alignContent: 'start' }}>
             <h4 className="muted-sm" style={{ margin: 0, letterSpacing: '.06em', textTransform: 'uppercase' }}>General info</h4>

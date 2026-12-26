@@ -5,6 +5,7 @@ import { Badge, Btn, Chips, RecordCard, SelectField, TextArea, TextField, useToa
 import { useNav } from '../../nav'
 import { Empty, ErrorBox, Sheet, Spinner, today, useLoad } from '../../ui'
 import { ApplicationDetail } from './MyLeaveTab'
+import { ShortLeaveQueue } from './ShortLeave'
 import {
   STATUS_TEXT, STATUS_TONE, dayLabel, days, initials, isAdmin, overlaps, rangeLabel, sessionLabel,
   type LeaveApplication,
@@ -72,6 +73,7 @@ export function ApprovalsTab({ user, onChanged }: { user: User; onChanged: () =>
               <div className="card"><small className="muted">Would go negative</small><p className={`big ${negative ? 'red' : ''}`}>{negative}</p></div>
             </div>
           )}
+          {view === 'pending' && <ShortLeaveQueue selfId={user.id} owner={user.role === 'owner'} />}
           {rows.length === 0 ? <Empty text={view === 'pending' ? 'Nothing is waiting on you.' : view === 'approved' ? 'Nobody in your team has approved leave on record.' : 'You have not rejected anything.'} /> :
             rows.map((a) => {
               const self = a.user_id === user.id

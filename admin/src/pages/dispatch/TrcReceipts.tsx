@@ -18,6 +18,8 @@ import { DateText, Dialog, Field, useRun } from '../erp/parts'
 import { cells, heads, type Col } from '../erp/listColumns'
 import { useGridKeys } from '../masters/SpareDispatches'
 import { itemsOf, PickBox, type PickItem } from './PickBox'
+import { FormFieldsButton, useFormFields } from './formFields'
+import type { FieldDef } from '../../components/ViewSettings'
 
 const MODE: Record<string, string> = { courier: 'Courier', by_hand: 'By Hand' }
 /* The TRC's result, in the order the team uses. Repair, Component Level OK and Replaced put the spare back into Stock. */
@@ -38,7 +40,6 @@ const COLUMNS: Array<Col<TrcReceipt>> = [
   { key: 'incident_id', label: 'Incident ID', td: (r) => text(r.incident_id) },
   { key: 'company_name', label: 'Company Name', td: (r) => text(r.company_name) },
   { key: 'location', label: 'Location', td: (r) => text(r.location) },
-  { key: 'spare_code', label: 'Spare Code', className: 'itl-mono', td: (r) => text(r.spare_code) },
   { key: 'spare_name', label: 'Spare Name', td: (r) => text(r.spare_name) },
   { key: 'part_number', label: 'Part Number', className: 'itl-mono', td: (r) => text(r.part_number) },
   { key: 'serial_number', label: 'Serial Number', className: 'itl-mono', td: (r) => text(r.serial_number) },
@@ -91,7 +92,7 @@ const FIELDS: FieldSpec[] = [
 
 
 /* Import / Export: the same fields as the popup, in the same order. */
-const IO: Array<IoColumn<TrcReceipt>> = FIELDS.map((f) => ({
+const IO: Array<IoColumn<TrcReceipt>> = FIELDS.filter((f) => f.key !== 'spare_code').map((f) => ({
   key: String(f.key), label: f.label,
   get: (r: TrcReceipt) => {
     const v = r[f.key]
@@ -220,7 +221,7 @@ const blankLine = (): ReceiveLine => ({
   repair_status: '', condition: '',
 })
 const lineUsed = (l: ReceiveLine) =>
-  Boolean(l.serial_number.trim() || l.spare_name.trim() || l.rma_no.trim() || l.incident_id.trim() || l.part_number.trim() || l.repair_status || l.condition)
+  Boolean(l.serial_number.trim() || l.spare_name.trim() || l.rma_no.trim() || l.incident_id.trim() || l.part_number.trim() || l.condition)
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const norm = (v: unknown) => str(v).trim().toLowerCase()
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -239,15 +240,36 @@ const lineFrom = (r: Earlier, key: number): ReceiveLine => ({
   repair_status: str(r.repair_status) || FROM_STATUS[str(r.status)] || '', condition: str(r.condition),
 })
 
+const RECEIVE_FORM: FieldDef[] = [
+  { key: 'company_name', label: 'Company Name', section: 'head' },
+  { key: 'location', label: 'Location', section: 'head' },
+  { key: 'received_date', label: 'Received Date', section: 'head' },
+  { key: 'received_by', label: 'Received By', section: 'head' },
+  { key: 'send_mode', label: 'Courier / By Hand', section: 'head' },
+  { key: 'docket_no', label: 'Docket No', section: 'head' },
+  { key: 'handover_date', label: 'Handover Date', section: 'head' },
+  { key: 'repair_status', label: 'Repair Status', section: 'head' },
+  { key: 'repair_done', label: 'Repair Done', section: 'head' },
+  { key: 'remarks', label: 'Remarks', section: 'head' },
+  { key: 'serial_number', label: 'Serial Number', section: 'lines' },
+  { key: 'spare_name', label: 'Spare Name', section: 'lines' },
+  { key: 'rma_no', label: 'RMA No', section: 'lines' },
+  { key: 'incident_id', label: 'Incident ID', section: 'lines' },
+  { key: 'part_number', label: 'Part Number', section: 'lines' },
+  { key: 'qty', label: 'Qty', section: 'lines' },
+  { key: 'condition', label: 'Condition', section: 'lines' },
+]
+
 /** New receipt / Edit receipt, laid out like New dispatch: the receipt's details on top, one line a spare back from the TRC
  *  with its own repair result, then notes. A Serial Number, RMA No or Incident ID on a line fills it from Handover to TRC
  *  (else Return Detail, else Dispatch Detail). Each line is saved as its own receipt; repaired or replaced ones go back into Stock. */
 export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | null; onClose: () => void; onSaved: () => void }) {
+  const fields = useFormFields('dispatch-receive-form', RECEIVE_FORM)
   const [head, setHead] = useState(() => ({
     company_name: str(entry?.company_name), location: str(entry?.location),
     received_date: entry ? str(entry.received_date) : todayIso(), received_by: str(entry?.received_by),
     send_mode: str(entry?.send_mode), docket_no: str(entry?.docket_no), handover_date: str(entry?.handover_date),
-    repair_done: str(entry?.repair_done), remarks: str(entry?.remarks),
+    repair_status: str(entry?.repair_status), repair_done: str(entry?.repair_done), remarks: str(entry?.remarks),
   }))
   const [lines, setLines] = useState<ReceiveLine[]>(() => entry
     ? [{
@@ -285,13 +307,14 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
       setLines((ls) => ls.map((x) => {
         if (x.key !== l.key) return x
         const next = { ...x }
-        for (const f of ['spare_code', 'serial_number', 'spare_name', 'rma_no', 'incident_id', 'part_number', 'repair_status', 'condition'] as const) {
+        for (const f of ['spare_code', 'serial_number', 'spare_name', 'rma_no', 'incident_id', 'part_number', 'condition'] as const) {
           if (!next[f].trim() && from[f]) next[f] = from[f]
         }
         return next
       }))
       setHead((h) => ({
         ...h, company_name: h.company_name || str(r.company_name), location: h.location || str(r.location),
+        repair_status: h.repair_status || from.repair_status,
         // A handover's date is the day it was made; a return carries its own handover date.
         handover_date: h.handover_date || (src.handover ? str(r.created_at).slice(0, 10) : str(r.handover_date)),
       }))
@@ -318,7 +341,7 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
 
   const used = lines.filter(lineUsed)
   const totalQty = used.reduce((n, l) => n + (Number(l.qty) || 0), 0)
-  const backQty = used.filter((l) => BACK_IN_STOCK.includes(l.repair_status)).reduce((n, l) => n + (Number(l.qty) || 0), 0)
+  const backQty = BACK_IN_STOCK.includes(head.repair_status) ? totalQty : 0
   const problem = (() => {
     const n = lines.findIndex((l) => lineUsed(l) && (lineBad(l, 'rma_no') || lineBad(l, 'incident_id')))
     if (n < 0) return null
@@ -330,6 +353,8 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
   function save() {
     if (used.length === 0) { setBad('Add at least one spare.'); return }
     if (problem) { setBad(problem); return }
+    const miss = fields.missing(head, lines.map((l) => (used.includes(l) ? l : null)))
+    if (miss) { setBad(miss); return }
     for (const [n, l] of lines.entries()) {
       if (lineUsed(l) && l.qty.trim() && !(Number(l.qty) >= 0)) { setBad(`Line ${n + 1}: Qty must be a number, 0 or more.`); return }
     }
@@ -337,7 +362,7 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
     const shared = Object.fromEntries(Object.entries(head).map(([k, v]) => [k, t(v)]))
     const bodies = used.map((l) => ({
       ...shared, spare_code: t(l.spare_code), serial_number: t(l.serial_number), spare_name: t(l.spare_name), rma_no: t(l.rma_no),
-      incident_id: t(l.incident_id), part_number: t(l.part_number), qty: t(l.qty), repair_status: t(l.repair_status), condition: t(l.condition),
+      incident_id: t(l.incident_id), part_number: t(l.part_number), qty: t(l.qty), condition: t(l.condition),
     }))
     void run(async () => {
       let done = 0
@@ -355,7 +380,7 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
     <input value={l[k]} placeholder={ph} aria-label={`${ph}, line ${n + 1}`} autoComplete="off"
            onChange={(e) => set(l.key, { [k]: e.target.value })} {...extra} />
   )
-  const lineSelect = (l: ReceiveLine, n: number, k: 'repair_status' | 'condition', opts: Record<string, string>, label: string) => (
+  const lineSelect = (l: ReceiveLine, n: number, k: 'condition', opts: Record<string, string>, label: string) => (
     <select value={l[k]} onChange={(e) => set(l.key, { [k]: e.target.value })} aria-label={`${label}, line ${n + 1}`}>
       <option value="">Select</option>
       {Object.entries(opts).map(([v, lb]) => <option key={v} value={v}>{lb}</option>)}
@@ -364,6 +389,7 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
 
   return (
     <Dialog wide title={entry ? 'Edit receipt' : 'Receive from TRC'} subtitle="Spare back from the TRC" onClose={onClose}
+            headAction={<FormFieldsButton defs={RECEIVE_FORM} fields={fields} title="Receive form fields" />}
             footer={<>
               {(bad || error || problem) ? <span className="error">{bad || error || problem}</span> : note && <span className="muted-sm">{note}</span>}
               <span className="crm-push" />
@@ -374,18 +400,24 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
             </>}>
       <div className="spl">
         <div className="spl-grid">
-          <Field label="Company Name"><input value={head.company_name} placeholder="Customer company" onChange={(e) => setH('company_name', e.target.value)} /></Field>
-          <Field label="Location"><input value={head.location} placeholder="City or site" onChange={(e) => setH('location', e.target.value)} /></Field>
-          <Field label="Received Date"><input type="date" value={head.received_date} onChange={(e) => setH('received_date', e.target.value)} /></Field>
-          <Field label="Received By"><input value={head.received_by} placeholder="Who received it" onChange={(e) => setH('received_by', e.target.value)} /></Field>
-          <Field label="Courier / By Hand">
+          {fields.on('company_name') && <Field label="Company Name" required={fields.req('company_name')}><input value={head.company_name} placeholder="Customer company" onChange={(e) => setH('company_name', e.target.value)} /></Field>}
+          {fields.on('location') && <Field label="Location" required={fields.req('location')}><input value={head.location} placeholder="City or site" onChange={(e) => setH('location', e.target.value)} /></Field>}
+          {fields.on('received_date') && <Field label="Received Date" required={fields.req('received_date')}><input type="date" value={head.received_date} onChange={(e) => setH('received_date', e.target.value)} /></Field>}
+          {fields.on('received_by') && <Field label="Received By" required={fields.req('received_by')}><input value={head.received_by} placeholder="Who received it" onChange={(e) => setH('received_by', e.target.value)} /></Field>}
+          {fields.on('send_mode') && <Field label="Courier / By Hand" required={fields.req('send_mode')}>
             <select value={head.send_mode} onChange={(e) => setH('send_mode', e.target.value)}>
               <option value="">Select</option>
               {Object.entries(MODE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-          </Field>
-          <Field label="Docket No"><input value={head.docket_no} placeholder="Courier docket" onChange={(e) => setH('docket_no', e.target.value)} /></Field>
-          <Field label="Handover Date"><input type="date" value={head.handover_date} onChange={(e) => setH('handover_date', e.target.value)} /></Field>
+          </Field>}
+          {fields.on('docket_no') && <Field label="Docket No" required={fields.req('docket_no')}><input value={head.docket_no} placeholder="Courier docket" onChange={(e) => setH('docket_no', e.target.value)} /></Field>}
+          {fields.on('handover_date') && <Field label="Handover Date" required={fields.req('handover_date')}><input type="date" value={head.handover_date} onChange={(e) => setH('handover_date', e.target.value)} /></Field>}
+          {fields.on('repair_status') && <Field label="Repair Status" required={fields.req('repair_status')}>
+            <select value={head.repair_status} onChange={(e) => setH('repair_status', e.target.value)}>
+              <option value="">Select</option>
+              {Object.entries(STATUS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </Field>}
         </div>
 
         <div className="spl-head">
@@ -395,37 +427,39 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
         <div className="spl-wrap">
           <table className="spl-table" ref={grid.ref} onKeyDown={grid.onKeyDown}>
             <colgroup>
-              <col style={{ width: 40 }} /><col style={{ width: '13%' }} /><col /><col style={{ width: '11%' }} /><col style={{ width: '11%' }} />
-              <col style={{ width: '10%' }} /><col style={{ width: 56 }} /><col style={{ width: '13%' }} /><col style={{ width: '12%' }} /><col style={{ width: 40 }} />
+              <col style={{ width: 40 }} />{fields.on('serial_number') && <col style={{ width: '13%' }} />}{fields.on('spare_name') && <col />}
+              {fields.on('rma_no') && <col style={{ width: '11%' }} />}{fields.on('incident_id') && <col style={{ width: '11%' }} />}
+              {fields.on('part_number') && <col style={{ width: '11%' }} />}{fields.on('qty') && <col style={{ width: 56 }} />}
+              {fields.on('condition') && <col style={{ width: '14%' }} />}<col style={{ width: 40 }} />
             </colgroup>
             <thead><tr>
-              <th className="spl-no">#</th><th>Serial Number</th><th>Spare Name</th><th>RMA No</th><th>Incident ID</th><th>Part Number</th>
-              <th className="spl-num">Qty</th><th>Repair Status</th><th>Condition</th><th />
+              <th className="spl-no">#</th>{fields.on('serial_number') && <th>Serial Number</th>}{fields.on('spare_name') && <th>Spare Name</th>}
+              {fields.on('rma_no') && <th>RMA No</th>}{fields.on('incident_id') && <th>Incident ID</th>}{fields.on('part_number') && <th>Part Number</th>}
+              {fields.on('qty') && <th className="spl-num">Qty</th>}{fields.on('condition') && <th>Condition</th>}<th />
             </tr></thead>
             <tbody>
               {lines.map((l, n) => (
                 <tr key={l.key}>
                   <td className="spl-no">{n + 1}</td>
-                  <td className="spl-ac-cell">
+                  {fields.on('serial_number') && <td className="spl-ac-cell">
                     <PickBox value={l.serial_number} items={serialItems} label={`Serial number, line ${n + 1}`} placeholder="Serial no." autoFocus={!entry && n === 0}
                              empty="No handover or return with that serial"
                              onChange={(v) => set(l.key, { serial_number: v })} onPick={(v) => lookUp(l, 'serial_number', v)} onLeave={() => lookUp(l, 'serial_number')} />
-                  </td>
-                  <td>{lineInput(l, n, 'spare_name', 'Spare name')}</td>
-                  <td className="spl-ac-cell">
+                  </td>}
+                  {fields.on('spare_name') && <td>{lineInput(l, n, 'spare_name', 'Spare name')}</td>}
+                  {fields.on('rma_no') && <td className="spl-ac-cell">
                     <PickBox value={l.rma_no} items={rmaItems} label={`RMA No, line ${n + 1}`} placeholder="RMA No" empty="Not on any handover, return or dispatch"
                              onChange={(v) => set(l.key, { rma_no: v })} onPick={(v) => lookUp(l, 'rma_no', v)} onLeave={() => lookUp(l, 'rma_no')}
                              invalid={lineBad(l, 'rma_no')} invalidText="Not on any handover, return or dispatch" />
-                  </td>
-                  <td className="spl-ac-cell">
+                  </td>}
+                  {fields.on('incident_id') && <td className="spl-ac-cell">
                     <PickBox value={l.incident_id} items={incidentItems} label={`Incident ID, line ${n + 1}`} placeholder="Incident ID" empty="Not on any handover, return or dispatch"
                              onChange={(v) => set(l.key, { incident_id: v })} onPick={(v) => lookUp(l, 'incident_id', v)} onLeave={() => lookUp(l, 'incident_id')}
                              invalid={lineBad(l, 'incident_id')} invalidText="Not on any handover, return or dispatch" />
-                  </td>
-                  <td>{lineInput(l, n, 'part_number', 'Part no.')}</td>
-                  <td className="spl-num">{lineInput(l, n, 'qty', '1', { inputMode: 'decimal', className: l.qty.trim() && !(Number(l.qty) >= 0) ? 'is-bad' : '' })}</td>
-                  <td>{lineSelect(l, n, 'repair_status', STATUS, 'Repair status')}</td>
-                  <td>{lineSelect(l, n, 'condition', CONDITION, 'Condition')}</td>
+                  </td>}
+                  {fields.on('part_number') && <td>{lineInput(l, n, 'part_number', 'Part no.')}</td>}
+                  {fields.on('qty') && <td className="spl-num">{lineInput(l, n, 'qty', '1', { inputMode: 'decimal', className: l.qty.trim() && !(Number(l.qty) >= 0) ? 'is-bad' : '' })}</td>}
+                  {fields.on('condition') && <td>{lineSelect(l, n, 'condition', CONDITION, 'Condition')}</td>}
                   <td className="spl-x">
                     {!entry && (
                       <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
@@ -440,8 +474,8 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
         </div>
 
         <div className="spl-grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-          <Field label="Repair Done"><input value={head.repair_done} placeholder="What the TRC repaired or replaced" onChange={(e) => setH('repair_done', e.target.value)} /></Field>
-          <Field label="Remarks"><input value={head.remarks} placeholder="Anything worth noting" onChange={(e) => setH('remarks', e.target.value)} /></Field>
+          {fields.on('repair_done') && <Field label="Repair Done" required={fields.req('repair_done')}><input value={head.repair_done} placeholder="What the TRC repaired or replaced" onChange={(e) => setH('repair_done', e.target.value)} /></Field>}
+          {fields.on('remarks') && <Field label="Remarks" required={fields.req('remarks')}><input value={head.remarks} placeholder="Anything worth noting" onChange={(e) => setH('remarks', e.target.value)} /></Field>}
         </div>
       </div>
     </Dialog>

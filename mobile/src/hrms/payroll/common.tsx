@@ -13,6 +13,11 @@ export const granted = (u: PUser, path: string) => isAdmin(u) || u.menu_rights?.
 
 export const label = (v: string) => v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+/** "2026-12" → "December 2026"; anything else as it came. */
+export function period(label: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{1,2})$/.exec(label ?? '')
+  return m && MONTHS[Number(m[2]) - 1] ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : (label ?? '')
+}
 
 /** Rupee text typed by a person -> integer paise (same rule as the desktop). */
 export function toPaise(input: string): number | null {

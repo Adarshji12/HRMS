@@ -19,6 +19,8 @@ import { DateText, Dialog, Field, useRun } from '../erp/parts'
 import { cells, heads, type Col } from '../erp/listColumns'
 import { useGridKeys } from '../masters/SpareDispatches'
 import { itemsOf, PickBox } from './PickBox'
+import { FormFieldsButton, useFormFields } from './formFields'
+import type { FieldDef } from '../../components/ViewSettings'
 
 const MODE: Record<string, string> = { courier: 'Courier', by_hand: 'By Hand' }
 
@@ -31,7 +33,6 @@ const COLUMNS: Array<Col<SpareReturn>> = [
   { key: 'incident_id', label: 'Incident ID', td: (r) => text(r.incident_id) },
   { key: 'company_name', label: 'Company Name', td: (r) => text(r.company_name) },
   { key: 'location', label: 'Location', td: (r) => text(r.location) },
-  { key: 'spare_code', label: 'Spare Code', className: 'itl-mono', td: (r) => text(r.spare_code) },
   { key: 'spare_name', label: 'Spare Name', td: (r) => text(r.spare_name) },
   { key: 'part_number', label: 'Part Number', className: 'itl-mono', td: (r) => text(r.part_number) },
   { key: 'spare_description', label: 'Spare Description', title: (r) => r.spare_description || undefined, td: (r) => text(r.spare_description) },
@@ -81,7 +82,7 @@ const FIELDS: FieldSpec[] = [
 
 
 /* Import / Export: the same fields as the popup, in the same order. */
-const IO: Array<IoColumn<SpareReturn>> = FIELDS.map((f) => ({
+const IO: Array<IoColumn<SpareReturn>> = FIELDS.filter((f) => f.key !== 'spare_code').map((f) => ({
   key: String(f.key), label: f.label,
   get: (r: SpareReturn) => {
     const v = r[f.key]
@@ -217,7 +218,27 @@ const fromDispatch = (d: SpareDispatch, key: number): ReturnLine => ({
 /** New return / Edit return, laid out like New dispatch: the challan's details on top, one line a spare, then the receipt.
  *  Typing the Pick Up Challan (the dispatch's D.C Number) brings in that challan's spares as lines; an RMA No or
  *  Incident ID on a line fills that line from its dispatch. Each line is saved as its own return entry. */
+const RETURN_FORM: FieldDef[] = [
+  { key: 'pickup_challan', label: 'Pick Up Challan (D.C Number)', section: 'head' },
+  { key: 'company_name', label: 'Company Name', section: 'head' },
+  { key: 'location', label: 'Location', section: 'head' },
+  { key: 'send_mode', label: 'Courier / By Hand', section: 'head' },
+  { key: 'docket_no', label: 'Docket Number', section: 'head' },
+  { key: 'booking_date', label: 'Booking Date', section: 'head' },
+  { key: 'received_by', label: 'Faulty Spare Received Person', section: 'head' },
+  { key: 'handover_date', label: 'Handover Date', section: 'head' },
+  { key: 'logistics_remarks', label: 'Logistics Remarks', section: 'head' },
+  { key: 'serial_number', label: 'Serial Number', section: 'lines' },
+  { key: 'spare_name', label: 'Spare Name', section: 'lines' },
+  { key: 'rma_no', label: 'RMA No', section: 'lines' },
+  { key: 'incident_id', label: 'Incident ID', section: 'lines' },
+  { key: 'part_number', label: 'Part Number', section: 'lines' },
+  { key: 'qty', label: 'Qty', section: 'lines' },
+  { key: 'spare_description', label: 'Description', section: 'lines' },
+]
+
 function ReturnForm({ entry, onClose, onSaved }: { entry: SpareReturn | null; onClose: () => void; onSaved: () => void }) {
+  const fields = useFormFields('dispatch-return-form', RETURN_FORM)
   const [head, setHead] = useState(() => ({
     pickup_challan: s(entry?.pickup_challan ?? entry?.dc_number), company_name: s(entry?.company_name), location: s(entry?.location),
     send_mode: s(entry?.send_mode), docket_no: s(entry?.docket_no), booking_date: entry ? s(entry.booking_date) : today(),
@@ -310,6 +331,8 @@ function ReturnForm({ entry, onClose, onSaved }: { entry: SpareReturn | null; on
   function save() {
     if (used.length === 0) { setBad('Add at least one spare.'); return }
     if (problem) { setBad(problem); return }
+    const miss = fields.missing(head, lines.map((l) => (used.includes(l) ? l : null)))
+    if (miss) { setBad(miss); return }
     for (const [n, l] of lines.entries()) {
       if (!lineUsed(l)) continue
       if (l.qty.trim() && !(Number(l.qty) >= 0)) { setBad(`Line ${n + 1}: Qty must be a number, 0 or more.`); return }
@@ -343,6 +366,7 @@ function ReturnForm({ entry, onClose, onSaved }: { entry: SpareReturn | null; on
 
   return (
     <Dialog wide title={entry ? 'Edit return' : 'New return'} subtitle="Faulty spare return details" onClose={onClose}
+            headAction={<FormFieldsButton defs={RETURN_FORM} fields={fields} title="Return form fields" />}
             footer={<>
               {(bad || error || problem) ? <span className="error">{bad || error || problem}</span> : note && <span className="muted-sm">{note}</span>}
               <span className="crm-push" />
@@ -353,28 +377,28 @@ function ReturnForm({ entry, onClose, onSaved }: { entry: SpareReturn | null; on
             </>}>
       <div className="spl">
         <div className="spl-grid spl-grid-3">
-          <Field label="Pick Up Challan (D.C Number)">
+          {fields.on('pickup_challan') && <Field label="Pick Up Challan (D.C Number)" required={fields.req('pickup_challan')}>
             <PickBox value={head.pickup_challan} items={challans} label="Pick Up Challan (D.C Number)" autoFocus={!entry}
                      placeholder="Select or type the D.C Number" empty={dispatches.data ? 'No dispatch with that D.C Number' : 'Loading…'}
                      onChange={(v) => setH('pickup_challan', v)} onPick={(v) => lookUpChallan(v)} onLeave={() => lookUpChallan()}
                      invalid={challanBad} invalidText="Not a D.C Number in Dispatch Detail" />
-          </Field>
-          <Field label="Company Name">
+          </Field>}
+          {fields.on('company_name') && <Field label="Company Name" required={fields.req('company_name')}>
             <select value={head.company_name} onChange={(e) => setH('company_name', e.target.value)}>
               <option value="">{customers.data ? 'Select customer' : 'Loading…'}</option>
               {head.company_name && !companies.includes(head.company_name) && <option value={head.company_name}>{head.company_name}</option>}
               {companies.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
-          </Field>
-          <Field label="Location"><input value={head.location} placeholder="City or site" onChange={(e) => setH('location', e.target.value)} /></Field>
-          <Field label="Courier / By Hand">
+          </Field>}
+          {fields.on('location') && <Field label="Location" required={fields.req('location')}><input value={head.location} placeholder="City or site" onChange={(e) => setH('location', e.target.value)} /></Field>}
+          {fields.on('send_mode') && <Field label="Courier / By Hand" required={fields.req('send_mode')}>
             <select value={head.send_mode} onChange={(e) => setH('send_mode', e.target.value)}>
               <option value="">Select</option>
               {Object.entries(MODE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-          </Field>
-          <Field label="Docket Number"><input value={head.docket_no} placeholder="Courier docket" onChange={(e) => setH('docket_no', e.target.value)} /></Field>
-          <Field label="Booking Date"><input type="date" value={head.booking_date} onChange={(e) => setH('booking_date', e.target.value)} /></Field>
+          </Field>}
+          {fields.on('docket_no') && <Field label="Docket Number" required={fields.req('docket_no')}><input value={head.docket_no} placeholder="Courier docket" onChange={(e) => setH('docket_no', e.target.value)} /></Field>}
+          {fields.on('booking_date') && <Field label="Booking Date" required={fields.req('booking_date')}><input type="date" value={head.booking_date} onChange={(e) => setH('booking_date', e.target.value)} /></Field>}
         </div>
 
         <div className="spl-head">
@@ -384,32 +408,30 @@ function ReturnForm({ entry, onClose, onSaved }: { entry: SpareReturn | null; on
         <div className="spl-wrap">
           <table className="spl-table" ref={grid.ref} onKeyDown={grid.onKeyDown}>
             <colgroup>
-              <col style={{ width: 40 }} /><col style={{ width: '14%' }} /><col style={{ width: '18%' }} /><col style={{ width: '12%' }} /><col style={{ width: '12%' }} />
-              <col style={{ width: '12%' }} /><col style={{ width: 60 }} /><col /><col style={{ width: 40 }} />
+              <col style={{ width: 40 }} />{fields.on('serial_number') && <col style={{ width: '14%' }} />}{fields.on('spare_name') && <col style={{ width: '18%' }} />}{fields.on('rma_no') && <col style={{ width: '12%' }} />}{fields.on('incident_id') && <col style={{ width: '12%' }} />}{fields.on('part_number') && <col style={{ width: '12%' }} />}{fields.on('qty') && <col style={{ width: 60 }} />}{fields.on('spare_description') && <col />}<col style={{ width: 40 }} />
             </colgroup>
             <thead><tr>
-              <th className="spl-no">#</th><th>Serial Number</th><th>Spare Name</th><th>RMA No</th><th>Incident ID</th><th>Part Number</th>
-              <th className="spl-num">Qty</th><th>Description</th><th />
+              <th className="spl-no">#</th>{fields.on('serial_number') && <th>Serial Number</th>}{fields.on('spare_name') && <th>Spare Name</th>}{fields.on('rma_no') && <th>RMA No</th>}{fields.on('incident_id') && <th>Incident ID</th>}{fields.on('part_number') && <th>Part Number</th>}{fields.on('qty') && <th className="spl-num">Qty</th>}{fields.on('spare_description') && <th>Description</th>}<th />
             </tr></thead>
             <tbody>
               {lines.map((l, n) => (
                 <tr key={l.key}>
                   <td className="spl-no">{n + 1}</td>
-                  <td>{lineInput(l, n, 'serial_number', 'Serial no.')}</td>
-                  <td>{lineInput(l, n, 'spare_name', 'Spare name')}</td>
-                  <td className="spl-ac-cell">
+                  {fields.on('serial_number') && <td>{lineInput(l, n, 'serial_number', 'Serial no.')}</td>}
+                  {fields.on('spare_name') && <td>{lineInput(l, n, 'spare_name', 'Spare name')}</td>}
+                  {fields.on('rma_no') && <td className="spl-ac-cell">
                     <PickBox value={l.rma_no} items={rmas} label={`RMA No, line ${n + 1}`} placeholder="RMA No" empty="No dispatch with that RMA No"
                              onChange={(v) => set(l.key, { rma_no: v })} onPick={(v) => lookUpLine(l, 'rma_no', v)} onLeave={() => lookUpLine(l, 'rma_no')}
                              invalid={lineBad(l, 'rma_no')} invalidText="Not dispatched" />
-                  </td>
-                  <td className="spl-ac-cell">
+                  </td>}
+                  {fields.on('incident_id') && <td className="spl-ac-cell">
                     <PickBox value={l.incident_id} items={incidents} label={`Incident ID, line ${n + 1}`} placeholder="Incident ID" empty="No dispatch with that Incident ID"
                              onChange={(v) => set(l.key, { incident_id: v })} onPick={(v) => lookUpLine(l, 'incident_id', v)} onLeave={() => lookUpLine(l, 'incident_id')}
                              invalid={lineBad(l, 'incident_id')} invalidText="Not dispatched" />
-                  </td>
-                  <td>{lineInput(l, n, 'part_number', 'Part no.')}</td>
-                  <td className="spl-num">{lineInput(l, n, 'qty', '1', { inputMode: 'decimal', className: l.qty.trim() && !(Number(l.qty) >= 0) ? 'is-bad' : '' })}</td>
-                  <td>{lineInput(l, n, 'spare_description', 'Condition, notes')}</td>
+                  </td>}
+                  {fields.on('part_number') && <td>{lineInput(l, n, 'part_number', 'Part no.')}</td>}
+                  {fields.on('qty') && <td className="spl-num">{lineInput(l, n, 'qty', '1', { inputMode: 'decimal', className: l.qty.trim() && !(Number(l.qty) >= 0) ? 'is-bad' : '' })}</td>}
+                  {fields.on('spare_description') && <td>{lineInput(l, n, 'spare_description', 'Condition, notes')}</td>}
                   <td className="spl-x">
                     {!entry && (
                       <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
@@ -424,9 +446,9 @@ function ReturnForm({ entry, onClose, onSaved }: { entry: SpareReturn | null; on
         </div>
 
         <div className="spl-grid spl-grid-3">
-          <Field label="Faulty Spare Received Person"><input value={head.received_by} placeholder="Who received it" onChange={(e) => setH('received_by', e.target.value)} /></Field>
-          <Field label="Handover Date"><input type="date" value={head.handover_date} onChange={(e) => setH('handover_date', e.target.value)} /></Field>
-          <Field label="Logistics Remarks"><input value={head.logistics_remarks} placeholder="e.g. Physically OK" onChange={(e) => setH('logistics_remarks', e.target.value)} /></Field>
+          {fields.on('received_by') && <Field label="Faulty Spare Received Person" required={fields.req('received_by')}><input value={head.received_by} placeholder="Who received it" onChange={(e) => setH('received_by', e.target.value)} /></Field>}
+          {fields.on('handover_date') && <Field label="Handover Date" required={fields.req('handover_date')}><input type="date" value={head.handover_date} onChange={(e) => setH('handover_date', e.target.value)} /></Field>}
+          {fields.on('logistics_remarks') && <Field label="Logistics Remarks" required={fields.req('logistics_remarks')}><input value={head.logistics_remarks} placeholder="e.g. Physically OK" onChange={(e) => setH('logistics_remarks', e.target.value)} /></Field>}
         </div>
       </div>
     </Dialog>

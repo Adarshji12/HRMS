@@ -364,7 +364,7 @@ export function useFieldModes(formKey: string, defs: FieldDef[]) {
 /** The form's field settings: a button, and a drawer from the right with Show /
  *  Hide and Arrange. Nothing changes on the form until Save. */
 export function FieldSettings({
-  defs, sections, modes, order, onSave, onReset, title = 'Form Fields',
+  defs, sections, modes, order, onSave, onReset, title = 'Form Fields', noArrange,
 }: {
   defs: FieldDef[]
   sections: FieldSection[]
@@ -373,6 +373,8 @@ export function FieldSettings({
   onSave: (pref: FieldPref) => void
   onReset: () => void
   title?: string
+  /** Only Show / Hide: for a form whose layout is fixed. */
+  noArrange?: boolean
 }) {
   const admin = canAdminister(useAuth().user)
   const dev = useDeveloperFlags()
@@ -425,8 +427,10 @@ export function FieldSettings({
               <div className="vw-tabs" role="tablist">
                 <button type="button" role="tab" aria-selected={tab === 'show'} className={tab === 'show' ? 'is-on' : undefined}
                         onClick={() => setTab('show')}>Show / Hide</button>
+                {!noArrange && (
                 <button type="button" role="tab" aria-selected={tab === 'arrange'} className={tab === 'arrange' ? 'is-on' : undefined}
                         onClick={() => setTab('arrange')}>Arrange</button>
+                )}
               </div>
 
               {tab === 'show' ? (

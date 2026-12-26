@@ -10,12 +10,13 @@ import '../../styles/crm.css'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconBriefcase, IconCheck, IconEdit, IconPlus, IconSearch, IconTrash, IconTruck } from '../../components/Icons'
-import { ColumnSettings, useColumns } from '../../components/ViewSettings'
+import { ColumnSettings, useColumns, type FieldDef } from '../../components/ViewSettings'
 import { RowMenu } from '../../components/RowMenu'
 import ImportExport, { type IoColumn } from '../../components/ImportExport'
 import { erp, type SpareDispatch } from '../erp/api'
 import { crm } from '../crm/api'
 import { DateText, Dialog, Field, SearchSelect, useRun, type PickOption } from '../erp/parts'
+import { FormFieldsButton, useFormFields } from '../dispatch/formFields'
 import { cells, heads, type Col } from '../erp/listColumns'
 
 const MODE: Record<string, string> = { courier: 'Courier', by_hand: 'By Hand' }
@@ -195,7 +196,7 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
         )}
         {list.data && (!full && cat ? <CategorySummary name={cat} rows={rows} /> : <span className="itl-count">{rows.length} of {list.data.length} entries</span>)}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport excel name={full ? 'dispatch' : 'stock'} columns={full ? IO : IO_STOCK} rows={rows} build={buildRow}
+          <ImportExport excel name={full ? 'dispatch' : 'stock'} columns={full ? IO.filter((c) => c.key !== 'spare_code') : IO_STOCK} rows={rows} build={buildRow}
             save={(body) => erp.saveSpareDispatch({ ...body, kind })} onDone={() => list.reload()} />
           <ColumnSettings defs={DEFS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
@@ -636,7 +637,28 @@ const blankDispatchLine = (): DispatchLine => ({
 
 /** Dispatch Management → New dispatch: the challan's details once, then one line a spare taken from Stock.
  *  Every line goes out under the same D.C Number. */
+const DISPATCH_FORM: FieldDef[] = [
+  { key: 'entry_date', label: 'Date', section: 'head' },
+  { key: 'company_name', label: 'Company Name', section: 'head' },
+  { key: 'location', label: 'Location', section: 'head' },
+  { key: 'send_mode', label: 'Courier / By Hand', section: 'head' },
+  { key: 'docket_no', label: 'Docket No', section: 'head' },
+  { key: 'dispatch_date', label: 'Dispatch Date', section: 'head' },
+  { key: 'delivery_date', label: 'Delivery Date', section: 'head' },
+  { key: 'remarks', label: 'Remarks', section: 'head' },
+  { key: 'delivery_status', label: 'Delivery Status', section: 'head', optionalOnly: true },
+  { key: 'serial_number', label: 'Serial Number', section: 'lines' },
+  // Picking the spare from Stock is what a dispatch is; its quantity is checked against Stock.
+  { key: 'spare_name', label: 'Spare Name', section: 'lines', fixed: true },
+  { key: 'rma_no', label: 'RMA No', section: 'lines' },
+  { key: 'incident_id', label: 'Incident ID', section: 'lines' },
+  { key: 'part_number', label: 'Part Number', section: 'lines' },
+  { key: 'qty', label: 'Qty', section: 'lines', fixed: true },
+  { key: 'rate', label: 'Rate', section: 'lines' },
+]
+
 function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; onClose: () => void; onSaved: () => void }) {
+  const fields = useFormFields('dispatch-dispatch-form', DISPATCH_FORM)
   const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
   const [head, setHead] = useState<Record<string, string>>(() => entry
     ? {
@@ -727,6 +749,8 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
 
   function save() {
     if (used.length === 0) { setBad('Add at least one spare.'); return }
+    const miss = fields.missing(head, lines.map((l) => (used.includes(l) ? l : null)))
+    if (miss) { setBad(miss); return }
     for (const [n, l] of lines.entries()) {
       if (!used.includes(l)) continue
       if (!l.stock_id && !untied) { setBad(`Line ${n + 1}: pick the spare from stock — type its Serial Number or select the Spare Name.`); return }
@@ -770,6 +794,7 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
 
   return (
     <Dialog wide title={entry ? 'Edit dispatch' : 'New dispatch'} subtitle="Fresh spare dispatch details" onClose={onClose}
+            headAction={<FormFieldsButton defs={DISPATCH_FORM} fields={fields} title="Dispatch form fields" />}
             footer={<>
               {(bad || error) ? <span className="error">{bad || error}</span> : (() => {
                 const n = lines.findIndex(isOver)
@@ -784,22 +809,22 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
       <div className="spl">
         <div className="spl-grid spl-grid-3">
           <Field label="D.C Number"><input value={entry ? str(entry.dc_number) : nextDc.data?.number ?? ''} readOnly tabIndex={-1} className="spl-ro" title="Assigned automatically when saved" /></Field>
-          <Field label="Date"><input type="date" value={head.entry_date} onChange={(e) => setH('entry_date', e.target.value)} /></Field>
-          <Field label="Company Name">
+          {fields.on('entry_date') && <Field label="Date" required={fields.req('entry_date')}><input type="date" value={head.entry_date} onChange={(e) => setH('entry_date', e.target.value)} /></Field>}
+          {fields.on('company_name') && <Field label="Company Name" required={fields.req('company_name')}>
             <select value={head.company_name} onChange={(e) => setH('company_name', e.target.value)}>
               <option value="">{customers.data ? 'Select customer' : 'Loading…'}</option>
               {head.company_name && !companies.includes(head.company_name) && <option value={head.company_name}>{head.company_name}</option>}
               {companies.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
-          </Field>
-          <Field label="Location"><Suggest value={head.location} onChange={(v) => setH('location', v)} items={places} placeholder="City or site" label="Location" /></Field>
-          <Field label="Courier / By Hand">
+          </Field>}
+          {fields.on('location') && <Field label="Location" required={fields.req('location')}><Suggest value={head.location} onChange={(v) => setH('location', v)} items={places} placeholder="City or site" label="Location" /></Field>}
+          {fields.on('send_mode') && <Field label="Courier / By Hand" required={fields.req('send_mode')}>
             <select value={head.send_mode} onChange={(e) => setH('send_mode', e.target.value)}>
               <option value="">Select</option>
               {Object.entries(MODE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-          </Field>
-          <Field label="Docket No"><input value={head.docket_no} placeholder="Courier docket" onChange={(e) => setH('docket_no', e.target.value)} /></Field>
+          </Field>}
+          {fields.on('docket_no') && <Field label="Docket No" required={fields.req('docket_no')}><input value={head.docket_no} placeholder="Courier docket" onChange={(e) => setH('docket_no', e.target.value)} /></Field>}
         </div>
 
         <div className="spl-head">
@@ -809,12 +834,10 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
         <div className="spl-wrap">
           <table className="spl-table" ref={grid.ref} onKeyDown={grid.onKeyDown}>
             <colgroup>
-              <col style={{ width: 40 }} /><col style={{ width: '14%' }} /><col /><col style={{ width: '11%' }} /><col style={{ width: '11%' }} />
-              <col style={{ width: '10%' }} /><col style={{ width: 60 }} /><col style={{ width: 88 }} /><col style={{ width: 40 }} />
+              <col style={{ width: 40 }} />{fields.on('serial_number') && <col style={{ width: '14%' }} />}{fields.on('spare_name') && <col />}{fields.on('rma_no') && <col style={{ width: '11%' }} />}{fields.on('incident_id') && <col style={{ width: '11%' }} />}{fields.on('part_number') && <col style={{ width: '10%' }} />}{fields.on('qty') && <col style={{ width: 60 }} />}{fields.on('rate') && <col style={{ width: 88 }} />}<col style={{ width: 40 }} />
             </colgroup>
             <thead><tr>
-              <th className="spl-no">#</th><th>Serial Number</th><th>Spare Name</th><th>RMA No</th><th>Incident ID</th><th>Part Number</th>
-              <th className="spl-num">Qty</th><th className="spl-num">Rate (₹)</th><th />
+              <th className="spl-no">#</th>{fields.on('serial_number') && <th>Serial Number</th>}{fields.on('spare_name') && <th>Spare Name</th>}{fields.on('rma_no') && <th>RMA No</th>}{fields.on('incident_id') && <th>Incident ID</th>}{fields.on('part_number') && <th>Part Number</th>}{fields.on('qty') && <th className="spl-num">Qty</th>}{fields.on('rate') && <th className="spl-num">Rate (₹)</th>}<th />
             </tr></thead>
             <tbody>
               {lines.map((l, n) => {
@@ -823,18 +846,18 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
                 return (
                   <tr key={l.key}>
                     <td className="spl-no">{n + 1}</td>
-                    <td className="spl-ac-cell">{cell(l, n, 'serial_number', 'Serial no.')}</td>
-                    <td className={`spl-pick${l.note ? ' spl-miss' : ''}`}>
+                    {fields.on('serial_number') && <td className="spl-ac-cell">{cell(l, n, 'serial_number', 'Serial no.')}</td>}
+                    {fields.on('spare_name') && <td className={`spl-pick${l.note ? ' spl-miss' : ''}`}>
                       <SearchSelect label={`Spare name, line ${n + 1}`} value={l.stock_id ?? ''} options={optionsFor(l)}
                         placeholder={l.note ?? 'Select spare'} empty={stock.data ? 'No spare in stock matches' : 'Loading…'} limit={5} inGrid
                         onChange={(id) => { const hit = rowsOf.find((r) => r.id === id); if (hit) fill(l, hit) }} />
-                    </td>
-                    <td><input value={l.rma_no} placeholder="RMA-1024" onChange={(e) => set(l.key, { rma_no: e.target.value })} aria-label={`RMA No, line ${n + 1}`} /></td>
-                    <td><input value={l.incident_id} placeholder="INC-5531" onChange={(e) => set(l.key, { incident_id: e.target.value })} aria-label={`Incident ID, line ${n + 1}`} /></td>
-                    <td className="spl-ac-cell">{cell(l, n, 'part_number', 'Part no.')}</td>
-                    <td className="spl-num"><input inputMode="decimal" value={l.qty} placeholder="1" className={over ? 'is-bad' : ''} title={over ? `Only ${left} in stock` : undefined}
-                               onChange={(e) => set(l.key, { qty: e.target.value })} aria-label={`Qty, line ${n + 1}`} /></td>
-                    <td className="spl-num"><input inputMode="decimal" value={l.rate} placeholder="0.00" onChange={(e) => set(l.key, { rate: e.target.value })} aria-label={`Rate, line ${n + 1}`} /></td>
+                    </td>}
+                    {fields.on('rma_no') && <td><input value={l.rma_no} placeholder="RMA-1024" onChange={(e) => set(l.key, { rma_no: e.target.value })} aria-label={`RMA No, line ${n + 1}`} /></td>}
+                    {fields.on('incident_id') && <td><input value={l.incident_id} placeholder="INC-5531" onChange={(e) => set(l.key, { incident_id: e.target.value })} aria-label={`Incident ID, line ${n + 1}`} /></td>}
+                    {fields.on('part_number') && <td className="spl-ac-cell">{cell(l, n, 'part_number', 'Part no.')}</td>}
+                    {fields.on('qty') && <td className="spl-num"><input inputMode="decimal" value={l.qty} placeholder="1" className={over ? 'is-bad' : ''} title={over ? `Only ${left} in stock` : undefined}
+                               onChange={(e) => set(l.key, { qty: e.target.value })} aria-label={`Qty, line ${n + 1}`} /></td>}
+                    {fields.on('rate') && <td className="spl-num"><input inputMode="decimal" value={l.rate} placeholder="0.00" onChange={(e) => set(l.key, { rate: e.target.value })} aria-label={`Rate, line ${n + 1}`} /></td>}
                     <td className="spl-x">
                       {!entry && (
                         <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
@@ -850,15 +873,15 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
         </div>
 
         <div className="spl-grid">
-          <Field label="Dispatch Date"><input type="date" value={head.dispatch_date} onChange={(e) => setH('dispatch_date', e.target.value)} /></Field>
-          <Field label="Delivery Date"><input type="date" value={head.delivery_date} onChange={(e) => setH('delivery_date', e.target.value)} /></Field>
-          <Field label="Remarks"><input value={head.remarks} placeholder="Anything worth noting" onChange={(e) => setH('remarks', e.target.value)} /></Field>
-          <Field label="Delivery Status">
+          {fields.on('dispatch_date') && <Field label="Dispatch Date" required={fields.req('dispatch_date')}><input type="date" value={head.dispatch_date} onChange={(e) => setH('dispatch_date', e.target.value)} /></Field>}
+          {fields.on('delivery_date') && <Field label="Delivery Date" required={fields.req('delivery_date')}><input type="date" value={head.delivery_date} onChange={(e) => setH('delivery_date', e.target.value)} /></Field>}
+          {fields.on('remarks') && <Field label="Remarks" required={fields.req('remarks')}><input value={head.remarks} placeholder="Anything worth noting" onChange={(e) => setH('remarks', e.target.value)} /></Field>}
+          {fields.on('delivery_status') && <Field label="Delivery Status" required={fields.req('delivery_status')}>
             <span className="crm-check spl-check">
               <input type="checkbox" checked={head.delivery_status === 'delivered'} onChange={(e) => setH('delivery_status', e.target.checked ? 'delivered' : '')} style={{ margin: 0 }} />
               <span>Delivered</span>
             </span>
-          </Field>
+          </Field>}
         </div>
       </div>
     </Dialog>

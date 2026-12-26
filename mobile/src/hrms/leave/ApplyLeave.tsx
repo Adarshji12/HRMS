@@ -39,7 +39,7 @@ export default function ApplyLeave({ user, onDone }: { user: User; onDone: () =>
   const p = preview
   const short = p ? Math.max(0, p.duration_milli_days - p.available_milli_days) : 0
   const noWorkingDays = Boolean(p) && p!.duration_milli_days <= 0
-  const noBalance = Boolean(p) && !noWorkingDays && short > 0
+  const noBalance = Boolean(p) && !noWorkingDays && short > 0 && type?.is_paid !== false
   const contactBad = contact.length > 0 && contact.length !== 10
   const onBehalf = who !== user.id
   const peopleOpts = (people.data ?? []).map((x) => ({ value: x.id, label: `${x.name}${x.code ? ` (${x.code})` : ''}` }))

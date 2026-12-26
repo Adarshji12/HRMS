@@ -27,6 +27,8 @@ function isPhoneBox(input: HTMLInputElement): boolean {
   if (input.type === 'search' || input.type === 'email' || input.type === 'password' || input.type === 'hidden') return false
   if (input.dataset.cc !== undefined || input.readOnly && input.type !== 'tel') return false
   if (input.type === 'tel' || input.inputMode === 'tel') return true
+  // A quantity, rate or amount box is never a phone box, even when the item it is for is called "Mobile".
+  if (input.inputMode === 'decimal' || input.type === 'number') return false
   if (input.type !== 'text' && input.type !== '') return false
   if (/search/i.test(input.placeholder) || input.getAttribute('role') === 'searchbox') return false
   return LOOKS_LIKE_PHONE.test(labelText(input))

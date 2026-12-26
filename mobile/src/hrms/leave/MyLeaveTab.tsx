@@ -5,6 +5,7 @@ import { Badge, Btn, Chips, KV, RecordCard, Section, TextField, useToast, Bar, A
 import { useNav } from '../../nav'
 import { Empty, ErrorBox, Sheet, Spinner, fmtDateTime, today, useLoad } from '../../ui'
 import ApplyLeave from './ApplyLeave'
+import { ShortLeaveCard } from './ShortLeave'
 import {
   STATUS_TEXT, STATUS_TONE, dayLabel, days, rangeLabel, sessionLabel, signedDays,
   type CompOffCredit, type LeaveApplication, type LeaveBalance, type LeaveType,
@@ -204,6 +205,8 @@ export default function MyLeaveTab({ user, onChanged }: { user: User; onChanged?
           </div>
         </>
       )}
+
+      <ShortLeaveCard />
 
       <h2>My applications</h2>
       <Chips options={FILTERS} value={filter} onChange={setFilter} />

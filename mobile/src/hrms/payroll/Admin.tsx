@@ -3,8 +3,8 @@ import { api } from '../../api'
 import { Badge, Bar, Btn, Chips, KV, RecordCard, SearchBar, Section, SelectField, TextField, Tabs, useToast, type Tone } from '../../kit'
 import { useNav } from '../../nav'
 import { Spinner, ErrorBox, fmtDate, money, useLoad } from '../../ui'
-import { Async, Line, MONTHS, Tiles2, currentFy, fyLabel, label, toPaise } from './common'
-import { PayslipScreen, type Payslip } from './Payslips'
+import { Async, Line, MONTHS, Tiles2, period, currentFy, fyLabel, label, toPaise } from './common'
+import { PayslipScreen, daysLine, type Payslip } from './Payslips'
 import { CertCards, type Form16 } from './Form16'
 import { statusTone, type TaxDecl } from './Tax'
 
@@ -30,7 +30,7 @@ function RunScreen({ id }: { id: string }) {
   const flagged = (checks.data ?? []).filter((k) => k.count > 0)
   return (
     <>
-      <Bar title={r.period_label} sub={`${r.employee_count} employees`} right={<Badge tone={runTone(r.status)}>{label(r.status)}</Badge>} />
+      <Bar title={period(r.period_label)} sub={`${r.employee_count} employees`} right={<Badge tone={runTone(r.status)}>{label(r.status)}</Badge>} />
       <div style={{ paddingBottom: 24 }}>
         <Tiles2 items={[{ label: 'Gross', value: money(r.total_gross, c) }, { label: 'Deductions', value: money(r.total_deductions, c) }, { label: 'Net pay', value: money(r.total_net, c), tone: 'green' }, { label: 'Employees', value: String(r.employee_count) }]} />
         <Section title="Run">
@@ -50,7 +50,7 @@ function RunScreen({ id }: { id: string }) {
         <SearchBar value={search} onChange={setSearch} placeholder="Search employee" />
         {!r.payslips.length ? <p className="pr-note">Nothing computed yet.</p> : slips.map((p) => (
           <RecordCard key={p.id} title={p.user_name ?? 'Employee'} badge={<b>{money(p.net, c)}</b>}
-            lines={[p.employee_code, `Gross ${money(p.gross, c)}${p.gross !== p.full_gross ? ` of ${money(p.full_gross, c)}` : ''} · Deductions ${money(p.total_deductions, c)}`, `${p.payable_days}/${p.month_days} days${p.lop_milli_days > 0 ? ` · ${(p.lop_milli_days / 1000).toFixed(1)}d LOP` : ''}${p.document_id ? ' · Filed' : ''}`]}
+            lines={[p.employee_code, `Gross ${money(p.gross, c)}${p.gross !== p.full_gross ? ` of ${money(p.full_gross, c)}` : ''} · Deductions ${money(p.total_deductions, c)}`, `${daysLine(p)}${p.document_id ? ' · Filed' : ''}`]}
             onClick={() => push(<PayslipScreen id={p.id} />)} />
         ))}
       </div>
@@ -63,7 +63,7 @@ function Runs() {
   const q = useLoad(() => api.get<Run[]>('/payruns'), [])
   return (
     <Async q={q} empty="No pay runs yet.">{(rows) => <>{[...rows].sort((a, b) => b.period_year * 12 + b.period_month - (a.period_year * 12 + a.period_month)).map((r) => (
-      <RecordCard key={r.id} title={r.period_label} badge={<Badge tone={runTone(r.status)}>{label(r.status)}</Badge>}
+      <RecordCard key={r.id} title={period(r.period_label)} badge={<Badge tone={runTone(r.status)}>{label(r.status)}</Badge>}
         lines={[`${r.employee_count} employees · Net ${money(r.total_net, r.currency)}`, `Gross ${money(r.total_gross, r.currency)} · Deductions ${money(r.total_deductions, r.currency)}`, r.pay_date && `Pay date ${fmtDate(r.pay_date)}`]}
         onClick={() => push(<RunScreen id={r.id} />)} />
     ))}</>}</Async>
@@ -121,13 +121,13 @@ function Slips() {
   const people = useLoad(() => api.get<Emp[]>('/admin/employees'), [])
   const of = useLoad(() => (mode === 'emp' && uid ? api.get<Payslip[]>(`/payruns/payslips/of/${uid}`) : Promise.resolve(null)), [uid, mode])
   const s = search.trim().toLowerCase()
-  const card = (p: Payslip, byEmp: boolean) => <RecordCard key={p.id} title={byEmp ? (p.period_label ?? 'Payslip') : (p.user_name ?? 'Employee')} badge={<b>{money(p.net, p.currency)}</b>} lines={[`Gross ${money(p.gross, p.currency)} · Deductions ${money(p.total_deductions, p.currency)}`, p.run_status && label(p.run_status)]} onClick={() => push(<PayslipScreen id={p.id} />)} />
+  const card = (p: Payslip, byEmp: boolean) => <RecordCard key={p.id} title={byEmp ? (period(p.period_label) || 'Payslip') : (p.user_name ?? 'Employee')} badge={<b>{money(p.net, p.currency)}</b>} lines={[`Gross ${money(p.gross, p.currency)} · Deductions ${money(p.total_deductions, p.currency)}`, p.run_status && label(p.run_status)]} onClick={() => push(<PayslipScreen id={p.id} />)} />
   return (
     <>
       <Chips value={mode} onChange={setMode} options={[{ value: 'month', label: 'By month' }, { value: 'emp', label: 'By employee' }]} />
       {mode === 'month' ? (
         <>
-          <div className="pr-pad"><SelectField label="Month" value={chosen} onChange={setRunId} placeholder="Month" options={usable.map((r) => ({ value: r.id, label: `${r.period_label} · ${r.status}` }))} /></div>
+          <div className="pr-pad"><SelectField label="Month" value={chosen} onChange={setRunId} placeholder="Month" options={usable.map((r) => ({ value: r.id, label: `${period(r.period_label)} · ${r.status}` }))} /></div>
           <SearchBar value={search} onChange={setSearch} placeholder="Search employee" />
           <Async q={detail} empty="Nothing computed for this month yet.">{(d) => { const f = d.payslips.filter((p) => !s || (p.user_name ?? '').toLowerCase().includes(s) || (p.employee_code ?? '').toLowerCase().includes(s)); return f.length ? <>{f.map((p) => card(p, false))}</> : <p className="pr-note">Nobody matches that search.</p> }}</Async>
         </>
