@@ -15,3 +15,53 @@
 .hd-cnt{font-weight:700;padding:1px 9px;border-radius:999px;background:var(--surface2)}.hd-cnt.hot{background:color-mix(in srgb,var(--red) 14%,var(--card));color:var(--red)}
 .hd-pay{display:flex;flex-direction:column;gap:2px}.hd-pay b{font-size:22px}
 .hd-na{color:var(--muted);font-size:13px;margin:0}
+
+/* KPI tones (web: hrd-kpi tone-*) */
+.hd-kpi{border-left:3px solid var(--tone,var(--line))}
+.hd-kpi.tone-brand{--tone:var(--brand)}.hd-kpi.tone-good{--tone:var(--green)}.hd-kpi.tone-warn{--tone:#d97706}.hd-kpi.tone-bad{--tone:var(--red)}.hd-kpi.tone-idle{--tone:var(--muted)}
+.hd-kpi.tone-good b{color:var(--green)}.hd-kpi.tone-bad b{color:var(--red)}.hd-kpi.tone-warn b{color:#b45309}
+
+/* Today's attendance: half-ring + a tile per status */
+.hd-att2{display:flex;flex-direction:column;align-items:center;gap:12px}
+.hd-gauge{position:relative;width:190px}.hd-gauge svg{width:100%;display:block}
+.hd-gauge .track,.hd-gauge .fill{fill:none;stroke-width:16;stroke-linecap:round}.hd-gauge .track{stroke:var(--surface2)}.hd-gauge .fill{stroke:var(--green)}
+.hd-gauge-text{position:absolute;left:0;right:0;bottom:2px;display:flex;flex-direction:column;align-items:center}
+.hd-gauge-text b{font-size:26px;line-height:1}.hd-gauge-text span{margin-top:3px;font-size:12px;color:var(--muted)}
+.hd-att2-tiles{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hd-att2-tile{display:flex;flex-direction:column;gap:4px;padding:9px 11px;border:1px solid var(--line);border-top:3px solid var(--tone);border-radius:10px;background:var(--card);min-width:0}
+.hd-att2-name{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
+.hd-att2-name i{width:8px;height:8px;border-radius:50%;background:var(--tone);flex:none}
+.hd-att2-tile b{font-size:20px;line-height:1}
+.hd-meter{display:block;height:4px;border-radius:99px;background:var(--surface2);overflow:hidden}.hd-meter span{display:block;height:100%;border-radius:99px;background:var(--tone)}
+.hd-att2-tile small{font-size:11px}
+
+/* Workforce breakdown */
+.hd-ring{display:flex;justify-content:center;padding:6px 0 4px}
+.hd-wf{display:flex;flex-direction:column;gap:4px;padding:9px 0;border-bottom:1px solid var(--line)}
+.hd-wf:last-of-type{border-bottom:0}
+.hd-wf-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hd-wf-name{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;font-weight:600}
+.hd-wf-name i{width:10px;height:10px;border-radius:3px;flex:none}.hd-wf-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hd-wf-count{display:flex;align-items:baseline;gap:6px}.hd-wf-count b{font-size:15px}.hd-wf-count small{font-size:11px}
+.hd-wf-bar{display:flex;gap:2px;height:8px;border-radius:99px;overflow:hidden;background:var(--surface2)}
+.hd-wf-bar>span{flex-basis:0;min-width:4px;height:100%}
+.hd-wf small{font-size:11px}.hd-wf small b{color:var(--ink);font-weight:650}
+.hd-key{display:flex;flex-wrap:wrap;gap:12px;padding-top:9px;margin-top:2px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+.hd-key span{display:inline-flex;align-items:center;gap:5px}.hd-key i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.is-present{background:var(--green)}.is-leave{background:#7c3aed}.is-absent{background:var(--red)}.is-none{background:#cbd5e1}
+.hd-key i.join{background:var(--brand)}.hd-key i.left{background:var(--red)}
+
+/* Joining & exit */
+.hd-je-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.hd-je-tile{display:flex;flex-direction:column;gap:2px;padding:9px 11px;border:1px solid var(--line);border-left:3px solid var(--tone);border-radius:10px}
+.hd-je-tile b{font-size:20px}.hd-je-tile small{font-size:11.5px}
+.hd-je-chart{width:100%;display:block}
+.hd-je-chart .grid{stroke:var(--line)}.hd-je-chart .base{stroke:#b8c7d2}
+.hd-je-chart .axis{font-size:10px;fill:var(--muted)}.hd-je-chart .axis.on{fill:var(--ink);font-weight:700}
+.hd-je-chart .val{font-size:10px;font-weight:700;fill:var(--ink)}
+.hd-je-chart .join{fill:var(--brand)}.hd-je-chart .left{fill:var(--red)}
+.hd-je-chart .now{fill:color-mix(in srgb,var(--brand) 6%,transparent)}
+
+/* People cards */
+.hd-av{width:32px;height:32px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--brand);background:var(--brand-soft)}
+.hd-more{margin-top:6px;min-height:36px}

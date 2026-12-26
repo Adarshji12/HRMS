@@ -13,7 +13,6 @@ import Payroll from './Payroll'
 import Expense from './Expense'
 import MyProfile from './profile'
 import MyLetters from './letters'
-import MyReview from './review'
 import HelpDesk from './helpdesk'
 
 interface Day { check_in_at: string | null; check_out_at: string | null; worked_minutes: number }
@@ -61,7 +60,6 @@ export default function Hrms({ user }: { user: User }) {
           { label: 'Expense', icon: 'card', tone: 'navy', onClick: () => push(<Expense user={user} />) },
           { label: 'My Profile', icon: 'user', tone: 'teal', onClick: () => push(<MyProfile user={user} />) },
           { label: 'My Letters', icon: 'doc', tone: 'cyan', onClick: () => push(<MyLetters user={user} />) },
-          { label: 'My Review', icon: 'star', tone: 'navy', onClick: () => push(<MyReview user={user} />) },
           ...(helpdesk.data ? [{ label: 'Help Desk', icon: 'support', tone: 'teal', onClick: () => push(<HelpDesk user={user} />) }] : []),
         ]} />
       </main>

@@ -134,3 +134,38 @@
 .st-add { padding: 10px; gap: 8px; }
 .st-add .st-plain, .st-add .st-select, .st-add .btn { height: 34px; }
 .st-save { margin-top: 2px; }
+
+/* Polish pass: a clearer On/Off switch, and cards and rows that show their state. */
+.st-sw {
+  position: relative; flex: none; width: 58px; height: 28px; padding: 0; border: 1px solid #cfd6df; border-radius: 999px; cursor: pointer;
+  background: #e7ebf0; transition: background .2s ease, border-color .2s ease, box-shadow .2s ease; overflow: hidden;
+}
+.st-sw > i {
+  position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / .28), 0 0 0 .5px rgb(15 23 42 / .06); transition: transform .22s cubic-bezier(.4, .2, .2, 1.2);
+}
+.st-sw > em { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; transition: opacity .15s ease; }
+.st-sw .st-sw-on { left: 9px; color: #fff; opacity: 0; }
+.st-sw .st-sw-off { right: 8px; color: #6b7686; }
+.st-sw:hover { border-color: #b9c2ce; }
+.st-sw:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand, #0f766e) 25%, transparent); }
+.st-sw.is-on { background: linear-gradient(135deg, #10a37f, #0f766e); border-color: #0f766e; }
+.st-sw.is-on > i { transform: translateX(30px); }
+.st-sw.is-on .st-sw-on { opacity: 1; }
+.st-sw.is-on .st-sw-off { opacity: 0; }
+
+.st-card { transition: border-color .2s ease, box-shadow .2s ease; box-shadow: 0 1px 2px rgb(15 23 42 / .04); }
+.st-card:hover { box-shadow: 0 6px 18px -14px rgb(15 23 42 / .35); }
+.st-card-head { background: linear-gradient(180deg, #fbfcfd, #fff); }
+.st-card.is-on { border-color: #b7e3d6; }
+.st-card.is-on .st-card-head { background: linear-gradient(180deg, #f1fbf7, #fff); }
+.st-card.is-off .st-card-head { border-bottom-color: transparent; }
+.st-card.is-off .st-card-head h2 { color: var(--text-secondary); }
+.st-tog { padding: 4px 4px 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: #fff; }
+.st-card.is-on .st-tog { border-color: #b7e3d6; color: #0f766e; }
+
+.st-row { transition: background .15s ease; }
+.st-rows .st-row:hover { background: #fff; }
+.st-row.is-on b { color: #0b5a53; }
+.st-box { transition: border-color .2s ease, background .2s ease; }
+.st-box.is-on { border-color: #b7e3d6; background: #f3fbf8; }

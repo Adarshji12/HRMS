@@ -145,7 +145,9 @@ export default function StatutorySettings({ embedded = false }: { embedded?: boo
 function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label}
-            className={`hs-switch${on ? ' is-on' : ''}`} onClick={() => onChange(!on)}><span /></button>
+            className={`st-sw${on ? ' is-on' : ''}`} onClick={() => onChange(!on)}>
+      <em className="st-sw-on">On</em><em className="st-sw-off">Off</em><i />
+    </button>
   )
 }
 
@@ -158,7 +160,7 @@ function Card({ icon, tone, title, toggle, children }: {
   children?: ReactNode
 }) {
   return (
-    <section className="st-card">
+    <section className={`st-card${toggle ? (toggle.on ? ' is-on' : ' is-off') : ''}`}>
       <header className="st-card-head">
         <i className={`st-ic is-${tone}`} aria-hidden>{icon}</i>
         <div><h2>{title}</h2></div>
@@ -173,7 +175,7 @@ function Card({ icon, tone, title, toggle, children }: {
 
 function Row({ title, on, onChange }: { title: string; hint: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <div className="st-row">
+    <div className={`st-row${on ? ' is-on' : ''}`}>
       <div><b>{title}</b></div>
       <Switch on={on} onChange={onChange} label={title} />
     </div>
@@ -374,7 +376,7 @@ function ConfigForm({
             </select>
           </Field>
         </div>
-        <div className="st-box">
+        <div className={`st-box${draft.gratuity_enabled ? ' is-on' : ''}`}>
           <div className="st-box-head">
             <div>
               <b>Compute gratuity</b>
