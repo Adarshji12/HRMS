@@ -43,7 +43,7 @@ def test_trc_receipt_isolation_and_delete(client, acme, globex):
 
 def test_receipt_results_part_pending_and_component_level_ok(client, acme):
     """Component Level OK puts the spare back into stock and counts as a repair; Part Pending does not come back."""
-    stock = ok(client.post(f"{API}/spare-dispatches", json={"kind": "stock", "spare_name": "SMPS", "serial_number": "SN-CL1", "qty": "1"},
+    stock = ok(client.post(f"{API}/spare-dispatches", json={"kind": "stock", "spare_name": "SMPS", "serial_number": "SN-CL1", "category": "Power", "qty": "1"},
                            headers=acme.headers()), 201)
     ok(client.post(f"{API}/spare-dispatches", json={"kind": "dispatch", "stock_id": stock["id"], "qty": "1"}, headers=acme.headers()), 201)
     pending = ok(client.post(f"{API}/trc-receipts", json={"serial_number": "SN-CL1", "qty": "1", "repair_status": "part_pending"},

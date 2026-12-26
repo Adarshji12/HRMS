@@ -13,7 +13,7 @@ def _s(**extra) -> dict:
         "company_name": "Acme Hospital", "location": "Pune", "spare_name": "Power supply", "part_number": "PS-500",
         "spare_description": "500W PSU", "serial_number": "SN123", "qty": "1", "rate": "2500.50", "spare_code": "SP-001", "send_mode": "courier",
         "docket_no": "DK-9", "dispatch_date": (date.today() - timedelta(days=5)).isoformat(),
-        "delivery_status": "in_transit", "remarks": "Urgent", **extra,
+        "delivery_status": "in_transit", "remarks": "Urgent", "category": "Spares", **extra,
     }
 
 
@@ -93,7 +93,7 @@ def test_dispatch_of_five_units_is_five_rows_under_one_dc_number(client, acme):
 
 def test_stock_dc_number_cannot_repeat(client, acme):
     ok(client.post(f"{API}/spare-dispatches", json=_s(dc_number="DC-7"), headers=acme.headers()), 201)
-    refused(client.post(f"{API}/spare-dispatches", json=_s(dc_number="DC-7"), headers=acme.headers()), 409, "duplicate_dc")
+    refused(client.post(f"{API}/spare-dispatches", json=_s(dc_number="DC-7", serial_number="SN124"), headers=acme.headers()), 409, "duplicate_dc")
 
 
 def test_next_dc_number_is_shown_before_saving(client, acme):
@@ -190,7 +190,7 @@ def test_a_role_with_only_dispatch_menus_can_save_dispatch_entries(client, acme)
 
 
 def test_new_stock_saves_every_line_as_its_own_entry(client, acme):
-    line = {"spare_code": "SP-9", "spare_name": "Fan", "part_number": "F-1", "rate": "350"}
+    line = {"spare_code": "SP-9", "spare_name": "Fan", "part_number": "F-1", "rate": "350", "category": "Cooling"}
     body = {"lines": [
         {**line, "serial_number": "SN-A", "qty": "1"},
         {**line, "serial_number": "SN-B", "qty": "1"},
@@ -230,8 +230,8 @@ def test_new_dispatch_lines_share_one_dc_and_respect_stock(client, acme):
 
 def test_new_stock_records_fresh_or_repaired_with_the_count(client, acme):
     body = {"lines": [
-        {"spare_name": "Fan", "qty": "1", "serial_number": "R-1", "stock_condition": "repaired", "repair_count": 2},
-        {"spare_name": "Fan", "qty": "1", "serial_number": "R-2", "stock_condition": "repaired", "repair_count": 0},
+        {"spare_name": "Fan", "qty": "1", "serial_number": "R-1", "category": "Cooling", "stock_condition": "repaired", "repair_count": 2},
+        {"spare_name": "Fan", "qty": "1", "serial_number": "R-2", "category": "Cooling", "stock_condition": "repaired", "repair_count": 0},
         {"spare_name": "Fan", "qty": "2", "stock_condition": "fresh", "repair_count": 5},
     ]}
     saved = ok(client.post(f"{API}/spare-dispatches/stock-lines", json=body, headers=acme.headers()), 201)
@@ -240,7 +240,7 @@ def test_new_stock_records_fresh_or_repaired_with_the_count(client, acme):
 
 def test_repaired_times_adds_the_trc_repairs_to_what_was_entered(client, acme):
     saved = ok(client.post(f"{API}/spare-dispatches/stock-lines", json={"lines": [
-        {"spare_code": "RP-1", "spare_name": "Board", "serial_number": "RP-SN", "qty": "1", "stock_condition": "repaired", "repair_count": 1},
+        {"spare_code": "RP-1", "spare_name": "Board", "serial_number": "RP-SN", "category": "Boards", "qty": "1", "stock_condition": "repaired", "repair_count": 1},
     ]}, headers=acme.headers()), 201)[0]
     assert saved["repaired_times"] == 1
     ok(client.post(f"{API}/trc-receipts", json={"serial_number": "RP-SN", "qty": "1", "repair_status": "repaired"}, headers=acme.headers()), 201)
@@ -253,7 +253,7 @@ def test_stock_keeps_its_category_and_a_used_category_cannot_be_deleted(client, 
     cat = ok(client.post("/api/v1/crm/masters/spare-categories", json={"name": "Laptop"}, headers=acme.headers()), 201)
     line = {"spare_name": "Dell laptop", "qty": "1"}
     saved = ok(client.post(f"{API}/spare-dispatches/stock-lines", json={"lines": [
-        {**line, "category": " Laptop ", "serial_number": "DL-1"}, {**line, "category": "", "serial_number": "DL-2"},
+        {**line, "category": " Laptop ", "serial_number": "DL-1"}, {**line, "category": ""},
     ]}, headers=acme.headers()), 201)
     assert [r["category"] for r in saved] == ["Laptop", None]
     edited = ok(client.put(f"{API}/spare-dispatches/{saved[1]['id']}",
@@ -263,3 +263,28 @@ def test_stock_keeps_its_category_and_a_used_category_cannot_be_deleted(client, 
     refused(client.delete(f"/api/v1/crm/masters/spare-categories/{cat['id']}", headers=acme.headers()), 409)
     spare = ok(client.post("/api/v1/crm/masters/spare-categories", json={"name": "Printer"}, headers=acme.headers()), 201)
     assert client.delete(f"/api/v1/crm/masters/spare-categories/{spare['id']}", headers=acme.headers()).status_code == 204
+
+
+def test_a_serial_is_unique_within_its_category(client, acme):
+    url = f"{API}/spare-dispatches/stock-lines"
+    laptop = ok(client.post(url, json={"lines": [{"spare_name": "Dell laptop", "category": "Laptop", "serial_number": "12345", "qty": "1"}]},
+                            headers=acme.headers()), 201)[0]
+    # The same serial under another category is another unit.
+    ok(client.post(url, json={"lines": [{"spare_name": "Logitech keyboard", "category": "Keyboard", "serial_number": "12345", "qty": "1"}]},
+                   headers=acme.headers()), 201)
+    # Under the same category (any case, any spaces) it is the same unit again.
+    refused(client.post(url, json={"lines": [{"spare_name": "HP laptop", "category": " laptop ", "serial_number": " 12345", "qty": "1"}]},
+                        headers=acme.headers()), 409, "duplicate_serial")
+    refused(client.post(url, json={"lines": [{"spare_name": "A", "category": "Mouse", "serial_number": "M-1", "qty": "1"},
+                                             {"spare_name": "B", "category": "mouse", "serial_number": "m-1", "qty": "1"}]},
+                        headers=acme.headers()), 409, "duplicate_serial")
+    # A serial needs a category, on New stock and on Edit.
+    refused(client.post(url, json={"lines": [{"spare_name": "C", "serial_number": "X-1", "qty": "1"}]}, headers=acme.headers()), 422, "category_required")
+    refused(client.put(f"{API}/spare-dispatches/{laptop['id']}", json=_s(dc_number=None, serial_number="12345", category=""),
+                       headers=acme.headers()), 422, "category_required")
+    # Editing the keyboard over to Laptop would make a second Laptop 12345; editing the laptop itself is fine.
+    ok(client.put(f"{API}/spare-dispatches/{laptop['id']}", json=_s(dc_number=None, serial_number="12345", category="Laptop"),
+                  headers=acme.headers()))
+    keyboard = next(r for r in ok(client.get(f"{API}/spare-dispatches?kind=stock", headers=acme.headers())) if r["category"] == "Keyboard")
+    refused(client.put(f"{API}/spare-dispatches/{keyboard['id']}", json=_s(dc_number=None, serial_number="12345", category="Laptop"),
+                       headers=acme.headers()), 409, "duplicate_serial")

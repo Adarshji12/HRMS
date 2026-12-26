@@ -235,10 +235,18 @@ def save_spare_dispatch(
             if (payload.qty or ZERO) < used:
                 raise ErpError("qty_below_dispatched",
                                f"{used.normalize():f} of this spare is already dispatched — the quantity cannot be less.", 409)
+        if (payload.serial_number or "").strip():
+            # The same rule as New stock: a serial is unique within its category, and needs one.
+            if not (payload.category or "").strip():
+                raise ErpError("category_required", f"Choose the Category for serial number {payload.serial_number.strip()}.")
+            taken = _serial_taken(db, viewer.org_id, {_key(payload.category, payload.serial_number)}, skip=row_id)
+            if taken is not None:
+                raise ErpError("duplicate_serial", _taken_msg(taken), 409)
     if is_dispatch:
         # Dispatch Detail: the D.C number is the system's, never typed. A new entry takes
         # the next one in the series; an edit keeps the number it already has.
         data.pop("dc_number", None)
+        data["category"] = None  # a Stock entry's own
         if not row.dc_number:
             row.dc_number = _take_dc(db, viewer.org_id, payload.entry_date or date.today())
     elif data.get("dc_number"):
@@ -275,34 +283,57 @@ def _condition(data: dict) -> None:
     data["category"] = (data.get("category") or "").strip() or None
 
 
+def _key(category: str | None, serial: str | None) -> tuple[str, str]:
+    """A serial number is unique within its category (no category is a group of its own)."""
+    return ((category or "").strip().lower(), (serial or "").strip().lower())
+
+
+def _serial_taken(db: Session, org_id: uuid.UUID, keys: set[tuple[str, str]],
+                  skip: uuid.UUID | None = None) -> ErpSpareDispatch | None:
+    """A Stock entry that already has one of these (category, serial) pairs."""
+    serials = list({s for _, s in keys if s})
+    if not serials:
+        return None
+    rows = db.scalars(select(ErpSpareDispatch).where(
+        ErpSpareDispatch.org_id == org_id, ErpSpareDispatch.kind == "stock",
+        func.lower(func.trim(ErpSpareDispatch.serial_number)).in_(serials),
+        *([ErpSpareDispatch.id != skip] if skip else [])))
+    return next((r for r in rows if _key(r.category, r.serial_number) in keys), None)
+
+
+def _taken_msg(row: ErpSpareDispatch) -> str:
+    where = f"under {row.category}" if row.category else "without a category"
+    return f"Serial number {row.serial_number} is already in stock {where}."
+
+
 def save_stock_lines(db: Session, viewer: User, payload: S.SpareStockBulkIn, request: Request | None = None) -> list[dict]:
     """New stock as a table: every line becomes its own Stock entry, all saved together or none.
 
-    Lines left fully empty are skipped. A serial number may appear once across the lines and must not
-    already be in Stock, so a dispatch that looks a unit up by serial finds exactly one."""
+    Lines left fully empty are skipped. A serial number names one unit within its category: a line with one
+    needs a category, and the same category and serial may appear once across the lines and not already be in Stock."""
     require_menu_or(viewer, "can_manage_erp_masters")
     keep = ("spare_code", "spare_name", "part_number", "serial_number", "qty", "rate", "spare_description", "remarks")
     lines = [l for l in payload.lines if any(
         (getattr(l, k).strip() if isinstance(getattr(l, k), str) else getattr(l, k)) for k in keep)]
     if not lines:
         raise ErpError("no_lines", "Add at least one spare.")
-    seen: dict[str, int] = {}
+    seen: dict[tuple[str, str], int] = {}
     for n, line in enumerate(lines, start=1):
         if not ((line.spare_name or "").strip() or (line.spare_code or "").strip()):
             raise ErpError("spare_required", f"Line {n}: enter the Spare Code or Spare Name.")
         if not (line.qty and line.qty > 0):
             raise ErpError("qty_required", f"Line {n}: enter a Qty of 1 or more.")
-        serial = (line.serial_number or "").strip().lower()
-        if serial:
-            if serial in seen:
-                raise ErpError("duplicate_serial", f"Serial number {line.serial_number.strip()} is on line {seen[serial]} and line {n}.", 409)
-            seen[serial] = n
-    if seen:
-        taken = db.scalar(select(ErpSpareDispatch.serial_number).where(
-            ErpSpareDispatch.org_id == viewer.org_id, ErpSpareDispatch.kind == "stock",
-            func.lower(func.trim(ErpSpareDispatch.serial_number)).in_(list(seen))))
-        if taken:
-            raise ErpError("duplicate_serial", f"Serial number {taken} is already in stock.", 409)
+        if (line.serial_number or "").strip():
+            if not (line.category or "").strip():
+                raise ErpError("category_required", f"Line {n}: choose the Category for serial number {line.serial_number.strip()}.")
+            key = _key(line.category, line.serial_number)
+            if key in seen:
+                raise ErpError("duplicate_serial",
+                               f"Serial number {line.serial_number.strip()} under {line.category.strip()} is on line {seen[key]} and line {n}.", 409)
+            seen[key] = n
+    taken = _serial_taken(db, viewer.org_id, set(seen))
+    if taken is not None:
+        raise ErpError("duplicate_serial", _taken_msg(taken), 409)
     rows = []
     for line in lines:
         data = line.model_dump()

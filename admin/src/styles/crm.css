@@ -4957,3 +4957,4 @@ table.sol .crm-icon-btn:disabled { opacity: .35; cursor: not-allowed; }
 .spl-ac-caret { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--text-primary); pointer-events: none; transition: transform .15s; }
 .spl-ac-arrow.is-open .spl-ac-caret { transform: translateY(-50%) rotate(180deg); }
 .spl-table .spl-ac-caret { right: 8px; width: 14px; height: 14px; color: var(--text-secondary); }
+.spl-table select.is-bad { outline: 2px solid var(--status-critical); outline-offset: -2px; }

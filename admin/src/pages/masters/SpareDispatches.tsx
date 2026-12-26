@@ -379,8 +379,13 @@ function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; on
   const serialMany = (l: StockLine) => Boolean(l.serial_number.trim()) && Number(l.qty) > 1
   const manyMsg = (n: number, l: StockLine) =>
     `Line ${n + 1}: serial number ${l.serial_number.trim()} can be on one unit only. Keep Qty 1, or add ${Number(l.qty)} lines, each with its own serial number.`
+  /* A serial number is unique within its category, so a line with a serial needs a category. */
+  const serialKey = (l: StockLine) => `${l.category.trim().toLowerCase()}|${l.serial_number.trim().toLowerCase()}`
+  const needsCategory = (l: StockLine) => Boolean(l.serial_number.trim()) && !l.category.trim()
+  const categoryMsg = (n: number | null, l: StockLine) => `${n === null ? '' : `Line ${n + 1}: `}choose the Category for serial number ${l.serial_number.trim()}.`
   const serialCount = new Map<string, number>()
-  for (const l of used) { const k = l.serial_number.trim().toLowerCase(); if (k) serialCount.set(k, (serialCount.get(k) ?? 0) + 1) }
+  for (const l of used) { if (l.serial_number.trim()) serialCount.set(serialKey(l), (serialCount.get(serialKey(l)) ?? 0) + 1) }
+  const isDup = (l: StockLine) => Boolean(l.serial_number.trim()) && (serialCount.get(serialKey(l)) ?? 0) > 1
 
   function save() {
     if (entry) { saveEdit(); return }
@@ -391,7 +396,8 @@ function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; on
       if (!(Number(l.qty) > 0)) { setBad(`Line ${n + 1}: enter a Qty of 1 or more.`); return }
       if (serialMany(l)) { setBad(manyMsg(n, l)); return }
       if (l.rate && !(Number(l.rate) >= 0)) { setBad(`Line ${n + 1}: Rate must be a number.`); return }
-      if (l.serial_number.trim() && (serialCount.get(l.serial_number.trim().toLowerCase()) ?? 0) > 1) { setBad(`Serial number ${l.serial_number.trim()} is entered twice.`); return }
+      if (needsCategory(l)) { setBad(categoryMsg(n, l)); return }
+      if (isDup(l)) { setBad(`Serial number ${l.serial_number.trim()} under ${l.category.trim() || 'no category'} is entered twice.`); return }
     }
     const t = (v: string) => v.trim() || null
     void run(async () => {
@@ -413,6 +419,7 @@ function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; on
     if (!l.spare_name.trim() && !l.spare_code.trim()) { setBad('Enter the Spare Name.'); return }
     if (!l.qty.trim() || !(Number(l.qty) >= 0)) { setBad('Qty must be a number, 0 or more.'); return }
     if (serialMany(l)) { setBad(manyMsg(0, l)); return }
+    if (needsCategory(l)) { setBad(categoryMsg(null, l)); return }
     if (l.rate && !(Number(l.rate) >= 0)) { setBad('Rate must be a number.'); return }
     const t = (v: string) => v.trim() || null
     const body: Record<string, unknown> = Object.fromEntries(STORED.map((k) => [k, entry[k] ?? null]))
@@ -458,13 +465,14 @@ function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; on
             </tr></thead>
             <tbody>
               {lines.map((l, n) => {
-                const dup = Boolean(l.serial_number.trim()) && (serialCount.get(l.serial_number.trim().toLowerCase()) ?? 0) > 1
+                const dup = isDup(l)
                 return (
                   <tr key={l.key}>
                     <td className="spl-no">{n + 1}</td>
                     <td>
                       <select value={l.category} onChange={(e) => set(l.key, { category: e.target.value })} aria-label={`Category, line ${n + 1}`}
-                              className={l.category ? '' : 'spl-dim'} autoFocus={n === 0}>
+                              className={needsCategory(l) ? 'spl-dim is-bad' : l.category ? '' : 'spl-dim'} autoFocus={n === 0}
+                              title={needsCategory(l) ? 'A serial number needs a category' : undefined}>
                         <option value="">Select</option>
                         {(l.category && !categories.includes(l.category) ? [l.category, ...categories] : categories).map((c) => <option key={c} value={c}>{c}</option>)}
                       </select>
