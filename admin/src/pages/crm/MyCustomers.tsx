@@ -70,7 +70,6 @@ import {
   MasterSelect,
   OwnerSelect,
   StateText,
-  WhatsAppButton,
 } from './parts'
 import {
   ColumnSettings, FieldSettings, useColumns, useFieldModes,
@@ -158,12 +157,12 @@ const CUSTOMER_FIELDS: FieldDef[] = [
   { key: 'code', label: 'Customer ID', section: 'customer' },
   { key: 'type', label: 'Customer type', section: 'customer' },
   { key: 'status', label: 'Status', section: 'customer' },
+  { key: 'manager', label: 'Account manager', section: 'customer' },
   { key: 'mobile', label: 'Mobile number', section: 'contact', fixed: true },
   { key: 'email', label: 'Email', section: 'contact' },
   { key: 'whatsapp', label: 'WhatsApp number', section: 'contact' },
   { key: 'industry', label: 'Industry', section: 'business' },
   { key: 'source', label: 'Lead source', section: 'business' },
-  { key: 'manager', label: 'Account manager', section: 'business' },
   { key: 'gstin', label: 'GSTIN', section: 'business' },
   { key: 'country', label: 'Country', section: 'address' },
   { key: 'state', label: 'State', section: 'address' },
@@ -289,22 +288,29 @@ export default function MyCustomers() {
       row.primary_plan.days_to_renewal < 0,
   ).length
 
-  async function remove(row: Customer) {
-    if (!window.confirm(`Delete the customer “${row.name}” with its plans, follow-ups and visits? This cannot be undone.`)) return
-    setRowError(null)
-    try {
-      await crm.deleteCustomer(row.id)
-      rows.reload()
-      all.reload()
-    } catch (err) {
-      setRowError(crmError(err, 'That customer could not be deleted'))
-    }
-  }
-
+  const [deleting, setDeleting] = useState<{ id: string; name: string; code: string } | null>(null)
   const closeProfile = () => {
     setOpenId(null)
     setStartWith(null)
     if (params.get('open')) setParams({}, { replace: true })
+  }
+  const deleteDialog = deleting && (
+    <div className="crm">
+      <DeleteCustomerDialog target={deleting} onClose={() => setDeleting(null)}
+        onDeleted={() => {
+          if (openId === deleting.id) closeProfile()
+          setDeleting(null); setRowError(null); rows.reload(); all.reload()
+        }} />
+    </div>
+  )
+  if (openId && startWith === 'details') {
+    return (
+      <>
+        <CustomerProfile key={openId} customerId={openId} start={null} onBack={closeProfile}
+          onChanged={() => { rows.reload(); all.reload() }} onDelete={(c) => setDeleting({ id: c.id, name: c.name, code: c.code })} />
+        {deleteDialog}
+      </>
+    )
   }
   const profile = openId ? (
     <CustomerProfile key={openId} headless customerId={openId} start={startWith} onBack={closeProfile}
@@ -526,7 +532,7 @@ export default function MyCustomers() {
                             { label: 'Add Follow-up', icon: <IconCalendar size={14} />, onClick: () => { setStartWith('followup'); setOpenId(row.id) } },
                             { label: 'New quotation', icon: <IconSheet size={14} />, onClick: () => navigate(`/crm/quotations/new?customer=${row.id}`) },
                             { label: 'Support desk', icon: <IconUsers size={14} />, onClick: () => navigate('/crm/support') },
-                            { label: 'Delete', icon: <IconTrash size={14} />, danger: true, onClick: () => void remove(row) },
+                            { label: 'Delete', icon: <IconTrash size={14} />, danger: true, onClick: () => setDeleting({ id: row.id, name: row.name, code: row.code }) },
                           ]} />
                         </div>
                       </td>
@@ -545,6 +551,7 @@ export default function MyCustomers() {
       </section>
 
       {profile}
+      {deleteDialog}
 
       {importing && (
         <ImportCustomersDialog
@@ -568,6 +575,64 @@ export default function MyCustomers() {
       )}
 
     </div>
+  )
+}
+
+/* --------------------------------------------------------------- delete --- */
+
+function DeleteCustomerDialog({ target, onClose, onDeleted }: {
+  target: { id: string; name: string; code: string }
+  onClose: () => void
+  onDeleted: () => void
+}) {
+  const detail = useQuery<CustomerDetail>(`crm-customer-${target.id}`, () => crm.customer(target.id))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const d = detail.data
+  const count = (n: number | undefined, one: string, many: string) =>
+    d ? `${n ?? 0} ${(n ?? 0) === 1 ? one : many}` : '…'
+  const lines: Array<[ReactNode, string]> = [
+    [<IconBriefcase size={14} />, count(d?.plans.length, 'item / service', 'items / services')],
+    [<IconCalendar size={14} />, count(d?.follow_ups?.length, 'follow-up', 'follow-ups')],
+    [<IconPin size={14} />, count(d?.visits.length, 'visit', 'visits')],
+    [<IconPhone size={14} />, count(d?.interactions.length, 'support call', 'support calls')],
+  ]
+  async function run() {
+    setBusy(true); setError(null)
+    try {
+      await crm.deleteCustomer(target.id)
+      onDeleted()
+    } catch (err) {
+      setError(crmError(err, 'That customer could not be deleted'))
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog narrow title="Delete this customer?" onClose={busy ? () => undefined : onClose} footer={
+      <>
+        <span className="crm-push" />
+        <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+        <button type="button" className="btn btn-danger" onClick={() => void run()} disabled={busy}>
+          <IconTrash size={14} /> {busy ? 'Deleting…' : 'Delete customer'}
+        </button>
+      </>
+    }>
+      <div className="cdel">
+        <div className="cdel-who">
+          <span className="cdel-ic" aria-hidden><IconAlert size={18} /></span>
+          <div>
+            <b>{target.name}</b>
+            {target.code && <small className="crm-code">{target.code}</small>}
+          </div>
+        </div>
+        <p className="cdel-lead">This customer will be deleted along with:</p>
+        <ul className="cdel-list">
+          {lines.map(([icon, text], i) => <li key={i}>{icon}{text}</li>)}
+        </ul>
+        <p className="cdel-warn">This cannot be undone.</p>
+        {error && <ErrorNote>{error}</ErrorNote>}
+      </div>
+    </Dialog>
   )
 }
 
@@ -628,8 +693,6 @@ function CustomerProfile({ customerId, start, headless, onBack, onChanged, onDel
   const [planEditing, setPlanEditing] = useState<CustomerPlan | null>(null)
   const [addingPlan, setAddingPlan] = useState(false)
   const [booking, setBooking] = useState(false)
-  const [detailsOpen, setDetailsOpen] = useState(false)
-  const [tab, setTab] = useState('customer')
   const started = useRef(false)
   const [opened, setOpened] = useState(false)
   useEffect(() => {
@@ -637,8 +700,7 @@ function CustomerProfile({ customerId, start, headless, onBack, onChanged, onDel
     started.current = true
     if (!start) { if (headless) onBack(); return }
     setOpened(true)
-    if (start === 'details') setDetailsOpen(true)
-    else if (start === 'edit') setEditing(true)
+    if (start === 'edit') setEditing(true)
     else if (start === 'item') setAddingPlan(true)
     else if (start === 'followup') setBooking(true)
   }, [start, detail.data])
@@ -671,53 +733,72 @@ function CustomerProfile({ customerId, start, headless, onBack, onChanged, onDel
   const followUps = c.follow_ups ?? []
   const quotations = c.quotations ?? []
   const openFollowUps = followUps.filter((f) => f.status === 'pending')
-  const TABS: Array<[string, string, number | null]> = [
-    ['customer', 'Customer', null],
-    ['items', 'Items', c.plans.length],
-    ['support', 'Support history', c.interactions.length],
-    ['followups', 'Follow-ups', followUps.length],
-    ['visits', 'Visits', c.visits.length],
-    ['quotations', 'Quotations', quotations.length],
-  ]
 
   const dialogs = (
     <>
-      {detailsOpen && (
-        <Dialog wide title={`${c.name} — details`} subtitle="Everything on this customer, one tab at a time." onClose={() => setDetailsOpen(false)}>
-          <div className="cp-dlg">
-            <div className="cp-tabs" role="tablist" aria-label="Customer details">
-              {TABS.map(([key, label, count]) => (
-                <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-on' : ''} onClick={() => setTab(key)}>
-                  {label}{count !== null && <em>{count}</em>}
-                </button>
-              ))}
-            </div>
-            <div className="cp-dlg-body">
-          {tab === 'customer' && (
-            <div className="cp-form">
-              {([
-                ['Customer', [['Customer name', c.name], ['Company name', c.company], ['Customer ID', c.code, true], ['Customer type', c.customer_type], ['Status', <StateText value={c.status} />], ['Customer since', fmtDate(c.created_at)]]],
-                ['Contact', [['Mobile number', c.mobile, true], ['WhatsApp number', c.whatsapp ?? c.mobile, true], ['Email', c.email]]],
-                ['Business', [['Industry', c.industry_name], ['Lead source', c.source_name], ['Account manager', c.manager_name], ['GSTIN', c.gstin, true]]],
-                ['Location', [['State', c.state_name], ['City', c.city_name], ['Pincode', c.pincode], ['Address', c.address, false, true]]],
-                ['Notes', [['Notes', c.notes, false, true]]],
-              ] as Array<[string, Array<[string, ReactNode, boolean?, boolean?]>]>).map(([heading, fields]) => (
-                <section key={heading}>
-                  <h3 className="cp-form-h">{heading}</h3>
-                  <div className="cp-form-grid">
-                    {fields.map(([label, value, mono, wide]) => (
-                      <div key={label} className={`cp-ro${wide ? ' is-wide' : ''}`}>
-                        <span>{label}</span>
-                        <div className={mono ? 'cp-mono' : undefined}>{value === null || value === undefined || value === '' ? '—' : value}</div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
-          {tab === 'items' && (
-        <CpCard bare title="Items" badge={<span className="cp-count">{c.plans.length ? c.plans.length : 'none yet'}</span>}>
+      {(addingPlan || planEditing) && (
+        <PlanForm customerId={c.id} plan={planEditing}
+          onClose={() => { setAddingPlan(false); setPlanEditing(null) }}
+          onSaved={() => { setAddingPlan(false); setPlanEditing(null); reload() }} />
+      )}
+      {editing && (
+        <CustomerForm customer={c} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload() }} />
+      )}
+      {booking && <BookFollowUp customerId={c.id} onClose={() => setBooking(false)} onSaved={() => { setBooking(false); reload() }} />}
+    </>
+  )
+
+  /* Headless: the popups alone. When the last one is closed the caller is told, so the list is simply what is left. */
+  if (headless) return <HeadlessGate open={opened && (editing || addingPlan || planEditing !== null || booking)} started={opened} onBack={onBack}>{dialogs}</HeadlessGate>
+
+  return (
+    <div className="crm ldp cp">
+      <header className="cp-head">
+        <button type="button" className="cp-back" onClick={onBack}><IconArrowLeft size={15} /> My Customers</button>
+        <span className="cp-sep" aria-hidden />
+        <h1 className="cp-name">{c.name}</h1>
+        <StateText value={c.status} />
+        {c.converted_from_lead_id && (
+          <button type="button" className="cp-lead" onClick={() => navigate(`/crm/leads/${c.converted_from_lead_id}`)}>
+            <IconReturn size={13} /> Converted from lead
+          </button>
+        )}
+        <span className="cp-gap" />
+        <button type="button" className="btn" onClick={() => setEditing(true)}><IconEdit size={14} /> Edit</button>
+        <button type="button" className="btn btn-primary" onClick={() => setAddingPlan(true)}><IconPlus size={14} /> Add Item</button>
+        <button type="button" className="crm-icon-btn crm-icon-danger" title="Delete customer" aria-label={`Delete ${c.name}`} onClick={() => onDelete(c)}>
+          <IconTrash size={15} />
+        </button>
+      </header>
+      {error && <div className="cp-error"><ErrorNote>{error}</ErrorNote></div>}
+
+      <div className="cp-stack">
+        <CpCard title="Customer details">
+          <div className="cp-info">
+            {([
+              [<IconSheet size={14} />, 'Customer ID', c.code, true],
+              [<IconPhone size={14} />, 'Mobile', c.mobile, true],
+              [<IconPhone size={14} />, 'WhatsApp', c.whatsapp ?? c.mobile, true],
+              [<IconMail size={14} />, 'Email', c.email],
+              [<IconBuilding size={14} />, 'Company', c.company],
+              [<IconUser size={14} />, 'Account manager', c.manager_name],
+              [<IconCalendar size={14} />, 'Customer since', fmtDate(c.created_at)],
+              [<IconUser size={14} />, 'Customer type', c.customer_type],
+              [<IconBriefcase size={14} />, 'Industry', c.industry_name],
+              [<IconReturn size={14} />, 'Lead source', c.source_name],
+              [<IconSheet size={14} />, 'GSTIN', c.gstin, true],
+              [<IconPin size={14} />, 'Location', [c.city_name, c.state_name, c.pincode].filter(Boolean).join(', ')],
+              [<IconPin size={14} />, 'Address', c.address, false, true],
+              [<IconSheet size={14} />, 'Notes', c.notes, false, true],
+            ] as Array<[ReactNode, string, ReactNode, boolean?, boolean?]>).map(([icon, label, value, mono, wide]) => (
+              <div key={label} className={`cp-info-item${wide ? ' is-wide' : ''}`}>
+                <span className="cp-info-label">{icon}{label}</span>
+                <div className={mono ? 'cp-mono' : undefined}>{value === null || value === undefined || value === '' ? '—' : value}</div>
+              </div>
+            ))}
+          </div>
+        </CpCard>
+        <CpCard title="Items" action={<button type="button" className="btn" onClick={() => setAddingPlan(true)}><IconPlus size={14} /> Add Item</button>} badge={<span className="cp-count">{c.plans.length ? c.plans.length : 'none yet'}</span>}>
           {c.plans.length === 0 ? (
             <CpEmpty icon={<IconBriefcase size={22} />} title="Nothing assigned yet"
               body="Add an item from your Items master to start the renewal clock." />
@@ -747,9 +828,7 @@ function CustomerProfile({ customerId, start, headless, onBack, onChanged, onDel
             </table></div>
           )}
         </CpCard>
-          )}
-          {tab === 'support' && (
-        <CpCard bare title="Support History" badge={<span className="cp-count">{c.interactions.length}</span>}>
+        <CpCard title="Support History" action={<button type="button" className="btn" onClick={() => navigate('/crm/support')}><IconUsers size={14} /> Support desk</button>} badge={<span className="cp-count">{c.interactions.length}</span>}>
           {c.interactions.length === 0 ? (
             <CpEmpty icon={<IconPhone size={22} />} title="No calls logged yet" body="Calls logged on the Support desk for this customer appear here." />
           ) : (
@@ -770,9 +849,7 @@ function CustomerProfile({ customerId, start, headless, onBack, onChanged, onDel
             </table></div>
           )}
         </CpCard>
-          )}
-          {tab === 'followups' && (
-        <CpCard bare title="Follow-up History" badge={openFollowUps.length > 0 ? <span className="cp-count is-warn">{openFollowUps.length} open</span> : undefined}>
+        <CpCard title="Follow-up History" action={<><button type="button" className="btn" onClick={() => navigate('/crm/follow-ups')}><IconCalendar size={14} /> All follow-ups</button><button type="button" className="btn btn-primary" onClick={() => setBooking(true)}><IconPlus size={14} /> Add</button></>} badge={openFollowUps.length > 0 ? <span className="cp-count is-warn">{openFollowUps.length} open</span> : undefined}>
           {followUps.length === 0 ? (
             <CpEmpty icon={<IconCalendar size={22} />} title="No follow-ups yet" body="Book one with Add — it lands on the owner's follow-up list." />
           ) : (
@@ -805,9 +882,7 @@ function CustomerProfile({ customerId, start, headless, onBack, onChanged, onDel
             </ul>
           )}
         </CpCard>
-          )}
-          {tab === 'visits' && (
-        <CpCard bare title="Visit History" badge={c.visits.length ? <span className="cp-count">{c.visits.length}</span> : undefined}>
+        <CpCard title="Visit History" action={<button type="button" className="btn" onClick={() => navigate('/crm/visits')}><IconPin size={14} /> All visits</button>} badge={c.visits.length ? <span className="cp-count">{c.visits.length}</span> : undefined}>
           {c.visits.length === 0 ? (
             <CpEmpty icon={<IconPin size={22} />} title="No visits recorded yet" body="Book one from My Visits and it appears here with its start and end confirmation." />
           ) : (
@@ -827,9 +902,7 @@ function CustomerProfile({ customerId, start, headless, onBack, onChanged, onDel
             </table></div>
           )}
         </CpCard>
-          )}
-          {tab === 'quotations' && (
-        <CpCard bare title="Quotations" icon={<IconSheet size={16} />} badge={quotations.length ? <span className="cp-count">{quotations.length}</span> : undefined}>
+        <CpCard title="Quotations" action={<button type="button" className="btn btn-primary" onClick={() => navigate(`/crm/quotations/new?customer=${c.id}`)}><IconPlus size={14} /> New quotation</button>} icon={<IconSheet size={16} />} badge={quotations.length ? <span className="cp-count">{quotations.length}</span> : undefined}>
           {quotations.length === 0 ? (
             <CpEmpty icon={<IconSheet size={22} />} title="No quotations yet" body="Raise one with New quotation — the customer's details come across on their own." />
           ) : (
@@ -847,74 +920,6 @@ function CustomerProfile({ customerId, start, headless, onBack, onChanged, onDel
               ))}</tbody>
             </table></div>
           )}
-        </CpCard>
-          )}
-            </div>
-          </div>
-        </Dialog>
-      )}
-      {(addingPlan || planEditing) && (
-        <PlanForm customerId={c.id} plan={planEditing}
-          onClose={() => { setAddingPlan(false); setPlanEditing(null) }}
-          onSaved={() => { setAddingPlan(false); setPlanEditing(null); reload() }} />
-      )}
-      {editing && (
-        <CustomerForm customer={c} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload() }} />
-      )}
-      {booking && <BookFollowUp customerId={c.id} onClose={() => setBooking(false)} onSaved={() => { setBooking(false); reload() }} />}
-    </>
-  )
-
-  /* Headless: the popups alone. When the last one is closed the caller is told, so the list is simply what is left. */
-  if (headless) return <HeadlessGate open={opened && (detailsOpen || editing || addingPlan || planEditing !== null || booking)} started={opened} onBack={onBack}>{dialogs}</HeadlessGate>
-
-  return (
-    <div className="crm ldp cp">
-      <header className="cp-head">
-        <button type="button" className="cp-back" onClick={onBack}><IconArrowLeft size={15} /> My Customers</button>
-        <span className="cp-sep" aria-hidden />
-        <h1 className="cp-name">{c.name}</h1>
-        <StateText value={c.status} />
-        {c.converted_from_lead_id && (
-          <button type="button" className="cp-lead" onClick={() => navigate(`/crm/leads/${c.converted_from_lead_id}`)}>
-            <IconReturn size={13} /> Converted from lead
-          </button>
-        )}
-        <span className="cp-gap" />
-        <WhatsAppButton mobile={c.whatsapp ?? c.mobile} />
-        <button type="button" className="crm-icon-btn crm-icon-danger" title="Delete customer" aria-label={`Delete ${c.name}`} onClick={() => onDelete(c)}>
-          <IconTrash size={15} />
-        </button>
-      </header>
-      {error && <div className="cp-error"><ErrorNote>{error}</ErrorNote></div>}
-
-      <div className="cp-stack">
-        <CpCard title="Customer details">
-          <div className="table-wrap">
-            <table className="cp-table cp-detail">
-              <thead><tr><th>Customer ID</th><th>Company</th><th>Email</th><th>Number</th><th className="cp-c-act">Action</th></tr></thead>
-              <tbody>
-                <tr>
-                  <td className="cp-mono">{c.code || '—'}</td>
-                  <td>{c.company || '—'}</td>
-                  <td>{c.email || '—'}</td>
-                  <td className="cp-mono">{c.mobile || '—'}</td>
-                  <td className="cp-c-act">
-                    <div className="crm-row-actions">
-                      <RowMenu vertical label={`More actions for ${c.name}`} items={[
-                        { label: 'Details', icon: <IconSheet size={14} />, onClick: () => { setTab('customer'); setDetailsOpen(true) } },
-                        { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(true) },
-                        { label: 'Add Item', icon: <IconPlus size={14} />, onClick: () => setAddingPlan(true) },
-                        { label: 'Add Follow-up', icon: <IconCalendar size={14} />, onClick: () => setBooking(true) },
-                        { label: 'New quotation', icon: <IconSheet size={14} />, onClick: () => navigate(`/crm/quotations/new?customer=${c.id}`) },
-                        { label: 'Support desk', icon: <IconUsers size={14} />, onClick: () => navigate('/crm/support') },
-                      ]} />
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
         </CpCard>
       </div>
 
@@ -1080,15 +1085,14 @@ function CustomerForm({
   const ready = name.trim() !== '' && mobile.trim() !== '' && !missing
     && !mobileBad && !whatsappBad && !emailBad && !gstinBad && !pincodeBad
 
-  /* A new customer is filled in over steps, as a new lead is. Editing, and the
-     full-page editor, stay on one page. */
-  const stepped = !customer && !page
+  /* Adding and editing both go over steps; the full-page editor stays on one page. */
+  const stepped = !page
   const [step, setStep] = useState(0)
   const miss = (keys: string[]) => keys.some((k) => fm(k) === 'mandatory' && emptyField[k])
   const stepOk = [
-    name.trim() !== '' && !miss(['company', 'code', 'type']),
+    name.trim() !== '' && !miss(['company', 'code', 'type', 'manager']),
     mobile.trim() !== '' && !mobileBad && !whatsappBad && !emailBad && !miss(['email', 'whatsapp']),
-    !gstinBad && !miss(['industry', 'source', 'manager', 'gstin']),
+    !gstinBad && !miss(['industry', 'source', 'gstin']),
     !pincodeBad && !miss(['country', 'state', 'city', 'pincode', 'address']),
     !miss(['notes']),
   ]
@@ -1429,7 +1433,7 @@ function CustomerForm({
             </button>
           ) : (
             <button key="save" className="btn btn-primary lf-save" type="submit" form="crm-customer-form" disabled={busy || !ready}>
-              <IconCheck size={15} /> {busy ? 'Saving…' : 'Save customer'}
+              <IconCheck size={15} /> {busy ? 'Saving…' : customer ? 'Save changes' : 'Save customer'}
             </button>
           )}
         </>

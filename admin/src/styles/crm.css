@@ -4959,3 +4959,25 @@ table.sol .crm-icon-btn:disabled { opacity: .35; cursor: not-allowed; }
 .spl-table .spl-ac-caret { right: 8px; width: 14px; height: 14px; color: var(--text-secondary); }
 .spl-table select.is-bad { outline: 2px solid var(--status-critical); outline-offset: -2px; }
 .crm-dialog:has(.itx) .crm-dialog-head-action, .crm-dialog:has(.itx) .crm-dialog-close { top: 50%; transform: translateY(-50%); }
+
+/* Customer page: the details card, icon + label over value. */
+.crm .cp-info { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 24px; padding: 6px 18px 18px; }
+.crm .cp-info-item { display: grid; gap: 6px; min-width: 0; }
+.crm .cp-info-item.is-wide { grid-column: span 3; }
+.crm .cp-info-label { display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.crm .cp-info-label svg { flex: none; }
+.crm .cp-info-item > div { padding-left: 22px; font-size: 14px; color: var(--text-primary); overflow-wrap: anywhere; white-space: pre-wrap; }
+.crm .cp-stack .cp-card .cp-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 900px) { .crm .cp-info { grid-template-columns: 1fr 1fr; } .crm .cp-info-item.is-wide { grid-column: span 2; } }
+
+/* Delete customer confirmation. */
+.crm .cdel { display: grid; gap: 12px; padding: 18px 24px 20px; }
+.crm .cdel-who { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--status-critical) 25%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--status-critical) 6%, transparent); }
+.crm .cdel-who > div { display: grid; gap: 2px; min-width: 0; }
+.crm .cdel-who b { font-size: 15px; overflow-wrap: anywhere; }
+.crm .cdel-ic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--status-critical); background: color-mix(in srgb, var(--status-critical) 14%, transparent); }
+.crm .cdel-lead { margin: 0; font-size: 13.5px; color: var(--text-secondary); }
+.crm .cdel-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.crm .cdel-list li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
+.crm .cdel-list li svg { color: var(--text-muted); flex: none; }
+.crm .cdel-warn { margin: 0; font-size: 13px; font-weight: 600; color: var(--status-critical); }
