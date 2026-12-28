@@ -1807,6 +1807,8 @@ class ErpSpareReturn(UUIDMixin, TimestampMixin, Base):
 
     org_id: Mapped[uuid.UUID] = _org_fk()
     pickup_challan: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    #: ready | collected: whether the faulty spare is waiting for pick-up or has been picked up.
+    collect_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     #: The Dispatch Detail's D.C Number this job belongs to; typing it fills the rest of the form.
     dc_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
     rma_no: Mapped[str | None] = mapped_column(String(60), nullable=True)

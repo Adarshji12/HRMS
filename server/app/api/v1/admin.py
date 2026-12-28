@@ -62,6 +62,7 @@ from app.services import agentdist, eventmail, hierarchy, mailconfig, reports, s
 from app.services import attendance as attendance_svc
 from app.services import corehr as corehr_svc
 from app.services import employee_io
+from app.services import payroll as payroll_svc
 from app.schemas.corehr import ConfirmationIn
 from app.services import roles as role_svc, subscriptions as subs
 from app.services.classifier import seed_default_rules
@@ -1298,10 +1299,22 @@ def _xlsx_response(content: bytes, filename: str) -> Response:
 
 @router.get("/employees/template.xlsx")
 def employees_template(admin: AdminUser, db: DbSession) -> Response:
-    """The sample file to fill in: headers, an example row, and drop-downs
-    built from this company's departments, designations, teams and roles."""
-    return _xlsx_response(employee_io.template(employee_io.lookups(db, admin.org_id)),
+    """The sample file to fill in: the Add employee form's fields as this
+    company's form settings show them, an example row, and drop-downs built
+    from this company's categories, departments, designations, shifts and roles."""
+    cols = employee_io.columns_for(employee_io.form_modes(db, admin.org_id))
+    return _xlsx_response(employee_io.template(employee_io.lookups(db, admin.org_id), cols),
                           "employees-import-sample.xlsx")
+
+
+def _employee_export(db, viewer: User, people: list[User]) -> bytes:
+    """The import format, as this company's form shows it, for the people given."""
+    everyone = {u.id: u for u in db.scalars(select(User).where(User.org_id == viewer.org_id)).all()}
+    profiles = employee_io.profiles_for(db, [u.id for u in people])
+    cols = employee_io.columns_for(employee_io.form_modes(db, viewer.org_id))
+    extras = employee_io.extras_for(db, viewer.org_id, people, payroll=payroll_svc.can_manage(viewer))
+    return employee_io.export(people, employee_io.lookups(db, viewer.org_id), everyone, profiles,
+                              cols, extras)
 
 
 @router.get("/employees/export.xlsx")
@@ -1314,10 +1327,7 @@ def employees_xlsx(viewer: CurrentUser, db: DbSession) -> Response:
     if scope is not None:
         stmt = stmt.where(User.id.in_(scope))
     people = db.scalars(stmt.order_by(User.full_name)).all()
-    everyone = {u.id: u for u in db.scalars(select(User).where(User.org_id == viewer.org_id)).all()}
-    profiles = employee_io.profiles_for(db, [u.id for u in people])
-    content = employee_io.export(people, employee_io.lookups(db, viewer.org_id), everyone, profiles)
-    return _xlsx_response(content, "employees.xlsx")
+    return _xlsx_response(_employee_export(db, viewer, people), "employees.xlsx")
 
 
 class EmployeeReportIn(BaseModel):
@@ -1343,17 +1353,20 @@ def employees_xlsx_for(payload: EmployeeExportIn, viewer: CurrentUser, db: DbSes
     if payload.ids is not None:
         stmt = stmt.where(User.id.in_(payload.ids))
     people = db.scalars(stmt.order_by(User.full_name)).all()
-    everyone = {u.id: u for u in db.scalars(select(User).where(User.org_id == viewer.org_id)).all()}
-    profiles = employee_io.profiles_for(db, [u.id for u in people])
-    content = employee_io.export(people, employee_io.lookups(db, viewer.org_id), everyone, profiles)
-    return _xlsx_response(content, "employees.xlsx")
+    return _xlsx_response(_employee_export(db, viewer, people), "employees.xlsx")
 
 
 @router.get("/employees/report/columns")
-def employee_report_columns(viewer: CurrentUser) -> list[dict]:
-    """What the employee report can contain, grouped, in display order."""
+def employee_report_columns(viewer: CurrentUser, db: DbSession) -> list[dict]:
+    """What the employee report can contain — the Add employee form's fields as
+    this company shows them — grouped, in the form's order."""
     deny_unless(viewer, "can_export_data", "export data")
-    return [{"key": k, "label": h, "group": g} for k, h, g in employee_io.REPORT_COLUMNS]
+    return [{"key": k, "label": h, "group": g} for k, h, g in _report_columns(db, viewer)]
+
+
+def _report_columns(db, viewer: User) -> list[tuple[str, str, str]]:
+    return employee_io.report_columns(employee_io.form_modes(db, viewer.org_id),
+                                      payroll=payroll_svc.can_manage(viewer))
 
 
 @router.post("/employees/report")
@@ -1361,7 +1374,8 @@ def employee_report(payload: EmployeeReportIn, viewer: CurrentUser, db: DbSessio
     """Employee data with only the columns the reader picked. Same permission and
     scope as the roster export; identity numbers stay masked."""
     deny_unless(viewer, "can_export_data", "export data")
-    keys = [k for k in payload.columns if k in employee_io.REPORT_KEYS]
+    allowed = {k for k, _, _ in _report_columns(db, viewer)}
+    keys = [k for k in payload.columns if k in allowed]
     if not keys:
         raise HTTPException(status_code=422, detail="Pick at least one column.")
     scope = visible_user_ids(db, viewer)
@@ -1373,8 +1387,9 @@ def employee_report(payload: EmployeeReportIn, viewer: CurrentUser, db: DbSessio
     people = db.scalars(stmt.order_by(User.full_name)).all()
     everyone = {u.id: u for u in db.scalars(select(User).where(User.org_id == viewer.org_id)).all()}
     profiles = employee_io.profiles_for(db, [u.id for u in people])
+    extras = employee_io.extras_for(db, viewer.org_id, people, payroll=payroll_svc.can_manage(viewer))
     content = employee_io.report(people, employee_io.lookups(db, viewer.org_id), everyone, profiles,
-                                 keys, payload.format)
+                                 keys, payload.format, extras)
     if payload.format == "csv":
         return Response(content, media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": 'attachment; filename="employee-report.csv"'})
@@ -1398,13 +1413,15 @@ async def import_employees(
     linked once everybody in the file exists.
     """
     content = await file.read()
+    cols = employee_io.columns_for(employee_io.form_modes(db, admin.org_id))
     try:
-        rows = employee_io.read_rows(content, file.filename or "")
+        rows = employee_io.read_rows(content, file.filename or "", cols)
     except employee_io.FileRefused as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
 
     lk = employee_io.lookups(db, admin.org_id)
-    checked = employee_io.check(rows, lk, can_people=corehr_svc.is_people_admin(admin))
+    checked = employee_io.check(rows, lk, cols, can_people=corehr_svc.is_people_admin(admin),
+                                can_payroll=payroll_svc.can_manage(admin))
     created = 0
     made: dict[str, User] = {}
 
@@ -1448,6 +1465,9 @@ async def import_employees(
                     attendance_svc.assign_shift(db, org, u.id, it.shift_id, it.values["joined_on"])
                     db.commit()
                 steps.append(("shift", assign))
+            if item.salary is not None:
+                steps.append(("salary details", lambda u=user, it=item: payroll_svc.set_structure(
+                    db, admin, u.id, it.salary, request=request)))
             for label, run in steps:
                 try:
                     run()

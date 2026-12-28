@@ -8,6 +8,7 @@ import { duration } from '../lib/format'
 import type { Department, Project, ProjectReport, User } from '../lib/types'
 import { EmptyState, ErrorNote, Loading, StatTile } from '../components/ui'
 import { ExportButton } from '../components/ExportButton'
+import { Pager, usePaged } from '../components/Pager'
 import { IconFolder, IconPlus, IconSearch } from '../components/Icons'
 import { PanelAction } from '../components/ModulePanel'
 import { FieldSettings, useFieldModes, type FieldDef, type FieldSection } from '../components/ViewSettings'
@@ -94,6 +95,7 @@ export default function Projects() {
         (p.client_name ?? '').toLowerCase().includes(needle),
     )
   }, [projects.data, query, status, managerId, departmentId, billable])
+  const { pageRows, pager } = usePaged(rows, `${query}|${status}|${managerId}|${departmentId}|${billable}|${showArchived}`)
 
   if (projects.error) return <ErrorNote>{projects.error}</ErrorNote>
 
@@ -233,11 +235,14 @@ export default function Projects() {
           )}
         </section>
       ) : (
-        <div className="pj-grid">
-          {rows.map((project) => (
-            <ProjectCard key={project.id} project={project} />
-          ))}
-        </div>
+        <>
+          <div className="pj-grid">
+            {pageRows.map((project) => (
+              <ProjectCard key={project.id} project={project} />
+            ))}
+          </div>
+          <Pager pager={pager} noun="project" />
+        </>
       )}
     </div>
   )

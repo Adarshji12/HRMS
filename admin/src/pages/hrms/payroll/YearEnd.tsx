@@ -26,6 +26,7 @@ import { useQuery } from '../../../lib/useQuery'
 import { money } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { RowMenu } from '../../../components/RowMenu'
+import { Pager, usePaged } from '../../../components/Pager'
 import { IconSheet } from '../../../components/Icons'
 import type { Form16, Reconciliation } from '../../../lib/types'
 import '../../../styles/payroll.css'
@@ -70,6 +71,7 @@ export default function YearEnd() {
     }),
     { gross: 0, tds: 0, due: 0 },
   )
+  const { pageRows, pager } = usePaged(rows, year)
 
   return (
     <div className="page">
@@ -120,7 +122,7 @@ export default function YearEnd() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
+                {pageRows.map((row) => (
                   <tr key={row.user_id}>
                     <td>
                       <div className="pr-title">{row.user_name}</div>
@@ -167,6 +169,7 @@ export default function YearEnd() {
               “To take” is what March payroll still has to deduct; “ahead” means more was taken than due.
             </p>
           </div>
+          <Pager pager={pager} noun="employee" />
         </>
       )}
       </section>

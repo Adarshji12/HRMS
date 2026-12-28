@@ -6,6 +6,7 @@ import { useQuery } from '../../../lib/useQuery'
 import { money } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { RowMenu } from '../../../components/RowMenu'
+import { Pager, usePaged } from '../../../components/Pager'
 import { IconSearch, IconSheet } from '../../../components/Icons'
 import type { PayRun, PayRunDetail, Payslip, User } from '../../../lib/types'
 import '../../../styles/salaryslips.css'
@@ -37,8 +38,10 @@ function StatusPill({ status }: { status: string | null }) {
 }
 
 
-function SlipTable({ slips, showEmployee, showPeriod }: { slips: Payslip[]; showEmployee: boolean; showPeriod: boolean }) {
+function SlipTable({ slips, showEmployee, showPeriod, resetKey = '' }: { slips: Payslip[]; showEmployee: boolean; showPeriod: boolean; resetKey?: string }) {
+  const { pageRows, pager } = usePaged(slips, resetKey)
   return (
+    <>
     <div className="table-wrap">
       <table className="table">
         <thead>
@@ -49,10 +52,12 @@ function SlipTable({ slips, showEmployee, showPeriod }: { slips: Payslip[]; show
           </tr>
         </thead>
         <tbody>
-          {slips.map((s) => <SlipRow key={s.id} slip={s} showEmployee={showEmployee} showPeriod={showPeriod} />)}
+          {pageRows.map((s) => <SlipRow key={s.id} slip={s} showEmployee={showEmployee} showPeriod={showPeriod} />)}
         </tbody>
       </table>
     </div>
+    <Pager pager={pager} noun="payslip" />
+    </>
   )
 }
 
@@ -131,7 +136,7 @@ function ByMonth({ modeSwitch }: { modeSwitch: ReactNode }) {
           <>
             {slips.length === 0
               ? <Empty>{detail.data.payslips.length === 0 ? 'Nothing computed for this month yet.' : 'Nobody matches that search.'}</Empty>
-              : <SlipTable slips={slips} showEmployee showPeriod={false} />}
+              : <SlipTable slips={slips} showEmployee showPeriod={false} resetKey={`${chosen}|${search}`} />}
           </>
         )}
     </section>
@@ -157,7 +162,7 @@ function ByEmployee({ modeSwitch }: { modeSwitch: ReactNode }) {
         : slips.error ? <ErrorNote>{slips.error}</ErrorNote>
         : !slips.data ? <Loading />
         : slips.data.length === 0 ? <Empty>No payslips for this person yet.</Empty>
-        : <SlipTable slips={slips.data} showEmployee={false} showPeriod />}
+        : <SlipTable slips={slips.data} showEmployee={false} showPeriod resetKey={userId} />}
     </section>
   )
 }

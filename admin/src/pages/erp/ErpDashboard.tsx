@@ -51,11 +51,11 @@ export default function ErpDashboard() {
 }
 
 /** A dashboard card: icon, title with its meaning on hover, and a link to the screen behind it. */
-function Card({ icon, title, to, className = '', children }: {
-  icon: ReactNode; title: string; info: string; to?: string; className?: string; children: ReactNode
+function Card({ icon, title, to, className = '', tone = 'brand', children }: {
+  icon: ReactNode; title: string; info: string; to?: string; className?: string; tone?: string; children: ReactNode
 }) {
   return (
-    <section className={`edx-card ${className}`}>
+    <section className={`edx-card tone-${tone} ${className}`}>
       <header className="edx-card-head">
         <span className="edx-chip" aria-hidden>{icon}</span>
         <h2>{title}</h2>
@@ -63,6 +63,38 @@ function Card({ icon, title, to, className = '', children }: {
       </header>
       {children}
     </section>
+  )
+}
+
+/** One bar split in two: what was kept and what came off. */
+function Ratio({ keep, off, keepLabel, offLabel }: { keep: number; off: number; keepLabel: string; offLabel: string }) {
+  const total = Math.max(keep + off, 1)
+  return (
+    <div className="edx-ratio">
+      <div className="edx-ratio-bar">
+        {keep > 0 && <span className="is-keep" style={{ width: `${(keep / total) * 100}%` }} />}
+        {off > 0 && <span className="is-off" style={{ width: `${(off / total) * 100}%` }} />}
+      </div>
+      <div className="edx-ratio-legend">
+        <span><i className="is-keep" />{keepLabel} {Math.round((keep / total) * 100)}%</span>
+        <span><i className="is-off" />{offLabel} {Math.round((off / total) * 100)}%</span>
+      </div>
+    </div>
+  )
+}
+
+/** Two values side by side as bars against the larger one. */
+function Compare({ rows }: { rows: Array<{ label: string; value: number; text: string; color: string }> }) {
+  const max = Math.max(1, ...rows.map((r) => r.value))
+  return (
+    <div className="edx-compare">
+      {rows.map((r) => (
+        <div key={r.label}>
+          <div className="edx-compare-top"><span>{r.label}</span><b>{r.text}</b></div>
+          <span className="edx-compare-track"><span style={{ width: `${(r.value / max) * 100}%`, background: r.color }} /></span>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -86,11 +118,15 @@ function Body({ data, month }: { data: Overview; month: string }) {
   const netSales = n(k.sales) - n(saleRet.value_month)
   const netPur = n(k.purchases) - n(purRet.value_month)
   const netCash = n(k.receipts) - n(k.payments)
+  const pct = (a: number, total: number) => (total ? Math.round((a / total) * 100) : 0)
+  const cashIn = pct(n(k.receipts), n(k.receipts) + n(k.payments)) * 3.6
+  const cashDonut = `conic-gradient(var(--status-good) 0deg ${cashIn}deg, var(--status-bad, #d92d20) ${cashIn}deg 360deg)`
   const shown = data.groups.find((g) => g.title === tab) ?? data.groups[0]
+  const listMax = Math.max(1, ...(shown?.rows ?? []).map((r) => n(r.value_month)))
 
   return (
     <div className="edx-grid">
-      <Card className="edx-a" icon={<IconChart size={16} />} title="Net Sales" info={`Sale invoices in ${month}, less sale returns`} to={sale.to}>
+      <Card className="edx-a" tone="good" icon={<IconChart size={16} />} title="Net Sales" info={`Sale invoices in ${month}, less sale returns`} to={sale.to}>
         <p className="edx-big">{full(netSales)} <small>from {full(k.sales)}</small></p>
         <p className="edx-sub">{sale.count_month} invoice{sale.count_month === 1 ? '' : 's'} this month</p>
         {n(k.sales) || n(saleRet.value_month) ? (
@@ -99,28 +135,37 @@ function Body({ data, month }: { data: Overview; month: string }) {
             <dt>Sale returns</dt><dd>− {full(saleRet.value_month)}</dd>
           </dl>
         ) : <Empty>No net sales in this period</Empty>}
+        {(n(k.sales) > 0) && <Ratio keep={Math.max(netSales, 0)} off={n(saleRet.value_month)} keepLabel="Net" offLabel="Returned" />}
       </Card>
 
-      <Card className="edx-b" icon={<IconSheet size={16} />} title="Orders" info={`Sales and purchase orders raised in ${month}`} to={so.to}>
+      <Card className="edx-b" tone="brand" icon={<IconSheet size={16} />} title="Orders" info={`Sales and purchase orders raised in ${month}`} to={so.to}>
         <dl className="edx-dl edx-dl-lg">
           <dt>Sale orders <small>{so.count_month}</small></dt><dd>{full(so.value_month)}</dd>
           <dt>Purchase orders <small>{po.count_month}</small></dt><dd>{full(po.value_month)}</dd>
         </dl>
+        <Compare rows={[
+          { label: 'Sale', value: n(so.value_month), text: '', color: 'var(--brand)' },
+          { label: 'Purchase', value: n(po.value_month), text: '', color: 'var(--edx-cyan)' },
+        ]} />
         <div className="edx-pills">
           <span>{so.open ?? 0} sale order{(so.open ?? 0) === 1 ? '' : 's'} open</span>
           <span>{po.open ?? 0} purchase order{(po.open ?? 0) === 1 ? '' : 's'} open</span>
         </div>
       </Card>
 
-      <Card className="edx-c" icon={<IconFolder size={16} />} title="Stock Movement" info={`Stock issued and received in ${month}, at cost`} to={issue.to}>
-        <div className="edx-split">
+      <Card className="edx-c" tone="cyan" icon={<IconFolder size={16} />} title="Stock Movement" info={`Stock issued and received in ${month}, at cost`} to={issue.to}>
+        <div className="edx-split edx-split-tone">
           <div><span>Issued</span><b>{issue.count_month}</b><small>{full(issue.value_month)}</small></div>
           <div><span>Received</span><b>{recv.count_month}</b><small>{full(recv.value_month)}</small></div>
         </div>
+        <Compare rows={[
+          { label: 'Issued', value: n(issue.value_month), text: '', color: 'var(--status-warn)' },
+          { label: 'Received', value: n(recv.value_month), text: '', color: 'var(--status-good)' },
+        ]} />
         <div className="edx-pills"><span>{issue.count_all + recv.count_all} movements in all</span></div>
       </Card>
 
-      <Card className="edx-d" icon={<IconPlus size={16} />} title="Quick Actions" info="Open a new document">
+      <Card className="edx-d" tone="brand" icon={<IconPlus size={16} />} title="Quick Actions" info="Open a new document">
         <nav className="edx-actions">
           {([
             ['Sale bill', '/erp/invoices', <IconChart size={15} />],
@@ -135,7 +180,7 @@ function Body({ data, month }: { data: Overview; month: string }) {
         </nav>
       </Card>
 
-      <Card className="edx-e" icon={<IconBriefcase size={16} />} title="Net Purchase" info={`Supplier bills in ${month}, less purchase returns`} to={pur.to}>
+      <Card className="edx-e" tone="warn" icon={<IconBriefcase size={16} />} title="Net Purchase" info={`Supplier bills in ${month}, less purchase returns`} to={pur.to}>
         <p className="edx-big">{full(netPur)} <small>from {full(k.purchases)}</small></p>
         <p className="edx-sub">{pur.count_month} bill{pur.count_month === 1 ? '' : 's'} this month</p>
         {n(k.purchases) || n(purRet.value_month) ? (
@@ -144,9 +189,10 @@ function Body({ data, month }: { data: Overview; month: string }) {
             <dt>Purchase returns</dt><dd>− {full(purRet.value_month)}</dd>
           </dl>
         ) : <Empty>No net purchase in this period</Empty>}
+        {(n(k.purchases) > 0) && <Ratio keep={Math.max(netPur, 0)} off={n(purRet.value_month)} keepLabel="Net" offLabel="Returned" />}
       </Card>
 
-      <Card className="edx-f" icon={<IconCard size={16} />} title="Net Payment Collection" info={`Receipt and payment vouchers in ${month}`} to={rec.to}>
+      <Card className="edx-f" tone="violet" icon={<IconCard size={16} />} title="Net Payment Collection" info={`Receipt and payment vouchers in ${month}`} to={rec.to}>
         <div className="edx-cash">
           <dl className="edx-dl edx-dl-lg">
             <dt>Received</dt><dd>{full(k.receipts)}</dd>
@@ -154,15 +200,20 @@ function Body({ data, month }: { data: Overview; month: string }) {
             <dt className="edx-total">Net</dt><dd className={`edx-total${netCash < 0 ? ' is-neg' : ''}`}>{full(netCash)}</dd>
           </dl>
           {n(k.receipts) || n(k.payments) ? (
-            <div className="edx-split">
-              <div><span>Receipts</span><b>{rec.count_month}</b><small>this month</small></div>
-              <div><span>Payments</span><b>{pay.count_month}</b><small>this month</small></div>
+            <div className="edx-cashviz">
+              <div className="edx-donut" style={{ background: cashDonut }} role="img" aria-label="Received against paid out">
+                <div className="edx-donut-hole"><strong className={netCash < 0 ? 'is-neg' : 'is-pos'}>{pct(n(k.receipts), n(k.receipts) + n(k.payments))}%</strong><span>received</span></div>
+              </div>
+              <ul className="edx-cash-legend">
+                <li><i style={{ background: 'var(--status-good)' }} /><span>Receipts</span><b>{rec.count_month}</b></li>
+                <li><i style={{ background: 'var(--status-bad, #d92d20)' }} /><span>Payments</span><b>{pay.count_month}</b></li>
+              </ul>
             </div>
           ) : <Empty>No money moved in this period</Empty>}
         </div>
       </Card>
 
-      <Card className="edx-g" icon={<IconSheet size={16} />} title="Quotations" info={`Quotations made in ${month}`} to={quote.to}>
+      <Card className="edx-g" tone="cyan" icon={<IconSheet size={16} />} title="Quotations" info={`Quotations made in ${month}`} to={quote.to}>
         <p className="edx-big">{full(quote.value_month)}</p>
         <p className="edx-sub">{quote.count_month} this month · {quote.count_all} in all</p>
         {!quote.count_all && <Empty>No quotations yet</Empty>}
@@ -182,7 +233,7 @@ function Body({ data, month }: { data: Overview; month: string }) {
                 <span className="edx-list-icon" aria-hidden>{ROW_ICON[r.label]}</span>
                 <span className="edx-list-name">{r.label}{typeof r.open === 'number' && r.open > 0 && <small>{r.open} open</small>}</span>
                 <span className="edx-list-num">{r.count_month}</span>
-                <span className="edx-list-val">{full(r.value_month)}</span>
+                <span className="edx-list-val">{full(r.value_month)}<span className="edx-list-bar"><span style={{ width: `${(n(r.value_month) / listMax) * 100}%` }} /></span></span>
                 <span className="edx-list-all">{r.count_all}</span>
                 <IconChevronRight size={14} />
               </Link>

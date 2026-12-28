@@ -22,6 +22,7 @@ import {
 import { permits } from './Assets'
 import { Dialog } from '../../crm/parts'
 import { PanelAction } from '../../../components/ModulePanel'
+import { Pager, usePaged } from '../../../components/Pager'
 
 type View = 'employee' | 'category' | 'stock'
 
@@ -97,6 +98,8 @@ export default function AssetReport() {
     }
     return [...map.entries()].sort((a, b) => b[1].total - a[1].total)
   }, [all])
+  const groupPage = usePaged(groups, `${view}|${q}|${showEmpty}`)
+  const stockPage = usePaged(available, view)
 
   if (!allowed) {
     return (
@@ -198,7 +201,7 @@ export default function AssetReport() {
                   </tr>
                 </thead>
                 <tbody>
-                  {groups.map((g) => {
+                  {groupPage.pageRows.map((g) => {
                     const assign = (
                       <RowMenu vertical label={`More actions for ${g.name}`} items={[
                         {
@@ -247,6 +250,7 @@ export default function AssetReport() {
                 </tbody>
               </table>
             </div>
+            <Pager pager={groupPage.pager} noun="employee" />
           </section>
         ))}
 
@@ -326,7 +330,7 @@ export default function AssetReport() {
                   </tr>
                 </thead>
                 <tbody>
-                  {available.map((a) => (
+                  {stockPage.pageRows.map((a) => (
                     <tr key={a.id}>
                       <td>
                         <div className="as-tag">{a.asset_tag}</div>
@@ -345,6 +349,7 @@ export default function AssetReport() {
               </table>
             </div>
           )}
+          <Pager pager={stockPage.pager} noun="asset" />
         </section>
       )}
     </div>

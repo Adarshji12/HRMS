@@ -24,7 +24,7 @@ import { Donut, type Slice } from '../../../components/charts'
 import { useTooltip } from '../../../components/Tooltip'
 import {
   IconAlert, IconCheck, IconChevronRight, IconClock, IconLifebuoy,
-  IconChart, IconPlus, IconReturn, IconUsers,
+  IconChart, IconPlus, IconReturn, IconUsers, IconCalendar, IconSheet, IconCard, IconBriefcase,
 } from '../../../components/Icons'
 
 /* ------------------------------------------------------------- shapes --- */
@@ -157,13 +157,14 @@ export default function HrDashboard() {
 
 
   const approvalRows = [
-    { key: 'leave', label: 'Leave applications', value: approvals.data?.leave ?? 0 },
-    { key: 'regularization', label: 'Attendance corrections', value: approvals.data?.regularization ?? 0 },
-    { key: 'timesheet', label: 'Timesheets', value: approvals.data?.timesheet ?? 0 },
-    { key: 'expense', label: 'Expense claims', value: approvals.data?.expense ?? 0 },
-    { key: 'loan', label: 'Loans & advances', value: approvals.data?.loan ?? 0 },
+    { key: 'leave', label: 'Leave applications', value: approvals.data?.leave ?? 0, icon: <IconCalendar size={15} />, color: '#6a4fc4' },
+    { key: 'regularization', label: 'Attendance corrections', value: approvals.data?.regularization ?? 0, icon: <IconClock size={15} />, color: 'var(--status-warn)' },
+    { key: 'timesheet', label: 'Timesheets', value: approvals.data?.timesheet ?? 0, icon: <IconSheet size={15} />, color: 'var(--brand)' },
+    { key: 'expense', label: 'Expense claims', value: approvals.data?.expense ?? 0, icon: <IconCard size={15} />, color: '#0e8fb5' },
+    { key: 'loan', label: 'Loans & advances', value: approvals.data?.loan ?? 0, icon: <IconBriefcase size={15} />, color: 'var(--status-good)' },
   ]
 
+  const approvalMax = Math.max(0, ...approvalRows.map((a) => a.value))
 
   /* A self-only view has no company figures to show, and a card that can only say
      "—" is noise: both are left out. */
@@ -200,12 +201,12 @@ export default function HrDashboard() {
         {shownKpis.map((k) => {
           const body = (
             <>
-              <span className="hrd-kpi-top">
+              <span className="hrd-kpi-icon" aria-hidden>{k.icon}</span>
+              <span className="hrd-kpi-text">
                 <span className="hrd-kpi-label">{k.label}</span>
-                <span className="hrd-kpi-icon" aria-hidden>{k.icon}</span>
+                <span className="hrd-kpi-value">{k.value}</span>
+                <span className="hrd-kpi-hint">{k.hint}</span>
               </span>
-              <span className="hrd-kpi-value">{k.value}</span>
-              <span className="hrd-kpi-hint">{k.hint}</span>
             </>
           )
           return k.to
@@ -249,11 +250,15 @@ export default function HrDashboard() {
         {approvals.data !== null && (team || (approvals.data?.total ?? 0) > 0) && (
         <Panel title="Pending approvals" link={{ to: '/approvals', label: 'Open inbox' }}>
           {!approvals.data ? <NA /> : (
-            <ul className="hrd-list">
+            <ul className="hrd-list hrd-appr">
               {approvalRows.map((a) => (
-                <li key={a.key}>
+                <li key={a.key} style={{ '--tone': a.color } as CSSProperties}>
                   <Link to="/approvals" className="hrd-list-row">
-                    <span className="hrd-list-main">{a.label}</span>
+                    <span className="hrd-appr-icon" aria-hidden>{a.icon}</span>
+                    <span className="hrd-list-main">
+                      {a.label}
+                      <span className="hrd-appr-bar"><span style={{ width: `${approvalMax ? (a.value / approvalMax) * 100 : 0}%` }} /></span>
+                    </span>
                     <span className={`hrd-count${a.value ? ' is-hot' : ''}`}>{a.value}</span>
                     <IconChevronRight size={14} />
                   </Link>

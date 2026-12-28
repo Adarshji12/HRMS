@@ -15,6 +15,7 @@ import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconBuilding, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import { Dialog, Field } from '../crm/parts'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import { NameSelect, placeOptions, useGeoMasters, type Place } from './orgKit'
@@ -56,10 +57,14 @@ const BRANCH_COLUMNS: BranchColumn[] = [
   { key: 'status', label: 'Status', td: (b) => (
     <span className={`crm-state ${b.is_active ? 'crm-state-good' : 'crm-state-idle'}`}>{b.is_active ? 'Active' : 'Inactive'}</span>
   ) },
+  { key: 'address', label: 'Address', initial: false, td: (b) => b.address || dash },
   { key: 'email', label: 'Email', initial: false, td: (b) => b.email ?? dash },
   { key: 'pincode', label: 'Pincode', initial: false, td: (b) => b.pincode ?? dash },
   { key: 'district', label: 'District', initial: false, td: (b) => b.district ?? dash },
+  { key: 'state', label: 'State', initial: false, td: (b) => b.state ?? dash },
   { key: 'country', label: 'Country', initial: false, td: (b) => b.country ?? dash },
+  { key: 'head_office', label: 'Head office', initial: false, td: (b) => (b.is_head_office ? 'Yes' : 'No') },
+  { key: 'selfie', label: 'Selfie required', initial: false, td: (b) => (b.selfie_required ? 'Yes' : 'No') },
 ]
 
 /** `readOnly` shows the list without add, edit or delete — as on HR Settings, where the
@@ -78,6 +83,7 @@ export default function BranchMaster({ readOnly = false }: { readOnly?: boolean 
     return (branches.data ?? []).filter((b) =>
       !needle || [b.name, b.code, b.city, b.state].some((v) => (v ?? '').toLowerCase().includes(needle)))
   }, [branches.data, q])
+  const { pageRows, pager } = usePaged(rows, q)
 
   async function remove(branch: Branch) {
     const sites = branch.location_count ? `\n\nIts ${branch.location_count} location${branch.location_count === 1 ? '' : 's'} stay, no longer under a branch.` : ''
@@ -130,6 +136,7 @@ export default function BranchMaster({ readOnly = false }: { readOnly?: boolean 
             action={isAdmin && !q ? <button className="btn btn-primary" onClick={() => setEditing('new')}>Add the first one</button> : undefined}
           />
         ) : (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -139,7 +146,7 @@ export default function BranchMaster({ readOnly = false }: { readOnly?: boolean 
                 </tr>
               </thead>
               <tbody>
-                {rows.map((b) => (
+                {pageRows.map((b) => (
                   <tr key={b.id}>
                     {(columns.visible as BranchColumn[]).map((col) => <td key={col.key} className={col.className}>{col.td(b)}</td>)}
                     {isAdmin && (
@@ -157,6 +164,8 @@ export default function BranchMaster({ readOnly = false }: { readOnly?: boolean 
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="branch" />
+          </>
         )}
       </section>
 

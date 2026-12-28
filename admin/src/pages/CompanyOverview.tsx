@@ -133,7 +133,7 @@ export default function CompanyOverview() {
   ]
 
   return (
-    <div className="hrd co">
+    <div className="hrd co hrd-compact">
       {/* ------------------------------------------------------- headline */}
       <div className="hrd-kpis co-headline" role="group" aria-label="Company at a glance"
            style={{ gridTemplateColumns: `repeat(${headline.length}, minmax(150px, 1fr))` }}>
@@ -309,12 +309,12 @@ function Kpi({ label, value, hint, tone, to, icon }: {
 }) {
   return (
     <Link to={to} className={`hrd-kpi tone-${tone}`}>
-      <span className="hrd-kpi-top">
+      <span className="hrd-kpi-icon" aria-hidden>{icon}</span>
+      <span className="hrd-kpi-text">
         <span className="hrd-kpi-label" title={label}>{label}</span>
-        <span className="hrd-kpi-icon" aria-hidden>{icon}</span>
+        <span className="hrd-kpi-value">{value}</span>
+        <span className="hrd-kpi-hint" title={hint}>{hint}</span>
       </span>
-      <span className="hrd-kpi-value">{value}</span>
-      <span className="hrd-kpi-hint" title={hint}>{hint}</span>
     </Link>
   )
 }

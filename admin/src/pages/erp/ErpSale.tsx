@@ -21,9 +21,9 @@ import { CrmPage } from '../crm/parts'
 import { erp, erpError, rupees, type Invoice } from './api'
 import { DateText, useAccess } from './parts'
 import { Dialog } from '../crm/parts'
-import { InvoiceDrawer, ManualInvoice, PAY_LABEL, PrintById, RowMenu, payState, type PayState } from './ErpBilling'
+import { BILL_FIELDS, InvoiceDrawer, ManualInvoice, PAY_LABEL, PrintById, RowMenu, payState, type PayState } from './ErpBilling'
 import '../../styles/invoice.css'
-import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
+import { ColumnSettings, useColumns, useFormColumns, type ColumnDef } from '../../components/ViewSettings'
 import '../../styles/sale-list.css'
 
 const PAGE_SIZE = 14
@@ -50,9 +50,9 @@ const SALE_COLUMNS: SaleColumn[] = [
   { key: 'no', label: '#', thClass: 'sl-c', className: 'sl-c sl-dim', td: (_i, c) => <>{c.index}</> },
   { key: 'number', label: 'Bill No.', locked: true,
     td: (i, c) => <button type="button" className="sl-link" onClick={() => c.openBill(i.id)}>{i.number ?? 'Draft'}</button> },
-  { key: 'date', label: 'Date', td: (i) => <DateText iso={i.invoice_date} /> },
-  { key: 'party', label: 'Party', className: 'sl-party', td: (i) => <>{i.customer_name}</> },
-  { key: 'station', label: 'Station', td: (i) => <>{i.place_of_supply ?? dash}</> },
+  { key: 'invoice_date', label: 'Date', td: (i) => <DateText iso={i.invoice_date} /> },
+  { key: 'customer', label: 'Party', className: 'sl-party', td: (i) => <>{i.customer_name}</> },
+  { key: 'place_of_supply', label: 'Station', td: (i) => <>{i.place_of_supply ?? dash}</> },
   { key: 'mobile', label: 'Mobile', className: 'sl-mono', td: (i, c) => <>{c.mobiles.get(i.customer_id) ?? dash}</> },
   { key: 'taxable', label: 'Taxable', thClass: 'sl-r', className: 'sl-r', td: (i) => <>{rupees(i.sub_total)}</> },
   { key: 'gst', label: 'GST', thClass: 'sl-r', className: 'sl-r', td: (i) => <>{rupees(i.tax_total)}</> },
@@ -76,9 +76,10 @@ const SALE_COLUMNS: SaleColumn[] = [
   { key: 'gstin', label: 'Party GSTIN', initial: false, className: 'sl-mono', td: (i) => <>{i.gstin ?? dash}</> },
   { key: 'order', label: 'Sales order', initial: false, td: (i) => <>{i.order_number ?? dash}</> },
   { key: 'po', label: 'Party Order', initial: false, td: (i) => <>{i.customer_po_number ?? dash}</> },
-  { key: 'salesperson', label: 'Salesperson', initial: false, td: (i) => <>{i.salesperson_name ?? dash}</> },
+  { key: 'salesperson_id', label: 'Salesperson', initial: false, td: (i) => <>{i.salesperson_name ?? dash}</> },
   { key: 'eway', label: 'E-Way Bill', initial: false, td: (i) => <>{i.eway_bill_number ?? dash}</> },
   { key: 'kind', label: 'Type', initial: false, td: (i) => <>{KIND_LABEL[i.kind] ?? i.kind}</> },
+  { key: 'bill_type', label: 'Credit / cash', initial: false, td: (i) => <>{i.due_date && i.due_date === i.invoice_date ? 'Cash' : 'Credit'}</> },
 ]
 
 interface SaleFilters {
@@ -101,7 +102,9 @@ const NO_FILTERS: SaleFilters = {
 const firstOfMonth = () => `${todayISO().slice(0, 8)}01`
 
 export default function ErpSale() {
-  const columns = useColumns('sale-register', SALE_COLUMNS)
+  // Columns follow the sale bill form: a field hidden there drops out here too.
+  const SALE_COLS = useFormColumns('sale-bill-form', BILL_FIELDS, SALE_COLUMNS, [], false)
+  const columns = useColumns('sale-register', SALE_COLS)
   const [params, setParams] = useSearchParams()
   const { can, loaded } = useAccess()
   const biller = can('can_manage_billing')
@@ -246,7 +249,7 @@ export default function ErpSale() {
                   <IconFilter size={14} /> Filters{(activeFilters > 0 || from !== firstOfMonth() || to !== todayISO()) && <span className="sl-count">{activeFilters + (from !== firstOfMonth() || to !== todayISO() ? 1 : 0)}</span>}
                 </button>
                 <button aria-label="Export" title="Export" type="button" className="sl-btn" onClick={exportRows} disabled={rows.length === 0}><IconDownload size={14} /></button>
-                <ColumnSettings defs={SALE_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
+                <ColumnSettings defs={SALE_COLS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
                 {biller && (
                   <button type="button" className="sl-btn sl-btn-primary" onClick={() => setBillOpen(true)}>
                     <IconPlus size={14} /> Create <kbd>F2</kbd>
@@ -292,7 +295,7 @@ export default function ErpSale() {
                       {columns.visible.map((c) => {
                         const col = c as SaleColumn
                         return (
-                          <td key={col.key} className={col.className} title={col.key === 'party' ? i.customer_name : undefined}>
+                          <td key={col.key} className={col.className} title={col.key === 'customer' ? i.customer_name : undefined}>
                             {col.td(i, { index: safePage * PAGE_SIZE + index + 1, mobiles, openBill: setOpenId, printBill: setPrintId, editBill: setEditingBill, canEdit: biller })}
                           </td>
                         )

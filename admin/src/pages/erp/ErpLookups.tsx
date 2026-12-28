@@ -4,10 +4,12 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconBuilding, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import RowShare from '../../components/RowShare'
-import ImportExport, { type IoColumn } from '../../components/ImportExport'
+import ImportExport from '../../components/ImportExport'
+import { formIo, numCell, pickCell, type FormIo } from './ioFields'
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
 import { crm } from '../crm/api'
 import { Dialog, Field, newestFirst, useAccess, useRun } from './parts'
@@ -82,7 +84,7 @@ export default function Lookups({ kind }: { kind: LookupKind }) {
   const spec = SPECS[kind]
   const { can } = useAccess()
   const manage = can('can_manage_erp_masters')
-  const defs = columnsFor(kind)
+  const defs = useFormColumns(`erp-lookup-${kind}-form`, lookupFields(kind).defs, columnsFor(kind), [], false)
   const columns = useColumns(`erp-lookup-${kind}`, defs)
   const [q, setQ] = useState('')
   const [show, setShow] = useState<Show>('active')
@@ -103,11 +105,8 @@ export default function Lookups({ kind }: { kind: LookupKind }) {
           : [...new Set(all.map(facetOf).filter(Boolean))].sort().map((v) => [v, v] as [string, string])
   const extra = (show !== 'active' ? 1 : 0) + (facet ? 1 : 0)
   const rows = newestFirst(facet ? all.filter((l) => facetOf(l) === facet) : all)
-  const io: IoColumn<Lookup>[] = [
-    { key: 'name', label: spec.nameLabel, required: true, sample: spec.namePlaceholder, get: (l) => l.name },
-    ...(spec.parent ? [{ key: 'parent_name', label: spec.parent.label, required: true, sample: '', get: (l: Lookup) => l.parent_name }] : []),
-    ...(kind !== 'unit' && kind !== 'rack' ? [{ key: 'description', label: 'Description', sample: '', get: (l: Lookup) => l.description }] : []),
-  ]
+  const { pageRows, pager } = usePaged(rows, `${kind}|${q}|${show}|${facet}`)
+  const io = formIo(lookupIo(kind), useFieldModes(`erp-lookup-${kind}-form`, lookupFields(kind).defs))
 
   function remove(l: Lookup) {
     if (!window.confirm(`Delete the ${spec.one} “${l.name}”? This cannot be undone.`)) return
@@ -124,7 +123,7 @@ export default function Lookups({ kind }: { kind: LookupKind }) {
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <ImportExport excel name={spec.title.toLowerCase()} columns={io} rows={rows} canImport={manage}
-              build={(r) => ({ name: r.name, parent_name: r.parent_name || null, description: r.description || null, data: {}, is_active: true })}
+              build={(r) => buildLookup(kind, r)}
               save={(b) => erp.saveLookup(kind, b)} onDone={() => list.reload()} />
             <ColumnSettings defs={defs} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
             {manage && <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> New {spec.one}</button>}
@@ -162,7 +161,7 @@ export default function Lookups({ kind }: { kind: LookupKind }) {
               {manage && <th className="itl-c-act">Actions</th>}
             </tr></thead>
             <tbody>
-              {rows.map((l) => (
+              {pageRows.map((l) => (
                 <tr key={l.id} className={l.is_active ? '' : 'is-off'}>
                   {columns.visible.map((c) => {
                     const def = defs.find((d) => d.key === c.key)!
@@ -183,10 +182,66 @@ export default function Lookups({ kind }: { kind: LookupKind }) {
             </tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun={kind === 'billseries' ? 'bill series' : spec.one} />}
       </section>
       {editing && <LookupForm kind={kind} row={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />}
     </>
   )
+}
+
+/** Import / export: the list's form fields, with the form's labels. */
+function lookupIo(kind: LookupKind): FormIo<Lookup>[] {
+  const spec = SPECS[kind]
+  const name: FormIo<Lookup> = { key: 'name', label: kind === 'hsn' ? 'HSN / SAC code' : spec.nameLabel, required: true, sample: spec.namePlaceholder, get: (l) => l.name }
+  const parent: FormIo<Lookup>[] = spec.parent ? [{ key: 'parent_name', field: 'parent', label: spec.parent.label, required: true, sample: kind === 'rack' ? 'Main Store' : 'Namkeen', get: (l) => l.parent_name }] : []
+  const description: FormIo<Lookup> = { key: 'description', label: 'Description', sample: kind === 'hsn' ? 'Medicaments in measured doses' : kind === 'billseries' ? 'Retail sale invoices' : 'Demo description', get: (l) => l.description }
+  const text = (v: unknown) => (v === null || v === undefined || v === '' ? null : String(v))
+  switch (kind) {
+    case 'unit': return [
+      name,
+      { key: 'description', field: 'unitname', label: 'Unit name', required: true, sample: 'Strip', get: (l) => l.description },
+      { key: 'uqc', label: 'GST UQC', sample: 'NOS', get: (l) => text(l.data.uqc) },
+      { key: 'decimals', label: 'Decimals', sample: '0', get: (l) => String(l.data.decimals ?? 0) },
+    ]
+    case 'hsn': return [
+      name,
+      { key: 'type', label: 'Type', sample: 'HSN — Goods', get: (l) => (l.data.type === 'sac' ? 'SAC — Services' : 'HSN — Goods') },
+      { key: 'gst', label: 'GST rate %', required: true, sample: '18', get: (l) => String(Number(l.data.gst ?? 0)) },
+      { key: 'short', label: 'Short name', sample: 'Medicines', get: (l) => text(l.data.short_name) },
+      { key: 'uqc', label: 'UQC', sample: 'NOS', get: (l) => text(l.data.uqc) },
+      description,
+    ]
+    case 'rack': return [name, ...parent]
+    default: return [name, ...parent, description]
+  }
+}
+
+function buildLookup(kind: LookupKind, r: Record<string, string>) {
+  const name = (r.name ?? '').trim()
+  const uqcOf = (v: string | undefined, label: string) => {
+    const t = (v ?? '').trim().toUpperCase()
+    if (t && !UQC.includes(t)) throw new Error(`${label} must be one of the GST UQC codes, e.g. NOS`)
+    return t || null
+  }
+  let data: Record<string, unknown> = {}
+  if (kind === 'unit') {
+    const decimals = numCell(r.decimals, 'Decimals', '0')!
+    if (!/^\d$/.test(decimals)) throw new Error('Decimals must be a whole number from 0 to 9')
+    if (!(r.description ?? '').trim()) throw new Error('Unit name is required')
+    data = { uqc: uqcOf(r.uqc, 'GST UQC'), decimals: Number(decimals) }
+  } else if (kind === 'hsn') {
+    const code = name.replace(/\s/g, '')
+    if (!/^\d{2,8}$/.test(code)) throw new Error('An HSN / SAC code is 2 to 8 digits')
+    const type = pickCell(r.type, 'Type', [['hsn', 'HSN — Goods'], ['sac', 'SAC — Services'], ['hsn', 'HSN'], ['sac', 'SAC']], code.startsWith('99') ? 'sac' : 'hsn')
+    if ((type === 'sac') !== code.startsWith('99')) throw new Error('SAC codes start with 99; HSN codes do not')
+    const uqc = type === 'sac' ? 'NA' : uqcOf(r.uqc, 'UQC')
+    if (!uqc) throw new Error('UQC is required for an HSN code')
+    data = { gst: Number(numCell(r.gst, 'GST rate %', '0')), type, uqc, short_name: (r.short ?? '').trim() || null }
+    return { name: code, description: r.description || null, parent_name: null, data, is_active: true }
+  } else if (kind === 'billseries') {
+    data = { type: 'sale', prefix: '', next: 1 }
+  }
+  return { name, description: r.description || null, parent_name: r.parent_name || null, data, is_active: true }
 }
 
 /** What each list's form can show, make mandatory or hide. The fields a row cannot do without are fixed. */

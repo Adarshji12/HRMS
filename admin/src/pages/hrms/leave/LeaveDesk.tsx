@@ -11,6 +11,7 @@ import { todayISO } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { IconCalendar, IconCheck, IconChevronRight, IconClose, IconClock, IconPlus, IconReturn } from '../../../components/Icons'
 import { RowMenu } from '../../../components/RowMenu'
+import { Pager, usePaged } from '../../../components/Pager'
 import { Dialog } from '../../crm/parts'
 import { errorText, type LeaveSettingsOut } from './MyLeave'
 import { ShortLeaveCard, ShortLeaveQueue } from './ShortLeave'
@@ -86,10 +87,11 @@ function RequestsTab({ refresh, notice: outer, mine }: { refresh: number; notice
   const notice = inner ?? outer
   const q = useQuery<Requests>('leave-desk-requests', () => api.get<Requests>('/leave/requests'))
   useEffect(() => { if (refresh) void q.reload() }, [refresh]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = (q.data?.items ?? []).filter((i) => view === 'all' || i.status === view)
+  const { pageRows, pager } = usePaged(rows, view)
   if (q.error) return <ErrorNote>{errorText(q.error)}</ErrorNote>
   if (!q.data) return <Loading />
   const data = q.data
-  const rows = data.items.filter((i) => view === 'all' || i.status === view)
 
   return (
     <>
@@ -120,11 +122,12 @@ function RequestsTab({ refresh, notice: outer, mine }: { refresh: number; notice
             <table>
               <thead><tr>{!mine && <th>Employee</th>}<th>Leave</th><th>Dates</th><th>Days</th><th>Reason</th><th>Contact</th><th>Status</th><th /></tr></thead>
               <tbody>
-                {rows.map((r) => <Row key={r.id} r={r} mine={mine} onDone={(m) => { setNotice(m); void q.reload() }} />)}
+                {pageRows.map((r) => <Row key={r.id} r={r} mine={mine} onDone={(m) => { setNotice(m); void q.reload() }} />)}
               </tbody>
             </table>
           </div>
         )}
+        <Pager pager={pager} noun="request" />
       </section>
 
     </>
@@ -200,11 +203,12 @@ function BalancesTab({ mine }: { mine: boolean }) {
   const [dept, setDept] = useState('')
   const [carry, setCarry] = useState(false)
   const q = useQuery<Matrix>(`leave-desk-matrix:${year ?? 'now'}`, () => api.get<Matrix>(`/leave/balances/matrix${year ? `?year=${year}` : ''}`))
+  const rows = (q.data?.rows ?? []).filter((r) => !dept || r.department === dept)
+  const { pageRows, pager } = usePaged(rows, `${year}|${dept}`)
   if (q.error) return <ErrorNote>{errorText(q.error)}</ErrorNote>
   if (!q.data) return <Loading />
   const m = q.data
   const depts = Array.from(new Set(m.rows.map((r) => r.department).filter(Boolean))) as string[]
-  const rows = m.rows.filter((r) => !dept || r.department === dept)
   const label = m.years.find((y) => y.year === m.year)?.label ?? String(m.year)
   return (
     <section className="card ld-card">
@@ -221,7 +225,7 @@ function BalancesTab({ mine }: { mine: boolean }) {
           <table className="ld-matrix">
             <thead><tr><th>EMPLOYEE</th>{m.types.map((t) => <th key={t.id} className="ld-c">{t.code}</th>)}</tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {pageRows.map((r) => (
                 <tr key={r.user_id}>
                   <td><b>{r.name}</b><div className="muted-sm">{[r.code, r.department].filter(Boolean).join(' · ')}</div></td>
                   {m.types.map((t) => {
@@ -234,6 +238,7 @@ function BalancesTab({ mine }: { mine: boolean }) {
           </table>
         </div>
       )}
+      <Pager pager={pager} noun="employee" />
       {carry && <CarryDialog years={m.years} current={m.year} onClose={() => setCarry(false)} onDone={() => { setCarry(false); void q.reload() }} />}
     </section>
   )

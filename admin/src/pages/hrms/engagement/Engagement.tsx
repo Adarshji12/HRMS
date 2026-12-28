@@ -24,6 +24,7 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { dateTime, shortDate } from '../../../lib/format'
 import { EmptyState, ErrorNote, Loading } from '../../../components/ui'
+import { Pager, usePaged } from '../../../components/Pager'
 import type {
   AnnouncementPost,
   PulseSurvey,
@@ -252,6 +253,7 @@ function Feed({ onError }: { onError: (m: string | null) => void }) {
     api.get<AnnouncementPost[]>('/engagement/announcements'),
   )
   const [busy, setBusy] = useState(false)
+  const { pageRows: feedRows, pager } = usePaged(feedQ.data)
 
   async function mark(post: AnnouncementPost, acknowledge: boolean) {
     setBusy(true)
@@ -280,7 +282,8 @@ function Feed({ onError }: { onError: (m: string | null) => void }) {
           body="That is usually a good sign. Company-wide announcements appear here, newest first, with anything pinned held at the top."
         />
       ) : (
-        feedQ.data.map((post) => (
+        <>
+        {feedRows.map((post) => (
           <article className={`eg-post${post.is_pinned ? ' is-pinned' : ''}`} key={post.id}>
             <div className="eg-post-head">
               <div className="eg-title">
@@ -321,7 +324,9 @@ function Feed({ onError }: { onError: (m: string | null) => void }) {
               )}
             </div>
           </article>
-        ))
+        ))}
+        <Pager pager={pager} noun="announcement" />
+        </>
       )}
     </section>
   )
@@ -334,6 +339,7 @@ function Wall({ onError }: { onError: (m: string | null) => void }) {
     api.get<RecognitionPost[]>('/engagement/recognition'),
   )
   const [writing, setWriting] = useState(false)
+  const { pageRows: wallRows, pager } = usePaged(wallQ.data)
 
   return (
     <section className="card">
@@ -360,8 +366,9 @@ function Wall({ onError }: { onError: (m: string | null) => void }) {
           body="Somebody has to go first. Thanking a colleague posts it here for everyone to see."
         />
       ) : (
+        <>
         <ul className="eg-wall">
-          {wallQ.data.map((row) => (
+          {wallRows.map((row) => (
             <li key={row.id}>
               <span className="eg-avatar" aria-hidden>{(row.from_name ?? '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>
               <div className="eg-wall-main">
@@ -381,6 +388,8 @@ function Wall({ onError }: { onError: (m: string | null) => void }) {
             </li>
           ))}
         </ul>
+        <Pager pager={pager} noun="recognition" />
+        </>
       )}
     </section>
   )

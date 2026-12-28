@@ -12,6 +12,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import '../../styles/crm.css'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconDownload } from '../../components/Icons'
 import { api, download } from '../../lib/api'
 import { dateTime } from '../../lib/format'
@@ -33,6 +34,7 @@ export const costsheetsWaiting = (rows: Opportunity[] | null | undefined) =>
 
 export function CostsheetApprovalsPanel({ approved }: { approved: ReturnType<typeof useCostsheetQueue> }) {
   const rows = approved.data ?? []
+  const { pageRows, pager } = usePaged(rows)
   const [busy, setBusy] = useState<string | null>(null)
   const [rowError, setRowError] = useState<string | null>(null)
 
@@ -82,7 +84,7 @@ export function CostsheetApprovalsPanel({ approved }: { approved: ReturnType<typ
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
+                {pageRows.map((row) => (
                   <tr key={row.id}>
                     <td>
                       <Link className="crm-strong" to={`/crm/leads/${row.lead_id}`}>{row.title}</Link>
@@ -131,6 +133,7 @@ export function CostsheetApprovalsPanel({ approved }: { approved: ReturnType<typ
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="costsheet" />
         </section>
       )}
     </div>

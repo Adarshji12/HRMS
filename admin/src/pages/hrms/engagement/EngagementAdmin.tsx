@@ -23,6 +23,7 @@ import { useQuery } from '../../../lib/useQuery'
 import { shortDate } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { RowMenu } from '../../../components/RowMenu'
+import { Pager, usePaged } from '../../../components/Pager'
 import { IconChart, IconCheck, IconClose, IconFolder, IconUsers } from '../../../components/Icons'
 import type {
   AnnouncementPost,
@@ -31,7 +32,7 @@ import type {
   SurveyResults,
 } from '../../../lib/types'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../../components/ViewSettings'
 import './engagement.css'
@@ -52,8 +53,11 @@ const POST_COLUMNS: PostColumn[] = [
     td: (post) => (post.published_at ? shortDate(post.published_at) : '—') },
   { key: 'by', label: 'Published by', initial: false, className: 'muted', td: (post) => post.published_by_name ?? '—' },
   { key: 'created', label: 'Written', initial: false, className: 'muted', td: (post) => shortDate(post.created_at) },
-  { key: 'expires', label: 'Expires', initial: false, className: 'muted',
+  { key: 'expires_on', label: 'Expires', initial: false, className: 'muted',
     td: (post) => (post.expires_on ? shortDate(post.expires_on) : '—') },
+  { key: 'is_pinned', label: 'Pinned', initial: false, td: (post) => (post.is_pinned ? 'Yes' : 'No') },
+  { key: 'requires_acknowledgement', label: 'Require an acknowledgement', initial: false,
+    td: (post) => (post.requires_acknowledgement ? 'Yes' : 'No') },
 ]
 
 type SurveyColumn = ColumnDef & { td: (survey: PulseSurvey) => ReactNode; className?: string; thClass?: string }
@@ -126,7 +130,9 @@ function Posts({ onError }: { onError: (m: string | null) => void }) {
   const [writing, setWriting] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const columns = useColumns('announcements', POST_COLUMNS)
+  const postCols = useFormColumns('announcement-form', POST_FIELDS, POST_COLUMNS, [], false)
+  const columns = useColumns('announcements', postCols)
+  const { pageRows, pager } = usePaged(listQ.data)
 
   async function act(fn: () => Promise<unknown>) {
     setBusy(true)
@@ -144,7 +150,7 @@ function Posts({ onError }: { onError: (m: string | null) => void }) {
   return (
     <>
       <div className="eg-actions eg-toolbar">
-        <ColumnSettings defs={POST_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+        <ColumnSettings defs={postCols} order={columns.pref.order} hidden={columns.pref.hidden}
                         onSave={columns.save} onReset={columns.reset} />
         <button className="btn primary" onClick={() => setWriting((v) => !v)}>
           {writing ? 'Close' : 'Write an announcement'}
@@ -160,6 +166,7 @@ function Posts({ onError }: { onError: (m: string | null) => void }) {
       ) : !listQ.data?.length ? (
         <Empty>Nothing written yet.</Empty>
       ) : (
+        <>
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -169,7 +176,7 @@ function Posts({ onError }: { onError: (m: string | null) => void }) {
               </tr>
             </thead>
             <tbody>
-              {listQ.data.map((post) => (
+              {pageRows.map((post) => (
                 <tr key={post.id}>
                   {(columns.visible as PostColumn[]).map((col) => (
                     <td key={col.key} className={col.className}>{col.td(post)}</td>
@@ -199,6 +206,8 @@ function Posts({ onError }: { onError: (m: string | null) => void }) {
             </tbody>
           </table>
         </div>
+        <Pager pager={pager} noun="announcement" />
+        </>
       )}
 
       {open && <ReachPanel postId={open} onError={onError} />}
@@ -350,6 +359,7 @@ function Surveys({ onError }: { onError: (m: string | null) => void }) {
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const columns = useColumns('surveys', SURVEY_COLUMNS)
+  const { pageRows, pager } = usePaged(listQ.data)
 
   async function act(fn: () => Promise<unknown>) {
     setBusy(true)
@@ -382,6 +392,7 @@ function Surveys({ onError }: { onError: (m: string | null) => void }) {
       ) : !listQ.data?.length ? (
         <Empty>No surveys yet.</Empty>
       ) : (
+        <>
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -393,7 +404,7 @@ function Surveys({ onError }: { onError: (m: string | null) => void }) {
               </tr>
             </thead>
             <tbody>
-              {listQ.data.map((survey) => (
+              {pageRows.map((survey) => (
                 <tr key={survey.id}>
                   {(columns.visible as SurveyColumn[]).map((col) => (
                     <td key={col.key} className={col.className}>{col.td(survey)}</td>
@@ -418,6 +429,8 @@ function Surveys({ onError }: { onError: (m: string | null) => void }) {
             </tbody>
           </table>
         </div>
+        <Pager pager={pager} noun="survey" />
+        </>
       )}
 
       {open && <ResultsPanel surveyId={open} onError={onError} />}

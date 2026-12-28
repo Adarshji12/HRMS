@@ -26,6 +26,7 @@ import { dateTime } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { RowMenu } from '../../../components/RowMenu'
 import { IconCheck, IconMail, IconSheet } from '../../../components/Icons'
+import { Pager, usePaged } from '../../../components/Pager'
 import type {
   Competency,
   PerformanceReview,
@@ -302,6 +303,7 @@ function CycleBody({
 
   const reviews = reviewsQ.data ?? []
   const waiting = reviews.filter((r) => r.status === 'manager_submitted')
+  const { pageRows, pager } = usePaged(reviews, cycle.id)
 
   return (
     <>
@@ -382,7 +384,7 @@ function CycleBody({
               </tr>
             </thead>
             <tbody>
-              {reviews.map((review) => (
+              {pageRows.map((review) => (
                 <tr key={review.id}>
                   {(columns.visible as ReviewColumn[]).map((col) => (
                     <td key={col.key} className={col.className}>
@@ -410,6 +412,7 @@ function CycleBody({
             </tbody>
           </table>
         </div>
+        <Pager pager={pager} noun="review" />
         </>
       )}
 

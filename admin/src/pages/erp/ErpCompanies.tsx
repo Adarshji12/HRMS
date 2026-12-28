@@ -4,10 +4,12 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconBuilding, IconClose, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import RowShare from '../../components/RowShare'
-import ImportExport, { type IoColumn } from '../../components/ImportExport'
+import ImportExport from '../../components/ImportExport'
+import { formIo, numCell, type FormIo } from './ioFields'
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
 import { crm } from '../crm/api'
 import { Dialog, Field, newestFirst, useAccess, useRun } from './parts'
@@ -33,7 +35,7 @@ const more = (c: Company) => ((c.contacts?.length ?? 0) > 1 ? <span className="m
 const COLUMNS: Array<ColumnDef & { td: (c: Company) => ReactNode; className?: string }> = [
   { key: 'name', label: 'Company', locked: true, td: (c) => <b>{c.name}</b> },
   { key: 'short', label: 'Short name', td: (c) => c.short_name ?? '—' },
-  { key: 'contact', label: 'Contact', td: (c) => <>{first(c, 'name') ?? '—'}{more(c)}</> },
+  { key: 'contacts', label: 'Contact', td: (c) => <>{first(c, 'name') ?? '—'}{more(c)}</> },
   { key: 'mobile', label: 'Mobile', className: 'crm-nowrap', td: (c) => first(c, 'mobile') ?? '—' },
   { key: 'email', label: 'Email', td: (c) => first(c, 'email') ?? '—' },
   { key: 'margin', label: 'Min. margin %', initial: false, className: 'crm-nowrap', td: (c) => (c.min_margin_pct ? `${Number(c.min_margin_pct)}%` : '—') },
@@ -44,19 +46,44 @@ const COLUMNS: Array<ColumnDef & { td: (c: Company) => ReactNode; className?: st
   { key: 'status', label: 'Status', initial: false, td: (c) => (c.is_active ? 'Active' : 'Inactive') },
 ]
 
-const IO: IoColumn<Company>[] = [
+// Import / export: the company form's fields, in its order (the first contact stands for Contacts).
+const IO: FormIo<Company>[] = [
   { key: 'name', label: 'Company name', required: true, sample: 'Cipla Ltd', get: (c) => c.name },
-  { key: 'short_name', label: 'Short name', sample: 'CIPLA', get: (c) => c.short_name },
-  { key: 'contact', label: 'Contact person', sample: '', get: (c) => first(c, 'name') },
-  { key: 'mobile', label: 'Mobile', sample: '', get: (c) => first(c, 'mobile') },
-  { key: 'email', label: 'Email', sample: '', get: (c) => first(c, 'email') },
-  { key: 'website', label: 'Website', sample: '', get: (c) => c.website },
+  { key: 'short_name', field: 'short', label: 'Short name', sample: 'CIPLA', get: (c) => c.short_name },
+  { key: 'contact', field: 'contacts', label: 'Contact person', sample: 'Rahul Sharma', get: (c) => first(c, 'name') },
+  { key: 'mobile', field: 'contacts', label: 'Mobile', sample: '9876543210', get: (c) => first(c, 'mobile') },
+  { key: 'email', field: 'contacts', label: 'Email', sample: 'demo@example.com', get: (c) => first(c, 'email') },
+  { key: 'min_margin_pct', field: 'margin', label: 'Min. margin %', sample: '10', get: (c) => (c.min_margin_pct ? String(Number(c.min_margin_pct)) : null) },
+  { key: 'expiry_receive_days', field: 'expiry', label: 'Expiry receive (days)', sample: '90', get: (c) => c.expiry_receive_days },
+  { key: 'dump_days', field: 'dump', label: 'Dump days', sample: '30', get: (c) => c.dump_days },
+  { key: 'website', label: 'Website', sample: 'www.example.com', get: (c) => c.website },
+  { key: 'notes', label: 'Notes', sample: 'Demo company', get: (c) => c.notes },
 ]
+const wholeDays = (v: string | undefined, label: string) => {
+  const t = numCell(v, label)
+  if (t === null) return null
+  if (!/^\d{1,4}$/.test(t)) throw new Error(`${label} must be a whole number of days`)
+  return Number(t)
+}
+const buildCompany = (r: Record<string, string>) => {
+  const margin = numCell(r.min_margin_pct, 'Min. margin %')
+  if (margin !== null && Number(margin) > 100) throw new Error('Min. margin % cannot be more than 100')
+  return {
+    name: r.name, short_name: r.short_name ? r.short_name.toUpperCase() : null, is_active: true,
+    contacts: r.contact || r.mobile || r.email ? [{ name: r.contact || null, mobile: r.mobile || null, email: r.email || null }] : [],
+    min_margin_pct: margin, expiry_receive_days: wholeDays(r.expiry_receive_days, 'Expiry receive (days)'),
+    dump_days: wholeDays(r.dump_days, 'Dump days'), website: r.website || null, notes: r.notes || null,
+  }
+}
 
 export default function Companies() {
   const { can } = useAccess()
   const manage = can('can_manage_erp_masters')
-  const columns = useColumns('erp-companies', COLUMNS)
+  // Columns follow the company form: a field hidden there drops out here too (Mobile and Email go with Contacts).
+  const formCols = useFormColumns('erp-company-form', FIELDS, COLUMNS, [], false)
+  const COLS = formCols.some((c) => c.key === 'contacts') ? formCols : formCols.filter((c) => c.key !== 'mobile' && c.key !== 'email')
+  const columns = useColumns('erp-companies', COLS)
+  const io = formIo(IO, useFieldModes('erp-company-form', FIELDS))
   const [q, setQ] = useState('')
   const [show, setShow] = useState<Show>('active')
   const [hasContact, setHasContact] = useState('')
@@ -70,6 +97,7 @@ export default function Companies() {
     && (!hasContact || (hasContact === 'yes') === ((c.contacts?.length ?? 0) > 0))
     && (!needle || [c.name, c.short_name, first(c, 'name'), first(c, 'mobile'), first(c, 'email')].some((x) => x && x.toLowerCase().includes(needle))))
   const extra = (show !== 'active' ? 1 : 0) + (hasContact ? 1 : 0)
+  const { pageRows, pager } = usePaged(rows, `${needle}|${show}|${hasContact}`)
 
   function remove(c: Company) {
     if (!window.confirm(`Delete the company “${c.name}”? This cannot be undone.`)) return
@@ -87,14 +115,9 @@ export default function Companies() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <ImportExport excel name="companies" columns={IO} rows={rows} canImport={manage}
-              build={(r) => ({
-                name: r.name, short_name: r.short_name || null, is_active: true,
-                contacts: r.contact || r.mobile || r.email ? [{ name: r.contact || null, mobile: r.mobile || null, email: r.email || null }] : [],
-                website: r.website || null,
-              })}
+            <ImportExport excel name="companies" columns={io} rows={rows} canImport={manage} build={buildCompany}
               save={(b) => crm.createMaster('item-companies', b)} onDone={() => list.reload()} />
-            <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
+            <ColumnSettings defs={COLS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
             {manage && <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> New company</button>}
           </div>
         </div>
@@ -128,7 +151,7 @@ export default function Companies() {
               {manage && <th className="itl-c-act">Actions</th>}
             </tr></thead>
             <tbody>
-              {rows.map((c) => (
+              {pageRows.map((c) => (
                 <tr key={c.id} className={c.is_active ? '' : 'is-off'}>
                   {columns.visible.map((col) => {
                     const def = COLUMNS.find((d) => d.key === col.key)!
@@ -137,7 +160,7 @@ export default function Companies() {
                   {manage && (
                     <td className="itl-c-act">
                       <div className="crm-row-actions itl-actions">
-                        <RowShare name="company" title={c.name} columns={IO} row={c} extra={[
+                        <RowShare name="company" title={c.name} columns={io} row={c} extra={[
                           { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(c) },
                           { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(c), danger: true, disabled: removing.busy },
                         ]} />
@@ -149,6 +172,7 @@ export default function Companies() {
             </tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="company" />}
       </section>
       {editing && <CompanyForm company={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />}
     </>

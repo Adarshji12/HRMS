@@ -17,6 +17,7 @@ import { canAdminister, useAuth } from '../../lib/auth'
 import { shortDate } from '../../lib/format'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconBell, IconCheck, IconClock, IconEdit, IconPlus, IconTrash, IconUsers } from '../../components/Icons'
 import {
   crm,
@@ -54,6 +55,8 @@ export default function DailyReminders() {
   const settings = useQuery('crm-settings-reminders', () => crm.settings().catch(() => null), { enabled: canAdminister(me) })
 
   const list = reminders.data ?? []
+  const { pageRows, pager } = usePaged(list, tab)
+  const { pageRows: runRows, pager: runPager } = usePaged(history.data, tab)
   const active = list.filter((row) => row.is_active).length
   const running = list.filter((row) => row.is_active && row.last_run_on).length
 
@@ -159,6 +162,7 @@ export default function DailyReminders() {
               />
             )
           ) : (
+            <>
             <div className="table-wrap">
               <table>
                 <thead>
@@ -173,7 +177,7 @@ export default function DailyReminders() {
                   </tr>
                 </thead>
                 <tbody>
-                  {list.map((reminder) => (
+                  {pageRows.map((reminder) => (
                     <tr key={reminder.id}>
                       <td>
                         <div className="crm-strong">{reminder.name}</div>
@@ -232,6 +236,8 @@ export default function DailyReminders() {
                 </tbody>
               </table>
             </div>
+            <Pager pager={pager} noun="reminder" />
+            </>
           )}
         </section>
       ) : (
@@ -245,6 +251,7 @@ export default function DailyReminders() {
               body="Once a reminder is active and its first send date arrives, every run is listed here — including the ones that delivered nothing, and why."
             />
           ) : (
+            <>
             <div className="table-wrap">
               <table>
                 <thead>
@@ -258,7 +265,7 @@ export default function DailyReminders() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(history.data ?? []).map((run) => (
+                  {runRows.map((run) => (
                     <tr key={run.id}>
                       <td className="crm-strong">{run.reminder_name ?? '—'}</td>
                       <td className="crm-nowrap">{shortDate(run.run_on)}</td>
@@ -271,6 +278,8 @@ export default function DailyReminders() {
                 </tbody>
               </table>
             </div>
+            <Pager pager={runPager} noun="run" />
+            </>
           )}
         </section>
       )}

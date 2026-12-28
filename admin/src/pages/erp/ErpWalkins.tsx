@@ -3,10 +3,12 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconBuilding, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import RowShare from '../../components/RowShare'
-import ImportExport, { type IoColumn } from '../../components/ImportExport'
+import ImportExport from '../../components/ImportExport'
+import { formIo, type FormIo } from './ioFields'
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
 import { Dialog, Field, newestFirst, useAccess, useRun } from './parts'
 import { erp, rupees, type Walkin } from './api'
@@ -28,6 +30,7 @@ const COLUMNS: Array<ColumnDef & { td: (w: Walkin) => ReactNode; className?: str
   { key: 'bills', label: 'Bills', initial: false, td: (w) => String(w.bills) },
   { key: 'bought', label: 'Total bought', initial: false, className: 'crm-nowrap', td: (w) => (Number(w.total_bought) ? rupees(w.total_bought) : '—') },
   { key: 'last', label: 'Last bill', initial: false, className: 'crm-nowrap', td: (w) => (w.last_bill ? day(w.last_bill) : '—') },
+  { key: 'status', label: 'Status', initial: false, td: (w) => (w.is_active ? 'Active' : 'Inactive') },
 ]
 
 const SECTIONS: FieldSection[] = [{ id: 'main', label: 'Walk-in customer' }]
@@ -41,14 +44,14 @@ const FIELDS: FieldDef[] = [
   { key: 'remark', label: 'Remark', section: 'main' },
 ]
 
-const IO: IoColumn<Walkin>[] = [
+const IO: FormIo<Walkin>[] = [
   { key: 'name', label: 'Name', required: true, sample: 'Asha Verma', get: (w) => w.name },
   { key: 'mobile', label: 'Mobile', sample: '9876543210', get: (w) => w.mobile },
-  { key: 'whatsapp', label: 'WhatsApp', sample: '', get: (w) => w.whatsapp },
-  { key: 'email', label: 'Email', sample: '', get: (w) => w.email },
+  { key: 'whatsapp', label: 'WhatsApp', sample: '9876543210', get: (w) => w.whatsapp },
+  { key: 'email', label: 'Email', sample: 'demo@example.com', get: (w) => w.email },
   { key: 'dob', label: 'Date of birth', sample: '1990-05-14', get: (w) => w.dob },
-  { key: 'anniversary', label: 'Anniversary', sample: '', get: (w) => w.anniversary },
-  { key: 'remark', label: 'Remark', sample: '', get: (w) => w.remark },
+  { key: 'anniversary', label: 'Anniversary date', sample: '2015-11-25', get: (w) => w.anniversary },
+  { key: 'remark', label: 'Remark', sample: 'Regular customer', get: (w) => w.remark },
 ]
 const isoDate = (v: string, label: string) => {
   const t = (v ?? '').trim()
@@ -65,7 +68,9 @@ const buildFromRow = (r: Record<string, string>) => ({
 export default function Walkins() {
   const { can } = useAccess()
   const manage = can('can_manage_erp_masters')
-  const columns = useColumns('erp-walkins', COLUMNS)
+  const COLS = useFormColumns('erp-walkin-form', FIELDS, COLUMNS, [], false)
+  const io = formIo(IO, useFieldModes('erp-walkin-form', FIELDS))
+  const columns = useColumns('erp-walkins', COLS)
   const [q, setQ] = useState('')
   const [show, setShow] = useState<Show>('active')
   const [editing, setEditing] = useState<Walkin | 'new' | null>(null)
@@ -78,6 +83,7 @@ export default function Walkins() {
   const rows = newestFirst(list.data ?? []).filter((w) =>
     (!hasMobile || (hasMobile === 'yes') === !!w.mobile) && (!hasEmail || (hasEmail === 'yes') === !!w.email)
     && (!month || (w.dob ? String(Number(w.dob.slice(5, 7))) === month : false)))
+  const { pageRows, pager } = usePaged(rows, `${q}|${show}|${hasMobile}|${hasEmail}|${month}`)
 
   function remove(w: Walkin) {
     if (!window.confirm(`Delete the walk-in customer “${w.name}”? This cannot be undone.`)) return
@@ -90,9 +96,9 @@ export default function Walkins() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '14px 18px', flexWrap: 'wrap' }}>
           <h2 className="card-title" style={{ margin: 0 }}>Walk-In Customers</h2>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <ImportExport excel name="walk-in customers" columns={IO} rows={rows} canImport={manage} build={buildFromRow}
+            <ImportExport excel name="walk-in customers" columns={io} rows={rows} canImport={manage} build={buildFromRow}
               save={(b) => erp.saveWalkin(b)} onDone={() => list.reload()} />
-            <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+            <ColumnSettings defs={COLS} order={columns.pref.order} hidden={columns.pref.hidden}
               onSave={columns.save} onReset={columns.reset} />
             {manage && <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> New walk-in customer</button>}
           </div>
@@ -139,7 +145,7 @@ export default function Walkins() {
               {manage && <th className="itl-c-act">Actions</th>}
             </tr></thead>
             <tbody>
-              {rows.map((w) => (
+              {pageRows.map((w) => (
                 <tr key={w.id} className={w.is_active ? '' : 'is-off'}>
                   {columns.visible.map((c) => {
                     const def = COLUMNS.find((d) => d.key === c.key)!
@@ -148,7 +154,7 @@ export default function Walkins() {
                   {manage && (
                     <td className="itl-c-act">
                       <div className="crm-row-actions itl-actions">
-                        <RowShare name="walk-in customer" title={w.name} columns={IO} row={w} extra={[
+                        <RowShare name="walk-in customer" title={w.name} columns={io} row={w} extra={[
                           { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(w) },
                           { label: 'Delete', icon: <IconTrash size={14} />, danger: true, disabled: removing.busy, onClick: () => remove(w) },
                         ]} />
@@ -160,6 +166,7 @@ export default function Walkins() {
             </tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="walk-in customer" />}
       </section>
       {editing && <WalkinForm walkin={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />}
     </>

@@ -24,6 +24,7 @@ import {
   type RenewalState,
 } from './assetLib'
 import { permits } from './Assets'
+import { Pager, usePaged } from '../../../components/Pager'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../../components/ViewSettings'
 
 type RenewalColumn = ColumnDef & { td: (asset: Asset) => ReactNode; right?: boolean }
@@ -88,6 +89,8 @@ export default function AssetRenewals() {
   }, [tracked])
   const rows = state === 'all' ? tracked : tracked.filter((a) => a.renewal_state === state)
   const totalCost = rows.reduce((sum, a) => sum + (a.renewal_cost_paise ?? 0), 0)
+  const { pageRows, pager } = usePaged(rows, state)
+  const historyPage = usePaged(history.data, tab)
 
   if (!allowed) {
     return (
@@ -225,7 +228,7 @@ export default function AssetRenewals() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((a) => (
+                    {pageRows.map((a) => (
                       <tr key={a.id}>
                         {(columns.visible as RenewalColumn[]).map((col) => (
                           <td key={col.key} style={col.right ? { textAlign: 'right' } : undefined}>{col.td(a)}</td>
@@ -248,6 +251,7 @@ export default function AssetRenewals() {
                   </tbody>
                 </table>
               </div>
+              <Pager pager={pager} noun="asset" />
               <p className="as-group-meta" style={{ marginTop: 10 }}>
                 {rows.length} {rows.length === 1 ? 'asset' : 'assets'} · total renewal cost {rupees(totalCost)}
               </p>
@@ -274,7 +278,7 @@ export default function AssetRenewals() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(history.data ?? []).map((r) => (
+                  {historyPage.pageRows.map((r) => (
                     <tr key={r.id}>
                       <td>
                         <div className="as-tag">{r.asset_tag}</div>
@@ -293,6 +297,7 @@ export default function AssetRenewals() {
               </table>
             </div>
           )}
+          <Pager pager={historyPage.pager} noun="renewal" />
         </section>
       )}
     </div>

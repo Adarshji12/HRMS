@@ -12,6 +12,7 @@ import { api } from '../../lib/api'
 import { useQuery } from '../../lib/useQuery'
 import { ErrorNote, Loading } from '../../components/ui'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconBuilding, IconDownload, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { crm, crmError } from './api'
 import { Dialog, Field } from './parts'
@@ -58,6 +59,7 @@ export default function DistrictMapping() {
   const current = sortedStates.find((s) => s.id === picked) ?? sortedStates[0] ?? null
   const list = (current ? byState.get(current.id) ?? [] : [])
     .filter((d) => !districtQ.trim() || d.name.toLowerCase().includes(districtQ.trim().toLowerCase()))
+  const { pageRows, pager } = usePaged(list, `${current?.id}|${districtQ}`)
 
   const totalDistricts = districts.data?.length ?? 0
   const statesWithDistricts = byState.size
@@ -174,7 +176,7 @@ export default function DistrictMapping() {
                 </tr>
               </thead>
               <tbody>
-                {list.map((d) => {
+                {pageRows.map((d) => {
                   const n = cityCount.get(d.id) ?? 0
                   return (
                     <tr key={d.id} className={d.is_active ? undefined : 'is-off'}>
@@ -210,6 +212,7 @@ export default function DistrictMapping() {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="district" />
         </div>
       </div>
 

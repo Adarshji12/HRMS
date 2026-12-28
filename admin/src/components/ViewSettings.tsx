@@ -541,3 +541,11 @@ export function FieldSettings({
     </>
   )
 }
+
+/** A list's columns cut to its form: a column of a form field drops out while that field is hidden on the form
+ *  (form Settings). With `strict`, columns that are not form fields go too, except those named in `extra`. */
+export function useFormColumns<T extends { key: string }>(formKey: string, form: FieldDef[], cols: T[], extra: string[] = [], strict = true): T[] {
+  const f = useFieldModes(formKey, form)
+  const inForm = new Set(form.map((d) => d.key))
+  return cols.filter((c) => (inForm.has(c.key) ? f.mode(c.key) !== 'hide' : !strict || extra.includes(c.key)))
+}

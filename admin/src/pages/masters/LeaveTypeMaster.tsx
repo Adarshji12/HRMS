@@ -16,6 +16,7 @@ import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconCalendar, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import { Dialog, Field } from '../crm/parts'
 import type { LeaveSettingsOut, LeaveType } from '../hrms/leave/MyLeave'
 
@@ -44,6 +45,7 @@ export default function LeaveTypeMaster() {
     const needle = q.trim().toLowerCase()
     return (types.data ?? []).filter((t) => !needle || t.name.toLowerCase().includes(needle) || (t.code ?? '').toLowerCase().includes(needle))
   }, [types.data, q])
+  const { pageRows, pager } = usePaged(rows, q)
 
   async function remove(type: LeaveType) {
     if (!window.confirm(`Deactivate “${type.name}”?\n\nLeave types are kept for the record, so it is switched off rather than deleted. Balances and past applications stay.`)) return
@@ -92,6 +94,7 @@ export default function LeaveTypeMaster() {
             action={isAdmin && !q ? <button className="btn btn-primary" onClick={() => setEditing('new')}>Add the first one</button> : undefined}
           />
         ) : (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -101,7 +104,7 @@ export default function LeaveTypeMaster() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((t) => {
+                {pageRows.map((t) => {
                   const year = perYear(t)
                   return (
                     <tr key={t.id}>
@@ -141,6 +144,8 @@ export default function LeaveTypeMaster() {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="leave type" />
+          </>
         )}
       </section>
 

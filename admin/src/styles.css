@@ -2827,3 +2827,47 @@ input.cc-in {
 /* Edge adds its own show-password eye; the app already has one. */
 input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear { display: none; }
+
+/* Shared list pager (components/Pager.tsx), same look as CRM → My Leads. */
+.app-pager {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 8px 14px; margin-top: 8px;
+  border-top: 1px solid var(--border); border-radius: 0 0 10px 10px;
+  background: var(--surface-2); font-size: 13px; color: var(--text-secondary);
+}
+.app-pager-size { display: inline-flex; align-items: center; gap: 6px; }
+.app-pager-size select { height: 30px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); color: var(--text-primary); font: inherit; }
+.app-pager-nav { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.app-pager-nav button {
+  min-width: 30px; height: 30px; padding: 0 9px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface-1); color: var(--text-secondary); font: inherit; cursor: pointer;
+}
+.app-pager-nav button:hover:not(:disabled) { color: var(--text-primary); border-color: var(--brand); }
+.app-pager-nav button:disabled { opacity: .4; cursor: not-allowed; }
+.app-pager-nav button.is-on { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; cursor: default; }
+
+/* Row hover: on every data table only the text turns blue and is underlined; the row keeps
+   its background (a selected row keeps its highlight). Calendars,
+   print sheets and the tables inside a form (dialogs, item/spare lines: any table
+   with boxes to type or pick in its rows) keep their own look. */
+.main table:not(.amg):not(.ld-calcard):not(.ld-matrix):not(.spl-table):not([role="dialog"] table):not(:has(> tbody :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, [role="listbox"], [role="combobox"]))) > tbody > tr:not([class*="is-"]):hover {
+  background-color: transparent;
+}
+.main table:not(.amg):not(.ld-calcard):not(.ld-matrix):not(.spl-table):not([role="dialog"] table):not(:has(> tbody :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, [role="listbox"], [role="combobox"]))) > tbody > tr:not([class*="is-"]):hover > td {
+  background-color: transparent;
+}
+.main .ip-sheet table > tbody > tr:hover { background-color: inherit !important; }
+.main table:not(.amg):not(.ld-calcard):not(.ld-matrix):not(.spl-table):not([role="dialog"] table):not(:has(> tbody :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, [role="listbox"], [role="combobox"]))) > tbody > tr:hover > td {
+  color: #1f6fd1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.main table:not(.amg):not(.ld-calcard):not(.ld-matrix):not(.spl-table):not([role="dialog"] table):not(:has(> tbody :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, [role="listbox"], [role="combobox"]))) > tbody > tr:hover > td :is(div, span, a, b, strong, small, em) {
+  color: inherit;
+}
+.main table:not(.amg):not(.ld-calcard):not(.ld-matrix):not(.spl-table):not([role="dialog"] table):not(:has(> tbody :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, [role="listbox"], [role="combobox"]))) > tbody > tr:hover > td :is(.crm-pill, .as-pill, .dd-pill, .badge, .pill, [class*="pill"], [class*="badge"], [class*="status"], button, .btn) {
+  color: revert-layer;
+}
+.main .ip-sheet table > tbody > tr:hover > td { color: inherit; text-decoration: none; }

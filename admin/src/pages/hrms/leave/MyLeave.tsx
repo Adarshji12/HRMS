@@ -7,6 +7,7 @@ import { Empty, EmptyState, ErrorNote, Loading, Meter, StatTile } from '../../..
 import { RowMenu } from '../../../components/RowMenu'
 import { IconReturn } from '../../../components/Icons'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../../components/ViewSettings'
+import { Pager, usePaged } from '../../../components/Pager'
 import ApplyDialog from './ApplyLeaveDialog'
 import { ShortLeaveCard } from './ShortLeave'
 import '../../../styles/leave.css'
@@ -565,6 +566,7 @@ function History({
   const columns = useColumns('leave-applications', HISTORY_COLUMNS)
 
   const rows = applications.filter((a) => !filter || a.status === filter)
+  const { pageRows, pager } = usePaged(rows, filter)
 
   return (
     <section className="card lv-apps">
@@ -608,7 +610,7 @@ function History({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => {
+              {pageRows.map((row) => {
                 const open = openId === row.id
                 const cancellable =
                   (row.status === 'pending' || row.status === 'approved') && row.user_id === selfId
@@ -645,6 +647,7 @@ function History({
           </table>
         </div>
       )}
+      {!loading && <Pager pager={pager} noun="application" />}
     </section>
   )
 }

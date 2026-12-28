@@ -19,10 +19,11 @@ import type { Department, User } from '../../lib/types'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconBuilding, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import { Dialog, Field } from '../crm/parts'
 import { MasterTrail } from './MasterBack'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../components/ViewSettings'
 
@@ -34,7 +35,7 @@ type DepartmentColumn = ColumnDef & {
 }
 const dash = <span className="crm-muted">—</span>
 const DEPARTMENT_COLUMNS: DepartmentColumn[] = [
-  { key: 'department', label: 'Department', locked: true, td: (d) => (
+  { key: 'name', label: 'Department', locked: true, td: (d) => (
     <>
       <span className="crm-strong">{d.name}</span>
       {d.description && <div className="crm-sub">{d.description}</div>}
@@ -43,13 +44,15 @@ const DEPARTMENT_COLUMNS: DepartmentColumn[] = [
   { key: 'code', label: 'Code', className: 'crm-muted', td: (d) => d.code ?? '—' },
   { key: 'head', label: 'Head', td: (d) => d.head_name ?? dash },
   { key: 'employees', label: 'Employees', className: 'crm-num dm-count', thClass: 'crm-num', td: (d) => d.member_count },
-  { key: 'status', label: 'Status', td: (d) => (
+  { key: 'active', label: 'Status', td: (d) => (
     <span className={`crm-state ${d.is_active ? 'crm-state-good' : 'crm-state-idle'}`}>
       {d.is_active ? 'Active' : 'Inactive'}
     </span>
   ) },
   { key: 'parent', label: 'Parent department', initial: false, td: (d, ctx) => ctx.parentName(d.parent_id) ?? dash },
   { key: 'teams', label: 'Teams', initial: false, className: 'crm-num', thClass: 'crm-num', td: (d) => d.team_count },
+  { key: 'description', label: 'Description', initial: false, td: (d) => d.description || '—' },
+  { key: 'helpdesk', label: 'Helpdesk engineers', initial: false, td: (d) => (d.is_helpdesk_team ? 'Yes' : 'No') },
 ]
 
 /** What the department form can show, make mandatory or hide. The name is what
@@ -74,7 +77,9 @@ const ORG_TRAIL_DEPARTMENT = [
 /** `readOnly` lists without add, edit or delete — as on HR Settings, where the masters
  *  are only listed; the Master menu is where they are kept. */
 export default function DepartmentMaster({ readOnly = false }: { readOnly?: boolean }) {
-  const columns = useColumns('departments', DEPARTMENT_COLUMNS)
+  // A field hidden on the form drops out of Columns too.
+  const columnDefs = useFormColumns('department-form', DEPARTMENT_FIELDS, DEPARTMENT_COLUMNS, [], false)
+  const columns = useColumns('departments', columnDefs)
   const { user } = useAuth()
   const isAdmin = canAdminister(user) && !readOnly
   const departments = useQuery<Department[]>('departments', () =>
@@ -94,6 +99,7 @@ export default function DepartmentMaster({ readOnly = false }: { readOnly?: bool
         (d.code ?? '').toLowerCase().includes(needle),
     )
   }, [departments.data, q])
+  const { pageRows, pager } = usePaged(rows, q)
 
   const reloadAll = () => {
     departments.reload()
@@ -140,7 +146,7 @@ export default function DepartmentMaster({ readOnly = false }: { readOnly?: bool
             <span className="crm-sub crm-nowrap">
               {total} department{total === 1 ? '' : 's'}
             </span>
-            <ColumnSettings defs={DEPARTMENT_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+            <ColumnSettings defs={columnDefs} order={columns.pref.order} hidden={columns.pref.hidden}
                             onSave={columns.save} onReset={columns.reset} />
             {isAdmin && (
               <button className="btn btn-primary" onClick={() => setEditing('new')}>
@@ -169,6 +175,7 @@ export default function DepartmentMaster({ readOnly = false }: { readOnly?: bool
             }
           />
         ) : (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -180,7 +187,7 @@ export default function DepartmentMaster({ readOnly = false }: { readOnly?: bool
                 </tr>
               </thead>
               <tbody>
-                {rows.map((d) => (
+                {pageRows.map((d) => (
                   <tr key={d.id}>
                     {(columns.visible as DepartmentColumn[]).map((col) => (
                       <td key={col.key} className={col.className}>{col.td(d, { parentName })}</td>
@@ -200,6 +207,8 @@ export default function DepartmentMaster({ readOnly = false }: { readOnly?: bool
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="department" />
+          </>
         )}
       </section>
 

@@ -6,6 +6,7 @@ import { useQuery } from '../../../lib/useQuery'
 import { money } from '../../../lib/format'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { RowMenu } from '../../../components/RowMenu'
+import { Pager, usePaged } from '../../../components/Pager'
 import { IconEdit, IconTrash } from '../../../components/Icons'
 import type { PayComponent, StructurePreview } from '../../../lib/types'
 import { Dialog } from '../../crm/parts'
@@ -38,6 +39,7 @@ function Structures({ tabs }: { tabs?: ReactNode }) {
   const comps = useQuery<PayComponent[]>('pay-components-all', () => api.get<PayComponent[]>('/payroll/components'))
   const [dlg, setDlg] = useState<SalaryTemplate | 'new' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { pageRows, pager } = usePaged(q.data)
 
   async function remove(t: SalaryTemplate) {
     if (!window.confirm(`Delete the structure “${t.name}”? People already paid on it are not affected.`)) return
@@ -53,11 +55,12 @@ function Structures({ tabs }: { tabs?: ReactNode }) {
       {error && <ErrorNote>{error}</ErrorNote>}
       {q.loading && !q.data ? <Loading /> : q.error ? <ErrorNote>{q.error}</ErrorNote>
         : !q.data?.length ? <Empty>No structures yet. Add one for each grade, for example Executive or Manager.</Empty> : (
+          <>
           <div className="table-wrap">
             <table className="table">
               <thead><tr><th>Structure</th><th>Components</th><th>Status</th><th /></tr></thead>
               <tbody>
-                {q.data.map((t) => (
+                {pageRows.map((t) => (
                   <tr key={t.id}>
                     <td><b>{t.name}</b>{t.is_default && <span className="pr-pill" style={{ marginLeft: 8 }}>Default</span>}
                       {t.description && <div className="muted-sm">{t.description}</div>}</td>
@@ -74,6 +77,8 @@ function Structures({ tabs }: { tabs?: ReactNode }) {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="structure" />
+          </>
         )}
       {dlg && <StructureDialog existing={dlg === 'new' ? null : dlg} components={comps.data ?? []}
                                onClose={() => setDlg(null)} onSaved={() => { setDlg(null); q.reload() }} />}

@@ -22,7 +22,7 @@ import { RowMenu } from '../../../components/RowMenu'
 import { IconClose, IconPaperclip, IconReturn } from '../../../components/Icons'
 import type { ExpenseCategory } from '../../../lib/types'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../../components/ViewSettings'
 import '../../../styles/expenses.css'
@@ -58,7 +58,8 @@ const CATEGORY_FIELDS: FieldDef[] = [
 const CATEGORY_SECTIONS: FieldSection[] = [{ id: 'category', label: 'Category' }]
 
 export default function ExpenseSettings() {
-  const columns = useColumns('expense-categories', CATEGORY_COLUMNS)
+  const categoryCols = useFormColumns('expense-category-form', CATEGORY_FIELDS, CATEGORY_COLUMNS, [], false)
+  const columns = useColumns('expense-categories', categoryCols)
   const listQ = useQuery<ExpenseCategory[]>('expense-categories-all', () =>
     api.get<ExpenseCategory[]>('/expenses/categories'),
   )
@@ -97,7 +98,7 @@ export default function ExpenseSettings() {
           <h2 className="card-title">Categories</h2>
           <span className="ex-cats-count">{listQ.data.length}</span>
           <div className="ex-cats-tools">
-            <ColumnSettings defs={CATEGORY_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+            <ColumnSettings defs={categoryCols} order={columns.pref.order} hidden={columns.pref.hidden}
                             onSave={columns.save} onReset={columns.reset} />
           </div>
         </div>

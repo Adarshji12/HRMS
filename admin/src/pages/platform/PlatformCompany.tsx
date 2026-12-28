@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ErrorNote } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import {
   bytes,
   platformApi,
@@ -87,6 +88,8 @@ export default function PlatformCompany() {
       state: { notice: `${result.name} (${result.slug}) was deleted permanently.` },
     })
   }
+
+  const { pageRows: employeePage, pager: employeePager } = usePaged(employees, orgId)
 
   if (error && !company) return <ErrorNote>{error}</ErrorNote>
   if (!company) return <p className="pf-empty">Loading…</p>
@@ -275,7 +278,7 @@ export default function PlatformCompany() {
                 <tr><th>Name</th><th>Role</th><th>Team</th><th>Agent</th></tr>
               </thead>
               <tbody>
-                {employees.map((e) => (
+                {employeePage.map((e) => (
                   <tr key={e.id}>
                     <td>
                       {e.full_name}
@@ -300,6 +303,7 @@ export default function PlatformCompany() {
               </tbody>
             </table>
           </div>
+          <Pager pager={employeePager} noun="employee" />
         </section>
 
         <section className="pf-card">

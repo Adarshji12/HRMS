@@ -26,6 +26,7 @@ import {
 import { dayLabel, days as leaveDays, errorText, rangeLabel, type LeaveApplication } from '../leave/MyLeave'
 import { permits } from '../helpdesk/Helpdesk'
 import { RowMenu } from '../../../components/RowMenu'
+import { Pager, usePaged } from '../../../components/Pager'
 import type { ExpenseClaimDetail } from '../../../lib/types'
 import { CostsheetApprovalsPanel, costsheetsWaiting, useCostsheetQueue } from '../../crm/CostsheetApprovals'
 import { approvalTabOpen, mayApproveCostsheets } from '../../../lib/nav'
@@ -766,6 +767,19 @@ export default function ApprovalsInbox() {
   }, [regQ.data, leaveQ.data, tsNowQ.data, tsPrevQ.data, expenseQ.data,
       loanQ.data, reviewQ.data, incentiveQ.data, tz, mayExpense, mayConveyance])
 
+  const needle = search.trim().toLowerCase()
+  const inLane = lane === 'all' ? items.filter((i) => tabOpen(i.lane)) : items.filter((i) => i.lane === lane)
+  const matched = needle
+    ? inLane.filter(
+        (i) =>
+          i.personName.toLowerCase().includes(needle) ||
+          LANE_LABEL[i.lane].toLowerCase().includes(needle),
+      )
+    : inLane
+  /* `items` is oldest-first; newest-first is the same list read backwards. */
+  const visible = newestFirst ? [...matched].reverse() : matched
+  const { pageRows, pager } = usePaged(visible, `${lane}|${needle}|${newestFirst}`)
+
   if (!mayAnything) {
     return (
       <div>
@@ -803,17 +817,6 @@ export default function ApprovalsInbox() {
       outstanding.filter((i) => i.lane === key).length,
     ]),
   ) as Record<Lane, number>
-  const needle = search.trim().toLowerCase()
-  const inLane = lane === 'all' ? items.filter((i) => tabOpen(i.lane)) : items.filter((i) => i.lane === lane)
-  const matched = needle
-    ? inLane.filter(
-        (i) =>
-          i.personName.toLowerCase().includes(needle) ||
-          LANE_LABEL[i.lane].toLowerCase().includes(needle),
-      )
-    : inLane
-  /* `items` is oldest-first; newest-first is the same list read backwards. */
-  const visible = newestFirst ? [...matched].reverse() : matched
 
   const now = Date.now()
   /* `items` is already oldest-first and `filter` keeps that order. */
@@ -834,7 +837,7 @@ export default function ApprovalsInbox() {
   /* Only rows the reader can still decide are selectable: a settled row has
      nothing left to do, and their own request is not theirs to decide. */
   const decidable = (i: InboxItem) => !settled[i.key] && (isOwner || i.userId !== selfId)
-  const selectable = visible.filter(decidable)
+  const selectable = pageRows.filter(decidable)
   const picked = selectable.filter((i) => selected.has(i.key))
   const allPicked = selectable.length > 0 && picked.length === selectable.length
   const lanesWaiting = (Object.keys(counts) as Lane[]).filter((k) => counts[k] > 0).length
@@ -1117,7 +1120,7 @@ export default function ApprovalsInbox() {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((item) => (
+                {pageRows.map((item) => (
                   <QueueRow
                     key={item.key}
                     item={item}
@@ -1138,6 +1141,7 @@ export default function ApprovalsInbox() {
             </table>
           </div>
         )}
+        {lane !== 'costsheet' && !loading && <Pager pager={pager} noun="request" />}
       </section>
 
     </div>

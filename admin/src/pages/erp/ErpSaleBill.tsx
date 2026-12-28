@@ -184,7 +184,7 @@ const blankRow = (): Row => ({ item: null, text: '', lot: '', qty: '', free: '',
 const MIN_ROWS = 8
 
 /** The header fields of each document, for Form Fields: what can be hidden, made mandatory or moved. */
-function headerFields(kind: string): FieldDef[] {
+export function headerFields(kind: string): FieldDef[] {
   const h = (key: string, label: string, extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, section: 'header', ...extra })
   const date = h('date', 'Date', { initial: 'mandatory' })
   const number = h('number', 'Number (assigned)', { fixed: true })

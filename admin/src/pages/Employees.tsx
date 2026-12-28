@@ -11,7 +11,10 @@ import AgentInstall from '../components/AgentInstall'
 import { IconClose, IconEdit, IconFilter, IconPlus, IconDownload, IconSearch, IconUpload, IconUsers } from '../components/Icons'
 import EmployeeReport from '../components/EmployeeReport'
 import EmployeeImport from '../components/EmployeeImport'
-import { ColumnSettings, useColumns, type ColumnDef } from '../components/ViewSettings'
+import { ColumnSettings, useColumns, useFormColumns, type ColumnDef } from '../components/ViewSettings'
+import { HIRE_FIELDS } from './hrms/people/hire/hireFields'
+import { EMPLOYMENT_TYPES } from './hrms/people/hire/hireModel'
+import { Pager, usePaged } from '../components/Pager'
 import '../styles/org.css'
 import '../styles/employees.css'
 
@@ -49,7 +52,7 @@ const EMPLOYEE_COLUMNS: EmployeeColumn[] = [
       </div>
     </div>
   ) },
-  { key: 'designation', label: 'Designation', td: (employee) => (
+  { key: 'designation_id', label: 'Designation', td: (employee) => (
     <>
       <div className="emp-strong">{employee.designation_name ?? <span className="muted-sm">{employee.role}</span>}</div>
       {(employee.department_name || employee.team_name) && (
@@ -57,15 +60,15 @@ const EMPLOYEE_COLUMNS: EmployeeColumn[] = [
       )}
     </>
   ) },
-  { key: 'category', label: 'Category', td: (employee) => employee.employee_category_name ?? dash },
-  { key: 'branch', label: 'Branch', td: (employee) => employee.work_location ?? dash },
-  { key: 'manager', label: 'Reports to', td: (employee) => employee.manager_name ?? dash },
-  { key: 'joined', label: 'Joined', className: 'emp-nowrap', td: (employee) => (
+  { key: 'employee_category_id', label: 'Category', td: (employee) => employee.employee_category_name ?? dash },
+  { key: 'work_location', label: 'Branch', td: (employee) => employee.work_location ?? dash },
+  { key: 'manager_id', label: 'Reports to', td: (employee) => employee.manager_name ?? dash },
+  { key: 'joined_on', label: 'Joined', className: 'emp-nowrap', td: (employee) => (
     employee.joined_on ? shortDate(employee.joined_on) : dash
   ) },
   /* Active or disabled; and, until accepted, the monitoring notice, which is an
      actionable state because enrolment is refused until then. */
-  { key: 'status', label: 'Status', td: (employee) => (
+  { key: 'account', label: 'Status', td: (employee) => (
     <>
       {employee.is_active ? (
         <span className="badge badge-ok">
@@ -84,18 +87,23 @@ const EMPLOYEE_COLUMNS: EmployeeColumn[] = [
       </div>
     </>
   ) },
-  { key: 'code', label: 'Employee code', initial: false, className: 'emp-nowrap', td: (e) => e.employee_code ?? dash },
+  { key: 'employee_code', label: 'Employee code', initial: false, className: 'emp-nowrap', td: (e) => e.employee_code ?? dash },
   { key: 'email', label: 'Email', initial: false, td: (e) => e.email },
+  { key: 'phone', label: 'Mobile number', initial: false, className: 'emp-nowrap', td: (e) => e.phone ?? dash },
+  { key: 'employment_type', label: 'Employment type', initial: false, td: (e) => (
+    e.employment_type ? (EMPLOYMENT_TYPES.find((t) => t.value === e.employment_type)?.label ?? e.employment_type) : dash
+  ) },
   { key: 'role', label: 'Access level', initial: false, td: (e) => <span style={{ textTransform: 'capitalize' }}>{e.role}</span> },
-  { key: 'roleName', label: 'Role', initial: false, td: (e) => e.role_name ?? dash },
-  { key: 'department', label: 'Department', initial: false, td: (e) => e.department_name ?? dash },
+  { key: 'role_id', label: 'Role', initial: false, td: (e) => e.role_name ?? dash },
+  { key: 'department_id', label: 'Department', initial: false, td: (e) => e.department_name ?? dash },
   { key: 'team', label: 'Team', initial: false, td: (e) => e.team_name ?? dash },
   { key: 'timezone', label: 'Time zone', initial: false, className: 'emp-nowrap', td: (e) => e.timezone },
 ]
 
 export default function Employees() {
   const { user } = useAuth()
-  const columns = useColumns('employees', EMPLOYEE_COLUMNS)
+  const employeeColumns = useFormColumns('employee-form', HIRE_FIELDS, EMPLOYEE_COLUMNS, [], false)
+  const columns = useColumns('employees', employeeColumns)
   const isAdmin = canAdminister(user)
   const { data, error, loading, reload } = useQuery<User[]>('employees', () =>
     api.get<User[]>('/admin/employees'),
@@ -189,6 +197,8 @@ export default function Employees() {
       window.removeEventListener('keydown', onKey)
     }
   }, [filterOpen])
+
+  const { pageRows, pager } = usePaged(rows, `${q}|${teamId}|${departmentId}|${categoryId}|${role}|${status}|${joinedMonth}`)
 
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (loading || !data) return <Loading />
@@ -302,7 +312,7 @@ export default function Employees() {
         </div>
 
         <div className="emp-tools-right">
-          <ColumnSettings defs={EMPLOYEE_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={employeeColumns} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
           {/* The software itself, next to the people it tracks. */}
           <button
@@ -366,7 +376,7 @@ export default function Employees() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((employee) => (
+              {pageRows.map((employee) => (
                 <tr key={employee.id}>
                   {(columns.visible as EmployeeColumn[]).map((col) => (
                     <td key={col.key} className={col.className}>{col.td(employee)}</td>
@@ -394,6 +404,7 @@ export default function Employees() {
             <Empty>No employee matches this search.</Empty>
           )}
         </div>
+        <Pager pager={pager} noun="employee" />
       </section>
       )}
 

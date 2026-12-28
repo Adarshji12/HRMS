@@ -16,6 +16,7 @@ import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconEdit, IconPin, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import { Dialog, Field } from '../crm/parts'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import type { OfficeLocation } from '../hrms/attendance/MyAttendance'
@@ -43,7 +44,9 @@ const LOCATION_COLUMNS: LocationColumn[] = [
   { key: 'coords', label: 'Coordinates', initial: false, className: 'muted-sm', td: (l) => (
     l.lat === null || l.lng === null ? dash : `${l.lat.toFixed(5)}, ${l.lng.toFixed(5)}`
   ) },
+  { key: 'address', label: 'Address', initial: false, td: (l) => l.address || dash },
   { key: 'district', label: 'District', initial: false, td: (l) => l.district ?? dash },
+  { key: 'state', label: 'State', initial: false, td: (l) => l.state ?? dash },
 ]
 
 /** `readOnly` shows the list without add, edit or delete — as on HR Settings, where the
@@ -63,6 +66,7 @@ export default function LocationMaster({ readOnly = false }: { readOnly?: boolea
     return (locations.data ?? []).filter((l) =>
       !needle || [l.name, l.branch_name, l.city, l.state].some((v) => (v ?? '').toLowerCase().includes(needle)))
   }, [locations.data, q])
+  const { pageRows, pager } = usePaged(rows, q)
 
   async function remove(location: OfficeLocation) {
     if (!window.confirm(`Delete “${location.name}”?`)) return
@@ -114,6 +118,7 @@ export default function LocationMaster({ readOnly = false }: { readOnly?: boolea
             action={isAdmin && !q ? <button className="btn btn-primary" onClick={() => setEditing('new')}>Add the first one</button> : undefined}
           />
         ) : (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -123,7 +128,7 @@ export default function LocationMaster({ readOnly = false }: { readOnly?: boolea
                 </tr>
               </thead>
               <tbody>
-                {rows.map((l) => (
+                {pageRows.map((l) => (
                   <tr key={l.id}>
                     {(columns.visible as LocationColumn[]).map((col) => <td key={col.key} className={col.className}>{col.td(l)}</td>)}
                     {isAdmin && (
@@ -141,6 +146,8 @@ export default function LocationMaster({ readOnly = false }: { readOnly?: boolea
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="location" />
+          </>
         )}
       </section>
 

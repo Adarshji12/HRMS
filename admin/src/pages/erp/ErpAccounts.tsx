@@ -5,6 +5,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconChevronDown, IconChevronRight, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import TreeSelect from '../../components/TreeSelect'
 import { Dialog, Field, useAccess, useRun } from './parts'
@@ -93,6 +94,7 @@ export default function Accounts() {
     })
     return rows.filter((_, i) => keep.has(i))
   }, [rows, needle])
+  const { pageRows, pager } = usePaged(shown, `${needle}|${showArchived}`)
 
   const toggle = (id: string) => setClosed((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const done = () => { setDialog(null); tree.reload() }
@@ -151,7 +153,7 @@ export default function Accounts() {
           <div className="table-wrap"><table className="itl">
             <thead><tr><th>Account</th><th>Code</th><th className="crm-nowrap" style={{ textAlign: 'right' }}>Balance</th>{manage && <th className="itl-c-act" />}</tr></thead>
             <tbody>
-              {shown.map((r) => {
+              {pageRows.map((r) => {
                 const isGroup = r.kind === 'group'
                 const archived = isGroup ? r.node.is_archived : !r.active
                 return (
@@ -196,6 +198,7 @@ export default function Accounts() {
             </tbody>
           </table></div>
         )}
+        {data && <Pager pager={pager} noun="account" />}
       </section>
 
       <p className="muted-sm" style={{ margin: '14px 4px 0', lineHeight: 1.6 }}>

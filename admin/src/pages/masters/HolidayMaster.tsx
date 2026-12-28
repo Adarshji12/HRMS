@@ -16,6 +16,7 @@ import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconCopy, IconEdit, IconPlus, IconSearch, IconSheet, IconTrash } from '../../components/Icons'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import { Dialog, Field } from '../crm/parts'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import type { Holiday } from '../hrms/leave/MyLeave'
@@ -47,6 +48,7 @@ const HOLIDAY_COLUMNS: HolidayColumn[] = [
   ) },
   { key: 'type', label: 'Type', td: (h) => typeLabel(h.holiday_type ?? 'public') },
   { key: 'branch', label: 'Branch', className: 'crm-muted', td: (h) => h.branch_name ?? 'All branches' },
+  { key: 'restricted', label: 'Restricted', initial: false, td: (h) => (h.is_optional ? 'Yes' : 'No') },
   { key: 'opted', label: 'Opted in', className: 'crm-num', thClass: 'crm-num', td: (h) => (h.is_optional ? (h.opt_in_count ?? 0) : dash) },
   { key: 'status', label: 'Status', td: (h) => (
     <span className={`crm-state ${h.is_active ? 'crm-state-good' : 'crm-state-idle'}`}>{h.is_active ? 'Active' : 'Inactive'}</span>
@@ -78,6 +80,7 @@ export default function HolidayMaster({ readOnly = false }: { readOnly?: boolean
       (year === '' || h.holiday_date.startsWith(year)) &&
       (!needle || [h.name, h.branch_name, typeLabel(h.holiday_type ?? 'public')].some((v) => (v ?? '').toLowerCase().includes(needle))))
   }, [holidays.data, q, year])
+  const { pageRows, pager } = usePaged(rows, `${q}|${year}`)
 
   async function remove(holiday: Holiday) {
     if (!window.confirm(`Remove “${holiday.name}” from the calendar?`)) return
@@ -136,6 +139,7 @@ export default function HolidayMaster({ readOnly = false }: { readOnly?: boolean
             action={isAdmin && !q ? <button className="btn btn-primary" onClick={() => setEditing('new')}>Add a holiday</button> : undefined}
           />
         ) : (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -145,7 +149,7 @@ export default function HolidayMaster({ readOnly = false }: { readOnly?: boolean
                 </tr>
               </thead>
               <tbody>
-                {rows.map((h) => (
+                {pageRows.map((h) => (
                   <tr key={h.id}>
                     {(columns.visible as HolidayColumn[]).map((col) => <td key={col.key} className={col.className}>{col.td(h)}</td>)}
                     {isAdmin && (
@@ -163,6 +167,8 @@ export default function HolidayMaster({ readOnly = false }: { readOnly?: boolean
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="holiday" />
+          </>
         )}
       </section>
 

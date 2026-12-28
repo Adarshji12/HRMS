@@ -28,6 +28,7 @@ import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { Dialog } from '../../crm/parts'
 import { IconCard, IconCheck, IconClock, IconEdit, IconPaperclip, IconPlus, IconTrash } from '../../../components/Icons'
 import { RowMenu } from '../../../components/RowMenu'
+import { Pager, usePaged } from '../../../components/Pager'
 import type {
   ExpenseCategory,
   ExpenseClaimDetail,
@@ -60,6 +61,7 @@ export default function MyExpenses() {
   const [open, setOpen] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const { pageRows, pager } = usePaged(claimsQ.data)
 
   const reload = useCallback(() => {
     claimsQ.reload()
@@ -143,13 +145,16 @@ export default function MyExpenses() {
             <button className="btn primary" onClick={() => setCreating(true)}><IconPlus size={15} /> New claim</button>
           </div>
         ) : (
-          <ClaimList
-            claims={claimsQ.data}
-            open={open}
-            onToggle={(id) => setOpen(open === id ? null : id)}
-            onChanged={reload}
-            popup
-          />
+          <>
+            <ClaimList
+              claims={pageRows}
+              open={open}
+              onToggle={(id) => setOpen(open === id ? null : id)}
+              onChanged={reload}
+              popup
+            />
+            <Pager pager={pager} noun="claim" />
+          </>
         )}
       </section>
     </div>

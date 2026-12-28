@@ -10,6 +10,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconCard, IconCheck, IconClose, IconDownload, IconFilter, IconEdit, IconFolder, IconPlus, IconPrinter, IconReturn, IconSearch, IconSheet, IconTrash, IconUser } from '../../components/Icons'
 import { erp, erpError, qtyText, rupees, type CustomerAccount, type Invoice, type InvoiceReceipt, type Item, type SalesOrder, type Walkin } from './api'
 import { PartyPicker, PendingOrders, WalkinDetails, type PendingLine } from './ErpSaleBill'
@@ -23,7 +24,7 @@ import '../../styles/salebill-theme.css'
 import InvoicePrint, { downloadInvoicePdf } from './InvoicePrint'
 import RowShare from '../../components/RowShare'
 import type { IoColumn } from '../../components/ImportExport'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import {
   ChainView, DateText, DecideBar, Dialog, ErpPage, ErpState,
   Note, ReasonDialog, SearchSelect, useAccess, useItems, useRun, type PickOption,
@@ -202,7 +203,7 @@ const BILL_SECTIONS: FieldSection[] = [
 ]
 // Header and the More details panel only; the item grid and totals are untouched.
 // The party is the one thing the server requires.
-const BILL_FIELDS: FieldDef[] = [
+export const BILL_FIELDS: FieldDef[] = [
   { key: 'customer', label: 'Name (party)', section: 'head', fixed: true },
   { key: 'invoice_date', label: 'Date', section: 'head' },
   { key: 'store', label: 'Store', section: 'head' },
@@ -242,7 +243,7 @@ const INVOICE_COLUMNS: InvoiceColumn[] = [
   { key: 'customer', label: 'Customer', td: (i) => (
     <span className="ivl-cust" title={i.gstin ? `${i.customer_name} · ${i.gstin}` : i.customer_name}>{i.customer_name}</span>
   ) },
-  { key: 'date', label: 'Date', className: 'ivl-date-cell', td: (i) => <DateText iso={i.invoice_date} /> },
+  { key: 'invoice_date', label: 'Date', className: 'ivl-date-cell', td: (i) => <DateText iso={i.invoice_date} /> },
   { key: 'due', label: 'Due', className: 'ivl-date-cell', td: (i) => (
     <>
       <DateText iso={i.due_date} />
@@ -264,11 +265,12 @@ const INVOICE_COLUMNS: InvoiceColumn[] = [
     td: (i) => <>{invoicePaid(i) ? rupees(i.outstanding) : '—'}</> },
   { key: 'status', label: 'Status', td: (i) => { const st = payState(i); return <span className={`ivl-state is-${st}`}><i aria-hidden />{PAY_LABEL[st]}</span> } },
   { key: 'kind', label: 'Type', initial: false, td: (i) => <>{INV_TITLE[i.kind] ?? i.kind}</> },
+  { key: 'bill_type', label: 'Credit / cash', initial: false, td: (i) => <>{i.due_date && i.due_date === i.invoice_date ? 'Cash' : 'Credit'}</> },
   { key: 'gstin', label: 'Party GSTIN', initial: false, td: (i) => <>{i.gstin ?? INV_DASH}</> },
   { key: 'order', label: 'Sales order', initial: false, td: (i) => <>{i.order_number ?? INV_DASH}</> },
   { key: 'po', label: 'Party Order', initial: false, td: (i) => <>{i.customer_po_number ?? INV_DASH}</> },
-  { key: 'salesperson', label: 'Salesperson', initial: false, td: (i) => <>{i.salesperson_name ?? INV_DASH}</> },
-  { key: 'place', label: 'Place of supply', initial: false, td: (i) => <>{i.place_of_supply ?? INV_DASH}</> },
+  { key: 'salesperson_id', label: 'Salesperson', initial: false, td: (i) => <>{i.salesperson_name ?? INV_DASH}</> },
+  { key: 'place_of_supply', label: 'Place of supply', initial: false, td: (i) => <>{i.place_of_supply ?? INV_DASH}</> },
   { key: 'created_by', label: 'Created by', initial: false, td: (i) => <>{i.created_by_name ?? INV_DASH}</> },
   { key: 'original', label: 'Credit against', initial: false, td: (i) => <>{i.original_number ?? INV_DASH}</> },
 ]
@@ -301,7 +303,10 @@ function InvoiceList({ kind, onOpen, onNew }: {
 }) {
   const { can } = useAccess()
   const biller = can('can_manage_billing')
-  const columns = useColumns(kind === 'invoice' ? 'invoices' : 'credit-notes', INVOICE_COLUMNS)
+  // Invoices follow the sale bill form (a field hidden there drops out here); credit notes keep every column.
+  const billCols = useFormColumns('sale-bill-form', BILL_FIELDS, INVOICE_COLUMNS, [], false)
+  const INV_COLS = kind === 'invoice' ? billCols : INVOICE_COLUMNS
+  const columns = useColumns(kind === 'invoice' ? 'invoices' : 'credit-notes', INV_COLS)
   const [q, setQ] = useState('')
   const [docStatus, setDocStatus] = useState<'' | Invoice['status']>('')
   const [state, setState] = useState<'' | PayState>('')
@@ -347,6 +352,7 @@ function InvoiceList({ kind, onOpen, onNew }: {
     && (!needle || [i.number, i.customer_name, i.gstin, i.customer_po_number, i.order_number, i.salesperson_name,
       i.eway_bill_number, i.vehicle_number, i.payment_reference, i.grand_total]
       .some((v) => v && String(v).toLowerCase().includes(needle))))
+  const { pageRows, pager } = usePaged(rows, `${kind}|${needle}|${state}|${docStatus}|${customer}|${type}|${from}|${to}`)
   const customers = [...new Map(all.map((i) => [i.customer_id, i.customer_name])).entries()]
     .sort((a, b) => a[1].localeCompare(b[1]))
   const kinds = [...new Set(all.map((i) => i.kind))]
@@ -494,7 +500,7 @@ function InvoiceList({ kind, onOpen, onNew }: {
             </div>
           )}
         </div>
-        <ColumnSettings defs={INVOICE_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
+        <ColumnSettings defs={INV_COLS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
         {kind === 'invoice' && biller && <button className="btn btn-primary" onClick={() => (onNew ? onNew() : setCreating(true))}><IconPlus size={15} /> {onNew ? 'New invoice' : 'Service / proforma invoice'}</button>}
         </div>
       </div>
@@ -516,7 +522,7 @@ function InvoiceList({ kind, onOpen, onNew }: {
               })}
               <th className="ivl-c-act">Actions</th>
             </tr></thead>
-            <tbody>{rows.map((i) => {
+            <tbody>{pageRows.map((i) => {
               const st = payState(i)
               const canEdit = biller && (i.status === 'draft' || (i.status === 'posted' && Number(i.amount_received) + Number(i.amount_credited) === 0)) && editableKinds.includes(i.kind)
               return (
@@ -554,6 +560,7 @@ function InvoiceList({ kind, onOpen, onNew }: {
             })}</tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun={kind === 'invoice' ? 'invoice' : 'credit note'} />}
       </section>
       {printId && <PrintById id={printId} onClose={() => setPrintId(null)} />}
       {cancelling && (
@@ -579,6 +586,7 @@ function ToBill({ onOpen }: { onOpen: (id: string) => void }) {
   const all = list.data ?? []
   const needle = q.trim().toLowerCase()
   const rows = all.filter((d) => !needle || [d.number, d.order_number, d.customer_name].some((v) => v && v.toLowerCase().includes(needle)))
+  const { pageRows, pager } = usePaged(rows, needle)
   const oldest = all.reduce<string | null>((o, d) => (!o || d.dispatch_date < o ? d.dispatch_date : o), null)
   return (
     <>
@@ -604,7 +612,7 @@ function ToBill({ onOpen }: { onOpen: (id: string) => void }) {
         ) : (
           <div className="table-wrap"><table className="ivl is-plain">
             <thead><tr><th>Dispatch</th><th>Order</th><th>Customer</th><th>Date</th><th>Status</th><th className="crm-num">Value</th><th className="ivl-c-act" /></tr></thead>
-            <tbody>{rows.map((d) => (
+            <tbody>{pageRows.map((d) => (
               <tr key={d.id}>
                 <td><span className="ivl-no">{d.number}</span></td><td>{d.order_number}</td>
                 <td><span className="ivl-cust" title={d.customer_name ?? undefined}>{d.customer_name}</span></td>
@@ -616,6 +624,7 @@ function ToBill({ onOpen }: { onOpen: (id: string) => void }) {
             ))}</tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="dispatch" />}
       </section>
     </>
   )
@@ -2480,6 +2489,7 @@ function Receipts({ onOpen }: { onOpen: (id: string) => void }) {
   const needle = q.trim().toLowerCase()
   const rows = all.filter((r) => (!status || r.status === status) && (!mode || r.mode === mode)
     && (!needle || [r.number, r.invoice, r.customer, r.reference].some((v) => v && v.toLowerCase().includes(needle))))
+  const { pageRows, pager } = usePaged(rows, `${needle}|${status}|${mode}`)
   const posted = all.filter((r) => r.status === 'posted')
   const reversed = all.filter((r) => r.status === 'reversed')
   const sum = (xs: typeof all, f: (r: (typeof all)[number]) => string) => xs.reduce((n, r) => n + Number(f(r) || 0), 0)
@@ -2522,13 +2532,14 @@ function Receipts({ onOpen }: { onOpen: (id: string) => void }) {
         ) : (
           <div className="table-wrap"><table className="ivl">
             <thead><tr>{columns.visible.map((c) => <th key={c.key} className={(c as ReceiptColumn).thClass}>{c.label}</th>)}</tr></thead>
-            <tbody>{rows.map((r) => (
+            <tbody>{pageRows.map((r) => (
               <tr key={r.id} className={r.status === 'reversed' ? 'rcl-rev' : undefined} onClick={() => onOpen(r.invoiceId)} title="Open the invoice">
                 {columns.visible.map((c) => { const col = c as ReceiptColumn; return <td key={col.key} className={col.className}>{col.td(r)}</td> })}
               </tr>
             ))}</tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="receipt" />}
       </section>
     </>
   )
@@ -2537,11 +2548,12 @@ function Receipts({ onOpen }: { onOpen: (id: string) => void }) {
 function AgeingTab() {
   const q = useQuery('erp-ageing', () => erp.ageing())
   const [search, setSearch] = useState('')
+  const needle = search.trim().toLowerCase()
+  const rows = (q.data?.rows ?? []).filter((r) => !needle || r.customer_name.toLowerCase().includes(needle))
+  const { pageRows, pager } = usePaged(rows, needle)
   if (q.error) return <ErrorNote>{erpError(q.cause, 'Could not load the ageing')}</ErrorNote>
   if (!q.data) return <Loading />
   const a = q.data
-  const needle = search.trim().toLowerCase()
-  const rows = a.rows.filter((r) => !needle || r.customer_name.toLowerCase().includes(needle))
   const name = (b: string) => (b === 'current' ? 'Not due' : `${b} days`)
   const share = (v: string) => (Number(a.total) > 0 ? `${Math.round((Number(v || 0) / Number(a.total)) * 100)}% of the total` : 'Nothing owed')
   return (
@@ -2565,7 +2577,7 @@ function AgeingTab() {
           <div className="table-wrap"><table className="ivl is-plain">
             <thead><tr><th>Customer</th><th className="crm-num">Invoices</th>{a.buckets.map((b) => <th key={b} className="crm-num">{name(b)}</th>)}<th className="crm-num">Total</th></tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {pageRows.map((r) => (
                 <tr key={r.customer_id}><td><span className="ivl-cust" title={r.customer_name}>{r.customer_name}</span></td><td className="crm-num">{qtyText(r.invoices)}</td>
                   {a.buckets.map((b) => <td key={b} className={`crm-num${Number(r[b]) <= 0 ? ' ivl-zero' : b !== 'current' ? ' bil-late' : ''}`}>{rupees(r[b] as string)}</td>)}
                   <td className="crm-num ivl-amt">{rupees(r.total)}</td></tr>
@@ -2575,6 +2587,7 @@ function AgeingTab() {
             </tbody>
           </table></div>
         )}
+        <Pager pager={pager} noun="customer" />
       </section>
     </>
   )

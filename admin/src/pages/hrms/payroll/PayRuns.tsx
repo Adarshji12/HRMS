@@ -14,6 +14,7 @@ import { IconBuilding, IconChart, IconDownload, IconFolder, IconPrinter, IconShe
 import type { PayRun, PayRunDetail, PayrollRegister, Payslip } from '../../../lib/types'
 import { FieldSettings, useFieldModes, type FieldDef, type FieldSection } from '../../../components/ViewSettings'
 import { Dialog } from '../../crm/parts'
+import { Pager, usePaged } from '../../../components/Pager'
 import '../../../styles/payroll.css'
 
 /** Days paid, half days included: "29.5". */
@@ -158,6 +159,7 @@ function RunsList({ runs, loading, error, onOpen, onReload }: {
   const lastPaid = [...paidRuns].sort((a, b) => b.period_year - a.period_year || b.period_month - a.period_month)[0] ?? null
   const fyNow = fyOf(now.getFullYear(), now.getMonth() + 1)
   const paidThisFy = paidRuns.filter((r) => fyOf(r.period_year, r.period_month) === fyNow).reduce((sum, r) => sum + r.total_net, 0)
+  const { pageRows: runRows, pager } = usePaged(runs)
 
   return (
     <div className="page pr-page">
@@ -207,7 +209,7 @@ function RunsList({ runs, loading, error, onOpen, onReload }: {
                 <th className="num">Deductions</th><th className="num">Net pay</th><th>Status</th><th aria-label="Open" />
               </tr></thead>
               <tbody>
-                {runs.map((r) => (
+                {runRows.map((r) => (
                   <tr key={r.id} className={r.employee_count === 0 ? 'is-empty' : undefined}
                       onClick={() => onOpen(r.period_year, r.period_month)}>
                     <td>
@@ -233,6 +235,7 @@ function RunsList({ runs, loading, error, onOpen, onReload }: {
             </table>
           </div>
         )}
+        <Pager pager={pager} noun="pay run" />
       </section>
       {dlg && (
         <Dialog title="Run payroll" narrow onClose={() => setDlg(false)}
@@ -694,6 +697,7 @@ function RunBody({
     },
     [detailQ, onChanged, onError],
   )
+  const { pageRows: slipRows, pager: slipPager } = usePaged(detailQ.data?.payslips, runId)
 
   if (detailQ.loading) return <div className="pr-run-body"><Loading /></div>
   if (detailQ.error) return <div className="pr-run-body"><ErrorNote>{detailQ.error}</ErrorNote></div>
@@ -739,6 +743,7 @@ function RunBody({
           )}
         </section>
       ) : (
+        <>
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -749,7 +754,7 @@ function RunBody({
               </tr>
             </thead>
             <tbody>
-              {run.payslips.map((slip) => (
+              {slipRows.map((slip) => (
                 <tr key={slip.id}>
                   <td>
                     <div className="pr-title">{slip.user_name}</div>
@@ -793,6 +798,8 @@ function RunBody({
             </tbody>
           </table>
         </div>
+        <Pager pager={slipPager} noun="payslip" />
+        </>
       )}
 
       {openSlip && (
@@ -1488,6 +1495,7 @@ export function MyPayslips() {
   const [open, setOpen] = useState<string | null>(null)
   const [html, setHtml] = useState<string | null>(null)
   const [viewError, setViewError] = useState<string | null>(null)
+  const { pageRows: mineRows, pager: minePager } = usePaged(slipsQ.data)
 
   /** View shows the payslip exactly as Print lays it out, in a window over the page. */
   async function view(id: string) {
@@ -1524,7 +1532,7 @@ export function MyPayslips() {
                 </tr>
               </thead>
               <tbody>
-                {slipsQ.data.map((slip) => (
+                {mineRows.map((slip) => (
                   <tr key={slip.id}>
                     <td>{slip.period_label}</td>
                     <td className="num">{money(slip.gross)}</td>
@@ -1544,6 +1552,7 @@ export function MyPayslips() {
               </tbody>
             </table>
           </div>
+          <Pager pager={minePager} noun="payslip" />
           {open && (
             <Dialog wide title={`Payslip ${slipsQ.data.find((slip) => slip.id === open)?.period_label ?? ''}`} onClose={() => { setOpen(null); setHtml(null) }}
               footer={<>

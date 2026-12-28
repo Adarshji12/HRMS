@@ -18,9 +18,10 @@ import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconCheck, IconEdit, IconGlobe, IconPlus, IconSearch, IconShield, IconTrash } from '../../components/Icons'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import { crm, crmError } from '../crm/api'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../components/ViewSettings'
 import { Dialog, Field, MasterSelect, OwnerSelect, useTeam } from '../crm/parts'
@@ -397,6 +398,18 @@ function masterColumnDefs(list: ListDef): ColumnDef[] {
   return defs
 }
 
+/** The form field a column shows: a picked record's column carries its name
+ *  (state_name for state_id), the permission column the `restricted` field. */
+function columnFieldKey(list: ListDef, key: string): string {
+  for (const f of list.fields) {
+    if (f.key === key) return key
+    if (f.kind === 'permission' && key === 'permission') return f.key
+    if ((f.kind === 'parent' || f.kind === 'user') && key === f.key.replace(/_id$/, '_name')) return f.key
+    if (f.kind === 'states' && key === f.key.replace(/_ids$/, '_names')) return f.key
+  }
+  return key
+}
+
 const MASTER_SECTIONS: FieldSection[] = [{ id: 'main', label: 'Details' }]
 
 /** What the server insists on stays fixed: the name, anything the list marks
@@ -420,7 +433,14 @@ export function MasterTable({ list }: { list: ListDef }) {
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [status, setStatus] = useState<'' | 'active' | 'inactive'>('')
-  const columnDefs = masterColumnDefs(list)
+  // A field hidden on the form drops out of Columns too.
+  const columnDefs = useFormColumns(
+    'master:' + list.kind,
+    masterFieldDefs(list),
+    masterColumnDefs(list).map((c) => ({ ...c, key: columnFieldKey(list, c.key), def: c })),
+    [],
+    false,
+  ).map((c) => c.def)
   const columns = useColumns('master:' + list.kind, columnDefs)
 
   const rows = useQuery<Array<Record<string, unknown>>>(
@@ -432,6 +452,7 @@ export function MasterTable({ list }: { list: ListDef }) {
     (q ? String(row.name ?? '').toLowerCase().includes(q.toLowerCase()) : true)
     && (!status || (status === 'active') === (row.is_active !== false)),
   )
+  const { pageRows, pager } = usePaged(data, `${list.kind}|${parentId}|${q}|${status}`)
 
   /** Reload the table and tell the count tiles above it to recount. */
   const refresh = () => { rows.reload(); window.dispatchEvent(new Event('master-changed')) }
@@ -514,6 +535,7 @@ export function MasterTable({ list }: { list: ListDef }) {
           }
         />
       ) : (
+        <>
         <div className="table-wrap">
           <table>
             <thead>
@@ -526,7 +548,7 @@ export function MasterTable({ list }: { list: ListDef }) {
               </tr>
             </thead>
             <tbody>
-              {data.map((row) => (
+              {pageRows.map((row) => (
                 <tr key={String(row.id)} style={{ opacity: row.is_active === false ? 0.55 : 1 }}>
                   {columns.visible.map((column) => (
                     <td key={column.key}>{renderCell(column.key, row)}</td>
@@ -554,6 +576,8 @@ export function MasterTable({ list }: { list: ListDef }) {
             </tbody>
           </table>
         </div>
+        <Pager pager={pager} noun="item" />
+        </>
       )}
 
       {(adding || editing) && (

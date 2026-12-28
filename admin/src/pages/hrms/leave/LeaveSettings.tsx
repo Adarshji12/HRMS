@@ -17,7 +17,7 @@ import {
   type LeaveType,
 } from './MyLeave'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../../components/ViewSettings'
 import '../../../styles/leave.css'
@@ -365,6 +365,7 @@ const TYPE_COLUMNS: TypeColumn[] = [
       </div>
     </>
   ) },
+  { key: 'code', label: 'Short code', initial: false, td: (leaveType) => leaveType.code || '—' },
   { key: 'accrual', label: 'Accrual', td: (leaveType) => (
     leaveType.is_comp_off ? (
       <span className="lv-sub">From comp-off credits only</span>
@@ -376,20 +377,23 @@ const TYPE_COLUMNS: TypeColumn[] = [
       </>
     )
   ) },
-  { key: 'max_balance', label: 'Max balance', td: (leaveType) => (
+  { key: 'max_balance_days', label: 'Max balance', td: (leaveType) => (
     leaveType.max_balance_milli_days === 0 ? (
       <span className="lv-sub">Uncapped (0)</span>
     ) : (
       `${days(leaveType.max_balance_milli_days)} days`
     )
   ) },
-  { key: 'carry', label: 'Carry-forward', td: (leaveType) => carryForwardText(leaveType) },
-  { key: 'notice', label: 'Notice', className: 'num lv-mono', td: (leaveType) => leaveType.min_notice_days || '—' },
-  { key: 'half', label: 'Half day', td: (leaveType) => (leaveType.allow_half_day ? 'Allowed' : 'No') },
-  { key: 'paid', label: 'Paid', initial: false, td: (leaveType) => (leaveType.is_paid ? 'Paid' : 'Unpaid') },
-  { key: 'approval', label: 'Needs approval', initial: false, td: (leaveType) => (leaveType.requires_approval ? 'Yes' : 'No') },
-  { key: 'encash', label: 'Encashable', initial: false, td: (leaveType) => (leaveType.is_encashable ? 'Yes' : 'No') },
-  { key: 'active', label: 'Active', initial: false, td: (leaveType) => (leaveType.is_active ? 'Yes' : 'No') },
+  { key: 'carry_forward', label: 'Carry-forward', td: (leaveType) => carryForwardText(leaveType) },
+  { key: 'min_notice_days', label: 'Notice', className: 'num lv-mono', td: (leaveType) => leaveType.min_notice_days || '—' },
+  { key: 'allow_half_day', label: 'Half day', td: (leaveType) => (leaveType.allow_half_day ? 'Allowed' : 'No') },
+  { key: 'is_paid', label: 'Paid', initial: false, td: (leaveType) => (leaveType.is_paid ? 'Paid' : 'Unpaid') },
+  { key: 'requires_approval', label: 'Needs approval', initial: false, td: (leaveType) => (leaveType.requires_approval ? 'Yes' : 'No') },
+  { key: 'is_comp_off', label: 'This is the comp-off type', initial: false, td: (leaveType) => (leaveType.is_comp_off ? 'Yes' : 'No') },
+  { key: 'is_encashable', label: 'Encashable', initial: false, td: (leaveType) => (leaveType.is_encashable ? 'Yes' : 'No') },
+  { key: 'max_encash_days', label: 'Max encash days', initial: false, className: 'num lv-mono', thClass: 'num',
+    td: (leaveType) => (leaveType.max_encash_milli_days ? days(leaveType.max_encash_milli_days) : '—') },
+  { key: 'is_active', label: 'Active', initial: false, td: (leaveType) => (leaveType.is_active ? 'Yes' : 'No') },
   { key: 'description', label: 'Description', initial: false, td: (leaveType) => leaveType.description || '—' },
 ]
 
@@ -421,7 +425,7 @@ const TYPE_SECTIONS: FieldSection[] = [
 type HolidayColumn = ColumnDef & { td: (row: Holiday) => ReactNode; className?: string; thClass?: string }
 
 const HOLIDAY_COLUMNS: HolidayColumn[] = [
-  { key: 'date', label: 'Date', locked: true, className: 'lv-mono', td: (holiday) => (
+  { key: 'holiday_date', label: 'Date', locked: true, className: 'lv-mono', td: (holiday) => (
     <>
       <b>{shortDate(holiday.holiday_date)}</b>
       <div className="lv-sub">{holiday.holiday_date}</div>
@@ -446,6 +450,9 @@ const HOLIDAY_COLUMNS: HolidayColumn[] = [
   { key: 'opted', label: 'Opted in', className: 'num lv-mono', thClass: 'num', td: (holiday) => (
     holiday.is_optional ? (holiday.opt_in_count ?? 0) : '—'
   ) },
+  { key: 'description', label: 'Description', initial: false, td: (holiday) => holiday.description || '—' },
+  { key: 'is_optional', label: 'Optional — employees opt in', initial: false, td: (holiday) => (holiday.is_optional ? 'Yes' : 'No') },
+  { key: 'is_active', label: 'Active', initial: false, td: (holiday) => (holiday.is_active ? 'Yes' : 'No') },
   { key: 'weekday', label: 'Weekday', initial: false, td: (holiday) => new Date(`${holiday.holiday_date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' }) },
 ]
 
@@ -472,14 +479,15 @@ function TypesPanel({
 }) {
   const [editing, setEditing] = useState<string | 'new' | null>(null)
   const hasCompOff = types.some((t) => t.is_comp_off)
-  const columns = useColumns('leave-types', TYPE_COLUMNS)
+  const typeCols = useFormColumns('leave-type-form', TYPE_FIELDS, TYPE_COLUMNS, [], false)
+  const columns = useColumns('leave-types', typeCols)
 
   return (
     <section className="card">
       <div className="card-head">
         <h2 className="card-title">Leave types</h2>
         <div className="card-tools">
-          <ColumnSettings defs={TYPE_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={typeCols} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
           <button className="btn btn-sm" onClick={() => setEditing(editing === 'new' ? null : 'new')}>
             {editing === 'new' ? 'Cancel' : 'New leave type'}
@@ -924,7 +932,8 @@ function HolidaysPanel({
   const [year, setYear] = useState(currentYear)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const columns = useColumns('leave-holidays', HOLIDAY_COLUMNS)
+  const holidayCols = useFormColumns('leave-holiday-form', HOLIDAY_FIELDS, HOLIDAY_COLUMNS, [], false)
+  const columns = useColumns('leave-holidays', holidayCols)
 
   const holidays = useQuery<Holiday[]>(`leave-holidays:${year}:${reloadKey}`, () =>
     api.get<Holiday[]>(`/leave/holidays?year=${year}&include_inactive=true`),
@@ -952,7 +961,7 @@ function HolidaysPanel({
               ))}
             </select>
           </label>
-          <ColumnSettings defs={HOLIDAY_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={holidayCols} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
           <button className="btn btn-sm" onClick={() => setEditing(editing === 'new' ? null : 'new')}>
             {editing === 'new' ? 'Cancel' : 'Add holiday'}

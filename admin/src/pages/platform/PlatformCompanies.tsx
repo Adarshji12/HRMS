@@ -8,6 +8,7 @@ import {
   type PlatformStats,
 } from '../../lib/platformApi'
 import NewCompany from './NewCompany'
+import { Pager, usePaged } from '../../components/Pager'
 
 const STATUS_FILTERS = [
   { value: '', label: 'All' },
@@ -60,6 +61,7 @@ export default function PlatformCompanies() {
     () => Array.from(new Set(rows.map((r) => r.plan_id))).sort(),
     [rows],
   )
+  const { pageRows, pager } = usePaged(rows, `${search}|${statusFilter}|${planFilter}`)
 
   return (
     <div>
@@ -135,7 +137,7 @@ export default function PlatformCompanies() {
               </tr>
             </thead>
             <tbody className={loading ? 'refetching' : undefined}>
-              {rows.map((row) => (
+              {pageRows.map((row) => (
                 <tr key={row.id}>
                   <td>
                     <Link className="pf-link" to={`/platform/companies/${row.id}`}>
@@ -175,6 +177,7 @@ export default function PlatformCompanies() {
             </tbody>
           </table>
         </div>
+        <Pager pager={pager} noun="company" />
       </div>
     </div>
   )

@@ -10,6 +10,7 @@ import { ChartCard } from '../components/ChartCard'
 import { HourlyChart, HOURLY_LEGEND, RankedBars, TimelineStrip } from '../components/charts'
 import { Loading, ErrorNote, OnlineBadge, StatTile } from '../components/ui'
 import { ExportButton } from '../components/ExportButton'
+import { Pager, usePaged } from '../components/Pager'
 import { BreakdownTable } from './Dashboard'
 import { DatePresets, type Range } from '../components/DatePresets'
 
@@ -112,6 +113,7 @@ function Overview({
   onPick: (userId: string) => void
 }) {
   const { totals } = data
+  const { pageRows, pager } = usePaged(data.employees, data.date)
   return (
     <>
       <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
@@ -161,7 +163,7 @@ function Overview({
               </tr>
             </thead>
             <tbody>
-              {data.employees.map((row) => (
+              {pageRows.map((row) => (
                 <tr key={row.user_id}>
                   <td>
                     <button className="link-btn" onClick={() => onPick(row.user_id)}>
@@ -184,6 +186,7 @@ function Overview({
             </tbody>
           </table>
         </div>
+        <Pager pager={pager} noun="employee" />
       </section>
     </>
   )
@@ -191,6 +194,7 @@ function Overview({
 
 function PersonDay({ data }: { data: EmployeeDayData }) {
   const { totals } = data
+  const { pageRows, pager } = usePaged(data.timeline, `${data.employee.full_name}|${data.date}`)
   return (
     <>
       <div className="page-head" style={{ marginBottom: 14 }}>
@@ -259,7 +263,7 @@ function PersonDay({ data }: { data: EmployeeDayData }) {
               </tr>
             </thead>
             <tbody>
-              {data.timeline.slice(0, 200).map((row) => (
+              {pageRows.map((row) => (
                 <tr key={row.id}>
                   <td>{clockTime(row.started_at, data.timezone)}</td>
                   <td>{row.app_name}</td>
@@ -279,6 +283,7 @@ function PersonDay({ data }: { data: EmployeeDayData }) {
             </tbody>
           </table>
         </div>
+        <Pager pager={pager} noun="record" />
       </section>
     </>
   )

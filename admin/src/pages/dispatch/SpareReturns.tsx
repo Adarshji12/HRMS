@@ -17,19 +17,26 @@ import { erp, type SpareDispatch, type SpareReturn } from '../erp/api'
 import { crm } from '../crm/api'
 import { DateText, Dialog, Field, useRun } from '../erp/parts'
 import { cells, heads, type Col } from '../erp/listColumns'
+import { Pager, usePaged } from '../../components/Pager'
 import { useGridKeys } from '../masters/SpareDispatches'
 import { itemsOf, PickBox } from './PickBox'
-import { FormFieldsButton, useFormFields } from './formFields'
+import { DEMO, FormFieldsButton, useFormColumns, useFormFields, useFormIo } from './formFields'
 import type { FieldDef } from '../../components/ViewSettings'
 
 const MODE: Record<string, string> = { courier: 'Courier', by_hand: 'By Hand' }
+/** Whether the faulty spare is waiting to be picked up or has been. */
+const COLLECT: Record<string, string> = { ready: 'Ready to collect', collected: 'Collected' }
+const collectPill = (v: string | null) => v
+  ? <span className={`spr-status is-${v}`}>{COLLECT[v] ?? v}</span>
+  : '—'
 
 const text = (v: string | null) => v || '—'
 const days = (n: number | null) => (n === null ? '—' : `${n} ${n === 1 ? 'day' : 'days'}`)
 
-const COLUMNS: Array<Col<SpareReturn>> = [
+const ALL_COLUMNS: Array<Col<SpareReturn>> = [
   { key: 'dc_number', label: 'D.C Number', td: (r) => text(r.dc_number) },
   { key: 'pickup_challan', label: 'Pick Up Challan', td: (r) => text(r.pickup_challan) },
+  { key: 'collect_status', label: 'Status', td: (r) => collectPill(r.collect_status) },
   { key: 'rma_no', label: 'RMA No', td: (r) => text(r.rma_no) },
   { key: 'incident_id', label: 'Incident ID', td: (r) => text(r.incident_id) },
   { key: 'company_name', label: 'Company Name', td: (r) => text(r.company_name) },
@@ -48,6 +55,10 @@ const COLUMNS: Array<Col<SpareReturn>> = [
   { key: 'handover_date', label: 'Handover Date', td: (r) => <DateText iso={r.handover_date} /> },
   { key: 'trc_ageing', label: 'TRC Ageing (Not Yet Returned)', thClass: 'crm-num', className: 'crm-num', td: (r) => days(r.trc_ageing_days) },
 ]
+
+/* Only the columns needed day to day show at first, so the list fits without scrolling sideways; the rest are a tick away under Columns. */
+const SHOWN = new Set(['dc_number', 'pickup_challan', 'collect_status', 'company_name', 'spare_name', 'serial_number', 'qty', 'booking_date'])
+const COLUMNS: Array<Col<SpareReturn>> = ALL_COLUMNS.map((c) => (SHOWN.has(c.key) ? c : { ...c, initial: false }))
 
 const SEARCHED: Array<keyof SpareReturn> = [
   'dc_number', 'spare_name', 'spare_code', 'serial_number', 'part_number', 'company_name', 'docket_no', 'pickup_challan', 'rma_no', 'incident_id', 'location', 'received_by',
@@ -76,6 +87,7 @@ const FIELDS: FieldSpec[] = [
   { key: 'send_mode', label: 'Courier / By Hand', section: 'return', type: 'select', options: MODE },
   { key: 'docket_no', label: 'Docket Number', section: 'return', placeholder: 'Courier docket' },
   { key: 'booking_date', label: 'Booking Date', section: 'return', type: 'date' },
+  { key: 'collect_status', label: 'Status', section: 'return', type: 'select', options: COLLECT },
   { key: 'received_by', label: 'Faulty Spare Received Person', section: 'return', placeholder: 'Who received it' },
   { key: 'handover_date', label: 'Handover Date', section: 'return', type: 'date' },
   { key: 'spare_description', label: 'Spare Description', section: 'notes', type: 'textarea', placeholder: 'What the spare is, its condition…' },
@@ -91,9 +103,10 @@ const IO: Array<IoColumn<SpareReturn>> = FIELDS.filter((f) => f.key !== 'spare_c
     if (v === null || v === undefined) return ''
     if (f.key === 'qty') return Number(v)
     if (f.key === 'send_mode') return MODE[String(v)] ?? ''
+    if (f.key === 'collect_status') return COLLECT[String(v)] ?? ''
     return String(v)
   },
-  sample: f.type === 'date' ? '2026-12-18' : f.key === 'qty' ? '1' : f.key === 'send_mode' ? 'Courier' : '',
+  sample: f.type === 'date' ? '2026-12-18' : f.key === 'qty' ? '1' : f.key === 'send_mode' ? 'Courier' : f.key === 'collect_status' ? 'Ready to collect' : DEMO[String(f.key)] ?? '',
 }))
 
 /** A date as Excel or a person writes it — 2026-12-18, 18-12-2026 or 18/12/2026 — as YYYY-MM-DD. */
@@ -119,13 +132,20 @@ function buildRow(rec: Record<string, string>): Record<string, unknown> {
       const k = v.toLowerCase().replace(/[\s-]+/g, '_')
       if (v && !(k in MODE)) throw new Error('Courier / By Hand must be Courier or By Hand.')
       out[f.key] = v ? k : null
+    } else if (f.key === 'collect_status') {
+      const k = v.toLowerCase().replace(/\s+/g, ' ')
+      const hit = Object.entries(COLLECT).find(([key, label]) => k === key || k === label.toLowerCase())
+      if (v && !hit) throw new Error('Status must be Ready to collect or Collected.')
+      out[f.key] = hit ? hit[0] : null
     } else out[f.key] = v || null
   }
   return out
 }
 
 export default function SpareReturns() {
-  const columns = useColumns('dispatch-returns', COLUMNS)
+  const COLS = useFormColumns('dispatch-return-form', RETURN_FORM, COLUMNS)
+  const ioCols = useFormIo('dispatch-return-form', RETURN_FORM, IO)
+  const columns = useColumns('dispatch-returns', COLS)
   const list = useQuery('dispatch-returns-list', () => erp.spareReturns())
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<SpareReturn | 'new' | null>(null)
@@ -133,6 +153,7 @@ export default function SpareReturns() {
 
   const needle = q.trim().toLowerCase()
   const rows = (list.data ?? []).filter((r) => !needle || SEARCHED.some((k) => String(r[k] ?? '').toLowerCase().includes(needle)))
+  const { pageRows, pager } = usePaged(rows, q)
 
   function remove(r: SpareReturn) {
     if (!window.confirm(`Delete this entry${r.spare_name ? ` for “${r.spare_name}”` : ''}? This cannot be undone.`)) return
@@ -149,9 +170,9 @@ export default function SpareReturns() {
         </div>
         {list.data && <span className="itl-count">{rows.length} of {list.data.length} entries</span>}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport excel name="returns" columns={IO} rows={rows} build={buildRow}
+          <ImportExport excel name="returns" columns={ioCols} rows={rows} build={buildRow}
             save={(body) => erp.saveSpareReturn(body)} onDone={() => list.reload()} />
-          <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={COLS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
           <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> Return</button>
         </div>
@@ -164,13 +185,13 @@ export default function SpareReturns() {
         ) : rows.length === 0 ? (
           <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search." />
         ) : (
-          <div className="table-wrap"><table className="itl">
+          <><div className="table-wrap"><table className="itl">
             <thead><tr>
               {heads<SpareReturn>(columns.visible)}
               <th className="itl-c-act">Actions</th>
             </tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {pageRows.map((r) => (
                 <tr key={r.id} className="itl-click" title="Click to edit" onClick={() => { if (!window.getSelection()?.toString()) setEditing(r) }}>
                   {cells<SpareReturn>(columns.visible, r)}
                   <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
@@ -185,6 +206,7 @@ export default function SpareReturns() {
               ))}
             </tbody>
           </table></div>
+          <Pager pager={pager} noun="return" /></>
         )}
       </section>
       {editing && (
@@ -228,11 +250,12 @@ const fromDispatch = (d: SpareDispatch, key: number): ReturnLine => ({
 const RETURN_FORM: FieldDef[] = [
   { key: 'dc_number', label: 'D.C Number', section: 'head' },
   { key: 'pickup_challan', label: 'Pick Up Challan', section: 'head' },
-  { key: 'company_name', label: 'Company Name', section: 'head' },
+  { key: 'company_name', label: 'Company Name', section: 'head', fixed: true },
   { key: 'location', label: 'Location', section: 'head' },
   { key: 'send_mode', label: 'Courier / By Hand', section: 'head' },
   { key: 'docket_no', label: 'Docket Number', section: 'head' },
   { key: 'booking_date', label: 'Booking Date', section: 'head' },
+  { key: 'collect_status', label: 'Status', section: 'head' },
   { key: 'received_by', label: 'Faulty Spare Received Person', section: 'head' },
   { key: 'handover_date', label: 'Handover Date', section: 'head' },
   { key: 'logistics_remarks', label: 'Logistics Remarks', section: 'head' },
@@ -246,10 +269,13 @@ const RETURN_FORM: FieldDef[] = [
 ]
 
 function ReturnForm({ entry, group = [], onClose, onSaved }: { entry: SpareReturn | null; group?: SpareReturn[]; onClose: () => void; onSaved: () => void }) {
+  // A new return's Pick Up Challan is numbered by the server from Dispatch Settings; shown here before saving.
+  const nextPc = useQuery('spare-pc-next', () => (entry ? Promise.resolve(null) : erp.nextPickupChallan()))
   const fields = useFormFields('dispatch-return-form', RETURN_FORM)
   const [head, setHead] = useState(() => ({
     dc_number: s(entry?.dc_number), pickup_challan: s(entry?.pickup_challan), company_name: s(entry?.company_name), location: s(entry?.location),
     send_mode: s(entry?.send_mode), docket_no: s(entry?.docket_no), booking_date: entry ? s(entry.booking_date) : today(),
+    collect_status: (entry && s(entry.collect_status)) || 'ready',
     received_by: s(entry?.received_by), handover_date: s(entry?.handover_date), logistics_remarks: s(entry?.logistics_remarks),
   }))
   const [lines, setLines] = useState<ReturnLine[]>(() => entry
@@ -345,7 +371,7 @@ function ReturnForm({ entry, group = [], onClose, onSaved }: { entry: SpareRetur
   function save() {
     if (used.length === 0) { setBad('Add at least one spare.'); return }
     if (problem) { setBad(problem); return }
-    const miss = fields.missing(head, lines.map((l) => (used.includes(l) ? l : null)))
+    const miss = fields.missing(entry ? head : { ...head, pickup_challan: 'auto' }, lines.map((l) => (used.includes(l) ? l : null)))
     if (miss) { setBad(miss); return }
     for (const [n, l] of lines.entries()) {
       if (!lineUsed(l)) continue
@@ -354,7 +380,7 @@ function ReturnForm({ entry, group = [], onClose, onSaved }: { entry: SpareRetur
     const t = (v: string) => v.trim() || null
     const shared = {
       dc_number: t(head.dc_number), pickup_challan: t(head.pickup_challan), company_name: t(head.company_name), location: t(head.location),
-      send_mode: t(head.send_mode), docket_no: t(head.docket_no), booking_date: t(head.booking_date),
+      send_mode: t(head.send_mode), docket_no: t(head.docket_no), booking_date: t(head.booking_date), collect_status: t(head.collect_status),
       received_by: t(head.received_by), handover_date: t(head.handover_date), logistics_remarks: t(head.logistics_remarks),
     }
     const bodies = used.map((l) => ({
@@ -364,7 +390,13 @@ function ReturnForm({ entry, group = [], onClose, onSaved }: { entry: SpareRetur
     void run(async () => {
       let done = 0
       try {
-        for (const [i, body] of bodies.entries()) { await erp.saveSpareReturn(body, used[i].id); done += 1 }
+        // The first new line is given the Pick Up Challan number; the other lines of this return share it.
+        let challan = shared.pickup_challan
+        for (const [i, body] of bodies.entries()) {
+          const savedRow = await erp.saveSpareReturn({ ...body, pickup_challan: challan }, used[i].id)
+          if (!challan) challan = savedRow.pickup_challan ?? null
+          done += 1
+        }
       } catch (e) {
         if (done > 0) throw new Error(`${done} of ${bodies.length} lines were saved; line ${done + 1} could not be: ${(e as Error).message}`)
         throw e
@@ -406,7 +438,8 @@ function ReturnForm({ entry, group = [], onClose, onSaved }: { entry: SpareRetur
                      invalid={dcBad} invalidText="Not a D.C Number in Dispatch Detail" />
           </Field>}
           {fields.on('pickup_challan') && <Field label="Pick Up Challan" required={fields.req('pickup_challan')}>
-            <input value={head.pickup_challan} placeholder="e.g. PC-0042" onChange={(e) => setH('pickup_challan', e.target.value)} />
+            <input value={entry ? head.pickup_challan : nextPc.data?.number ?? ''} readOnly tabIndex={-1} className="spl-ro"
+                   placeholder={entry ? '—' : 'Loading…'} title="Assigned automatically when saved" />
           </Field>}
           {fields.on('company_name') && <Field label="Company Name" required={fields.req('company_name')}>
             <select value={head.company_name} onChange={(e) => setH('company_name', e.target.value)}>
@@ -424,6 +457,12 @@ function ReturnForm({ entry, group = [], onClose, onSaved }: { entry: SpareRetur
           </Field>}
           {fields.on('docket_no') && <Field label="Docket Number" required={fields.req('docket_no')}><input value={head.docket_no} placeholder="Courier docket" onChange={(e) => setH('docket_no', e.target.value)} /></Field>}
           {fields.on('booking_date') && <Field label="Booking Date" required={fields.req('booking_date')}><input type="date" value={head.booking_date} onChange={(e) => setH('booking_date', e.target.value)} /></Field>}
+          {fields.on('collect_status') && <Field label="Status" required={fields.req('collect_status')}>
+            <select value={head.collect_status} onChange={(e) => setH('collect_status', e.target.value)}>
+              <option value="ready">{COLLECT.ready}</option>
+              {head.collect_status === 'collected' && <option value="collected">{COLLECT.collected}</option>}
+            </select>
+          </Field>}
         </div>
 
         <div className="spl-head">

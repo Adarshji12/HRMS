@@ -73,6 +73,10 @@ def save_spare_return(
     # The pick-up challan is the return's own number and is kept as typed.
     if not row.dc_number:
         row.dc_number = dispatch_dc(db, viewer.org_id, row.rma_no, row.incident_id)
+    # A new return left without a Pick Up Challan gets the next number from Dispatch Settings.
+    if not row_id and not row.pickup_challan:
+        from app.services.erp.spare_dispatches import take_pickup_challan
+        row.pickup_challan = take_pickup_challan(db, viewer.org_id, row.booking_date or date.today())
     db.add(row)
     db.flush()
     record_audit(db, viewer, "spare_return.saved", row, request=request,

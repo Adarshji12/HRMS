@@ -15,6 +15,7 @@ import { canAdminister, useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconClock, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import { Dialog, Field } from '../crm/parts'
 
 export interface ShiftRow {
@@ -71,6 +72,7 @@ export default function ShiftMaster({ onChanged }: { onChanged?: () => void }) {
     const needle = q.trim().toLowerCase()
     return (shifts.data ?? []).filter((s) => !needle || s.name.toLowerCase().includes(needle))
   }, [shifts.data, q])
+  const { pageRows, pager } = usePaged(rows, q)
 
   const changed = () => { shifts.reload(); onChanged?.() }
 
@@ -122,6 +124,7 @@ export default function ShiftMaster({ onChanged }: { onChanged?: () => void }) {
             action={isAdmin && !q ? <button className="btn btn-primary" onClick={() => setEditing('new')}>Add the first one</button> : undefined}
           />
         ) : (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -131,7 +134,7 @@ export default function ShiftMaster({ onChanged }: { onChanged?: () => void }) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((s) => (
+                {pageRows.map((s) => (
                   <tr key={s.id}>
                     <td>
                       <span className="sm-dot" style={{ background: s.color }} aria-hidden />
@@ -160,6 +163,8 @@ export default function ShiftMaster({ onChanged }: { onChanged?: () => void }) {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="shift" />
+          </>
         )}
       </section>
 

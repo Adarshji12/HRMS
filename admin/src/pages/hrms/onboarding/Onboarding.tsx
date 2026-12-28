@@ -16,8 +16,9 @@ import {
   StatTile,
 } from '../../../components/ui'
 import { IconAlert, IconCheck, IconDownload, IconSheet, IconUsers } from '../../../components/Icons'
+import { Pager, usePaged } from '../../../components/Pager'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../../components/ViewSettings'
 
@@ -355,7 +356,7 @@ type InstanceColumn = ColumnDef & {
 }
 
 const INSTANCE_COLUMNS: InstanceColumn[] = [
-  { key: 'hire', label: 'Hire', locked: true, td: (row, ctx) => (
+  { key: 'user', label: 'Hire', locked: true, td: (row, ctx) => (
     <>
       <Identity
         name={row.user_name ?? 'Unknown'}
@@ -373,7 +374,7 @@ const INSTANCE_COLUMNS: InstanceColumn[] = [
     </>
   ) },
   { key: 'status', label: 'Status', td: (row) => <InstanceStatusPill value={row.status} /> },
-  { key: 'joining', label: 'Joining', className: 'ob-when', td: (row) => shortDate(row.joining_date) },
+  { key: 'joining_date', label: 'Joining', className: 'ob-when', td: (row) => shortDate(row.joining_date) },
   { key: 'template', label: 'Template', className: 'ob-muted', td: (row) => row.template_name ?? <em>ad hoc</em> },
   { key: 'progress', label: 'Progress', td: (row) => {
     const pct = progressOf(row)
@@ -410,6 +411,7 @@ const INSTANCE_COLUMNS: InstanceColumn[] = [
       )}
     </>
   ) },
+  { key: 'notes', label: 'Notes', initial: false, td: (row) => row.notes || '—' },
   { key: 'department', label: 'Department', initial: false, td: (row) => row.department_name ?? '—' },
   { key: 'designation', label: 'Designation', initial: false, td: (row) => row.designation_name ?? '—' },
   { key: 'manager', label: 'Manager', initial: false, td: (row) => row.manager_name ?? '—' },
@@ -433,7 +435,8 @@ export default function Onboarding() {
 
   const [includeClosed, setIncludeClosed] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
-  const columns = useColumns('onboarding', INSTANCE_COLUMNS)
+  const instanceCols = useFormColumns('onboarding-start-form', START_FIELDS, INSTANCE_COLUMNS, [], false)
+  const columns = useColumns('onboarding', instanceCols)
   /* Asking for "Completed" or "Cancelled" is asking for closed checklists, so
      the list must load them even with the box unticked — otherwise the filter
      can only ever show nothing. */
@@ -479,6 +482,7 @@ export default function Onboarding() {
       )
     })
   }, [instances.data, q, statusFilter])
+  const { pageRows, pager } = usePaged(rows, `${q}|${statusFilter}|${loadClosed}`)
 
   const counts = useMemo(() => {
     const all = instances.data ?? []
@@ -614,7 +618,7 @@ export default function Onboarding() {
         <span className="filter-count">
           {rows.length} of {(instances.data ?? []).length}
         </span>
-        <ColumnSettings defs={INSTANCE_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+        <ColumnSettings defs={instanceCols} order={columns.pref.order} hidden={columns.pref.hidden}
                         onSave={columns.save} onReset={columns.reset} />
         {filtered && (
           <button
@@ -652,6 +656,7 @@ export default function Onboarding() {
             />
           )
         ) : (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -663,7 +668,7 @@ export default function Onboarding() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => {
+                {pageRows.map((row) => {
                   return (
                     <tr
                       key={row.id}
@@ -691,6 +696,8 @@ export default function Onboarding() {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="checklist" />
+          </>
         )}
       </section>
 

@@ -7,6 +7,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconBriefcase, IconBuilding, IconCamera, IconCard, IconCheck, IconClose, IconEdit, IconPlus, IconSearch, IconSheet, IconTrash, IconUser, IconPanel, IconGrid, IconCopy, IconSliders, IconChart, IconShield, IconFolder, IconMonitor, IconGauge, IconPaperclip } from '../../components/Icons'
 import {
   erp, erpError, qtyText, rupees,
@@ -17,13 +18,14 @@ import { DateText, Dialog, Drawer, ErpPage, ErpState, Facts, Field, newestFirst,
 import { MasterTrail } from '../masters/MasterBack'
 import { crm } from '../crm/api'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type FieldDef, type FieldSection,
 } from '../../components/ViewSettings'
 import { cells, heads, type Col } from './listColumns'
 import RowShare from '../../components/RowShare'
 import { RowMenu } from '../../components/RowMenu'
-import ImportExport, { type IoColumn } from '../../components/ImportExport'
+import ImportExport from '../../components/ImportExport'
+import { dateCell, formIo, pickCell, yesNo, type FormIo } from './ioFields'
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
 import { LISTS, MasterForm } from '../masters/masterKit'
 import Ledgers from './ErpLedgers'
@@ -175,36 +177,49 @@ const pick = (v: string, label: string, allowed: string[], fallback: string) => 
   if (!allowed.includes(t)) throw new Error(`${label} must be one of: ${allowed.join(', ')}`)
   return t
 }
-const ITEM_IO: IoColumn<Item>[] = [
-  { key: 'code', label: 'Reference / SKU', required: true, sample: 'CAM-4MP-01', get: (i) => i.code },
+// Import / export: the item form's fields, in its order, with its labels.
+const ITEM_IO: FormIo<Item>[] = [
+  { key: 'code', label: 'Reference / SKU', sample: 'CAM-4MP-01', get: (i) => i.code },
   { key: 'name', label: 'Item name', required: true, sample: '4MP Dome Camera', get: (i) => i.name },
-  { key: 'item_type', label: 'Type', sample: 'goods', get: (i) => i.item_type },
+  { key: 'item_type', label: 'Item type', sample: 'Goods', get: (i) => (i.item_type === 'service' ? 'Service' : 'Goods') },
   { key: 'category', label: 'Category', sample: 'Cameras', get: (i) => i.category },
   { key: 'uom', label: 'Unit', sample: 'Nos', get: (i) => i.uom },
-  { key: 'hsn_sac', label: 'HSN / SAC', sample: '8525', get: (i) => i.hsn_sac },
-  { key: 'gst_percent', label: 'Sales GST %', sample: '18', get: (i) => i.gst_percent },
-  { key: 'purchase_gst_percent', label: 'Purchase GST %', sample: '18', get: (i) => i.purchase_gst_percent },
+  { key: 'barcode', label: 'Barcode', sample: '8901234567890', get: (i) => i.barcode },
+  { key: 'tags', label: 'Tags', sample: 'cctv, indoor', get: (i) => (i.tags ?? []).join(', ') },
+  { key: 'description', label: 'Description', sample: '4MP indoor dome camera with night vision', get: (i) => i.description },
   { key: 'sale_price', label: 'Sale price', sample: '4500', get: (i) => i.sale_price },
+  { key: 'gst_percent', label: 'Sales tax', sample: '18', get: (i) => i.gst_percent },
   { key: 'standard_cost', label: 'Cost', sample: '3200', get: (i) => i.standard_cost },
-  { key: 'make', label: 'Make', sample: '', get: (i) => i.make },
-  { key: 'model', label: 'Model', sample: '', get: (i) => i.model },
-  { key: 'part_number', label: 'Part number', sample: '', get: (i) => i.part_number },
-  { key: 'barcode', label: 'Barcode', sample: '', get: (i) => i.barcode },
-  { key: 'description', label: 'Description', sample: '', get: (i) => i.description },
-  { key: 'status', label: 'Status', sample: 'active', get: (i) => (i.is_active ? 'active' : 'inactive') },
+  { key: 'purchase_gst_percent', label: 'Purchase tax', sample: '18', get: (i) => i.purchase_gst_percent },
+  { key: 'hsn_sac', label: 'HSN / SAC code', sample: '8525', get: (i) => i.hsn_sac },
+  { key: 'make', label: 'Company (make / OEM)', sample: 'Hikvision', get: (i) => i.make },
+  { key: 'model', label: 'Model', sample: 'DS-2CD1143G0-I', get: (i) => i.model },
+  { key: 'part_number', label: 'Part number', sample: 'PN-1143', get: (i) => i.part_number },
+  { key: 'warranty_months', label: 'Warranty (months)', sample: '12', get: (i) => i.warranty_months },
+  { key: 'weight_kg', label: 'Weight (kg)', sample: '0', get: (i) => i.weight_kg },
+  { key: 'volume_m3', label: 'Volume (m³)', sample: '0', get: (i) => i.volume_m3 },
+  { key: 'is_serialized', label: 'Track serial numbers', sample: 'No', get: (i) => (i.is_serialized ? 'yes' : 'no') },
+  { key: 'status', label: 'Status', sample: 'Active', get: (i) => (i.is_active ? 'Active' : 'Inactive') },
 ]
-const buildItem = (r: Record<string, string>) => ({
-  ...ITEM_BLANK,
-  code: r.code.toUpperCase(), name: r.name,
-  item_type: pick(r.item_type, 'Type', ['goods', 'service'], 'goods'),
-  category: r.category ?? '', uom: r.uom || 'Nos', hsn_sac: r.hsn_sac ?? '',
-  gst_percent: cleanNum(r.gst_percent, 'Sales GST %', '18'),
-  purchase_gst_percent: cleanNum(r.purchase_gst_percent, 'Purchase GST %', cleanNum(r.gst_percent, 'Sales GST %', '18')),
-  sale_price: cleanNum(r.sale_price, 'Sale price'), standard_cost: cleanNum(r.standard_cost, 'Cost'),
-  make: r.make ?? '', model: r.model ?? '', part_number: r.part_number ?? '', barcode: r.barcode ?? '',
-  description: r.description ?? '',
-  is_active: pick(r.status, 'Status', ['active', 'inactive'], 'active') === 'active',
-})
+const buildItem = (r: Record<string, string>) => {
+  const warranty = cleanNum(r.warranty_months, 'Warranty (months)')
+  if (!/^\d+$/.test(warranty)) throw new Error('Warranty (months) must be a whole number')
+  return {
+    ...ITEM_BLANK,
+    code: (r.code ?? '').trim().toUpperCase(), name: r.name,
+    item_type: pick(r.item_type, 'Item type', ['goods', 'service'], 'goods'),
+    category: r.category ?? '', uom: r.uom || 'Nos', hsn_sac: r.hsn_sac ?? '',
+    barcode: r.barcode ?? '', tags: (r.tags ?? '').split(',').map((t) => t.trim()).filter(Boolean),
+    description: r.description ?? '',
+    gst_percent: cleanNum(r.gst_percent, 'Sales tax', '18'),
+    purchase_gst_percent: cleanNum(r.purchase_gst_percent, 'Purchase tax', cleanNum(r.gst_percent, 'Sales tax', '18')),
+    sale_price: cleanNum(r.sale_price, 'Sale price'), standard_cost: cleanNum(r.standard_cost, 'Cost'),
+    make: r.make ?? '', model: r.model ?? '', part_number: r.part_number ?? '',
+    warranty_months: Number(warranty), weight_kg: cleanNum(r.weight_kg, 'Weight (kg)'), volume_m3: cleanNum(r.volume_m3, 'Volume (m³)'),
+    is_serialized: yesNo(r.is_serialized, 'Track serial numbers'),
+    is_active: pick(r.status, 'Status', ['active', 'inactive'], 'active') === 'active',
+  }
+}
 
 type ItemColumn = Col<Item>
 const ITEM_COLUMNS: ItemColumn[] = [
@@ -221,11 +236,11 @@ const ITEM_COLUMNS: ItemColumn[] = [
   { key: 'make', label: 'Make / model', className: 'itl-muted',
     title: (i) => [i.make, i.model].filter(Boolean).join(' ') || undefined,
     td: (i) => [i.make, i.model].filter(Boolean).join(' ') || '—' },
-  { key: 'hsn', label: 'HSN / SAC', className: 'itl-mono', td: (i) => i.hsn_sac || '—' },
+  { key: 'hsn_sac', label: 'HSN / SAC', className: 'itl-mono', td: (i) => i.hsn_sac || '—' },
   { key: 'uom', label: 'UOM', td: (i) => i.uom },
-  { key: 'gst', label: 'GST', thClass: 'crm-num', className: 'crm-num', td: (i) => `${Number(i.gst_percent)}%` },
-  { key: 'cost', label: 'Cost', thClass: 'crm-num', className: 'crm-num', td: (i) => rupees(i.standard_cost) },
-  { key: 'price', label: 'Price', thClass: 'crm-num', className: 'crm-num itl-price', td: (i) => rupees(i.sale_price) },
+  { key: 'gst_percent', label: 'GST', thClass: 'crm-num', className: 'crm-num', td: (i) => `${Number(i.gst_percent)}%` },
+  { key: 'standard_cost', label: 'Cost', thClass: 'crm-num', className: 'crm-num', td: (i) => rupees(i.standard_cost) },
+  { key: 'sale_price', label: 'Price', thClass: 'crm-num', className: 'crm-num itl-price', td: (i) => rupees(i.sale_price) },
   { key: 'stock', label: 'Stock', thClass: 'crm-num',
     className: (i) => `crm-num${i.below_reorder ? ' itl-low' : ''}`,
     title: (i) => (i.below_reorder ? 'At or below the reorder level' : undefined),
@@ -235,12 +250,18 @@ const ITEM_COLUMNS: ItemColumn[] = [
   { key: 'category', label: 'Category', initial: false, td: (i) => i.category || '—' },
   { key: 'part_number', label: 'Part number', initial: false, className: 'itl-mono', td: (i) => i.part_number || '—' },
   { key: 'barcode', label: 'Barcode', initial: false, className: 'itl-mono', td: (i) => i.barcode || '—' },
-  { key: 'purchase_gst', label: 'Purchase GST', initial: false, thClass: 'crm-num', className: 'crm-num', td: (i) => `${Number(i.purchase_gst_percent)}%` },
-  { key: 'warranty', label: 'Warranty', initial: false, td: (i) => (i.warranty_months ? `${i.warranty_months} months` : '—') },
+  { key: 'purchase_gst_percent', label: 'Purchase GST', initial: false, thClass: 'crm-num', className: 'crm-num', td: (i) => `${Number(i.purchase_gst_percent)}%` },
+  { key: 'warranty_months', label: 'Warranty', initial: false, td: (i) => (i.warranty_months ? `${i.warranty_months} months` : '—') },
+  { key: 'tags', label: 'Tags', initial: false, td: (i) => (i.tags?.length ? i.tags.join(', ') : '—') },
+  { key: 'description', label: 'Description', initial: false, td: (i) => i.description || '—' },
+  { key: 'weight_kg', label: 'Weight', initial: false, thClass: 'crm-num', className: 'crm-num', td: (i) => (Number(i.weight_kg) ? `${Number(i.weight_kg)} kg` : '—') },
+  { key: 'volume_m3', label: 'Volume', initial: false, thClass: 'crm-num', className: 'crm-num', td: (i) => (Number(i.volume_m3) ? `${Number(i.volume_m3)} m³` : '—') },
 ]
 
 function Items() {
-  const columns = useColumns('erp-items', ITEM_COLUMNS)
+  const ITEM_COLS = useFormColumns('erp-item-form', ITEM_FIELDS, ITEM_COLUMNS, [], false)
+  const itemIo = formIo(ITEM_IO, useFieldModes('erp-item-form', ITEM_FIELDS))
+  const columns = useColumns('erp-items', ITEM_COLS)
   const { can } = useAccess()
   const manage = can('can_manage_erp_masters')
   const [q, setQ] = useState('')
@@ -252,6 +273,7 @@ function Items() {
   // Newest first, so an item just added is at the top.
   const rows = newestFirst(list.data ?? []).filter((i) =>
     (!type || i.item_type === type) && (!state || (state === 'active') === i.is_active))
+  const { pageRows, pager } = usePaged(rows, `${q}|${type}|${state}`)
   function remove(i: Item) {
     if (!window.confirm(`Delete the item “${i.name}”? This cannot be undone.`)) return
     void removing.run(() => erp.deleteItem(i.id), 'That item could not be deleted')
@@ -272,9 +294,9 @@ function Items() {
         </select>
         {list.data && <span className="itl-count">{rows.length} of {list.data.length} items</span>}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport excel name="items" columns={ITEM_IO} rows={rows} canImport={manage} build={buildItem}
+          <ImportExport excel name="items" columns={itemIo} rows={rows} canImport={manage} build={buildItem}
             save={(b) => erp.saveItem(b)} onDone={() => list.reload()} />
-          <ColumnSettings defs={ITEM_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={ITEM_COLS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
           {manage && (
             <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> New item</button>
@@ -295,13 +317,13 @@ function Items() {
               {manage && <th className="itl-c-act">Actions</th>}
             </tr></thead>
             <tbody>
-              {rows.map((i) => (
+              {pageRows.map((i) => (
                 <tr key={i.id} className={i.is_active ? '' : 'is-off'}>
                   {cells<Item>(columns.visible, i)}
                   {manage && (
                     <td className="itl-c-act">
                       <div className="crm-row-actions itl-actions">
-                        <RowShare name="item" title={i.name} columns={ITEM_IO} row={i} extra={[
+                        <RowShare name="item" title={i.name} columns={itemIo} row={i} extra={[
                           { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(i) },
                           { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(i), danger: true, disabled: removing.busy },
                         ]} />
@@ -313,6 +335,7 @@ function Items() {
             </tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="item" />}
       </section>
       {editing && <ItemForm item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />}
     </>
@@ -809,21 +832,23 @@ const WAREHOUSE_COLUMNS: WarehouseColumn[] = [
   { key: 'status', label: 'Status', initial: false, td: (w) => <ErpState value={w.is_active ? 'active' : 'inactive'} /> },
 ]
 
-const WAREHOUSE_IO: IoColumn<Warehouse>[] = [
+const WAREHOUSE_IO: FormIo<Warehouse>[] = [
   { key: 'name', label: 'Store name', required: true, sample: 'Main Store', get: (w) => w.name },
   { key: 'code', label: 'Code', sample: 'WH-01', get: (w) => w.code },
-  { key: 'address', label: 'Address', sample: '', get: (w) => w.address },
-  { key: 'default', label: 'Default', sample: 'no', get: (w) => (w.is_default ? 'yes' : 'no') },
-  { key: 'status', label: 'Status', sample: 'active', get: (w) => (w.is_active ? 'active' : 'inactive') },
+  { key: 'address', label: 'Address', sample: 'Plot 5, Industrial Area', get: (w) => w.address },
+  { key: 'default', label: 'Default store', sample: 'Yes', get: (w) => (w.is_default ? 'yes' : 'no') },
+  { key: 'status', label: 'Status', sample: 'Active', get: (w) => (w.is_active ? 'active' : 'inactive') },
 ]
 const buildWarehouse = (r: Record<string, string>) => ({
   code: r.code ? r.code.toUpperCase() : null, name: r.name, address: r.address ?? '',
-  is_default: pick(r.default, 'Default', ['yes', 'no'], 'no') === 'yes',
+  is_default: pick(r.default, 'Default store', ['yes', 'no'], 'no') === 'yes',
   is_active: pick(r.status, 'Status', ['active', 'inactive'], 'active') === 'active',
 })
 
 function Warehouses() {
-  const columns = useColumns('erp-warehouses', WAREHOUSE_COLUMNS)
+  const WAREHOUSE_COLS = useFormColumns('erp-warehouse-form', WAREHOUSE_FIELDS, WAREHOUSE_COLUMNS, [], false)
+  const warehouseIo = formIo(WAREHOUSE_IO, useFieldModes('erp-warehouse-form', WAREHOUSE_FIELDS))
+  const columns = useColumns('erp-warehouses', WAREHOUSE_COLS)
   const { can } = useAccess()
   const list = useQuery('erp-warehouses', () => erp.warehouses())
   const [editing, setEditing] = useState<Warehouse | 'new' | null>(null)
@@ -842,6 +867,7 @@ function Warehouses() {
     (show === 'all' || (show === 'active') === w.is_active) && (!defaultF || (defaultF === 'yes') === !!w.is_default)
     && (!needle || [w.name, w.code, w.address].some((x) => x && x.toLowerCase().includes(needle))))
   const extra = (show !== 'active' ? 1 : 0) + (defaultF ? 1 : 0)
+  const { pageRows, pager } = usePaged(rows, `${needle}|${show}|${defaultF}`)
   return (
     <>
       <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
@@ -851,9 +877,9 @@ function Warehouses() {
             <p className="muted-sm" style={{ margin: '2px 0 0' }}>Shops, godowns and cold rooms where stock is kept. Racks are made inside a store.</p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <ImportExport excel name="stores" columns={WAREHOUSE_IO} rows={rows} canImport={manage} build={buildWarehouse}
+            <ImportExport excel name="stores" columns={warehouseIo} rows={rows} canImport={manage} build={buildWarehouse}
               save={(b) => erp.saveWarehouse(b)} onDone={() => list.reload()} />
-            <ColumnSettings defs={WAREHOUSE_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+            <ColumnSettings defs={WAREHOUSE_COLS} order={columns.pref.order} hidden={columns.pref.hidden}
               onSave={columns.save} onReset={columns.reset} />
             {manage && <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> New store</button>}
           </div>
@@ -886,13 +912,13 @@ function Warehouses() {
               {heads<Warehouse>(columns.visible)}
               {manage && <th className="itl-c-act">Actions</th>}
             </tr></thead>
-            <tbody>{rows.map((w) => (
+            <tbody>{pageRows.map((w) => (
               <tr key={w.id} className={w.is_active ? '' : 'is-off'}>
                 {cells<Warehouse>(columns.visible, w)}
  {manage && (
                   <td className="itl-c-act">
                     <div className="crm-row-actions itl-actions">
-                      <RowShare name="store" title={w.name} columns={WAREHOUSE_IO} row={w} extra={[
+                      <RowShare name="store" title={w.name} columns={warehouseIo} row={w} extra={[
                         { label: 'Stock in this store', icon: <IconBriefcase size={14} />, onClick: () => setViewing(w) },
                         { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(w) },
                         { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(w), danger: true, disabled: removing.busy },
@@ -904,6 +930,7 @@ function Warehouses() {
             ))}</tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="store" />}
       </section>
       {viewing && <StoreStock wh={viewing} onClose={() => setViewing(null)} />}
       {editing && <WarehouseForm wh={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />}
@@ -1027,13 +1054,13 @@ const VENDOR_COLUMNS: VendorColumn[] = [
       </span>
     </span>
   ) },
-  { key: 'type', label: 'Type', td: (v) => (
+  { key: 'vendor_type', label: 'Type', td: (v) => (
     <>
       <span className={`vdl-type is-${v.vendor_type}`}>{VENDOR_TYPE_LABEL[v.vendor_type] ?? v.vendor_type}</span>
       {v.is_msme && <span className="vdl-tag" title={v.msme_number ?? 'MSME'}>MSME</span>}
     </>
   ) },
-  { key: 'contact', label: 'Contact', className: 'vdl-contact', td: (v) => (
+  { key: 'contact_name', label: 'Contact', className: 'vdl-contact', td: (v) => (
     <>
       {v.contact_name ? <b>{v.contact_name}</b> : <span className="itl-muted">—</span>}
       {(v.phone || v.email) && <small title={v.email ?? undefined}>{v.phone ?? v.email}</small>}
@@ -1046,7 +1073,7 @@ const VENDOR_COLUMNS: VendorColumn[] = [
       {v.pan && <small>PAN {v.pan}</small>}
     </>
   ) },
-  { key: 'terms', label: 'Terms', thClass: 'crm-num', className: 'crm-num',
+  { key: 'payment_terms_days', label: 'Terms', thClass: 'crm-num', className: 'crm-num',
     td: (v) => <>{v.payment_terms_days} days{v.advance_allowed && <small className="vdl-sub">Advance OK</small>}</> },
   { key: 'score', label: 'Score', thClass: 'crm-num', className: 'crm-num',
     td: (v) => (v.performance_score != null
@@ -1062,14 +1089,19 @@ const VENDOR_COLUMNS: VendorColumn[] = [
   { key: 'email', label: 'Email', initial: false, td: (v) => v.email || '—' },
   { key: 'phone', label: 'Phone', initial: false, td: (v) => v.phone || '—' },
   { key: 'address', label: 'Address', initial: false, td: (v) => v.address || '—' },
-  { key: 'msme', label: 'Udyam number', initial: false, className: 'itl-mono', td: (v) => (v.is_msme ? v.msme_number || 'MSME' : '—') },
-  { key: 'agreement', label: 'Agreement expiry', initial: false, td: (v) => <DateText iso={v.agreement_expiry} /> },
+  { key: 'city', label: 'City', initial: false, td: (v) => v.city || '—' },
+  { key: 'pincode', label: 'PIN code', initial: false, td: (v) => v.pincode || '—' },
+  { key: 'msme_number', label: 'Udyam number', initial: false, className: 'itl-mono', td: (v) => (v.is_msme ? v.msme_number || 'MSME' : '—') },
+  { key: 'agreement_expiry', label: 'Agreement expiry', initial: false, td: (v) => <DateText iso={v.agreement_expiry} /> },
   { key: 'created_by', label: 'Created by', initial: false, td: (v) => v.created_by_name || '—' },
   { key: 'approved_by', label: 'Approved by', initial: false, td: (v) => v.approved_by_name || '—' },
 ]
 
 function Vendors() {
-  const columns = useColumns('erp-vendors', VENDOR_COLUMNS)
+  const vendorForm = useFieldModes('erp-vendor-form', VENDOR_FIELDS)
+  const VENDOR_COLS = useFormColumns('erp-vendor-form', VENDOR_FIELDS, VENDOR_COLUMNS, [], false)
+  const vendorIo = formIo(VENDOR_IO, vendorForm)
+  const columns = useColumns('erp-vendors', VENDOR_COLS)
   const { can } = useAccess()
   const manage = can('can_manage_erp_masters')
   const [q, setQ] = useState('')
@@ -1093,6 +1125,7 @@ function Vendors() {
   const rows = newestFirst(all).filter((v) => inView(v, view) && (!status || v.status === status) && (!type || v.vendor_type === type)
     && (!needle || [v.code, v.legal_name, v.gstin, v.pan, v.category, v.contact_name, v.phone, v.email, v.state]
       .some((x) => x && x.toLowerCase().includes(needle))))
+  const { pageRows, pager } = usePaged(rows, `${needle}|${status}|${type}|${view}`)
   const count = (w: VendorView) => all.filter((v) => inView(v, w)).length
   const pick = (w: VendorView) => { setView((cur) => (cur === w ? '' : w)); setStatus('') }
   const filtered = Boolean(q || status || type || view)
@@ -1129,9 +1162,9 @@ function Vendors() {
         {filtered && <button type="button" className="btn btn-sm" onClick={() => { setQ(''); setStatus(''); setType(''); setView('') }}>Clear</button>}
         {list.data && <span className="itl-count">{rows.length} of {all.length} vendors</span>}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport excel name="vendors" columns={VENDOR_IO} rows={rows} canImport={manage} build={buildVendor}
+          <ImportExport excel name="vendors" columns={vendorIo} rows={rows} canImport={manage} build={buildVendor}
             save={(b) => erp.saveVendor(b)} onDone={() => list.reload()} />
-          <ColumnSettings defs={VENDOR_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={VENDOR_COLS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
           {manage && <button className="btn btn-primary" onClick={() => setCreating(true)}><IconPlus size={15} /> New vendor</button>}
         </div>
@@ -1149,7 +1182,7 @@ function Vendors() {
               {heads<Vendor>(columns.visible)}
               <th className="itl-c-act">Actions</th>
             </tr></thead>
-            <tbody>{rows.map((v) => (
+            <tbody>{pageRows.map((v) => (
               <tr key={v.id} onClick={() => setOpen(v)} className={`vdl-row${v.status === 'blacklisted' || v.status === 'suspended' ? ' is-off' : ''}`}>
                 {cells<Vendor>(columns.visible, v)}
                 <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
@@ -1164,6 +1197,7 @@ function Vendors() {
             ))}</tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="vendor" />}
       </section>
       {creating && <VendorForm vendor={null} onClose={() => setCreating(false)} onSaved={(v) => { setCreating(false); list.reload(); setOpen(v) }} />}
       {open && <VendorDrawer vendor={open} onClose={() => setOpen(null)} onChanged={(v) => { setOpen(v); list.reload() }} />}
@@ -1202,32 +1236,42 @@ const VENDOR_FIELDS: FieldDef[] = [
   { key: 'msme_number', label: 'Udyam number (MSME vendors)', section: 'terms' },
 ]
 
-const VENDOR_IO: IoColumn<Vendor>[] = [
+// Import / export: the vendor form's fields, in its order, with its labels.
+const VENDOR_IO: FormIo<Vendor>[] = [
   { key: 'legal_name', label: 'Legal name', required: true, sample: 'Acme Traders Pvt Ltd', get: (v) => v.legal_name },
-  { key: 'vendor_type', label: 'Vendor type', sample: 'distributor', get: (v) => v.vendor_type },
-  { key: 'category', label: 'Category', sample: '', get: (v) => v.category },
+  { key: 'vendor_type', label: 'Vendor type', sample: 'Distributor', get: (v) => VENDOR_TYPE_LABEL[v.vendor_type] ?? v.vendor_type },
+  { key: 'category', label: 'Category', sample: 'Electronics', get: (v) => v.category },
   { key: 'gstin', label: 'GSTIN', sample: '27AAAAA0000A1Z5', get: (v) => v.gstin },
   { key: 'pan', label: 'PAN', sample: 'AAAAA0000A', get: (v) => v.pan },
+  { key: 'agreement_expiry', label: 'Agreement expiry', sample: '2027-03-31', get: (v) => v.agreement_expiry },
   { key: 'contact_name', label: 'Contact person', sample: 'Rohit Mehta', get: (v) => v.contact_name },
   { key: 'phone', label: 'Phone', sample: '9845012345', get: (v) => v.phone },
   { key: 'email', label: 'Email', sample: 'accounts@vendor.com', get: (v) => v.email },
-  { key: 'address', label: 'Street address', sample: '', get: (v) => v.address },
-  { key: 'city', label: 'City', sample: 'Pune', get: (v) => v.city },
+  { key: 'address', label: 'Street address', sample: '12 MG Road', get: (v) => v.address },
   { key: 'state', label: 'State', sample: 'Maharashtra', get: (v) => v.state },
+  { key: 'city', label: 'City', sample: 'Pune', get: (v) => v.city },
   { key: 'pincode', label: 'PIN code', sample: '411001', get: (v) => v.pincode },
   { key: 'payment_terms_days', label: 'Payment terms (days)', sample: '30', get: (v) => v.payment_terms_days },
-  { key: 'status', label: 'Status', get: (v) => v.status },
+  { key: 'is_msme', label: 'MSME registered', sample: 'Yes', get: (v) => (v.is_msme ? 'yes' : 'no') },
+  { key: 'msme_number', label: 'Udyam number', sample: 'UDYAM-MH-26-0012345', get: (v) => v.msme_number },
+  { key: 'advance_allowed', label: 'Advances allowed', sample: 'No', get: (v) => (v.advance_allowed ? 'yes' : 'no') },
 ]
-const buildVendor = (r: Record<string, string>) => ({
-  ...VENDOR_BLANK,
-  legal_name: r.legal_name,
-  vendor_type: pick(r.vendor_type, 'Vendor type', ['oem', 'distributor', 'service_partner', 'transporter', 'other'], 'distributor'),
-  category: r.category ?? '', gstin: (r.gstin ?? '').toUpperCase(), pan: (r.pan ?? '').toUpperCase(),
-  contact_name: r.contact_name ?? '', phone: r.phone ?? '', email: r.email ?? '',
-  address: r.address ?? '', city: r.city ?? '', state: r.state ?? '', pincode: r.pincode ?? '',
-  payment_terms_days: Number(cleanNum(r.payment_terms_days, 'Payment terms', '30').split('.')[0]),
-  agreement_expiry: null,
-})
+const buildVendor = (r: Record<string, string>) => {
+  const msme = yesNo(r.is_msme, 'MSME registered')
+  if (msme && !(r.msme_number ?? '').trim()) throw new Error('Udyam number is needed for an MSME vendor')
+  return {
+    ...VENDOR_BLANK,
+    legal_name: r.legal_name,
+    vendor_type: pickCell(r.vendor_type, 'Vendor type', VENDOR_TYPES.map(([k, l]) => [k, l] as [string, string]), 'distributor'),
+    category: r.category ?? '', gstin: (r.gstin ?? '').toUpperCase(), pan: (r.pan ?? '').toUpperCase(),
+    contact_name: r.contact_name ?? '', phone: r.phone ?? '', email: r.email ?? '',
+    address: r.address ?? '', city: r.city ?? '', state: r.state ?? '', pincode: r.pincode ?? '',
+    payment_terms_days: Number(cleanNum(r.payment_terms_days, 'Payment terms', '30').split('.')[0]),
+    is_msme: msme, msme_number: msme ? (r.msme_number ?? '').trim() : '',
+    advance_allowed: yesNo(r.advance_allowed, 'Advances allowed'),
+    agreement_expiry: dateCell(r.agreement_expiry, 'Agreement expiry'),
+  }
+}
 
 function VendorForm({ vendor, onClose, onSaved }: { vendor: Vendor | null; onClose: () => void; onSaved: (v: Vendor) => void }) {
   const [form, setForm] = useState<Record<string, string | number | boolean | null>>(
@@ -1653,6 +1697,7 @@ function Customers() {
   const [q, setQ] = useState('')
   const list = useQuery(`erp-customers-${q}`, () => erp.customers(q.trim() || undefined))
   const [open, setOpen] = useState<CustomerAccount | null>(null)
+  const { pageRows, pager } = usePaged(list.data, q)
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
@@ -1667,13 +1712,14 @@ function Customers() {
         ) : (
           <div className="table-wrap"><table>
             <thead><tr>{heads<CustomerAccount>(columns.visible)}</tr></thead>
-            <tbody>{list.data.map((c) => (
+            <tbody>{pageRows.map((c) => (
               <tr key={c.customer_id} onClick={() => setOpen(c)} style={{ cursor: 'pointer' }}>
                 {cells<CustomerAccount>(columns.visible, c)}
               </tr>
             ))}</tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="customer" />}
       </section>
       {open && <CustomerDrawer customer={open} onClose={() => setOpen(null)} onChanged={(c) => { setOpen(c); list.reload() }} />}
     </>

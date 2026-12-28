@@ -9,6 +9,7 @@ import type { EmployeeProfile, User } from '../../../lib/types'
 import { dateTime, relativeTime, shortDate } from '../../../lib/format'
 import { Avatar, Empty, EmptyState, ErrorNote, Loading } from '../../../components/ui'
 import { IconInfo, IconPlus, IconSearch } from '../../../components/Icons'
+import { Pager, usePaged } from '../../../components/Pager'
 import { CATEGORY_LABEL } from '../assets/assetLib'
 
 /** Asset types offered on an incident: the same list Asset Management uses. */
@@ -20,7 +21,7 @@ interface AssetLookup {
   holder_id: string | null; holder_name: string | null; holder_email: string | null
 }
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../../components/ViewSettings'
 
@@ -273,6 +274,19 @@ const TICKET_COLUMNS: TicketColumn[] = [
   { key: 'category', label: 'Category', initial: false, td: (ticket) => ticket.category_name ?? 'Uncategorised' },
   { key: 'resolved', label: 'Resolved', initial: false, className: 'hd-when',
     td: (ticket) => (ticket.resolved_at ? relativeTime(ticket.resolved_at) : '—') },
+  { key: 'incident_on', label: 'Date', initial: false, td: (ticket) => (ticket.incident_on ? dateTime(ticket.incident_on) : '—') },
+  { key: 'serial_number', label: 'Serial No.', initial: false, td: (ticket) => ticket.serial_number || '—' },
+  { key: 'make', label: 'Make', initial: false, td: (ticket) => ticket.make || '—' },
+  { key: 'model_name', label: 'Model', initial: false, td: (ticket) => ticket.model_name || '—' },
+  { key: 'asset_type', label: 'Asset Type', initial: false, td: (ticket) => ticket.asset_type || '—' },
+  { key: 'contact_name', label: 'Contact Name', initial: false, td: (ticket) => ticket.contact_name || '—' },
+  { key: 'contact_email', label: 'Contact Email', initial: false, td: (ticket) => ticket.contact_email || '—' },
+  { key: 'contact_phone', label: 'Contact Number', initial: false, td: (ticket) => ticket.contact_phone || '—' },
+  { key: 'pincode', label: 'Pincode', initial: false, td: (ticket) => ticket.pincode || '—' },
+  { key: 'city', label: 'City', initial: false, td: (ticket) => ticket.city || '—' },
+  { key: 'state', label: 'State', initial: false, td: (ticket) => ticket.state || '—' },
+  { key: 'address', label: 'Address', initial: false, td: (ticket) => ticket.address || '—' },
+  { key: 'sla', label: 'SLA', initial: false, td: (ticket) => ticket.sla || '—' },
 ]
 
 const PRIORITIES_DESC = ['urgent', 'high', 'normal', 'low'] as const
@@ -347,7 +361,8 @@ export default function Helpdesk() {
   const [openOnly, setOpenOnly] = useState(false)
   const [status, setStatus] = useState('')
   const [creating, setCreating] = useState(false)
-  const columns = useColumns('my-tickets-v2', TICKET_COLUMNS)
+  const ticketCols = useFormColumns('helpdesk-incident-form', INCIDENT_FIELDS, TICKET_COLUMNS, [], false)
+  const columns = useColumns('my-tickets-v2', ticketCols)
   const categories = useQuery<Category[]>('hd-categories', () => api.get<Category[]>('/helpdesk/categories'))
 
   const key = `my-tickets:${status}:${openOnly}`
@@ -384,6 +399,7 @@ export default function Helpdesk() {
   const needle = search.trim().toLowerCase()
   const rows = (tickets.data ?? []).filter((t) => !needle || t.subject.toLowerCase().includes(needle)
     || String(t.ticket_no ?? '').includes(needle.replace(/^#?inc-?/, '')))
+  const { pageRows, pager } = usePaged(rows, `${key}|${needle}`)
 
   // A link from another module ("dispute this rejection") lands on the new incident page with its pair intact.
   if (sourceModule !== null && sourceRef !== null) {
@@ -417,7 +433,7 @@ export default function Helpdesk() {
                 <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search ticket or subject" aria-label="Search tickets" />
               </label>
               {stats.data?.avg_first_response_minutes != null && <span className="hd-pill-avg">Avg response: {minutesText(stats.data.avg_first_response_minutes)}</span>}
-              <ColumnSettings defs={TICKET_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+              <ColumnSettings defs={ticketCols} order={columns.pref.order} hidden={columns.pref.hidden}
                               onSave={columns.save} onReset={columns.reset} />
               {/* Everyone raises incidents here; only an administrator picks the engineer inside the form. */}
               <button className="btn btn-primary hd-new-btn" onClick={() => setCreating(true)}><IconPlus size={15} /> New incident</button>
@@ -449,7 +465,7 @@ export default function Helpdesk() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((ticket) => (
+                  {pageRows.map((ticket) => (
                     <tr key={ticket.id} className={`hd-row${ticket.id === shown ? ' hd-row-selected' : ''}`} onClick={() => select(ticket.id)}>
                       {(columns.visible as TicketColumn[]).map((col) => (
                         <td key={col.key} className={col.className}>{col.td(ticket, { select })}</td>
@@ -460,6 +476,7 @@ export default function Helpdesk() {
               </table>
             </div>
           )}
+          {!tickets.loading && <Pager pager={pager} noun="ticket" />}
         </section>
 
         {creating && (

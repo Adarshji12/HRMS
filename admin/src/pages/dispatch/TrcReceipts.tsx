@@ -16,9 +16,10 @@ import ImportExport, { type IoColumn } from '../../components/ImportExport'
 import { erp, type TrcReceipt } from '../erp/api'
 import { DateText, Dialog, Field, useRun } from '../erp/parts'
 import { cells, heads, type Col } from '../erp/listColumns'
+import { Pager, usePaged } from '../../components/Pager'
 import { useGridKeys } from '../masters/SpareDispatches'
 import { itemsOf, PickBox, type PickItem } from './PickBox'
-import { FormFieldsButton, useFormFields } from './formFields'
+import { DEMO, FormFieldsButton, useFormColumns, useFormFields, useFormIo } from './formFields'
 import type { FieldDef } from '../../components/ViewSettings'
 
 const MODE: Record<string, string> = { courier: 'Courier', by_hand: 'By Hand' }
@@ -34,7 +35,7 @@ const LABELS: Record<string, Record<string, string>> = { send_mode: MODE, repair
 const text = (v: string | null) => v || '—'
 const days = (n: number | null) => (n === null ? '—' : `${n} ${n === 1 ? 'day' : 'days'}`)
 
-const COLUMNS: Array<Col<TrcReceipt>> = [
+const ALL_COLUMNS: Array<Col<TrcReceipt>> = [
   { key: 'received_date', label: 'Received Date', td: (r) => <DateText iso={r.received_date} /> },
   { key: 'rma_no', label: 'RMA No', td: (r) => text(r.rma_no) },
   { key: 'incident_id', label: 'Incident ID', td: (r) => text(r.incident_id) },
@@ -59,6 +60,10 @@ const COLUMNS: Array<Col<TrcReceipt>> = [
   { key: 'tat', label: 'TRC TAT', thClass: 'crm-num', className: 'crm-num', td: (r) => days(r.tat_days) },
   { key: 'remarks', label: 'Remarks', title: (r) => r.remarks || undefined, td: (r) => text(r.remarks) },
 ]
+
+/* Only the columns needed day to day show at first, so the list fits without scrolling sideways; the rest are a tick away under Columns. */
+const SHOWN = new Set(['received_date', 'company_name', 'spare_name', 'serial_number', 'qty', 'repair_status', 'condition'])
+const COLUMNS: Array<Col<TrcReceipt>> = ALL_COLUMNS.map((c) => (SHOWN.has(c.key) ? c : { ...c, initial: false }))
 
 const SEARCHED: Array<keyof TrcReceipt> = [
   'spare_name', 'spare_code', 'serial_number', 'part_number', 'company_name', 'docket_no', 'rma_no', 'incident_id', 'location', 'received_by',
@@ -105,7 +110,7 @@ const IO: Array<IoColumn<TrcReceipt>> = FIELDS.filter((f) => f.key !== 'spare_co
     if (LABELS[f.key]) return LABELS[f.key][String(v)] ?? ''
     return String(v)
   },
-  sample: f.type === 'date' ? '2026-12-18' : f.key === 'qty' ? '1' : LABELS[f.key] ? Object.values(LABELS[f.key])[0] : '',
+  sample: f.type === 'date' ? '2026-12-18' : f.key === 'qty' ? '1' : LABELS[f.key] ? Object.values(LABELS[f.key])[0] : DEMO[String(f.key)] ?? '',
 }))
 
 /** A date as Excel or a person writes it — 2026-12-18, 18-12-2026 or 18/12/2026 — as YYYY-MM-DD. */
@@ -138,7 +143,9 @@ function buildRow(rec: Record<string, string>): Record<string, unknown> {
 }
 
 export default function TrcReceipts() {
-  const columns = useColumns('dispatch-trc-receipts', COLUMNS)
+  const COLS = useFormColumns('dispatch-receive-form', RECEIVE_FORM, COLUMNS)
+  const ioCols = useFormIo('dispatch-receive-form', RECEIVE_FORM, IO)
+  const columns = useColumns('dispatch-trc-receipts', COLS)
   const list = useQuery('dispatch-trc-receipts-list', () => erp.trcReceipts())
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
@@ -147,6 +154,7 @@ export default function TrcReceipts() {
 
   const needle = q.trim().toLowerCase()
   const rows = (list.data ?? []).filter((r) => (!status || r.repair_status === status) && (!needle || SEARCHED.some((k) => String(r[k] ?? '').toLowerCase().includes(needle))))
+  const { pageRows, pager } = usePaged(rows, `${q}|${status}`)
 
   function remove(r: TrcReceipt) {
     if (!window.confirm(`Delete this entry${r.spare_name ? ` for “${r.spare_name}”` : ''}? This cannot be undone.`)) return
@@ -167,9 +175,9 @@ export default function TrcReceipts() {
         </select>
         {list.data && <span className="itl-count">{rows.length} of {list.data.length} entries</span>}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport excel name="trc-receive" columns={IO} rows={rows} build={buildRow}
+          <ImportExport excel name="trc-receive" columns={ioCols} rows={rows} build={buildRow}
             save={(body) => erp.saveTrcReceipt(body)} onDone={() => list.reload()} />
-          <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={COLS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
           <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> Receive</button>
         </div>
@@ -182,13 +190,13 @@ export default function TrcReceipts() {
         ) : rows.length === 0 ? (
           <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search or the status." />
         ) : (
-          <div className="table-wrap"><table className="itl">
+          <><div className="table-wrap"><table className="itl">
             <thead><tr>
               {heads<TrcReceipt>(columns.visible)}
               <th className="itl-c-act">Actions</th>
             </tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {pageRows.map((r) => (
                 <tr key={r.id} className="itl-click" title="Click to edit" onClick={() => { if (!window.getSelection()?.toString()) setEditing(r) }}>
                   {cells<TrcReceipt>(columns.visible, r)}
                   <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
@@ -203,6 +211,7 @@ export default function TrcReceipts() {
               ))}
             </tbody>
           </table></div>
+          <Pager pager={pager} noun="receipt" /></>
         )}
       </section>
       {editing && (
@@ -250,7 +259,7 @@ const lineFrom = (r: Earlier, key: number): ReceiveLine => ({
 })
 
 const RECEIVE_FORM: FieldDef[] = [
-  { key: 'company_name', label: 'Company Name', section: 'head' },
+  { key: 'company_name', label: 'Company Name', section: 'head', fixed: true },
   { key: 'location', label: 'Location', section: 'head' },
   { key: 'received_date', label: 'Received Date', section: 'head' },
   { key: 'received_by', label: 'Received By', section: 'head' },

@@ -22,6 +22,7 @@ import { api, download } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { IconCheck, IconDownload, IconFolder, IconTrash } from '../../../components/Icons'
+import { Pager, usePaged } from '../../../components/Pager'
 import { RowMenu } from '../../../components/RowMenu'
 import type { EmployeeDocument } from '../../../lib/types'
 import '../../../styles/people.css'
@@ -69,6 +70,7 @@ export default function EmployeeDocuments({
   )
   const docs = docsQ.data && ownOnly ? docsQ.data.filter((d) => !SYSTEM_FILED.test(d.note ?? '')) : docsQ.data
   const [error, setError] = useState<string | null>(null)
+  const { pageRows, pager } = usePaged(docs, userId)
 
   const act = useCallback(
     async (run: () => Promise<unknown>) => {
@@ -117,6 +119,7 @@ export default function EmployeeDocuments({
       ) : !docs?.length ? (
         <Empty>Nothing on file yet.</Empty>
       ) : (
+        <>
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -126,7 +129,7 @@ export default function EmployeeDocuments({
               </tr>
             </thead>
             <tbody>
-              {docs.map((doc) => {
+              {pageRows.map((doc) => {
                 const exp = expiry(doc)
                 return (
                   <tr key={doc.id}>
@@ -168,6 +171,8 @@ export default function EmployeeDocuments({
             </tbody>
           </table>
         </div>
+        <Pager pager={pager} noun="document" />
+        </>
       )}
     </section>
   )

@@ -84,3 +84,54 @@
   .edx-list a { grid-template-columns: 28px minmax(0, 1fr) 40px 100px 16px; }
   .edx-list-all { display: none; }
 }
+
+/* ---- Graphical refresh: card tones, ratio bars, cash donut */
+.edx { --edx-cyan: #0e8fb5; --edx-violet: #6a4fc4; }
+.edx-card { position: relative; overflow: hidden; --k: var(--brand); }
+.edx-card.tone-good { --k: var(--status-good); }
+.edx-card.tone-warn { --k: var(--status-warn); }
+.edx-card.tone-cyan { --k: var(--edx-cyan); }
+.edx-card.tone-violet { --k: var(--edx-violet); }
+.edx-card:not(.edx-h)::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--k); opacity: .85; }
+.edx-card .edx-chip { color: var(--k); background: color-mix(in srgb, var(--k) 12%, transparent); }
+.edx-card { transition: box-shadow 120ms ease, border-color 120ms ease; }
+.edx-card:hover { box-shadow: 0 6px 18px rgba(16, 40, 64, .07); border-color: color-mix(in srgb, var(--k) 30%, var(--border)); }
+
+.edx-ratio { display: grid; gap: 6px; margin-top: auto; }
+.edx-ratio-bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--gridline); }
+.edx-ratio-bar span { height: 100%; }
+.edx-ratio-bar .is-keep, .edx-ratio-legend i.is-keep { background: var(--k); }
+.edx-ratio-bar .is-off, .edx-ratio-legend i.is-off { background: var(--status-bad, #d92d20); opacity: .75; }
+.edx-ratio-legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--text-muted); }
+.edx-ratio-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+
+.edx-compare { display: grid; gap: 8px; margin-top: 2px; }
+.edx-compare-top { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); margin-bottom: 3px; }
+.edx-compare-track { display: block; height: 6px; border-radius: 3px; background: var(--gridline); overflow: hidden; }
+.edx-compare-track span { display: block; height: 100%; min-width: 3px; border-radius: 3px; }
+
+.edx-split-tone > div { position: relative; padding-left: 16px; }
+.edx-split-tone > div::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--status-warn); }
+.edx-split-tone > div + div::before { background: var(--status-good); }
+
+.edx-cashviz { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 10px; border-radius: 12px; background: var(--surface-2); }
+.edx-donut { flex: none; width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center; }
+.edx-donut-hole { width: 72px; height: 72px; border-radius: 50%; background: var(--surface-1); display: grid; place-content: center; text-align: center; }
+.edx-donut-hole strong { font-size: 18px; line-height: 1.1; color: var(--text-primary); }
+.edx-donut-hole span { font-size: 10.5px; color: var(--text-muted); }
+.edx-cash-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 110px; }
+.edx-cash-legend li { display: grid; grid-template-columns: 9px 1fr auto; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); }
+.edx-cash-legend i { width: 9px; height: 9px; border-radius: 2px; }
+.edx-cash-legend b { font-size: 15px; color: var(--text-primary); }
+
+.edx-actions a > span { color: var(--brand); }
+.edx-actions a:nth-child(2) > span { color: var(--edx-cyan); background: color-mix(in srgb, var(--edx-cyan) 12%, transparent); }
+.edx-actions a:nth-child(3) > span { color: var(--status-warn); background: color-mix(in srgb, var(--status-warn) 12%, transparent); }
+.edx-actions a:nth-child(4) > span { color: var(--edx-violet); background: color-mix(in srgb, var(--edx-violet) 12%, transparent); }
+.edx-actions a:nth-child(5) > span { color: var(--status-good); background: color-mix(in srgb, var(--status-good) 12%, transparent); }
+.edx-actions a:nth-child(6) > span { color: var(--status-bad, #d92d20); background: color-mix(in srgb, var(--status-bad, #d92d20) 10%, transparent); }
+
+.edx-list-val { display: grid; gap: 4px; }
+.edx-list-bar { display: block; height: 4px; border-radius: 2px; background: var(--gridline); overflow: hidden; }
+.edx-list-bar span { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, var(--brand), var(--edx-cyan)); }
+.edx-list a { grid-template-columns: 28px minmax(0, 1fr) 50px 150px 50px 16px; }

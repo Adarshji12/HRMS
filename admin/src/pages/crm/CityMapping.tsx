@@ -11,6 +11,7 @@ import { api } from '../../lib/api'
 import { useQuery } from '../../lib/useQuery'
 import { ErrorNote, Loading } from '../../components/ui'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconBuilding, IconDownload, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { crm, crmError } from './api'
 import { Dialog, Field } from './parts'
@@ -61,6 +62,7 @@ export default function CityMapping() {
   const list = (current ? citiesByState.get(current.id) ?? [] : [])
     .filter((c) => !districtId || c.district_id === districtId)
     .filter((c) => !needle || c.name.toLowerCase().includes(needle))
+  const { pageRows, pager } = usePaged(list, `${current?.id}|${districtId}|${needle}`)
 
   const total = cities.data?.length ?? 0
   const statesWithCities = citiesByState.size
@@ -185,7 +187,7 @@ export default function CityMapping() {
                 </tr>
               </thead>
               <tbody>
-                {list.map((c) => (
+                {pageRows.map((c) => (
                   <tr key={c.id} className={c.is_active ? undefined : 'is-off'}>
                     <td className="crm-strong">{c.name}</td>
                     <td className="crm-muted">
@@ -220,6 +222,7 @@ export default function CityMapping() {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="city" />
         </div>
       </div>
 

@@ -5144,3 +5144,32 @@ table.sol .crm-icon-btn:disabled { opacity: .35; cursor: not-allowed; }
 /* Dispatch lists: a click anywhere on a row opens its edit form. */
 table.itl tbody tr.itl-click { cursor: pointer; }
 table.itl tbody tr.itl-click td.itl-c-act { cursor: default; }
+
+/* ---- Lead dashboard graphical refresh */
+.crm .ld-kpis .hrd-kpi { flex-direction: row; align-items: flex-start; gap: 12px; padding: 14px 16px 16px; border-radius: 12px; }
+.crm .ld-kpis .hrd-kpi::before { top: auto; right: 0; width: auto; height: 3px; opacity: .85; }
+.crm .ld-kpis .hrd-kpi-icon { width: 40px; height: 40px; border-radius: 10px; }
+.crm .ld-kpis .hrd-kpi-icon svg { width: 18px; height: 18px; }
+.crm .ld-kpis .hrd-kpi-text { display: grid; gap: 3px; min-width: 0; }
+.crm .ld-kpis .hrd-kpi-label { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.crm .ld-kpis .hrd-kpi-value { font-size: 24px; font-weight: 700; }
+.crm .ld-kpis .hrd-kpi-hint { font-size: 12px; }
+.crm .ld-kpis .hrd-kpi.tone-idle { --tone: #0e8fb5; }
+
+.crm .ld-odonut-wrap { display: grid; place-items: center; padding: 14px 16px 2px; }
+.crm .ld-odonut { width: 128px; height: 128px; border-radius: 50%; display: grid; place-items: center; }
+.crm .ld-odonut-hole { width: 88px; height: 88px; border-radius: 50%; background: var(--surface-1); display: grid; place-content: center; text-align: center; }
+.crm .ld-odonut-hole strong { font-size: 22px; line-height: 1.1; color: var(--text-primary); }
+.crm .ld-odonut-hole span { font-size: 11px; color: var(--text-muted); }
+.crm .ld-bar-track { height: 8px; }
+.crm .ld-odonut { width: 108px; height: 108px; }
+.crm .ld-odonut-hole { width: 74px; height: 74px; }
+.crm .ld-odonut-hole strong { font-size: 19px; }
+.crm .ld-odonut-wrap { padding-top: 10px; }
+.crm.hrd .ld-odonut-wrap + .ld-outcomes { gap: 10px; padding-top: 8px; }
+
+/* Return Detail → Status pill */
+.spr-status { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.spr-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.spr-status.is-ready { color: var(--status-warn); background: color-mix(in srgb, var(--status-warn) 12%, transparent); }
+.spr-status.is-collected { color: var(--status-good); background: color-mix(in srgb, var(--status-good) 12%, transparent); }

@@ -14,7 +14,7 @@ import { RowMenu } from '../../components/RowMenu'
 import { CrmPage } from '../crm/parts'
 import { todayISO } from '../crm/api'
 import { erp, erpError, qtyText, rupees, type Comparison, type Rfq, type Vendor } from './api'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import { cells, type Col } from './listColumns'
 import RfqPrint from './RfqPrint'
 import '../../styles/invoice.css'
@@ -78,7 +78,7 @@ const RFQ_COLUMNS: RfqColumn[] = [
       </>
     )
   } },
-  { key: 'created', label: 'RFQ date', sort: 'created', td: (r) => fullDate(r.rfq_date ?? r.created_at) },
+  { key: 'rfq_date', label: 'RFQ date', sort: 'created', td: (r) => fullDate(r.rfq_date ?? r.created_at) },
   { key: 'title', label: 'Title', sort: 'title', className: 'rfl-title', td: (r) => (
     <>
       <b title={r.title}>{r.title}</b>
@@ -104,17 +104,20 @@ const RFQ_COLUMNS: RfqColumn[] = [
     const st = stage(r)
     return <span className={`crm-state crm-state-${st === 'to_award' ? 'good' : TONE[r.status]}`}>{STAGE_TEXT[st]}</span>
   } },
-  { key: 'warehouse', label: 'Deliver to', initial: false, td: (r) => r.warehouse_name || '—' },
+  { key: 'warehouse_id', label: 'Deliver to', initial: false, td: (r) => r.warehouse_name || '—' },
   { key: 'required_by', label: 'Goods needed by', initial: false, td: (r) => fullDate(r.required_by) ?? '—' },
-  { key: 'contact', label: 'Contact', initial: false, td: (r) => r.contact_person || '—' },
+  { key: 'contact_person', label: 'Contact', initial: false, td: (r) => r.contact_person || '—' },
   { key: 'payment_terms', label: 'Payment terms', initial: false, td: (r) => r.payment_terms || '—' },
   { key: 'delivery_terms', label: 'Delivery terms', initial: false, td: (r) => r.delivery_terms || '—' },
+  { key: 'quote_validity_days', label: 'Quote valid for (days)', initial: false, thClass: 'crm-num', className: 'crm-num', td: (r) => (r.quote_validity_days ?? '—') },
+  { key: 'notes', label: 'Internal notes', initial: false, td: (r) => r.notes || '—' },
   { key: 'awarded_total', label: 'Awarded value', initial: false, thClass: 'crm-num', className: 'crm-num', td: (r) => (r.awarded_total ? rupees(r.awarded_total) : '—') },
   { key: 'created_by', label: 'Created by', initial: false, td: (r) => r.created_by_name || '—' },
 ]
 
 export default function ErpRfqs() {
-  const columns = useColumns('erp-rfqs', RFQ_COLUMNS)
+  const RFQ_COLS = useFormColumns('erp-rfq-form', RFQ_FIELDS, RFQ_COLUMNS, [], false)
+  const columns = useColumns('erp-rfqs', RFQ_COLS)
   const { can } = useAccess()
   const buyer = can('can_manage_procurement')
   const navigate = useNavigate()
@@ -288,7 +291,7 @@ export default function ErpRfqs() {
               </>
             )}
           </div>
-          <ColumnSettings defs={RFQ_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={RFQ_COLS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
           <div className="ivl-export">
             <button aria-label="Export" type="button" className="btn" disabled={!total} aria-haspopup="menu" aria-expanded={exporting}

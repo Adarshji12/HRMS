@@ -16,8 +16,9 @@ import ImportExport, { type IoColumn } from '../../components/ImportExport'
 import { erp, type SpareDispatch } from '../erp/api'
 import { crm } from '../crm/api'
 import { DateText, Dialog, Field, SearchSelect, useRun, type PickOption } from '../erp/parts'
-import { FormFieldsButton, useFormFields } from '../dispatch/formFields'
+import { FormFieldsButton, useFormColumns, useFormFields, useFormIo } from '../dispatch/formFields'
 import { cells, heads, type Col } from '../erp/listColumns'
+import { Pager, usePaged } from '../../components/Pager'
 
 const MODE: Record<string, string> = { courier: 'Courier', by_hand: 'By Hand' }
 const STATUS: Record<string, string> = { in_transit: 'In Transit', delivered: 'Delivered', returned: 'Returned' }
@@ -86,11 +87,11 @@ const FULL_COLUMNS: Array<Col<SpareDispatch>> = [
   { ...pick('location'), initial: false },
   { ...pick('send_mode'), initial: false },
   { ...pick('docket_no'), initial: false },
-  pick('serial_number'), pick('spare_name'), pick('rma_no'), pick('incident_id'),
+  pick('serial_number'), pick('spare_name'), { ...pick('rma_no'), initial: false }, { ...pick('incident_id'), initial: false },
   { ...pick('part_number'), initial: false },
   pick('qty'),
   { ...pick('rate'), initial: false },
-  pick('dispatch_date'),
+  { ...pick('dispatch_date'), initial: false },
   { ...pick('delivery_date'), initial: false },
   { ...pick('remarks'), initial: false },
   { key: 'delivery_status', label: 'Delivery Status', td: (r) => { const st = shownStatus(r); return st ? <span className={BADGE[st]}>{STATUS[st]}</span> : '—' } },
@@ -115,11 +116,26 @@ const IO: Array<IoColumn<SpareDispatch>> = [
   { key: 'remarks', label: 'Remarks', get: (r) => r.remarks ?? '', sample: 'Urgent' },
 ]
 
-/* Import / Export for Master → Stock: the same fields as the New stock popup, in the same order. */
+/* Import / Export for Dispatch Detail: every field of the New dispatch popup (useFormIo puts them in its order). */
+const IO_DISPATCH: Array<IoColumn<SpareDispatch>> = [
+  ...IO.filter((c) => c.key !== 'spare_code' && c.key !== 'spare_description'),
+  { key: 'company_name', label: 'Company Name', get: (r) => r.company_name ?? '', sample: 'Acme Pvt Ltd' },
+  { key: 'location', label: 'Location', get: (r) => r.location ?? '', sample: 'Delhi' },
+  { key: 'send_mode', label: 'Courier / By Hand', get: (r) => (r.send_mode ? MODE[r.send_mode] : ''), sample: 'Courier' },
+  { key: 'docket_no', label: 'Docket No', get: (r) => r.docket_no ?? '', sample: 'DK12345' },
+  { key: 'dispatch_date', label: 'Dispatch Date', get: (r) => r.dispatch_date ?? '', sample: '2026-12-18' },
+  { key: 'delivery_date', label: 'Delivery Date', get: (r) => r.delivery_date ?? '', sample: '2026-12-20' },
+  { key: 'delivery_status', label: 'Delivery Status', get: (r) => (r.delivery_status ? STATUS[r.delivery_status] : ''), sample: 'In Transit' },
+]
+
+/* Import / Export for Master → Stock: the fields of the New stock popup, in its order and with its labels:
+   the line (Category … Description), then Date and Remarks. The popup has no Spare Code, so neither does the sheet. */
 const IO_CATEGORY: IoColumn<SpareDispatch> = { key: 'category', label: 'Category', get: (r) => r.category ?? '', sample: 'Laptop' }
 const pickIo = (k: string) => (k === 'category' ? IO_CATEGORY : IO.find((c) => c.key === k)!)
 const IO_STOCK: Array<IoColumn<SpareDispatch>> = [
-  ...['entry_date', 'category', 'spare_code', 'spare_name', 'part_number', 'serial_number', 'qty', 'rate', 'spare_description', 'remarks'].map(pickIo),
+  ...['category', 'spare_name', 'part_number', 'serial_number', 'qty', 'rate'].map(pickIo),
+  { ...pickIo('spare_description'), label: 'Description' },
+  ...['entry_date', 'remarks'].map(pickIo),
 ]
 
 /** A date as Excel or a person writes it — 2026-12-18, 18-12-2026 or 18/12/2026 — as YYYY-MM-DD. */
@@ -139,11 +155,15 @@ function buildRow(rec: Record<string, string>): Record<string, unknown> {
   if (qty !== null && !(Number(qty) >= 0)) throw new Error(`Qty “${qty}” must be a number, 0 or more.`)
   const rate = t('rate')
   if (rate !== null && !(Number(rate) >= 0)) throw new Error(`Rate “${rate}” must be a number, 0 or more.`)
+  const modeText = (t('send_mode') ?? '').toLowerCase().replace(/[\s-]+/g, '_')
+  if (modeText && !(modeText in MODE)) throw new Error('Courier / By Hand must be Courier or By Hand.')
   const statusText = (t('delivery_status') ?? '').toLowerCase().replace(/[\s-]+/g, '_')
   const status = statusText ? Object.keys(STATUS).find((k) => k === statusText) ?? null : null
   if (statusText && !status) throw new Error(`Delivery Status must be In Transit, Delivered or Returned.`)
   return {
     entry_date: isoDate(rec.entry_date ?? ''), rma_no: t('rma_no'), incident_id: t('incident_id'), location: t('location'),
+    company_name: t('company_name'), send_mode: modeText || null, docket_no: t('docket_no'),
+    dispatch_date: isoDate(rec.dispatch_date ?? ''), delivery_date: isoDate(rec.delivery_date ?? ''),
     spare_code: t('spare_code'), spare_name: t('spare_name'), part_number: t('part_number'), serial_number: t('serial_number'), qty, rate,
     delivery_status: status, spare_description: t('spare_description'), remarks: t('remarks'), category: t('category'),
   }
@@ -151,7 +171,9 @@ function buildRow(rec: Record<string, string>): Record<string, unknown> {
 
 /** Also shown as Dispatch Management → Dispatch Detail, where the button reads "Dispatch" (`addLabel`, `noun`). */
 export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock', full = false }: { addLabel?: string; noun?: string; full?: boolean } = {}) {
-  const DEFS = full ? FULL_COLUMNS : BASIC_COLUMNS
+  const formCols = useFormColumns('dispatch-dispatch-form', DISPATCH_FORM, FULL_COLUMNS, ['dc_number'])
+  const dispatchIo = useFormIo('dispatch-dispatch-form', DISPATCH_FORM, IO_DISPATCH)
+  const DEFS = full ? formCols : BASIC_COLUMNS
   const columns = useColumns(full ? 'dispatch-detail' : 'dispatch-stock-basic', DEFS)
   const kind = full ? 'dispatch' : 'stock'
   const list = useQuery(`spare-dispatch-list:${kind}`, () => erp.spareDispatches(kind))
@@ -168,6 +190,7 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
     (!status || shownStatus(r) === status)
     && (!cat || (r.category ?? '') === cat)
     && (!needle || SEARCHED.some((k) => String(r[k] ?? '').toLowerCase().includes(needle))))
+  const { pageRows, pager } = usePaged(rows, `${q}|${status}|${cat}`)
 
   function remove(r: SpareDispatch) {
     if (!window.confirm(`Delete this entry${r.spare_name ? ` for “${r.spare_name}”` : ''}? This cannot be undone.`)) return
@@ -196,7 +219,7 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
         )}
         {list.data && (!full && cat ? <CategorySummary name={cat} rows={rows} /> : <span className="itl-count">{rows.length} of {list.data.length} entries</span>)}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport excel name={full ? 'dispatch' : 'stock'} columns={full ? IO.filter((c) => c.key !== 'spare_code') : IO_STOCK} rows={rows} build={buildRow}
+          <ImportExport excel name={full ? 'dispatch' : 'stock'} columns={full ? dispatchIo : IO_STOCK} rows={rows} build={buildRow}
             save={(body) => erp.saveSpareDispatch({ ...body, kind })} onDone={() => list.reload()} />
           <ColumnSettings defs={DEFS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
@@ -211,13 +234,13 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
         ) : rows.length === 0 ? (
           <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body={full ? 'Change the search or the status.' : 'Change the search.'} />
         ) : (
-          <div className="table-wrap"><table className="itl">
+          <><div className="table-wrap"><table className="itl">
             <thead><tr>
               {heads<SpareDispatch>(columns.visible)}
               <th className="itl-c-act">Actions</th>
             </tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {pageRows.map((r) => (
                 <tr key={r.id} className="itl-click" title="Click to edit" onClick={() => { if (!window.getSelection()?.toString()) setEditing(r) }}>
                   {cells<SpareDispatch>(columns.visible, r)}
                   <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
@@ -232,6 +255,7 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
               ))}
             </tbody>
           </table></div>
+          <Pager pager={pager} noun="record" /></>
         )}
       </section>
       {editing === 'new' && !full && (
@@ -641,7 +665,7 @@ const blankDispatchLine = (): DispatchLine => ({
  *  Every line goes out under the same D.C Number. */
 const DISPATCH_FORM: FieldDef[] = [
   { key: 'entry_date', label: 'Date', section: 'head' },
-  { key: 'company_name', label: 'Company Name', section: 'head' },
+  { key: 'company_name', label: 'Company Name', section: 'head', fixed: true },
   { key: 'location', label: 'Location', section: 'head' },
   { key: 'send_mode', label: 'Courier / By Hand', section: 'head' },
   { key: 'docket_no', label: 'Docket No', section: 'head' },

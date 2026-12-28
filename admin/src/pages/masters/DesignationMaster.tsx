@@ -16,10 +16,11 @@ import type { Department, Designation } from '../../lib/types'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconBriefcase, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import { Dialog, Field } from '../crm/parts'
 import { MasterTrail } from './MasterBack'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../components/ViewSettings'
 
@@ -32,11 +33,11 @@ type DesignationColumn = ColumnDef & {
 }
 const DESIGNATION_COLUMNS: DesignationColumn[] = [
   { key: 'level', label: 'Level', thStyle: { width: 60 }, td: (d) => <span className="dm-level">{d.level}</span> },
-  { key: 'designation', label: 'Designation', locked: true, td: (d) => <span className="crm-strong">{d.name}</span> },
+  { key: 'name', label: 'Designation', locked: true, td: (d) => <span className="crm-strong">{d.name}</span> },
   { key: 'department', label: 'Department', className: 'crm-muted', td: (d) => d.department_name ?? 'Any' },
   { key: 'employees', label: 'Employees', className: 'crm-num dm-count', thClass: 'crm-num', td: (d) => d.member_count },
   { key: 'code', label: 'Short code', initial: false, td: (d) => d.code ?? <span className="crm-muted">—</span> },
-  { key: 'status', label: 'Status', td: (d) => (
+  { key: 'active', label: 'Status', td: (d) => (
     <span className={`crm-state ${d.is_active ? 'crm-state-good' : 'crm-state-idle'}`}>
       {d.is_active ? 'Active' : 'Inactive'}
     </span>
@@ -64,7 +65,9 @@ const ORG_TRAIL_DESIGNATION = [
 /** `readOnly` lists without add, edit or delete — as on HR Settings, where the masters
  *  are only listed; the Master menu is where they are kept. */
 export default function DesignationMaster({ readOnly = false }: { readOnly?: boolean }) {
-  const columns = useColumns('designations', DESIGNATION_COLUMNS)
+  // A field hidden on the form drops out of Columns too.
+  const columnDefs = useFormColumns('designation-form', DESIGNATION_FIELDS, DESIGNATION_COLUMNS, [], false)
+  const columns = useColumns('designations', columnDefs)
   const { user } = useAuth()
   const isAdmin = canAdminister(user) && !readOnly
   const designations = useQuery<Designation[]>('designations', () =>
@@ -86,6 +89,7 @@ export default function DesignationMaster({ readOnly = false }: { readOnly?: boo
         (d.department_name ?? '').toLowerCase().includes(needle),
     )
   }, [designations.data, q])
+  const { pageRows, pager } = usePaged(rows, q)
 
   async function remove(designation: Designation) {
     if (!window.confirm(`Delete “${designation.name}”?\n\nEmployees with this title keep their record — the title is simply cleared.`)) return
@@ -126,7 +130,7 @@ export default function DesignationMaster({ readOnly = false }: { readOnly?: boo
             <span className="crm-sub crm-nowrap">
               {total} designation{total === 1 ? '' : 's'}
             </span>
-            <ColumnSettings defs={DESIGNATION_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+            <ColumnSettings defs={columnDefs} order={columns.pref.order} hidden={columns.pref.hidden}
                             onSave={columns.save} onReset={columns.reset} />
             {isAdmin && (
               <button className="btn btn-primary" onClick={() => setEditing('new')}>
@@ -155,6 +159,7 @@ export default function DesignationMaster({ readOnly = false }: { readOnly?: boo
             }
           />
         ) : (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -166,7 +171,7 @@ export default function DesignationMaster({ readOnly = false }: { readOnly?: boo
                 </tr>
               </thead>
               <tbody>
-                {rows.map((d) => (
+                {pageRows.map((d) => (
                   <tr key={d.id}>
                     {(columns.visible as DesignationColumn[]).map((col) => (
                       <td key={col.key} className={col.className}>{col.td(d)}</td>
@@ -186,6 +191,8 @@ export default function DesignationMaster({ readOnly = false }: { readOnly?: boo
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="designation" />
+          </>
         )}
       </section>
 

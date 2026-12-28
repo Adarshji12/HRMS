@@ -20,6 +20,7 @@ import '../../styles/crm.css'
 import { useQuery } from '../../lib/useQuery'
 import { dateTime } from '../../lib/format'
 import { ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import {
   IconCalendar,
   IconCheck,
@@ -205,6 +206,7 @@ function HistoryTable({ rows, loading, scope, showCustomer, onOpen }: {
   onOpen: (customerId: string) => void
 }) {
   const cols = showCustomer ? 9 : 8
+  const { pageRows, pager } = usePaged(rows, `${scope}|${showCustomer}`)
   return (
     <section className="card sd-panel sd-history-card">
       <div className="sd-panel-head">
@@ -233,7 +235,7 @@ function HistoryTable({ rows, loading, scope, showCustomer, onOpen }: {
               <tr><td colSpan={cols} className="sd-empty-cell">Loading…</td></tr>
             ) : rows.length === 0 ? (
               <tr><td colSpan={cols} className="sd-empty-cell">No support calls in this period.</td></tr>
-            ) : rows.map((row) => (
+            ) : pageRows.map((row) => (
               <tr key={row.id}>
                 <td className="crm-code">{row.ticket_no}</td>
                 <td className="crm-nowrap">{dateTime(row.created_at)}</td>
@@ -264,6 +266,7 @@ function HistoryTable({ rows, loading, scope, showCustomer, onOpen }: {
           </tbody>
         </table>
       </div>
+      {!loading && <Pager pager={pager} noun="call" />}
     </section>
   )
 }

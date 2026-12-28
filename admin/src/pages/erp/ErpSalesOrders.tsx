@@ -26,7 +26,7 @@ import DispatchChallan from './DispatchChallan'
 import SalesOrderPrint, { DELIVERY_MODES, downloadSalesOrderPdf, FREIGHT_TERMS, salesOrderPdfBase64 } from './SalesOrderPrint'
 import { erp, erpError, qtyText, rupees, type CustomerAccount, type Item, type SalesOrder, type SalesOrderDetail, type SalesOrderQuery } from './api'
 import { asUTC, dateTime } from '../../lib/format'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import '../../styles/so-view.css'
 import '../../styles/so-form.css'
 import {
@@ -91,9 +91,29 @@ const SO_COLUMNS: SoColumn[] = [
   { key: 'pending', label: 'Pending', sort: 'pending', num: true, td: (so) => <>{Number(so.pending_amount) > 0 ? rupees(so.pending_amount) : '—'}</> },
   { key: 'delivery', label: 'Delivery status', sort: 'delivery',
     td: (so) => <span className={`crm-state crm-state-${DELIVERY[so.delivery_status][1]}`}>{DELIVERY[so.delivery_status][0]}</span> },
-  { key: 'customer_po', label: 'Party Order', initial: false, td: (so) => <>{so.customer_po_number || muted}</> },
+  { key: 'customer_po_number', label: 'Party Order', initial: false, td: (so) => <>{so.customer_po_number || muted}</> },
+  { key: 'customer_po_date', label: 'PO date', initial: false, td: (so) => (so.customer_po_date ? <DateText iso={so.customer_po_date} /> : muted) },
+  { key: 'customer_po_value', label: 'PO value', initial: false, num: true, thClass: 'crm-num', className: 'crm-num', td: (so) => (so.customer_po_value ? rupees(so.customer_po_value) : muted) },
   { key: 'quotation', label: 'Quotation', initial: false, td: (so) => <>{so.quotation_number || muted}</> },
-  { key: 'salesperson', label: 'Salesperson', initial: false, td: (so) => <>{so.salesperson_name || muted}</> },
+  { key: 'salesperson_id', label: 'Salesperson', initial: false, td: (so) => <>{so.salesperson_name || muted}</> },
+  { key: 'site_id', label: 'Site', initial: false, td: (so) => <>{so.site_name || muted}</> },
+  { key: 'order_type', label: 'Type', initial: false, td: (so) => <>{ORDER_TYPES.find(([k]) => k === so.order_type)?.[1] ?? (so.order_type || muted)}</> },
+  { key: 'place_of_supply', label: 'Place of supply', initial: false, td: (so) => <>{so.place_of_supply || muted}</> },
+  { key: 'payment', label: 'Payment terms', initial: false, td: (so) => <>{so.payment_terms || muted}</> },
+  { key: 'reference', label: 'Reference', initial: false, td: (so) => <>{so.reference || muted}</> },
+  { key: 'delivery_mode', label: 'Delivery mode', initial: false, td: (so) => <>{DELIVERY_MODES.find(([k]) => k === so.delivery_mode)?.[1] ?? (so.delivery_mode || muted)}</> },
+  { key: 'transporter_name', label: 'Transporter', initial: false, td: (so) => <>{so.transporter_name || muted}</> },
+  { key: 'delivery_terms', label: 'Delivery terms', initial: false, td: (so) => <>{so.delivery_terms || muted}</> },
+  { key: 'freight_terms', label: 'Freight terms', initial: false, td: (so) => <>{FREIGHT_TERMS.find(([k]) => k === so.freight_terms)?.[1] ?? (so.freight_terms || muted)}</> },
+  { key: 'freight', label: 'Freight charges', initial: false, num: true, thClass: 'crm-num', className: 'crm-num', td: (so) => (Number(so.freight || 0) ? rupees(so.freight ?? 0) : muted) },
+  { key: 'other_charges', label: 'Other charges', initial: false, num: true, thClass: 'crm-num', className: 'crm-num', td: (so) => (Number(so.other_charges || 0) ? rupees(so.other_charges ?? 0) : muted) },
+  { key: 'charges_gst', label: 'GST on charges', initial: false, td: (so) => (so.charges_gst_percent != null ? `${Number(so.charges_gst_percent)}%` : muted) },
+  { key: 'billing_address', label: 'Billing address', initial: false, td: (so) => <>{so.billing_address || muted}</> },
+  { key: 'ship_to', label: 'Ship to', initial: false, td: (so) => <>{so.shipping_address || muted}</> },
+  { key: 'delivery_instructions', label: 'Delivery instructions', initial: false, td: (so) => <>{so.delivery_instructions || muted}</> },
+  { key: 'notes', label: 'Notes to customer', initial: false, td: (so) => <>{so.notes || muted}</> },
+  { key: 'internal_notes', label: 'Internal notes', initial: false, td: (so) => <>{so.internal_notes || muted}</> },
+  { key: 'deviation_note', label: 'Deviation note', initial: false, td: (so) => <>{so.deviation_note || muted}</> },
   { key: 'status', label: 'Status', initial: false, td: (so) => <>{label(so.status)}</> },
   { key: 'created_by', label: 'Created by', initial: false, td: (so) => <>{so.created_by_name || muted}</> },
 ]
@@ -168,7 +188,9 @@ export default function ErpSalesOrders() {
   const [delivery, setDelivery] = useState('')
   const [filtering, setFiltering] = useState(false)
   const [exporting, setExporting] = useState(false)
-  const columns = useColumns('sales-orders', SO_COLUMNS)
+  // Columns follow the order form; the order's own Status column stays whatever the form does with its status box.
+  const SO_COLS = useFormColumns('sales-order-form', SO_FIELDS.filter((d) => d.key !== 'status'), SO_COLUMNS, [], false)
+  const columns = useColumns('sales-orders', SO_COLS)
   const [sort, setSort] = useState('created')
   const [dir, setDir] = useState<'asc' | 'desc'>('desc')
   const [page, setPage] = useState(1)
@@ -404,7 +426,7 @@ export default function ErpSalesOrders() {
             </div>
           )}
         </div>
-        <ColumnSettings defs={SO_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
+        <ColumnSettings defs={SO_COLS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
         {seller && (
           <div className="sol-actions">
             <button className="btn btn-primary" onClick={() => { setFresh((n) => n + 1); setView('new') }}><IconPlus size={15} /> Create</button>

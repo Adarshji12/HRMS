@@ -55,6 +55,7 @@ import { useAuth } from '../../../lib/auth'
 import { dateTime } from '../../../lib/format'
 import { Empty, EmptyState, ErrorNote, Identity, Loading, StatTile } from '../../../components/ui'
 import { IconSheet } from '../../../components/Icons'
+import { Pager, usePaged } from '../../../components/Pager'
 import {
   hm,
   longDate,
@@ -832,6 +833,7 @@ export function MyRegularizations({
     [rows, view],
   )
   const pendingCount = (rows ?? []).filter((row) => row.status === 'pending').length
+  const { pageRows, pager } = usePaged(shown, view)
 
   return (
     <section className="card att-reqcard" style={{ marginTop: 14 }}>
@@ -871,6 +873,7 @@ export function MyRegularizations({
           ) : shown.length === 0 ? (
             <Empty>Nothing with that status.</Empty>
           ) : (
+            <>
             <div className="table-wrap">
               <table>
                 <thead>
@@ -881,7 +884,7 @@ export function MyRegularizations({
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.map((row) => (
+                  {pageRows.map((row) => (
                     <tr key={row.id}>
                       {columns.visible.map((col) => (
                         <td key={col.key} className={(col as RegColumn).className}>
@@ -893,6 +896,8 @@ export function MyRegularizations({
                 </tbody>
               </table>
             </div>
+            <Pager pager={pager} noun="request" />
+            </>
           )}
         </div>
       )}
@@ -1097,6 +1102,7 @@ export function RegularizationQueue({ timeZone }: { timeZone: string | undefined
     null,
   )
   const people = new Set(rows.map((row) => row.user_id)).size
+  const { pageRows, pager } = usePaged(rows, view)
 
   function afterDecision(row: RegRequest, status: RegStatus) {
     setNotice(
@@ -1188,7 +1194,7 @@ export function RegularizationQueue({ timeZone }: { timeZone: string | undefined
               />
             ) : view === 'pending' ? (
               <div className="att-reg-cards">
-                {rows.map((row) => (
+                {pageRows.map((row) => (
                   <ReviewCard
                     key={row.id}
                     row={row}
@@ -1201,8 +1207,9 @@ export function RegularizationQueue({ timeZone }: { timeZone: string | undefined
                 ))}
               </div>
             ) : (
-              <DecidedTable rows={rows} timeZone={timeZone} />
+              <DecidedTable rows={pageRows} all={rows} timeZone={timeZone} />
             )}
+            <Pager pager={pager} noun="request" />
           </div>
         )}
       </section>
@@ -1210,8 +1217,8 @@ export function RegularizationQueue({ timeZone }: { timeZone: string | undefined
   )
 }
 
-function DecidedTable({ rows, timeZone }: { rows: RegRequest[]; timeZone: string | undefined }) {
-  const superseded = useMemo(() => supersededIds(rows), [rows])
+function DecidedTable({ rows, all, timeZone }: { rows: RegRequest[]; all: RegRequest[]; timeZone: string | undefined }) {
+  const superseded = useMemo(() => supersededIds(all), [all])
   const columns = useColumns('regularizations-decided', DECIDED_REG_COLUMNS)
   return (
     <div className="table-wrap">

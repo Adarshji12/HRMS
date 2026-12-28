@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconBuilding, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 import RowShare from '../../components/RowShare'
@@ -26,10 +27,11 @@ const COLUMNS: Array<ColumnDef & { td: (s: Station) => React.ReactNode; classNam
   ) },
 ]
 
+// Import / export: the town form's fields, in its order, with its labels.
 const IO: IoColumn<Station>[] = [
-  { key: 'name', label: 'Station', required: true, sample: 'Chomu', get: (s) => s.name },
   { key: 'state', label: 'State', required: true, sample: 'Rajasthan', get: (s) => s.state_name },
   { key: 'district', label: 'District', sample: 'Jaipur', get: (s) => s.district_name },
+  { key: 'name', label: 'Town / Village name', required: true, sample: 'Chomu', get: (s) => s.name },
   { key: 'pincode', label: 'PIN code', sample: '303702', get: (s) => s.pincode },
 ]
 
@@ -54,6 +56,7 @@ export default function Stations() {
   const rows = useMemo(() => newestFirst(all).filter((s) =>
     (!stateId || s.state_id === stateId) && (!districtId || s.district_id === districtId) && (!customOnly || s.source === 'custom')
     && (!needle || [s.name, s.district_name, s.pincode].some((x) => x && x.toLowerCase().includes(needle)))), [all, stateId, districtId, customOnly, needle])
+  const { pageRows, pager } = usePaged(rows, `${needle}|${stateId}|${districtId}|${customOnly}`)
   const districtChoices = (districts.data ?? []).filter((d) => !stateId || d.state_id === stateId)
 
   function remove(s: Station) {
@@ -103,7 +106,7 @@ export default function Stations() {
               {manage && <th className="itl-c-act">Action</th>}
             </tr></thead>
             <tbody>
-              {rows.map((s) => (
+              {pageRows.map((s) => (
                 <tr key={s.id}>
                   {columns.visible.map((c) => {
                     const def = COLUMNS.find((d) => d.key === c.key)!
@@ -125,6 +128,7 @@ export default function Stations() {
             </tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="station" />}
       </section>
       {editing && (
         <StationForm station={editing === 'new' ? null : editing} states={states.data ?? []} districts={districts.data ?? []}

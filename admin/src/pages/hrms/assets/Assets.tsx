@@ -13,6 +13,7 @@ import { RowMenu, type RowAction } from '../../../components/RowMenu'
 import { Dialog } from '../../crm/parts'
 import { crm, type Master } from '../../crm/api'
 import AssetImport from './AssetImport'
+import { Pager, usePaged } from '../../../components/Pager'
 import {
   ASSET_STATUS_LABEL,
   AssetStatusPill,
@@ -36,7 +37,7 @@ import {
   type AssetRenewal,
 } from './assetLib'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../../components/ViewSettings'
 
@@ -55,18 +56,18 @@ const ASSET_COLUMNS: AssetColumn[] = [
   { key: 'name', initial: false, label: 'Name', td: (a) => a.name ?? dash },
   { key: 'category', label: 'Asset type', className: 'as-cat', td: (a) => categoryLabel(a.category) },
   { key: 'brand', label: 'Make', td: (a) => a.brand ?? dash },
-  { key: 'model', label: 'Model', td: (a) => a.model_name ?? dash },
-  { key: 'serial', label: 'Serial number', td: (a) => a.serial_number ?? dash },
+  { key: 'model_name', label: 'Model', td: (a) => a.model_name ?? dash },
+  { key: 'serial_number', label: 'Serial number', td: (a) => a.serial_number ?? dash },
   { key: 'status', label: 'Status', td: (a) => <AssetStatusPill value={a.status} /> },
   { key: 'user_name', label: 'User name', td: (a) => a.user_name ?? dash },
   { key: 'holder', label: 'Assigned to', td: (a) => a.current_holder_name ?? <span className="as-muted">nobody</span> },
   { key: 'assigned_on', initial: false, label: 'Assigned on', className: 'crm-nowrap', td: (a) => (a.purchase_date ? day(a.purchase_date) : dash) },
   { key: 'location', initial: false, label: 'Location', td: (a) => a.location ?? dash },
   { key: 'vendor', initial: false, label: 'Vendor', td: (a) => a.vendor ?? dash },
-  { key: 'invoice', label: 'PO number', td: (a) => a.invoice_number ?? dash },
+  { key: 'invoice_number', label: 'PO number', td: (a) => a.invoice_number ?? dash },
   { key: 'purchase_date', label: 'Start date', className: 'crm-nowrap', td: (a) => day(a.purchase_date) },
   { key: 'purchase_cost', initial: false, label: 'Purchase cost', className: 'num', thClass: 'num', td: (a) => rupees(a.purchase_cost_paise) },
-  { key: 'warranty', label: 'End date', className: 'crm-nowrap', td: (a) => day(a.warranty_expiry) },
+  { key: 'warranty_expiry', label: 'End date', className: 'crm-nowrap', td: (a) => day(a.warranty_expiry) },
   { key: 'sla', label: 'SLA', td: (a) => a.sla ?? dash },
   { key: 'pincode', initial: false, label: 'Pincode', td: (a) => a.pincode ?? dash },
   { key: 'city', label: 'City', td: (a) => a.city ?? dash },
@@ -159,7 +160,9 @@ export default function Assets() {
   const [category, setCategory] = useState(params.get('category') ?? '')
   const [holderId, setHolderId] = useState('')
   const [renewal, setRenewal] = useState(params.get('renewal') ?? '')
-  const columns = useColumns('assets', ASSET_COLUMNS)
+  // A field hidden on the form drops out of Columns too.
+  const columnDefs = useFormColumns('asset-form-v2', ASSET_FIELDS, ASSET_COLUMNS, [], false)
+  const columns = useColumns('assets', columnDefs)
 
   /* Filtered in the browser rather than re-fetched per dropdown, the same call
      Employees.tsx makes: a register is a few hundred rows, and the endpoint's
@@ -187,6 +190,7 @@ export default function Assets() {
       ].some((v) => (v ?? '').toLowerCase().includes(needle))
     })
   }, [assets.data, q, status, category, holderId, renewal])
+  const { pageRows, pager } = usePaged(rows, `${q}|${status}|${category}|${holderId}|${renewal}`)
 
   /* Holders come from the register itself, not the roster: the set of people
      actually holding something is far shorter, and it cannot contain a name
@@ -306,9 +310,9 @@ export default function Assets() {
           )}
         </div>
         <div className="as-tools-right">
-          <ColumnSettings defs={ASSET_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={columnDefs} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
-          <AssetImport onDone={refresh} />
+          <AssetImport fields={ASSET_FIELDS} onDone={refresh} />
           <button aria-label="Export" title="Export"
             className="btn"
             disabled={rows.length === 0}
@@ -416,6 +420,7 @@ export default function Assets() {
             />
           )
         ) : (
+          <>
           <div className="table-wrap as-reg">
             <table>
               <thead>
@@ -427,7 +432,7 @@ export default function Assets() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((asset) => (
+                {pageRows.map((asset) => (
                   <tr key={asset.id} className={asset.current_assignment_id ? 'as-row-open' : undefined}>
                     {(columns.visible as AssetColumn[]).map((col) => (
                       <td key={col.key} className={col.className}>{col.td(asset)}</td>
@@ -479,6 +484,8 @@ export default function Assets() {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="asset" />
+          </>
         )}
       </section>
 

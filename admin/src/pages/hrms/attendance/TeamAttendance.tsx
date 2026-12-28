@@ -19,6 +19,7 @@ import {
   type LateSummary,
 } from './MyAttendance'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../../components/ViewSettings'
+import { Pager, usePaged } from '../../../components/Pager'
 import { Dialog } from '../../crm/parts'
 import { IconFilter, IconSearch } from '../../../components/Icons'
 import {
@@ -231,6 +232,7 @@ function LateMonth({ today, onOpen }: { today: string; onOpen: (id: string, name
   )
   const anyOn = Boolean(data && (data.enabled || data.absence_enabled))
   const sum = (a: number | null, b: number | null) => (a == null && b == null ? null : (a ?? 0) + (b ?? 0))
+  const { pageRows: lateRows, pager: latePager } = usePaged(data?.rows, month)
 
   return (
     <section className="card">
@@ -257,7 +259,7 @@ function LateMonth({ today, onOpen }: { today: string; onOpen: (id: string, name
               </tr>
             </thead>
             <tbody>
-              {data.rows.map((row) => {
+              {lateRows.map((row) => {
                 const total = row.penalty_milli_days + row.attendance_penalty_milli_days
                 return (
                   <tr key={row.user_id} className="clickable" onClick={() => onOpen(row.user_id, row.user_name ?? '')}>
@@ -276,6 +278,7 @@ function LateMonth({ today, onOpen }: { today: string; onOpen: (id: string, name
           </table>
         </div>
       )}
+      {data && anyOn && <Pager pager={latePager} noun="employee" />}
     </section>
   )
 }
@@ -323,6 +326,7 @@ function Muster({
       .filter((row) => (needle ? (row.user_name ?? '').toLowerCase().includes(needle) : true))
       .sort((a, b) => (a.user_name ?? '').localeCompare(b.user_name ?? ''))
   }, [data, status, q])
+  const { pageRows, pager } = usePaged(rows, `${day}|${status}|${q}`)
 
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (loading && !data) return <Loading />
@@ -382,7 +386,7 @@ function Muster({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
+                {pageRows.map((row) => (
                   <tr key={row.user_id ?? row.date}>
                     {columns.visible.map((col) => (
                       <td key={col.key} className={(col as MusterColumn).className}>
@@ -395,6 +399,7 @@ function Muster({
             </table>
           </div>
         )}
+        {data.length > 0 && <Pager pager={pager} noun="employee" />}
       </section>
     </div>
   )

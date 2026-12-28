@@ -10,6 +10,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '../../lib/useQuery'
 import { useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconCard, IconCheck, IconChevronDown, IconClose, IconDownload, IconFilter, IconEdit, IconMail, IconPlus, IconPrinter, IconSearch, IconSheet, IconTrash } from '../../components/Icons'
 import { CONDITIONS, erp, erpError, qtyText, rupees, type Item, type Ledger, type PurchaseOrder } from './api'
 import {
@@ -24,7 +25,7 @@ import { CrmPage } from '../crm/parts'
 import { RowMenu } from './ErpBilling'
 import { PartyPicker } from './ErpSaleBill'
 import ErpFormPage from './ErpFormPage'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import { cells, heads, type Col } from './listColumns'
 import PurchaseOrderPrint, { downloadPurchaseOrderPdf, purchaseOrderPdfBase64 } from './PurchaseOrderPrint'
 import '../../styles/invoice.css'
@@ -61,20 +62,20 @@ function receivedShare(po: PurchaseOrder) {
 
 type PoColumn = Col<PurchaseOrder>
 const PO_COLUMNS: PoColumn[] = [
-  { key: 'po', label: 'Purchase order', locked: true, td: (po) => (
+  { key: 'po_number', label: 'Purchase order', locked: true, td: (po) => (
     <>
       <span className="pol-no">{po.number}{po.revision > 0 && <em>rev {po.revision}</em>}</span>
       <small className="pol-sub">{po.lines.length} {po.lines.length === 1 ? 'item' : 'items'}{po.company ? ` · ${po.company}` : ''}</small>
     </>
   ) },
-  { key: 'vendor', label: 'Supplier', thClass: 'pol-c-vendor', className: 'pol-c-vendor', td: (po) => (
+  { key: 'vendor_id', label: 'Supplier', thClass: 'pol-c-vendor', className: 'pol-c-vendor', td: (po) => (
     <span className="itl-item">
       <span className="vdl-avatar pol-avatar" aria-hidden>{poInitials(po.vendor_name ?? '?')}</span>
       <span className="itl-name"><b title={po.vendor_name ?? ''}>{po.vendor_name}</b><small>{po.vendor_code}{po.warehouse_name ? ` · to ${po.warehouse_name}` : ''}</small></span>
     </span>
   ) },
-  { key: 'ordered', label: 'Ordered', td: (po) => <DateText iso={po.order_date} /> },
-  { key: 'expected', label: 'Expected', className: (po) => (po.is_overdue ? 'pol-late' : ''), td: (po) => {
+  { key: 'order_date', label: 'Ordered', td: (po) => <DateText iso={po.order_date} /> },
+  { key: 'expected_date', label: 'Expected', className: (po) => (po.is_overdue ? 'pol-late' : ''), td: (po) => {
     const due = po.committed_date ?? po.expected_date
     return (
       <>
@@ -94,8 +95,10 @@ const PO_COLUMNS: PoColumn[] = [
     td: (po) => <><b className="pol-amt">{rupees(po.grand_total)}</b><small className="pol-sub">Taxable {rupees(po.sub_total)}</small></> },
   { key: 'status', label: 'Status', td: (po) => <ErpState value={po.billed ? 'converted' : po.status} /> },
   { key: 'company', label: 'Company', initial: false, td: (po) => po.company || '—' },
-  { key: 'warehouse', label: 'Deliver to', initial: false, td: (po) => po.warehouse_name || '—' },
+  { key: 'warehouse_id', label: 'Deliver to', initial: false, td: (po) => po.warehouse_name || '—' },
   { key: 'vendor_quote', label: 'Supplier quote', initial: false, td: (po) => po.vendor_quote_ref || '—' },
+  { key: 'vendor_quote_date', label: 'Quote date', initial: false, td: (po) => <DateText iso={po.vendor_quote_date} /> },
+  { key: 'contact_person', label: 'Contact', initial: false, td: (po) => po.contact_person || '—' },
   { key: 'payment_terms', label: 'Payment terms', initial: false, td: (po) => po.payment_terms || '—' },
   { key: 'delivery_terms', label: 'Delivery terms', initial: false, td: (po) => po.delivery_terms || '—' },
   { key: 'taxable', label: 'Taxable', initial: false, thClass: 'crm-num', className: 'crm-num', td: (po) => rupees(po.sub_total) },
@@ -105,7 +108,8 @@ const PO_COLUMNS: PoColumn[] = [
 ]
 
 export default function ErpPurchaseOrders() {
-  const columns = useColumns('erp-purchase-orders', PO_COLUMNS)
+  const PO_COLS = useFormColumns('erp-po-form', PO_FIELDS, PO_COLUMNS, [], false)
+  const columns = useColumns('erp-purchase-orders', PO_COLS)
   const { can, loaded } = useAccess()
   const [status, setStatus] = useState('')
   const [q, setQ] = useState('')
@@ -135,18 +139,6 @@ export default function ErpPurchaseOrders() {
   const [fresh, setFresh] = useState(0)
   const shown = editing || viewing ? 'edit' : view ?? 'list'
 
-  if (!loaded) return <CrmPage><Loading /></CrmPage>
-  const orderForm = (shown === 'new' || shown === 'edit') && (buyer || viewing) ? (
-    <ErpFormPage>
-      <PoForm key={`${viewing ? 'v-' : ''}${viewing ? viewing.id : editing && editing !== 'new' ? editing.id : `new-${fresh}`}`} po={viewing ?? (editing && editing !== 'new' ? editing : null)}
-        readOnly={Boolean(viewing)} onEdit={viewing && !editBlock(viewing, buyer) ? () => { setEditing(viewing); setViewing(null) } : undefined}
-        onClose={() => { setViewing(null); setEditing(null); setView('list') }}
-        onShowAll={() => { setViewing(null); setEditing(null); setView('list') }}
-        onSaved={(saved) => { setEditing(null); setView('list'); list.reload(); setNotice(saved.status === 'submitted' ? `${saved.number} was saved and sent for approval.` : `${saved.number} was saved as a draft.`) }} />
-    </ErpFormPage>
-  ) : null
-  if (orderForm) return <CrmPage>{orderForm}</CrmPage>
-
   const all = list.data ?? []
   const live = all.filter((po) => po.status !== 'cancelled')
   const inCard = (po: PurchaseOrder, c: PoView) => !c
@@ -159,6 +151,20 @@ export default function ErpPurchaseOrders() {
     && (!from || po.order_date >= from) && (!to || po.order_date <= to)
     && (!needle || [po.number, po.vendor_name, po.vendor_code, po.company, po.warehouse_name, ...po.lines.map((l) => l.description)]
       .some((x) => x && String(x).toLowerCase().includes(needle))))
+  const { pageRows, pager } = usePaged(rows, `${q}|${status}|${vendorId}|${from}|${to}|${card}`)
+
+  if (!loaded) return <CrmPage><Loading /></CrmPage>
+  const orderForm = (shown === 'new' || shown === 'edit') && (buyer || viewing) ? (
+    <ErpFormPage>
+      <PoForm key={`${viewing ? 'v-' : ''}${viewing ? viewing.id : editing && editing !== 'new' ? editing.id : `new-${fresh}`}`} po={viewing ?? (editing && editing !== 'new' ? editing : null)}
+        readOnly={Boolean(viewing)} onEdit={viewing && !editBlock(viewing, buyer) ? () => { setEditing(viewing); setViewing(null) } : undefined}
+        onClose={() => { setViewing(null); setEditing(null); setView('list') }}
+        onShowAll={() => { setViewing(null); setEditing(null); setView('list') }}
+        onSaved={(saved) => { setEditing(null); setView('list'); list.reload(); setNotice(saved.status === 'submitted' ? `${saved.number} was saved and sent for approval.` : `${saved.number} was saved as a draft.`) }} />
+    </ErpFormPage>
+  ) : null
+  if (orderForm) return <CrmPage>{orderForm}</CrmPage>
+
   const vendors = [...new Map(all.map((po) => [po.vendor_id, po.vendor_name ?? '—'])).entries()].sort((x, y) => x[1].localeCompare(y[1]))
   const sum = (xs: PurchaseOrder[]) => xs.reduce((t, po) => t + Number(po.grand_total || 0), 0)
   const pending = all.filter((po) => po.status === 'submitted')
@@ -239,7 +245,7 @@ export default function ErpPurchaseOrders() {
         {filtered && <button type="button" className="btn btn-sm" onClick={clear}>Clear</button>}
         {list.data && <span className="itl-count">{rows.length} of {all.length}</span>}
         <div className="crm-push" style={{ display: 'flex', alignItems: 'center' }}>
-          <ColumnSettings defs={PO_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={PO_COLS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
         </div>
         <div className="pol-export">
@@ -269,7 +275,7 @@ export default function ErpPurchaseOrders() {
               {heads<PurchaseOrder>(columns.visible)}
               <th className="itl-c-act">Actions</th>
             </tr></thead>
-            <tbody>{rows.map((po) => {
+            <tbody>{pageRows.map((po) => {
               return (
                 <tr key={po.id} onClick={() => setPrinting(po)} className={`pol-row${po.status === 'cancelled' ? ' is-off' : ''}`}>
                   {cells<PurchaseOrder>(columns.visible, po)}
@@ -297,6 +303,7 @@ export default function ErpPurchaseOrders() {
             })}</tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="purchase order" />}
       </section>
       {openId && <PoDrawer id={openId} onClose={() => setOpenId(null)} onEdit={(po) => { setOpenId(null); setEditing(po) }} onChanged={() => list.reload()} />}
       {printing && (() => {

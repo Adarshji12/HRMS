@@ -5,6 +5,7 @@ import { useQuery } from '../../../lib/useQuery'
 import { todayISO } from '../../../lib/format'
 import { Empty, ErrorNote, Identity } from '../../../components/ui'
 import { Dialog } from '../../crm/parts'
+import { Pager, usePaged } from '../../../components/Pager'
 import { errorText, StatusPill } from './MyLeave'
 
 /* Short leave: a couple of hours at the start or end of one day, a few a month, approved by a manager. */
@@ -147,6 +148,7 @@ export function ShortLeaveQueue({ onDone, showEmpty = false }: { onDone?: (messa
   const [error, setError] = useState<string | null>(null)
   const q = useQuery<ShortLeaveItem[]>(`short-leave-queue:${reloadKey}`, () => api.get<ShortLeaveItem[]>('/leave/short/review'))
   const rows = q.data ?? []
+  const { pageRows, pager } = usePaged(rows)
   if (rows.length === 0 && !error && !(showEmpty && q.data)) return null
 
   async function decide(id: string, approve: boolean) {
@@ -172,7 +174,7 @@ export function ShortLeaveQueue({ onDone, showEmpty = false }: { onDone?: (messa
         <table>
           <thead><tr><th>Employee</th><th>Date</th><th>Type</th><th>Reason</th><th /></tr></thead>
           <tbody>
-            {rows.map((row) => (
+            {pageRows.map((row) => (
               <tr key={row.id}>
                 <td><Identity name={row.user_name ?? '—'} /></td>
                 <td>{dateLabel(row.date)}</td>
@@ -188,6 +190,7 @@ export function ShortLeaveQueue({ onDone, showEmpty = false }: { onDone?: (messa
         </table>
       </div>
       )}
+      <Pager pager={pager} noun="request" />
     </section>
   )
 }

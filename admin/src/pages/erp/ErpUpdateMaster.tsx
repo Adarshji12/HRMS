@@ -9,6 +9,7 @@ import { code128Svg, ean13Svg } from '../../lib/code128'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
 import { Dialog, Field, useAccess, useRun } from './parts'
+import { Pager, usePaged } from '../../components/Pager'
 import { erp, rupees, type Item, type Ledger, type OpeningLot, type StockOpeningRow, type Warehouse } from './api'
 
 const Search = ({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) => (
@@ -56,6 +57,7 @@ export function LedgerOpenings() {
   const rows = all.filter((l) => (!group || l.account_group === group) && (!station || l.station === station)
     && (!withBalance || Number(draftOf(l).balance || 0) !== 0)
     && (!needle || [l.name, l.code, l.station].some((x) => x && x.toLowerCase().includes(needle))))
+  const { pageRows, pager } = usePaged(rows, `${needle}|${group}|${station}|${withBalance}`)
   const dirty = all.filter((l) => {
     const d = drafts[l.id]
     return d && (Number(d.balance || 0) !== Number(l.opening_balance) || d.type !== l.opening_type)
@@ -99,10 +101,11 @@ export function LedgerOpenings() {
       {list.error ? null : !list.data ? <Loading /> : rows.length === 0 ? (
         <EmptyState icon={<IconBuilding size={22} />} title={all.length ? 'Nothing matches' : 'No ledgers yet'} body={all.length ? 'Change the search or the filters.' : 'Create ledgers first, then set what they start with.'} />
       ) : (
+        <>
         <div className="table-wrap" style={{ maxHeight: '60vh', overflowY: 'auto' }}><table className="itl">
           <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}><tr><th style={{ width: 90 }}>Code</th><th>Ledger name</th><th>Group</th><th>Station</th><th style={{ width: 200 }}>Opening balance ₹</th><th style={{ width: 90 }}>Dr / Cr</th></tr></thead>
           <tbody>
-            {rows.map((l) => {
+            {pageRows.map((l) => {
               const d = draftOf(l)
               const changed = drafts[l.id] && (Number(d.balance || 0) !== Number(l.opening_balance) || d.type !== l.opening_type)
               return (
@@ -119,6 +122,8 @@ export function LedgerOpenings() {
             })}
           </tbody>
         </table></div>
+        <Pager pager={pager} noun="ledger" />
+        </>
       )}
       <div style={foot}>
         <span>Total Dr <b>{rupees(dr)}</b></span>
@@ -158,6 +163,7 @@ export function StockOpenings() {
   const draftOf = (r: StockOpeningRow): StockDraft => drafts[r.item_id] ?? { quantity: String(num(r.quantity)), rate: String(num(r.rate)) }
   const rows = all.filter((r) => (!company || r.make === company) && (!category || r.category === category)
     && (!withStock || num(draftOf(r).quantity) > 0) && (!needle || [r.code, r.name].some((x) => x.toLowerCase().includes(needle))))
+  const { pageRows, pager } = usePaged(rows, `${storeId}|${needle}|${company}|${category}|${withStock}`)
   const dirty = all.filter((r) => { const d = drafts[r.item_id]; return d && r.lot_count <= 1 && (num(d.quantity) !== num(r.quantity) || num(d.rate) !== num(r.rate)) })
   const totalValue = all.reduce((s, r) => { const d = draftOf(r); return s + (r.lot_count > 1 ? num(r.value) : num(d.quantity) * num(d.rate)) }, 0)
   const set = (r: StockOpeningRow, patch: Partial<StockDraft>) => { setNote(null); setDrafts((c) => ({ ...c, [r.item_id]: { ...draftOf(r), ...patch } })) }
@@ -206,13 +212,14 @@ export function StockOpenings() {
       ) : rowsQ.error ? null : !rowsQ.data ? <Loading /> : rows.length === 0 ? (
         <EmptyState icon={<IconBuilding size={22} />} title={all.length ? 'Nothing matches' : 'No stocked items yet'} body={all.length ? 'Change the search or the filters.' : 'Add goods items first, then enter what you hold.'} />
       ) : (
+        <>
         <div className="table-wrap" style={{ maxHeight: '60vh', overflowY: 'auto' }}><table className="itl">
           <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}><tr>
             <th style={{ width: 110 }}>Code</th><th>Item name</th><th style={{ width: 70 }}>Unit</th><th>Store</th>
             <th style={{ width: 130 }}>Quantity</th><th style={{ width: 130 }}>Rate ₹</th><th style={{ width: 120, textAlign: 'right' }}>Value ₹</th><th style={{ width: 130 }} />
           </tr></thead>
           <tbody>
-            {rows.map((r) => {
+            {pageRows.map((r) => {
               const d = draftOf(r)
               const lots = r.lot_count > 1
               const changed = !lots && drafts[r.item_id] && (num(d.quantity) !== num(r.quantity) || num(d.rate) !== num(r.rate))
@@ -233,6 +240,8 @@ export function StockOpenings() {
             })}
           </tbody>
         </table></div>
+        <Pager pager={pager} noun="item" />
+        </>
       )}
       <div style={foot}><span>Opening stock value <b>{rupees(totalValue)}</b></span></div>
       {lotsFor && <LotsDialog row={lotsFor} storeId={storeId} onClose={() => setLotsFor(null)} onSaved={() => { setLotsFor(null); rowsQ.reload() }} />}
@@ -333,8 +342,9 @@ export function RackUpdate() {
   const needle = q.trim().toLowerCase()
   const rows = all.filter((i) => (!company || i.make === company) && (!onRack || (onRack === 'none' ? !rackOf(i) : rackOf(i) === onRack))
     && (!needle || [i.code, i.name, i.barcode, i.make].some((x) => x && x.toLowerCase().includes(needle))))
+  const { pageRows, pager } = usePaged(rows, `${needle}|${company}|${onRack}`)
   const dirty = all.filter((i) => drafts[i.id] !== undefined && drafts[i.id] !== (i.rack ?? ''))
-  const allOn = rows.length > 0 && rows.every((i) => picked.has(i.id))
+  const allOn = pageRows.length > 0 && pageRows.every((i) => picked.has(i.id))
   const stores = new Set(rackList.map((r) => r.parent_name).filter(Boolean)).size
   const toggle = (id: string) => setPicked((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const setRack = (id: string, rack: string) => { setNote(null); setDrafts((c) => ({ ...c, [id]: rack })) }
@@ -388,13 +398,14 @@ export function RackUpdate() {
       {items.error ? null : !items.data ? <Loading /> : rows.length === 0 ? (
         <EmptyState icon={<IconBuilding size={22} />} title={all.length ? 'Nothing matches' : 'No items yet'} body={all.length ? 'Change the search or the filters.' : 'Add goods items first, then put them on racks.'} />
       ) : (
+        <>
         <div className="table-wrap"><table className="itl">
           <thead><tr>
-            <th style={{ width: 36 }}><input type="checkbox" checked={allOn} aria-label="Select all shown" onChange={() => setPicked(allOn ? new Set() : new Set(rows.map((i) => i.id)))} /></th>
+            <th style={{ width: 36 }}><input type="checkbox" checked={allOn} aria-label="Select all shown" onChange={() => setPicked(allOn ? new Set() : new Set(pageRows.map((i) => i.id)))} /></th>
             <th>Item code</th><th>Item name</th><th>Unit</th><th>Company name</th><th style={{ width: 260 }}>Rack no.</th>
           </tr></thead>
           <tbody>
-            {rows.map((i) => {
+            {pageRows.map((i) => {
               const changed = drafts[i.id] !== undefined && drafts[i.id] !== (i.rack ?? '')
               return (
                 <tr key={i.id} style={{ background: changed ? 'var(--brand-soft)' : undefined }}>
@@ -412,6 +423,8 @@ export function RackUpdate() {
             })}
           </tbody>
         </table></div>
+        <Pager pager={pager} noun="item" />
+        </>
       )}
     </section>
   )
@@ -500,6 +513,7 @@ export function PrintBarcode() {
   const paper = paperOf(settings)
   const perSheet = paper.cols * paper.rows
   const listed = all.filter((i) => copies[i.id] !== undefined)
+  const { pageRows: listedPage, pager } = usePaged(listed)
   const labels = listed.reduce((n, i) => n + (copies[i.id] || 0), 0)
   const sheets = paper.sheet ? Math.ceil((labels + settings.start - 1) / perSheet) : 0
   const noBarcode = listed.filter((i) => !i.barcode).length
@@ -571,12 +585,13 @@ export function PrintBarcode() {
           {items.error ? null : !items.data ? <Loading /> : listed.length === 0 ? (
             <EmptyState icon={<IconBuilding size={22} />} title="No items yet" body="Add one item above, a whole category or company, or every item at once." />
           ) : (
+            <>
             <div className="table-wrap"><table className="itl">
               <thead><tr><th style={{ width: 36 }}>#</th><th>Item</th><th>Unit</th><th style={{ textAlign: 'right' }}>Sale rate</th><th style={{ textAlign: 'right' }}>Stock</th><th>Barcode no.</th><th>Bars</th><th style={{ width: 100 }}>Labels</th><th style={{ width: 32 }} /></tr></thead>
               <tbody>
-                {listed.map((i, n) => (
+                {listedPage.map((i, n) => (
                   <tr key={i.id}>
-                    <td>{n + 1}</td><td><b>{i.name}</b><div className="muted-sm">{i.code}</div></td><td>{i.uom}</td>
+                    <td>{(pager.page - 1) * pager.pageSize + n + 1}</td><td><b>{i.name}</b><div className="muted-sm">{i.code}</div></td><td>{i.uom}</td>
                     <td style={{ textAlign: 'right' }}>{Number(i.sale_price) ? rupees(i.sale_price) : '—'}</td>
                     <td style={{ textAlign: 'right' }}>{stock.get(i.id) ?? 0}</td>
                     <td className="itl-mono">{i.barcode ?? <span className="crm-muted">uses code</span>}</td>
@@ -588,6 +603,8 @@ export function PrintBarcode() {
                 ))}
               </tbody>
             </table></div>
+            <Pager pager={pager} noun="item" />
+            </>
           )}
         </section>
         <aside className="card" style={{ padding: 14, display: 'grid', gap: 12 }}>

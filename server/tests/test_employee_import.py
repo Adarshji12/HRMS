@@ -49,6 +49,146 @@ def test_the_sample_file_has_every_column_and_the_example_row(client, tenants):
     assert {"pan", "bank_ifsc", "date_of_birth", "employment_type", "shift"} <= set(KEYS)
 
 
+def test_the_columns_are_the_add_employee_forms_fields():
+    """Exactly the form's fields: nothing it lacks, nothing it has left out."""
+    assert {"timezone", "team"}.isdisjoint(KEYS)          # no input for them on the form
+    assert {"employee_category", "disability_status", "schedule", "attendance_methods",
+            "allowed_ips", "lwf_applicable", "gross_monthly", "salary_from",
+            "permanent_same", "attendance_type"} <= set(KEYS)
+    assert "bank_account_confirm" not in KEYS
+    # The form's labels, in the form's order.
+    headers = [c.header for c in COLUMNS]
+    assert headers[:5] == ["First name", "Middle name", "Last name", "Work email", "Mobile number"]
+    assert headers.index("Employee category") < headers.index("Employee ID") < headers.index("Date of joining")
+    assert KEYS.index("permanent_same") < KEYS.index("permanent_address")
+    assert KEYS[-1] == "role"
+    # Fixed, and the form's own starting Mandatory.
+    assert {c.key for c in COLUMNS if c.required} == {"first_name", "email", "joined_on", "role"}
+
+
+def _form_settings(client, tenant, modes: dict) -> None:
+    response = client.put("/api/v1/org/form-settings/employee-form",
+                          json={"modes": modes, "order": []}, headers=tenant.headers())
+    assert response.status_code == 200, response.text
+
+
+def test_the_sample_and_export_follow_the_forms_settings(client, tenants):
+    acme, _ = tenants
+    _form_settings(client, acme, {"blood_group": "hide", "pan": "hide", "phone": "mandatory",
+                                  "joined_on": "show", "first_name": "hide", "salary_from": "mandatory"})
+    sample = load_workbook(io.BytesIO(
+        client.get("/api/v1/admin/employees/template.xlsx", headers=acme.headers()).content))["Employees"]
+    heads = [c.value for c in sample[2]]
+    assert "Blood group" not in heads and "PAN" not in heads
+    assert "Mobile number *" in heads and "Date of joining" in heads
+    assert "First name *" in heads                      # fixed: never hidden
+    assert "Salary effective from" in heads             # optional only: never mandatory
+    exported = load_workbook(io.BytesIO(
+        client.get("/api/v1/admin/employees/export.xlsx", headers=acme.headers()).content))["Employees"]
+    assert [c.value for c in exported[2]] == heads
+    columns = [c["key"] for c in client.get("/api/v1/admin/employees/report/columns",
+                                            headers=acme.headers()).json()]
+    assert "blood_group" not in columns and "pan" not in columns and "team" not in columns
+    assert "uan" in columns and "full_name" in columns
+
+
+def test_import_follows_the_forms_settings(client, tenants):
+    acme, _ = tenants
+    _grant_seats(acme.id)
+    _form_settings(client, acme, {"phone": "mandatory", "blood_group": "hide"})
+    content = _xlsx([
+        {"first_name": "Nophone", "email": "nophone@acmecorp.com"},
+        {"first_name": "Hasphone", "email": "hasphone@acmecorp.com", "phone": "9800000001",
+         "blood_group": "O+"},
+    ])
+    rows = _post(client, acme, content, commit=True).json()["rows"]
+    assert rows[0]["state"] == "error" and "Mobile number is required." in rows[0]["messages"]
+    assert rows[1]["state"] == "created", rows[1]
+    people = {u["email"]: u for u in client.get("/api/v1/admin/employees", headers=acme.headers()).json()}
+    profile = client.get(f"/api/v1/people/{people['hasphone@acmecorp.com']['id']}", headers=acme.headers()).json()
+    assert profile.get("blood_group") in (None, "")     # a hidden field's column is ignored
+
+
+def test_a_file_with_old_and_unknown_columns_still_imports(client, tenants):
+    acme, _ = tenants
+    _grant_seats(acme.id)
+    wb = Workbook()
+    wb.active.append(["First name", "Work email", "Time zone", "Team", "Mobile", "Manager email"])
+    wb.active.append(["Old", "old.file@acmecorp.com", "Asia/Kolkata", "Nope", "9811111111", None])
+    out = io.BytesIO()
+    wb.save(out)
+    body = _post(client, acme, out.getvalue(), commit=True).json()
+    assert body["created"] == 1, body
+    people = {u["email"]: u for u in client.get("/api/v1/admin/employees", headers=acme.headers()).json()}
+    assert people["old.file@acmecorp.com"]["phone"] == "9811111111"
+
+
+def test_the_forms_other_fields_are_saved_like_the_form_saves_them(client, tenants):
+    from app.db.session import SessionLocal
+    from app.models import WorkSchedule
+    from app.models.hrsettings import EmployeeCategory
+
+    acme, _ = tenants
+    _grant_seats(acme.id)
+    with SessionLocal() as db:
+        db.add(EmployeeCategory(org_id=acme.id, name="Intern", prefix="INT"))
+        db.add(WorkSchedule(org_id=acme.id, name="Late", start_time="11:00", end_time="20:00"))
+        db.commit()
+    for body in (
+        {"code": "BASIC", "name": "Basic", "calculation": "percent_of_gross", "rate_bps": 5000,
+         "is_basic": True, "sort_order": 10},
+        {"code": "SPL", "name": "Special Allowance", "calculation": "balance", "rate_bps": 0,
+         "is_basic": False, "is_pf_wage": False, "sort_order": 90},
+    ):
+        assert client.post("/api/v1/payroll/components", json=body, headers=acme.headers()).status_code == 201
+    content = _xlsx([{
+        "first_name": "Kiran", "email": "kiran@acmecorp.com", "joined_on": date(2026, 5, 1),
+        "employee_category": "intern", "disability_status": "Yes", "disability_type": "Hearing",
+        "schedule": "Late", "attendance_methods": "Manual Attendance, Biometric",
+        "allowed_ips": "103.65.21.197", "lwf_applicable": "Yes", "gross_monthly": 50000,
+    }])
+    body = _post(client, acme, content, commit=True).json()
+    assert body["created"] == 1, body
+    assert body["rows"][0]["messages"] == []
+    people = {u["email"]: u for u in client.get("/api/v1/admin/employees", headers=acme.headers()).json()}
+    kiran = people["kiran@acmecorp.com"]
+    assert kiran["employee_code"].startswith("INT")
+    with SessionLocal() as db:
+        from app.models import User
+        user = db.get(User, __import__("uuid").UUID(kiran["id"]))
+        assert db.get(WorkSchedule, user.schedule_id).name == "Late"
+    profile = client.get(f"/api/v1/people/{kiran['id']}", headers=acme.headers()).json()
+    assert profile["disability_status"] == "yes" and profile["disability_type"] == "Hearing"
+    assert profile["lwf_applicable"] is True
+    assert profile["attendance_methods"] == "manual,biometric"
+    assert profile["allowed_ips"] == "103.65.21.197"
+    salary = client.get(f"/api/v1/payroll/{kiran['id']}", headers=acme.headers()).json()
+    assert salary[0]["gross_monthly"] == 5000000 and salary[0]["effective_from"] == "2026-05-01"
+
+    # And the export shows them back the way the form does.
+    exported = load_workbook(io.BytesIO(
+        client.get("/api/v1/admin/employees/export.xlsx", headers=acme.headers()).content))["Employees"]
+    row = next(r for r in exported.iter_rows(min_row=3, values_only=True) if "kiran@acmecorp.com" in r)
+    got = dict(zip(KEYS, row))
+    assert got["employee_category"] == "Intern" and got["schedule"] == "Late"
+    assert got["disability_status"] == "Yes" and got["lwf_applicable"] == "Yes"
+    assert got["attendance_methods"] == "Manual Attendance, Biometric Attendance"
+    assert got["gross_monthly"] == 50000
+
+
+def test_the_export_leaves_the_secrets_blank(client, tenants):
+    acme, _ = tenants
+    _grant_seats(acme.id)
+    content = _xlsx([{"first_name": "Sec", "email": "sec@acmecorp.com", "pan": "ABCDE1234F",
+                      "aadhaar": "123456789012", "bank_account": "50100012345678", "uan": "100200300400"}])
+    assert _post(client, acme, content, commit=True).json()["created"] == 1
+    exported = load_workbook(io.BytesIO(
+        client.get("/api/v1/admin/employees/export.xlsx", headers=acme.headers()).content))["Employees"]
+    row = dict(zip(KEYS, next(r for r in exported.iter_rows(min_row=3, values_only=True) if "sec@acmecorp.com" in r)))
+    assert row["pan"] is None and row["aadhaar"] is None and row["bank_account"] is None
+    assert row["uan"] == "100200300400"
+
+
 def test_the_sample_file_imports_untouched_with_its_example_skipped(client, tenants):
     acme, _ = tenants
     sample = client.get("/api/v1/admin/employees/template.xlsx", headers=acme.headers()).content

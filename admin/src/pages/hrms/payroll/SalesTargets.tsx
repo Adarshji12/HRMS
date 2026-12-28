@@ -8,6 +8,7 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import { RowMenu } from '../../../components/RowMenu'
+import { Pager, usePaged } from '../../../components/Pager'
 import { IconEdit, IconTrash } from '../../../components/Icons'
 import { Dialog } from '../../crm/parts'
 import '../../../styles/payroll.css'
@@ -31,6 +32,7 @@ export default function SalesTargets() {
   const sales = rule.data?.target_type === 'sales'
   const on = Boolean(rule.data?.is_enabled)
   const assigned = (q.data ?? []).filter((r) => r.is_set)
+  const { pageRows, pager } = usePaged(assigned, `${year}-${month}`)
   const years = [year - 2, year - 1, year, year + 1].filter((v, i, a) => a.indexOf(v) === i)
 
   function step(delta: number) {
@@ -87,11 +89,12 @@ export default function SalesTargets() {
             <span className="muted-sm" style={{ display: "block" }}>Assign one to an employee. Assigning earns nothing on its own — the incentive appears when you record an achievement that meets the rule.</span>
           </Empty>
         ) : (
+          <>
           <div className="table-wrap">
             <table className="table">
               <thead><tr><th>Employee</th><th className="num">Target</th><th className="num">Achieved</th><th className="num">Earned</th><th /></tr></thead>
               <tbody>
-                {assigned.map((r) => (
+                {pageRows.map((r) => (
                   <tr key={r.user_id}>
                     <td><b>{r.name}</b></td>
                     <td className="num">{sales ? `₹${inr(r.target)}` : r.target}</td>
@@ -108,6 +111,8 @@ export default function SalesTargets() {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="target" />
+          </>
         )}
         <div className="card-head" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--border)' }}>
           <span className="muted-sm">{assigned.length} target{assigned.length === 1 ? '' : 's'}</span>

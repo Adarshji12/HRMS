@@ -19,6 +19,7 @@ import '../../styles/crm.css'
 import '../../styles/visits.css'
 import '../../styles/hrdash.css'
 import ColumnExport, { withColumns } from '../../components/ColumnExport'
+import { Pager, usePaged } from '../../components/Pager'
 import { download } from '../../lib/api'
 import { IconDownload } from '../../components/Icons'
 import { useQuery } from '../../lib/useQuery'
@@ -61,7 +62,7 @@ import {
   onlyDigits,
   withDialCode,
 } from './parts'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 
 const todayISO = () => {
   const d = new Date()
@@ -159,7 +160,7 @@ const VISIT_COLUMNS: VisitColumn[] = [
       </span>
     </div>
   ) },
-  { key: 'assigned', label: 'Assigned to', td: (v) => v.employee_name ?? <span className="crm-muted">Unassigned</span> },
+  { key: 'assignee', label: 'Assigned to', td: (v) => v.employee_name ?? <span className="crm-muted">Unassigned</span> },
   { key: 'added_by', label: 'Added by', td: (v) => v.created_by_name ?? <span className="crm-muted">—</span> },
   { key: 'scheduled', label: 'Scheduled', className: 'crm-nowrap', td: (v) => <When iso={v.scheduled_at} /> },
   { key: 'status', label: 'Status', td: (v) => (
@@ -169,8 +170,10 @@ const VISIT_COLUMNS: VisitColumn[] = [
     </>
   ) },
   { key: 'duration', label: 'Duration', className: 'crm-num', thClass: 'crm-num', td: (v) => (v.duration_minutes !== null ? `${v.duration_minutes} min` : '—') },
+  { key: 'type', label: 'Visit type', initial: false, td: (v) => v.visit_type_name ?? dash },
   { key: 'purpose', label: 'Purpose', initial: false, td: (v) => v.purpose ?? dash },
   { key: 'contact', label: 'Contact person', initial: false, td: (v) => v.contact_person ?? dash },
+  { key: 'mobile', label: 'Mobile number', initial: false, className: 'crm-nowrap', td: (v) => v.mobile ?? dash },
   { key: 'address', label: 'Address', initial: false, td: (v) => v.address ?? dash },
   { key: 'notes', label: 'Notes', initial: false, td: (v) => v.notes ?? dash },
   { key: 'completed', label: 'Completed on', initial: false, className: 'crm-nowrap', td: (v) => (v.completed_at ? new Date(v.completed_at).toLocaleDateString('en-IN') : dash) },
@@ -191,7 +194,8 @@ const VISIT_FIELDS: FieldDef[] = [
 ]
 
 export default function MyVisits() {
-  const columns = useColumns('visits', VISIT_COLUMNS)
+  const visitColumns = useFormColumns('visit-form', VISIT_FIELDS, VISIT_COLUMNS, [], false)
+  const columns = useColumns('visits', visitColumns)
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
   const [typeId, setTypeId] = useState('')
@@ -224,6 +228,7 @@ export default function MyVisits() {
   const summary = useQuery('crm-visit-summary', () => crm.visitSummary())
 
   const rows = visits.data ?? []
+  const { pageRows, pager } = usePaged(rows, key)
 
   /* The More filters panel closes on a click outside it or on Escape. */
   useEffect(() => {
@@ -432,7 +437,7 @@ export default function MyVisits() {
               Clear all
             </button>
           )}
-          <ColumnSettings defs={VISIT_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={visitColumns} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
           <button type="button" className="btn vs-export" onClick={() => setExporting(true)}
                   disabled={rows.length === 0} title="Export" aria-label="Export">
@@ -490,7 +495,7 @@ export default function MyVisits() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((visit) => (
+                    {pageRows.map((visit) => (
                       <tr key={visit.id}>
                         {(columns.visible as VisitColumn[]).map((col) => (
                           <td key={col.key} className={col.className}>{col.td(visit)}</td>
@@ -526,11 +531,7 @@ export default function MyVisits() {
                   </tbody>
                 </table>
               </div>
-              <div className="crm-foot">
-                <span>
-                  Showing {rows.length} visit{rows.length === 1 ? '' : 's'}
-                </span>
-              </div>
+              <Pager pager={pager} noun="visit" />
             </>
           )}
         </div>

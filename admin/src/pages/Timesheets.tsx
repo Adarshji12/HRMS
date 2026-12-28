@@ -10,6 +10,7 @@ import { Loading, ErrorNote, StatTile } from '../components/ui'
 import { RowMenu } from '../components/RowMenu'
 import { IconChevronRight, IconTrash } from '../components/Icons'
 import { ExportButton } from '../components/ExportButton'
+import { Pager, usePaged } from '../components/Pager'
 import {
   ColumnSettings, FieldSettings, useColumns, useFieldModes,
   type ColumnDef, type FieldDef, type FieldSection,
@@ -269,6 +270,7 @@ function TeamView({
     `ts-team:${period}:${day}`,
     () => api.get<TeamSheet>(`/timesheets/team?day=${day}&period=${period}`),
   )
+  const { pageRows, pager } = usePaged(data?.rows, `${period}|${day}`)
 
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (loading || !data) return <Loading />
@@ -303,7 +305,7 @@ function TeamView({
               </tr>
             </thead>
             <tbody>
-              {data.rows.map((row) => (
+              {pageRows.map((row) => (
                 <tr key={row.user_id}>
                   {columns.visible.map((col) => (
                     <td key={col.key} className={(col as TeamColumn).className}>
@@ -318,6 +320,7 @@ function TeamView({
             </tbody>
           </table>
         </div>
+        <Pager pager={pager} noun="employee" />
       </section>
     </div>
   )
@@ -344,6 +347,7 @@ function PersonView({
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const { pageRows: entryRows, pager: entryPager } = usePaged(data?.entries, query)
 
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (loading || !data) return <Loading />
@@ -549,7 +553,7 @@ function PersonView({
                 <tr><th>Date</th><th className="num">Time</th><th>Project</th><th>Note</th><th>Billable</th><th /></tr>
               </thead>
               <tbody>
-                {data.entries.map((entry) => (
+                {entryRows.map((entry) => (
                   <tr key={entry.id}>
                     <td>{entry.entry_date}</td>
                     <td className="num">{hm(entry.minutes)}</td>
@@ -577,6 +581,7 @@ function PersonView({
             </table>
           </div>
         )}
+        <Pager pager={entryPager} noun="entry" />
       </section>
     </div>
   )

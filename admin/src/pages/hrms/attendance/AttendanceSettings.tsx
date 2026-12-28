@@ -21,7 +21,7 @@ import {
   type TypedFailure,
 } from './MyAttendance'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../../components/ViewSettings'
 
@@ -38,8 +38,8 @@ const LOCATION_COLUMNS: LocationColumn[] = [
     </>
   ) },
   { key: 'coords', label: 'Coordinates', className: 'muted-sm', td: (row) => (row.lat === null || row.lng === null ? 'Not mapped' : `${row.lat.toFixed(5)}, ${row.lng.toFixed(5)}`) },
-  { key: 'radius', label: 'Radius', className: 'num', thClass: 'num', td: (row) => `${row.radius_m} m` },
-  { key: 'state', label: 'State', td: (row) => (
+  { key: 'radius_m', label: 'Radius', className: 'num', thClass: 'num', td: (row) => `${row.radius_m} m` },
+  { key: 'is_active', label: 'State', td: (row) => (
     <span className={`badge ${row.is_active ? 'badge-ok' : ''}`}>{row.is_active ? 'Active' : 'Inactive'}</span>
   ) },
   { key: 'address', label: 'Address', initial: false, className: 'muted-sm', td: (row) => row.address || '—' },
@@ -66,13 +66,13 @@ const SHIFT_COLUMNS: ShiftColumn[] = [
   ) },
   { key: 'hours', label: 'Hours', td: (row) => <>{row.start_time} – {row.end_time}</> },
   { key: 'expected', label: 'Expected', className: 'num', thClass: 'num', td: (row) => hm(row.expected_minutes) },
-  { key: 'grace', label: 'Grace', className: 'num', thClass: 'num', td: (row) => `${row.grace_minutes}m` },
-  { key: 'half', label: 'Half day under', className: 'num', thClass: 'num', td: (row) => hm(row.half_day_threshold_minutes) },
+  { key: 'grace_minutes', label: 'Grace', className: 'num', thClass: 'num', td: (row) => `${row.grace_minutes}m` },
+  { key: 'half_day_threshold_hours', label: 'Half day under', className: 'num', thClass: 'num', td: (row) => hm(row.half_day_threshold_minutes) },
   { key: 'assigned', label: 'On it now', className: 'num', thClass: 'num', td: (row) => row.assigned_count },
-  { key: 'state', label: 'State', td: (row) => (
+  { key: 'is_active', label: 'State', td: (row) => (
     <span className={`badge ${row.is_active ? 'badge-ok' : ''}`}>{row.is_active ? 'Active' : 'Inactive'}</span>
   ) },
-  { key: 'night', label: 'Night shift', initial: false, td: (row) => (row.is_night_shift ? 'Yes' : 'No') },
+  { key: 'is_night_shift', label: 'Night shift', initial: false, td: (row) => (row.is_night_shift ? 'Yes' : 'No') },
 ]
 
 const SHIFT_FIELDS: FieldDef[] = [
@@ -88,8 +88,8 @@ const SHIFT_SECTIONS: FieldSection[] = [{ id: 'shift', label: 'Shift' }]
 
 type RotaColumn = ColumnDef & { td: (row: ShiftAssignment) => ReactNode; className?: string; thClass?: string }
 const ROTA_COLUMNS: RotaColumn[] = [
-  { key: 'employee', label: 'Employee', locked: true, td: (row) => row.user_name ?? '—' },
-  { key: 'shift', label: 'Shift', td: (row) => (
+  { key: 'user_id', label: 'Employee', locked: true, td: (row) => row.user_name ?? '—' },
+  { key: 'shift_id', label: 'Shift', td: (row) => (
     <>
       {row.shift_name ?? '—'}
       {row.shift_start_time && (
@@ -97,8 +97,8 @@ const ROTA_COLUMNS: RotaColumn[] = [
       )}
     </>
   ) },
-  { key: 'from', label: 'From', td: (row) => row.effective_from },
-  { key: 'to', label: 'To', td: (row) => row.effective_to ?? <span className="muted-sm">open-ended</span> },
+  { key: 'effective_from', label: 'From', td: (row) => row.effective_from },
+  { key: 'effective_to', label: 'To', td: (row) => row.effective_to ?? <span className="muted-sm">open-ended</span> },
   { key: 'state', label: 'State', td: (row) => (
     <span className={`badge ${row.is_current ? 'badge-ok' : ''}`}>{row.is_current ? 'Current' : 'Closed'}</span>
   ) },
@@ -1743,7 +1743,8 @@ export function Locations({
   const action = useAction(onChanged)
   const [locating, setLocating] = useState(false)
   const [geoNote, setGeoNote] = useState<string | null>(null)
-  const columns = useColumns('attendance-locations', LOCATION_COLUMNS)
+  const locationCols = useFormColumns('attendance-location-form', LOCATION_FIELDS, LOCATION_COLUMNS, [], false)
+  const columns = useColumns('attendance-locations', locationCols)
   const fields = useFieldModes('attendance-location-form', LOCATION_FIELDS)
   const fm = fields.mode
   const rq = (key: string) => fm(key) === 'mandatory'
@@ -1914,7 +1915,7 @@ export function Locations({
       title="Office locations"
       tools={
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ColumnSettings defs={LOCATION_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={locationCols} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
           <button className="btn btn-sm" onClick={() => (form ? setForm(null) : open())}>
             {form ? 'Cancel' : 'Add location'}
@@ -2095,7 +2096,8 @@ export function Shifts({
   const [form, setForm] = useState<ShiftForm | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const action = useAction(onChanged)
-  const columns = useColumns('attendance-shifts', SHIFT_COLUMNS)
+  const shiftCols = useFormColumns('attendance-shift-form', SHIFT_FIELDS, SHIFT_COLUMNS, [], false)
+  const columns = useColumns('attendance-shifts', shiftCols)
   const fields = useFieldModes('attendance-shift-form', SHIFT_FIELDS)
   const fm = fields.mode
   const rq = (key: string) => fm(key) === 'mandatory'
@@ -2244,7 +2246,7 @@ export function Shifts({
       title="Shifts"
       tools={
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ColumnSettings defs={SHIFT_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={shiftCols} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
           <button className="btn btn-sm" onClick={() => (form ? setForm(null) : open())}>
             {form ? 'Cancel' : 'Add shift'}
@@ -2374,7 +2376,8 @@ export function Rota({
     effective_to: '',
   })
   const [showClosed, setShowClosed] = useState(false)
-  const columns = useColumns('attendance-rota', ROTA_COLUMNS)
+  const rotaCols = useFormColumns('attendance-rota-form', ROTA_FIELDS, ROTA_COLUMNS, [], false)
+  const columns = useColumns('attendance-rota', rotaCols)
   const fields = useFieldModes('attendance-rota-form', ROTA_FIELDS)
   const fm = fields.mode
   const rq = (key: string) => fm(key) === 'mandatory'
@@ -2468,7 +2471,7 @@ export function Rota({
       title="Who is on which shift"
       tools={
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <ColumnSettings defs={ROTA_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={rotaCols} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
           <label className="switch-row">
             <input

@@ -4,10 +4,12 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconBuilding, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import RowShare from '../../components/RowShare'
-import ImportExport, { type IoColumn } from '../../components/ImportExport'
+import ImportExport from '../../components/ImportExport'
+import { formIo, yesNo, type FormIo } from './ioFields'
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
 import { Dialog, Field, newestFirst, useAccess, useRun } from './parts'
 import { erp, rupees, type Salesman } from './api'
@@ -39,14 +41,15 @@ const FIELDS: FieldDef[] = [
   { key: 'login', label: 'Allow salesman login', section: 'main', optionalOnly: true },
 ]
 
-const IO: IoColumn<Salesman>[] = [
+const IO: FormIo<Salesman>[] = [
   { key: 'code', label: 'Code', sample: 'RK', get: (s) => s.code },
   { key: 'name', label: 'Salesman name', required: true, sample: 'Ravi Kumar', get: (s) => s.name },
   { key: 'mobile', label: 'Mobile', sample: '9876543210', get: (s) => s.mobile },
-  { key: 'email', label: 'Email', sample: '', get: (s) => s.email },
-  { key: 'area_beat', label: 'Area / Beat', sample: 'Sanganer, Tonk Road', get: (s) => s.area_beat },
-  { key: 'commission_pct', label: 'Commission %', sample: '2.5', get: (s) => s.commission_pct },
-  { key: 'monthly_target', label: 'Monthly target', sample: '100000', get: (s) => s.monthly_target },
+  { key: 'email', label: 'Email', sample: 'demo@example.com', get: (s) => s.email },
+  { key: 'area_beat', field: 'area', label: 'Area / Beat', sample: 'Sanganer, Tonk Road', get: (s) => s.area_beat },
+  { key: 'commission_pct', field: 'commission', label: 'Commission %', sample: '2.5', get: (s) => s.commission_pct },
+  { key: 'monthly_target', field: 'target', label: 'Monthly target', sample: '100000', get: (s) => s.monthly_target },
+  { key: 'allow_login', field: 'login', label: 'Allow salesman login', sample: 'No', get: (s) => (s.allow_login ? 'yes' : 'no') },
 ]
 const num = (v: string, label: string, fallback: string | null) => {
   const t = (v ?? '').replace(/[,₹%\s]/g, '')
@@ -57,13 +60,15 @@ const num = (v: string, label: string, fallback: string | null) => {
 const buildFromRow = (r: Record<string, string>) => ({
   code: r.code || null, name: r.name, mobile: r.mobile || null, email: r.email || null, area_beat: r.area_beat || null,
   commission_pct: num(r.commission_pct, 'Commission %', '0'), monthly_target: num(r.monthly_target, 'Monthly target', null),
-  allow_login: false, is_active: true,
+  allow_login: yesNo(r.allow_login, 'Allow salesman login'), is_active: true,
 })
 
 export default function Salesmen() {
   const { can } = useAccess()
   const manage = can('can_manage_erp_masters')
-  const columns = useColumns('erp-salesmen', COLUMNS)
+  const COLS = useFormColumns('erp-salesman-form', FIELDS, COLUMNS, [], false)
+  const io = formIo(IO, useFieldModes('erp-salesman-form', FIELDS))
+  const columns = useColumns('erp-salesmen', COLS)
   const [q, setQ] = useState('')
   const [show, setShow] = useState<Show>('active')
   const [editing, setEditing] = useState<Salesman | 'new' | null>(null)
@@ -74,6 +79,7 @@ export default function Salesmen() {
   const extra = (show !== 'active' ? 1 : 0) + (login ? 1 : 0) + (hasLedgers ? 1 : 0)
   const rows = newestFirst(list.data ?? []).filter((m) =>
     (!login || (login === 'yes') === m.allow_login) && (!hasLedgers || (hasLedgers === 'yes') === m.ledgers > 0))
+  const { pageRows, pager } = usePaged(rows, `${q}|${show}|${login}|${hasLedgers}`)
 
   function remove(s: Salesman) {
     if (!window.confirm(`Delete the salesman “${s.name}”? This cannot be undone.`)) return
@@ -91,9 +97,9 @@ export default function Salesmen() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <ImportExport excel name="salesmen" columns={IO} rows={rows} canImport={manage} build={buildFromRow}
+            <ImportExport excel name="salesmen" columns={io} rows={rows} canImport={manage} build={buildFromRow}
               save={(b) => erp.saveSalesman(b)} onDone={() => list.reload()} />
-            <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+            <ColumnSettings defs={COLS} order={columns.pref.order} hidden={columns.pref.hidden}
               onSave={columns.save} onReset={columns.reset} />
             {manage && <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> New salesman</button>}
           </div>
@@ -133,7 +139,7 @@ export default function Salesmen() {
               {manage && <th className="itl-c-act">Actions</th>}
             </tr></thead>
             <tbody>
-              {rows.map((s) => (
+              {pageRows.map((s) => (
                 <tr key={s.id} className={s.is_active ? '' : 'is-off'}>
                   {columns.visible.map((c) => {
                     const def = COLUMNS.find((d) => d.key === c.key)!
@@ -142,7 +148,7 @@ export default function Salesmen() {
                   {manage && (
                     <td className="itl-c-act">
                       <div className="crm-row-actions itl-actions">
-                        <RowShare name="salesman" title={s.name} columns={IO} row={s} extra={[
+                        <RowShare name="salesman" title={s.name} columns={io} row={s} extra={[
                           { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(s) },
                           { label: 'Delete', icon: <IconTrash size={14} />, danger: true, disabled: removing.busy, onClick: () => remove(s) },
                         ]} />
@@ -154,6 +160,7 @@ export default function Salesmen() {
             </tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="salesman" />}
       </section>
       {editing && <SalesmanForm salesman={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />}
     </>

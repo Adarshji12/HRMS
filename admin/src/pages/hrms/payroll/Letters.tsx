@@ -6,6 +6,7 @@ import { useQuery } from '../../../lib/useQuery'
 import { Empty, ErrorNote, Loading } from '../../../components/ui'
 import '../../../styles/payroll.css'
 import { RowMenu } from '../../../components/RowMenu'
+import { Pager, usePaged } from '../../../components/Pager'
 import { IconCheck, IconClose, IconPrinter } from '../../../components/Icons'
 import IssueLetterDialog from './IssueLetterDialog'
 
@@ -51,6 +52,7 @@ export default function Letters() {
 
   const rows = (q.data ?? []).filter((l) => (!type || l.letter_type === type)
     && (!search.trim() || `${l.user_name} ${l.reference_no} ${l.subject}`.toLowerCase().includes(search.trim().toLowerCase())))
+  const { pageRows, pager } = usePaged(rows, `${search}|${type}`)
 
   async function act(l: Letter, what: 'issue' | 'revoke') {
     setError(null)
@@ -89,6 +91,7 @@ export default function Letters() {
             <span className="muted-sm" style={{ display: "block" }}>Offer, appointment, experience — eleven templates are ready to use.</span>
           </Empty>
         ) : (
+          <>
           <div className="table-wrap">
             <table className="table">
               <thead><tr>
@@ -96,7 +99,7 @@ export default function Letters() {
                   onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></th>
                 <th>Reference</th><th>Employee</th><th>Type</th><th>Issued</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody>
-                {rows.map((l) => (
+                {pageRows.map((l) => (
                   <tr key={l.id}>
                     <td><input type="checkbox" aria-label="Select" checked={selected.has(l.id)}
                                onChange={(e) => setSelected((p) => { const n = new Set(p); if (e.target.checked) n.add(l.id); else n.delete(l.id); return n })} /></td>
@@ -117,6 +120,8 @@ export default function Letters() {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="letter" />
+          </>
         )}
       </section>
       {dlg && <IssueLetterDialog onClose={() => setDlg(false)} onDone={() => { setDlg(false); q.reload() }} />}

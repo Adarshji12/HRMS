@@ -12,6 +12,7 @@ import { useQuery } from '../../lib/useQuery'
 import { todayISO } from '../../lib/format'
 import { downloadCsv } from '../../lib/sheet'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconDownload, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
 import { RowMenu } from '../../components/RowMenu'
 import FilterPopup, { FilterField } from '../../components/FilterPopup'
@@ -50,6 +51,7 @@ export function VoucherBook({ type }: { type: VoucherType }) {
     () => (list.data ?? []).filter((r) => !needle || [r.number, r.party, r.narration].some((v) => v && v.toLowerCase().includes(needle))),
     [list.data, needle],
   )
+  const { pageRows, pager } = usePaged(rows, `${needle}|${start}|${end}`)
   const current = rows.find((r) => r.id === picked) ?? rows[0] ?? null
   const viewing = rows.find((r) => r.id === opened) ?? null
   const posted = rows.filter((r) => r.status === 'posted')
@@ -102,7 +104,7 @@ export function VoucherBook({ type }: { type: VoucherType }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map((r) => (
+                      {pageRows.map((r) => (
                         <tr key={r.id} className={`${current?.id === r.id ? 'is-on' : ''}${r.status === 'cancelled' ? ' is-void' : ''}`}
                             onClick={() => { setPicked(r.id); if (manage && r.status === 'posted') navigate(`${t.base}/${r.id}`); else setOpened(r.id) }}>
                           <td><span className="crm-nowrap">{r.voucher_date.split('-').reverse().join('/')}</span></td>
@@ -134,6 +136,7 @@ export function VoucherBook({ type }: { type: VoucherType }) {
                   </table>
                 </div>
               )}
+              <Pager pager={pager} noun="voucher" />
             </section>
 
             {viewing && (

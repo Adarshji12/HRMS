@@ -24,6 +24,7 @@ import { useQuery } from '../../../lib/useQuery'
 import { money, toPaise } from '../../../lib/format'
 import { Avatar, Empty, ErrorNote, Loading } from '../../../components/ui'
 import { IconClock, IconEdit, IconPlus, IconSearch } from '../../../components/Icons'
+import { Pager, usePaged } from '../../../components/Pager'
 import type {
   PayComponent,
   SalaryStructure,
@@ -65,6 +66,7 @@ export default function SalaryStructures() {
   const q = search.trim().toLowerCase()
   const shown = rows.filter((r) => !q || r.full_name.toLowerCase().includes(q) || (r.employee_code ?? '').toLowerCase().includes(q))
   const onSalary = rows.filter((r) => r.gross_monthly != null).length
+  const { pageRows, pager } = usePaged(shown, q)
 
   if (history) {
     return (
@@ -104,13 +106,14 @@ export default function SalaryStructures() {
           </label>
         </div>
         {rosterQ.error ? <ErrorNote>{rosterQ.error}</ErrorNote> : rosterQ.loading && !rosterQ.data ? <Loading /> : (
+          <>
           <div className="table-wrap">
             <table className="table ess-table">
               <thead>
                 <tr><th>Employee</th><th>Department</th><th className="num">Monthly CTC</th><th className="num">Annual</th><th>Effective</th><th /></tr>
               </thead>
               <tbody>
-                {shown.map((r) => (
+                {pageRows.map((r) => (
                   <tr key={r.user_id}>
                     <td>
                       <div className="ess-person">
@@ -147,6 +150,8 @@ export default function SalaryStructures() {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="employee" />
+          </>
         )}
       </section>
       {setting && (

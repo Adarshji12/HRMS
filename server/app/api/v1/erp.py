@@ -287,6 +287,21 @@ def put_dc_format(payload: S.DcFormatIn, viewer: CurrentUser, db: DbSession, req
     return spare_dispatches.save_dc_settings(db, viewer, payload, request=request)
 
 
+@router.get("/spare-returns/next-pc")
+def spare_return_next_pc(viewer: CurrentUser, db: DbSession, on: date | None = None) -> dict:
+    return spare_dispatches.peek_pickup_challan(db, viewer, on)
+
+
+@router.get("/dispatch-settings/pc-format")
+def get_pc_format(viewer: CurrentUser, db: DbSession) -> dict:
+    return spare_dispatches.get_dc_settings(db, viewer, "pc")
+
+
+@router.put("/dispatch-settings/pc-format")
+def put_pc_format(payload: S.DcFormatIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
+    return spare_dispatches.save_dc_settings(db, viewer, payload, request=request, kind="pc")
+
+
 @router.post("/spare-dispatches", status_code=status.HTTP_201_CREATED)
 def create_spare_dispatch(payload: S.SpareDispatchIn, viewer: CurrentUser, db: DbSession, request: Request) -> dict:
     return spare_dispatches.save_spare_dispatch(db, viewer, payload, request=request)

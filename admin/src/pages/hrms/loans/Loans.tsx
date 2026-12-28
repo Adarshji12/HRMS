@@ -33,6 +33,7 @@ import type {
 } from '../../../lib/types'
 import { FieldSettings, useFieldModes, type FieldDef, type FieldSection } from '../../../components/ViewSettings'
 import { Dialog } from '../../crm/parts'
+import { Pager, usePaged } from '../../../components/Pager'
 import { IconCard, IconCheck, IconClock, IconPlus } from '../../../components/Icons'
 import '../../../styles/loans.css'
 
@@ -199,7 +200,7 @@ export function LoanAdmin() {
       ) : (
         <LoanList loans={rows} open={open}
                   onToggle={(id) => setOpen(open === id ? null : id)}
-                  onChanged={reload} showOwner />
+                  onChanged={reload} showOwner resetKey={filter} />
       )}
     </div>
   )
@@ -213,6 +214,7 @@ export function LoanDeductions() {
     () => api.get(`/loans/deductions?month=${month}-01`),
   )
   const total = (rowsQ.data ?? []).reduce((sum, row) => sum + row.amount, 0)
+  const { pageRows, pager } = usePaged(rowsQ.data, month)
 
   return (
     <div className="page">
@@ -235,7 +237,8 @@ export function LoanDeductions() {
       ) : !rowsQ.data?.length ? (
         <Empty>Nothing falls due that month.</Empty>
       ) : (
-        <div className="table-wrap">
+        <>
+          <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
@@ -244,7 +247,7 @@ export function LoanDeductions() {
               </tr>
             </thead>
             <tbody>
-              {rowsQ.data.map((row) => (
+              {pageRows.map((row) => (
                 <tr key={row.instalment_id}>
                   <td>{row.user_name}</td>
                   <td>{label(row.loan_type)}</td>
@@ -258,7 +261,9 @@ export function LoanDeductions() {
               </tr>
             </tbody>
           </table>
-        </div>
+          </div>
+          <Pager pager={pager} noun="instalment" />
+        </>
       )}
     </div>
   )
@@ -285,16 +290,20 @@ function LoanList({
   onToggle,
   onChanged,
   showOwner = false,
+  resetKey = '',
 }: {
   loans: Loan[]
   open: string | null
   onToggle: (id: string) => void
   onChanged: () => void
   showOwner?: boolean
+  resetKey?: string
 }) {
+  const { pageRows, pager } = usePaged(loans, resetKey)
   return (
+    <>
     <div className="ln-list">
-      {loans.map((loan) => (
+      {pageRows.map((loan) => (
         <div key={loan.id} className={`ln-card${open === loan.id ? ' is-open' : ''}`}>
           <button className="ln-card-head" onClick={() => onToggle(loan.id)}>
             <div className="ln-card-title">
@@ -326,6 +335,8 @@ function LoanList({
         </div>
       ))}
     </div>
+    <Pager pager={pager} noun="loan" />
+    </>
   )
 }
 

@@ -14,8 +14,9 @@ import {
   StatTile,
 } from '../../../components/ui'
 import { IconAlert, IconCheck, IconReturn, IconUsers } from '../../../components/Icons'
+import { Pager, usePaged } from '../../../components/Pager'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../../components/ViewSettings'
 
@@ -380,7 +381,7 @@ function TaskTick({ status }: { status: string }) {
 type ExitColumn = ColumnDef & { td: (row: ExitRequest) => ReactNode; className?: string }
 
 const EXIT_COLUMNS: ExitColumn[] = [
-  { key: 'leaver', label: 'Leaver', locked: true, td: (row) => (
+  { key: 'user', label: 'Leaver', locked: true, td: (row) => (
     <Identity
       name={row.user_name ?? 'Unknown'}
       small
@@ -419,7 +420,8 @@ const EXIT_COLUMNS: ExitColumn[] = [
   ) },
   { key: 'settlement', label: 'Settlement', className: 'offboard-muted',
     td: (row) => (row.fnf_status ? FNF_STATUS_LABEL[row.fnf_status] ?? row.fnf_status : '—') },
-  { key: 'notice', label: 'Notice received', initial: false, className: 'offboard-when', td: (row) => shortDate(row.notice_date) },
+  { key: 'notice_date', label: 'Notice received', initial: false, className: 'offboard-when', td: (row) => shortDate(row.notice_date) },
+  { key: 'note', label: 'Note', initial: false, td: (row) => row.reason_note || '—' },
   { key: 'department', label: 'Department', initial: false, td: (row) => row.department_name ?? '—' },
   { key: 'designation', label: 'Designation', initial: false, td: (row) => row.designation_name ?? '—' },
   { key: 'manager', label: 'Manager', initial: false, td: (row) => row.manager_name ?? '—' },
@@ -459,7 +461,8 @@ export default function Offboarding() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
-  const columns = useColumns('offboarding', EXIT_COLUMNS)
+  const exitCols = useFormColumns('offboarding-exit-form', EXIT_FIELDS, EXIT_COLUMNS, [], false)
+  const columns = useColumns('offboarding', exitCols)
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase()
@@ -474,6 +477,7 @@ export default function Offboarding() {
       )
     })
   }, [exits.data, q, statusFilter])
+  const { pageRows, pager } = usePaged(rows, `${q}|${statusFilter}|${openOnly}`)
 
   const counts = useMemo(() => {
     const all = exits.data ?? []
@@ -593,7 +597,7 @@ export default function Offboarding() {
         <span className="filter-count">
           {rows.length} of {(exits.data ?? []).length}
         </span>
-        <ColumnSettings defs={EXIT_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+        <ColumnSettings defs={exitCols} order={columns.pref.order} hidden={columns.pref.hidden}
                         onSave={columns.save} onReset={columns.reset} />
         {filtered && (
           <button
@@ -637,6 +641,7 @@ export default function Offboarding() {
             />
           )
         ) : (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -648,7 +653,7 @@ export default function Offboarding() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
+                {pageRows.map((row) => (
                   <tr
                     key={row.id}
                     className={`offboard-row-click${openId === row.id ? ' offboard-row-open' : ''}`}
@@ -672,6 +677,8 @@ export default function Offboarding() {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="exit" />
+          </>
         )}
       </section>
 

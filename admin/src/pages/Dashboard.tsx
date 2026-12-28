@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import '../styles/org.css'
 import '../styles/timesheets.css'
@@ -9,7 +9,9 @@ import type { Dashboard as DashboardData, Department, Team } from '../lib/types'
 import { ChartCard } from '../components/ChartCard'
 import { HourlyChart, HOURLY_LEGEND, RankedBars } from '../components/charts'
 import { DatePresets, type Range } from '../components/DatePresets'
-import { Loading, ErrorNote, OnlineBadge, StatTile } from '../components/ui'
+import { Loading, ErrorNote, OnlineBadge } from '../components/ui'
+import { IconAlert, IconBriefcase, IconCamera, IconChart, IconCheck, IconClock, IconGauge, IconMonitor, IconUsers } from '../components/Icons'
+import '../styles/assets.css'
 import { ExportButton } from '../components/ExportButton'
 
 const PRODUCTIVITY_LEGEND = HOURLY_LEGEND
@@ -86,45 +88,25 @@ export default function Dashboard() {
 
       {/* Headcount first: who is here. Then how long they worked. Mixing the
           two in one row makes "6" and "36h" look like the same kind of fact. */}
-      <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
-        <StatTile label="Employees" value={String(data.employee_count)} meta={`${data.team_count} teams`} />
-        <StatTile
-          label="Online now"
-          value={String(data.online_count)}
-          accent={data.online_count > 0 ? 'var(--success-text)' : undefined}
-        />
-        <StatTile label="Offline" value={String(data.offline_count ?? 0)} />
-        <StatTile
-          label="Worked today"
-          value={String(data.working_count ?? 0)}
-          meta="have tracked time"
-        />
-        <StatTile label="Active projects" value={String(data.project_count ?? 0)} />
+      <div className="dd">
+        <div className="dd-kpis">
+          <Kpi label="Employees" value={String(data.employee_count)} meta={`${data.team_count} teams`} icon={<IconUsers size={16} />} tone="brand" />
+          <Kpi label="Online now" value={String(data.online_count)} meta="at their desk" icon={<IconMonitor size={16} />} tone="good" />
+          <Kpi label="Offline" value={String(data.offline_count ?? 0)} meta="not connected" icon={<IconMonitor size={16} />} tone="muted" />
+          <Kpi label="Worked today" value={String(data.working_count ?? 0)} meta="have tracked time" icon={<IconCheck size={16} />} tone="cyan" />
+          <Kpi label="Active projects" value={String(data.project_count ?? 0)} meta="in progress" icon={<IconBriefcase size={16} />} tone="violet" />
+        </div>
+        <div className="dd-kpis dd-kpis-6">
+          <Kpi label="Total work" value={duration(totals.tracked_s)} meta={`${hours(totals.tracked_s)} h`} icon={<IconClock size={16} />} tone="brand" />
+          <Kpi label="Active" value={duration(totals.active_s)} meta={`${totals.efficiency_pct}% of tracked`} icon={<IconChart size={16} />} tone="cyan" />
+          <Kpi label="Idle" value={duration(totals.idle_s)} meta="no input" icon={<IconClock size={16} />} tone="warn" />
+          <Kpi label="Productivity" value={`${totals.productivity_pct}%`} meta={duration(totals.productive_s)} icon={<IconGauge size={16} />} tone="good" />
+          <Kpi label="Unproductive" value={duration(totals.unproductive_s)} meta="off-task apps" icon={<IconAlert size={16} />} tone="bad" />
+          <Kpi label="Screenshots" value={String(data.screenshot_count ?? 0)} meta={<Link className="row-link" to="/screenshots">View</Link>} icon={<IconCamera size={16} />} tone="violet" />
+        </div>
       </div>
 
-      <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
-        <StatTile label="Total work" value={duration(totals.tracked_s)} meta={`${hours(totals.tracked_s)} h`} />
-        <StatTile label="Active" value={duration(totals.active_s)} meta={`${totals.efficiency_pct}% of tracked`} />
-        <StatTile label="Idle" value={duration(totals.idle_s)} />
-        <StatTile
-          label="Productivity"
-          value={`${totals.productivity_pct}%`}
-          meta={duration(totals.productive_s)}
-          accent="var(--prod)"
-        />
-        <StatTile
-          label="Unproductive"
-          value={duration(totals.unproductive_s)}
-          accent="var(--unprod)"
-        />
-        <StatTile
-          label="Screenshots"
-          value={String(data.screenshot_count ?? 0)}
-          meta={<Link className="row-link" to="/screenshots">View</Link>}
-        />
-      </div>
-
-      <div style={{ marginBottom: 14 }}>
+      <div className="dm-hourly" style={{ marginBottom: 14 }}>
         <ChartCard
           title="Activity by hour"
           note={data.date}
@@ -264,5 +246,18 @@ export function BreakdownTable({
         ))}
       </tbody>
     </table>
+  )
+}
+
+function Kpi({ label, value, meta, icon, tone }: { label: string; value: string; meta?: ReactNode; icon: ReactNode; tone: string }) {
+  return (
+    <div className={`dd-kpi is-${tone}`}>
+      <span className="dd-kpi-icon">{icon}</span>
+      <div className="dd-kpi-text">
+        <span className="dd-kpi-label">{label}</span>
+        <strong className="dd-kpi-value">{value}</strong>
+        {meta && <span className="dd-kpi-meta">{meta}</span>}
+      </div>
+    </div>
   )
 }

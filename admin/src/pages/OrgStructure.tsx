@@ -8,7 +8,7 @@ import type { Department, Designation, Team, User, WorkSchedule } from '../lib/t
 import { ErrorNote } from '../components/ui'
 import Tabs, { TabPanel, type TabDef } from '../components/Tabs'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../components/ViewSettings'
 
@@ -65,6 +65,7 @@ const SCHEDULE_COLUMNS: OrgColumn<WorkSchedule>[] = [
   { key: 'overtime', label: 'Overtime after', className: 'num', thClass: 'num', td: (s) => `${(s.overtime_after_minutes / 60).toFixed(1)} h` },
   { key: 'people', label: 'People', className: 'num', thClass: 'num', td: (s) => s.member_count },
   { key: 'break', label: 'Unpaid break', initial: false, className: 'num', thClass: 'num', td: (s) => `${s.break_minutes} min` },
+  { key: 'default', label: 'Default', initial: false, td: (s) => (s.is_default ? 'Yes' : 'No') },
 ]
 
 /* ---------------------------------------------------------- field catalogues --- */
@@ -191,6 +192,8 @@ export default function OrgStructure({
             rows={departments.data ?? []}
             tableKey="org-departments"
             defs={DEPARTMENT_COLUMNS}
+            formKey="org-department-form"
+            form={DEPARTMENT_FIELDS}
             action={isAdmin ? (d) => (
               <DeleteButton
                 label={d.name}
@@ -221,6 +224,8 @@ export default function OrgStructure({
             rows={teams.data ?? []}
             tableKey="org-teams"
             defs={TEAM_COLUMNS}
+            formKey="org-team-form"
+            form={TEAM_FIELDS}
             action={isAdmin ? (t) => (
               <DeleteButton
                 label={t.name}
@@ -245,6 +250,8 @@ export default function OrgStructure({
             rows={designations.data ?? []}
             tableKey="org-designations"
             defs={DESIGNATION_COLUMNS}
+            formKey="org-designation-form"
+            form={DESIGNATION_FIELDS}
             action={isAdmin ? (d) => (
               <DeleteButton
                 label={d.name}
@@ -269,6 +276,8 @@ export default function OrgStructure({
             rows={schedules.data ?? []}
             tableKey="org-schedules"
             defs={SCHEDULE_COLUMNS}
+            formKey="org-schedule-form"
+            form={SCHEDULE_FIELDS}
           />
         </TabPanel>
       )}
@@ -282,6 +291,8 @@ function ListCard<T>({
   rows,
   tableKey,
   defs,
+  formKey,
+  form,
   action,
   error,
   loading,
@@ -290,19 +301,23 @@ function ListCard<T>({
   rows: T[]
   tableKey: string
   defs: OrgColumn<T>[]
+  /** The add form's settings: a field hidden there drops out of Columns too. */
+  formKey: string
+  form: FieldDef[]
   /** The trailing column (delete), always last and not configurable. */
   action?: (row: T) => ReactNode
   error: string | null
   loading: boolean
   empty: string
 }) {
-  const columns = useColumns(tableKey, defs)
+  const cols = useFormColumns(formKey, form, defs, [], false)
+  const columns = useColumns(tableKey, cols)
   if (error) return <ErrorNote>{error}</ErrorNote>
   const visible = columns.visible as OrgColumn<T>[]
   return (
     <section className="card">
       <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '2px 0 8px' }}>
-        <ColumnSettings defs={defs} order={columns.pref.order} hidden={columns.pref.hidden}
+        <ColumnSettings defs={cols} order={columns.pref.order} hidden={columns.pref.hidden}
                         onSave={columns.save} onReset={columns.reset} />
       </div>
       <div className="table-wrap">

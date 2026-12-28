@@ -5,14 +5,16 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconBuilding, IconEdit, IconPlus, IconSearch, IconTrash } from '../../components/Icons'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import RowShare from '../../components/RowShare'
-import ImportExport, { type IoColumn } from '../../components/ImportExport'
+import ImportExport from '../../components/ImportExport'
+import { dateCell, formIo, numCell, pickCell, type FormIo } from './ioFields'
 import { IconSliders } from '../../components/Icons'
 import { crm } from '../crm/api'
 import TreeSelect from '../../components/TreeSelect'
-import { Dialog, Field, SearchSelect, newestFirst, useAccess, useRun } from './parts'
+import { DateText, Dialog, Field, SearchSelect, newestFirst, useAccess, useRun } from './parts'
 
 import { erp, rupees, type AccountGroup, type Ledger, type Salesman } from './api'
 import { SalesmanForm } from './ErpSalesmen'
@@ -57,21 +59,39 @@ const COLUMNS: Array<ColumnDef & { td: (l: Ledger) => ReactNode; className?: str
   { key: 'code', label: 'Code', initial: false, td: (l) => <span className="crm-code">{l.code}</span> },
   { key: 'station', label: 'Station', td: (l) => l.station ?? '—' },
   { key: 'mobile', label: 'Mobile', initial: false, td: (l) => l.mobile ?? '—' },
+  { key: 'whatsapp', label: 'WhatsApp no.', initial: false, td: (l) => l.whatsapp ?? '—' },
+  { key: 'mobile1', label: 'Mobile no. 1', initial: false, td: (l) => l.mobile1 ?? '—' },
   { key: 'gstin', label: 'GSTIN', initial: false, td: (l) => l.gstin ?? '—' },
   { key: 'balance', label: '₹ Balance', className: 'crm-nowrap', td: (l) => balanceText(l) },
-  { key: 'group', label: 'Account group', initial: false, td: (l) => l.account_group },
+  { key: 'account_group', label: 'Account group', initial: false, td: (l) => l.account_group },
+  { key: 'mail_to', label: 'Mail to', initial: false, td: (l) => l.mail_to ?? '—' },
+  { key: 'address', label: 'Address', initial: false, td: (l) => [l.address1, l.address2, l.address3].filter(Boolean).join(', ') || '—' },
+  { key: 'country', label: 'Country', initial: false, td: (l) => l.country ?? '—' },
   { key: 'state', label: 'State', initial: false, td: (l) => l.state ?? '—' },
   { key: 'city', label: 'City', initial: false, td: (l) => l.city ?? '—' },
   { key: 'pincode', label: 'PIN code', initial: false, td: (l) => l.pincode ?? '—' },
   { key: 'email', label: 'Email', initial: false, td: (l) => l.email ?? '—' },
   { key: 'pan', label: 'PAN', initial: false, td: (l) => l.pan ?? '—' },
-  { key: 'type', label: 'Ledger type', initial: false, td: (l) => LEDGER_TYPES.find(([k]) => k === l.ledger_type)?.[1] ?? l.ledger_type },
-  { key: 'contact', label: 'Contact person', initial: false, td: (l) => l.contact_person ?? '—' },
+  { key: 'ledger_type', label: 'Ledger type', initial: false, td: (l) => LEDGER_TYPES.find(([k]) => k === l.ledger_type)?.[1] ?? l.ledger_type },
+  { key: 'contact_person', label: 'Contact person', initial: false, td: (l) => l.contact_person ?? '—' },
+  { key: 'designation', label: 'Designation', initial: false, td: (l) => l.designation ?? '—' },
+  { key: 'dob', label: 'Date of birth', initial: false, td: (l) => <DateText iso={l.dob} /> },
+  { key: 'anniversary', label: 'Anniversary date', initial: false, td: (l) => <DateText iso={l.anniversary} /> },
+  { key: 'website', label: 'Website', initial: false, td: (l) => l.website ?? '—' },
   { key: 'category', label: 'Category', initial: false, td: (l) => l.category ?? '—' },
-  { key: 'days', label: 'Credit days', initial: false, className: 'crm-nowrap', td: (l) => String(l.credit_days) },
-  { key: 'limit', label: 'Credit limit', initial: false, className: 'crm-nowrap', td: (l) => (l.credit_limit ? rupees(l.credit_limit) : '—') },
+  { key: 'balancing_method', label: 'Balancing method', initial: false, td: (l) => (l.balancing_method === 'on_account' ? 'On account' : 'Bill by bill') },
+  { key: 'opening_balance', label: 'Opening balance', initial: false, className: 'crm-nowrap', td: (l) => (Number(l.opening_balance || 0) ? `${rupees(l.opening_balance)} ${l.opening_type === 'cr' ? 'Cr' : 'Dr'}` : '—') },
+  { key: 'credit_days', label: 'Credit days', initial: false, className: 'crm-nowrap', td: (l) => String(l.credit_days) },
+  { key: 'credit_limit', label: 'Credit limit', initial: false, className: 'crm-nowrap', td: (l) => (l.credit_limit ? rupees(l.credit_limit) : '—') },
+  { key: 'bank_holder', label: 'Account holder name', initial: false, td: (l) => l.bank_holder ?? '—' },
+  { key: 'bank_name', label: 'Bank name', initial: false, td: (l) => l.bank_name ?? '—' },
+  { key: 'bank_account', label: 'Account no.', initial: false, td: (l) => l.bank_account ?? '—' },
+  { key: 'ifsc', label: 'IFSC', initial: false, td: (l) => l.ifsc ?? '—' },
+  { key: 'bank_branch', label: 'Branch', initial: false, td: (l) => l.bank_branch ?? '—' },
+  { key: 'bill_at', label: 'Bill at', initial: false, td: (l) => BILL_AT.find(([k]) => k === l.bill_at)?.[1] ?? l.bill_at },
   { key: 'salesman', label: 'Salesman', initial: false, td: (l) => l.salesman ?? '—' },
-  { key: 'route', label: 'Area / Route', initial: false, td: (l) => l.area_route ?? '—' },
+  { key: 'area_route', label: 'Area / Route', initial: false, td: (l) => l.area_route ?? '—' },
+  { key: 'notes', label: 'Notes', initial: false, td: (l) => l.notes ?? '—' },
   { key: 'status', label: 'Status', initial: false, td: (l) => (l.is_active ? 'Active' : 'Inactive') },
 ]
 
@@ -125,36 +145,67 @@ const LEDGER_FIELDS: FieldDef[] = [
   { key: 'notes', label: 'Notes', section: 'others' },
 ]
 
-const IO: IoColumn<Ledger>[] = [
+// Import / export: the ledger form's fields, in its order, with its labels.
+const IO: FormIo<Ledger>[] = [
   { key: 'name', label: 'Ledger name', required: true, sample: 'Gupta Medical', get: (l) => l.name },
   { key: 'account_group', label: 'Account group', required: true, sample: 'Sundry Debtors', get: (l) => l.account_group },
   { key: 'station', label: 'Station', sample: 'Chittorgarh Town', get: (l) => l.station },
+  { key: 'mail_to', label: 'Mail to', sample: 'Gupta Medical', get: (l) => l.mail_to },
+  { key: 'address1', field: 'address', label: 'Address', sample: '12 Main Market', get: (l) => l.address1 },
+  { key: 'address2', field: 'address', label: 'Address line 2', sample: 'Near Bus Stand', get: (l) => l.address2 },
+  { key: 'address3', field: 'address', label: 'Address line 3', sample: 'Station Road', get: (l) => l.address3 },
+  { key: 'country', label: 'Country', sample: 'India', get: (l) => l.country },
   { key: 'state', label: 'State', required: true, sample: 'Rajasthan', get: (l) => l.state },
-  { key: 'city', label: 'City', sample: '', get: (l) => l.city },
-  { key: 'pincode', label: 'PIN code', sample: '302039', get: (l) => l.pincode },
-  { key: 'address1', label: 'Address', sample: '', get: (l) => l.address1 },
-  { key: 'mobile', label: 'Mobile no.', required: true, sample: '9098789878', get: (l) => l.mobile },
-  { key: 'email', label: 'Email', sample: '', get: (l) => l.email },
-  { key: 'gstin', label: 'GSTIN', sample: '', get: (l) => l.gstin },
-  { key: 'pan', label: 'PAN', sample: '', get: (l) => l.pan },
+  { key: 'city', label: 'City', sample: 'Chittorgarh', get: (l) => l.city },
+  { key: 'pincode', label: 'PIN code', sample: '312001', get: (l) => l.pincode },
+  { key: 'category', label: 'Ledger category', sample: 'Retail', get: (l) => l.category },
+  { key: 'status', label: 'Status', sample: 'Active', get: (l) => (l.is_active ? 'Active' : 'Inactive') },
+  { key: 'balancing_method', label: 'Balancing method', sample: 'Bill by bill', get: (l) => BALANCING.find(([k]) => k === l.balancing_method)?.[1] ?? l.balancing_method },
   { key: 'opening_balance', label: 'Opening balance', sample: '0', get: (l) => l.opening_balance },
-  { key: 'opening_type', label: 'Dr / Cr', sample: 'dr', get: (l) => l.opening_type },
+  { key: 'opening_type', field: 'opening_balance', label: 'Dr / Cr', sample: 'Dr', get: (l) => (l.opening_type === 'cr' ? 'Cr' : 'Dr') },
   { key: 'credit_days', label: 'Credit days', sample: '0', get: (l) => l.credit_days },
+  { key: 'credit_limit', label: 'Credit limit ₹', sample: '50000', get: (l) => l.credit_limit },
+  { key: 'mobile', label: 'Mobile no.', required: true, sample: '9098789878', get: (l) => l.mobile },
+  { key: 'whatsapp', label: 'WhatsApp no.', sample: '9876543210', get: (l) => l.whatsapp },
+  { key: 'mobile1', label: 'Mobile no. 1', sample: '9876543211', get: (l) => l.mobile1 },
+  { key: 'ledger_type', label: 'Ledger type', sample: 'Registered', get: (l) => LEDGER_TYPES.find(([k]) => k === l.ledger_type)?.[1] ?? l.ledger_type },
+  { key: 'gstin', label: 'GSTIN', sample: '08ABCDE1234F1Z5', get: (l) => l.gstin },
+  { key: 'pan', label: 'PAN', sample: 'ABCDE1234F', get: (l) => l.pan },
+  { key: 'contact_person', label: 'Contact person', sample: 'Rahul Gupta', get: (l) => l.contact_person },
+  { key: 'designation', label: 'Designation', sample: 'Owner', get: (l) => l.designation },
+  { key: 'email', label: 'Email', sample: 'demo@example.com', get: (l) => l.email },
+  { key: 'dob', label: 'Date of birth', sample: '1985-06-20', get: (l) => l.dob },
+  { key: 'anniversary', label: 'Anniversary date', sample: '2010-02-14', get: (l) => l.anniversary },
+  { key: 'website', label: 'Website', sample: 'www.example.com', get: (l) => l.website },
+  { key: 'bank_holder', label: 'Account holder name', sample: 'Gupta Medical', get: (l) => l.bank_holder },
+  { key: 'bank_name', label: 'Bank name', sample: 'HDFC Bank', get: (l) => l.bank_name },
+  { key: 'bank_account', label: 'Account no.', sample: '50100123456789', get: (l) => l.bank_account },
+  { key: 'ifsc', label: 'IFSC', sample: 'HDFC0001234', get: (l) => l.ifsc },
+  { key: 'bank_branch', label: 'Branch', sample: 'Chittorgarh', get: (l) => l.bank_branch },
+  { key: 'bill_at', label: 'Bill at', sample: 'As Sale Bill Setting', get: (l) => BILL_AT.find(([k]) => k === l.bill_at)?.[1] ?? l.bill_at },
+  { key: 'salesman', label: 'Salesman', sample: 'Ramesh Kumar', get: (l) => l.salesman },
+  { key: 'area_route', label: 'Area / Route', sample: 'Route 1', get: (l) => l.area_route },
+  { key: 'notes', label: 'Notes', sample: 'Demo ledger', get: (l) => l.notes },
 ]
+const BALANCING: Array<[string, string]> = [['bill_by_bill', 'Bill by bill'], ['on_account', 'On account']]
 
-const num = (v: string, label: string, fallback = '0') => {
-  const t = (v ?? '').replace(/[,₹\s]/g, '')
-  if (!t) return fallback
-  if (!/^\d+(\.\d+)?$/.test(t)) throw new Error(`${label} must be a number`)
-  return t
-}
 const buildFromRow = (r: Record<string, string>) => {
-  const dc = (r.opening_type ?? '').trim().toLowerCase()
-  if (dc && dc !== 'dr' && dc !== 'cr') throw new Error('Dr / Cr must be dr or cr')
-  return {
-    ...toBody({ ...BLANK, ...r, opening_type: dc || 'dr', credit_days: num(r.credit_days, 'Credit days'),
-      opening_balance: num(r.opening_balance, 'Opening balance') } as Form),
-  }
+  const text = Object.fromEntries(Object.keys(BLANK).filter((k) => typeof (BLANK as Record<string, unknown>)[k] === 'string' && r[k] !== undefined).map((k) => [k, (r[k] ?? '').trim()]))
+  return toBody({
+    ...BLANK, ...text,
+    country: text.country || BLANK.country,
+    account_group: text.account_group || BLANK.account_group,
+    opening_type: pickCell(r.opening_type, 'Dr / Cr', [['dr', 'Dr'], ['cr', 'Cr']], 'dr'),
+    opening_balance: numCell(r.opening_balance, 'Opening balance', '0')!,
+    credit_days: numCell(r.credit_days, 'Credit days', '0')!,
+    credit_limit: numCell(r.credit_limit, 'Credit limit ₹', '') ?? '',
+    balancing_method: pickCell(r.balancing_method, 'Balancing method', BALANCING, BLANK.balancing_method),
+    ledger_type: pickCell(r.ledger_type, 'Ledger type', LEDGER_TYPES, BLANK.ledger_type),
+    bill_at: pickCell(r.bill_at, 'Bill at', BILL_AT, BLANK.bill_at),
+    dob: dateCell(r.dob, 'Date of birth') ?? '',
+    anniversary: dateCell(r.anniversary, 'Anniversary date') ?? '',
+    is_active: pickCell(r.status, 'Status', [['active', 'Active'], ['inactive', 'Inactive']], 'active') === 'active',
+  } as Form)
 }
 const toBody = (f: Form) => ({
   code: f.code || null, name: f.name.trim(), account_group: f.account_group, station: f.station || null,
@@ -175,7 +226,9 @@ const toBody = (f: Form) => ({
 export default function Ledgers() {
   const { can } = useAccess()
   const manage = can('can_manage_erp_masters')
-  const columns = useColumns('erp-ledgers', COLUMNS)
+  const COLS = useFormColumns('erp-ledger-form', LEDGER_FIELDS, COLUMNS, [], false)
+  const io = formIo(IO, useFieldModes('erp-ledger-form', LEDGER_FIELDS))
+  const columns = useColumns('erp-ledgers', COLS)
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<Ledger | 'new' | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
@@ -186,7 +239,8 @@ export default function Ledgers() {
   const all = list.data ?? []
   const extra = Object.entries(filters).filter(([k, v]) => v !== NO_FILTERS[k as keyof LedgerFilters]).length
   const rows = newestFirst(all).filter((l) => matches(l, filters))
-  const current = rows.find((l) => l.id === picked) ?? rows[0]
+  const { pageRows, pager } = usePaged(rows, `${q}|${JSON.stringify(filters)}`)
+  const current = rows.find((l) => l.id === picked) ?? pageRows[0]
 
   function remove(l: Ledger) {
     if (!window.confirm(`Delete the ledger “${l.name}”? This cannot be undone.`)) return
@@ -206,9 +260,9 @@ export default function Ledgers() {
         </button>
         {list.data && <span className="itl-count">Total no. of ledgers: {rows.length}</span>}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport excel name="ledgers" columns={IO} rows={rows} canImport={manage} build={buildFromRow}
+          <ImportExport excel name="ledgers" columns={io} rows={rows} canImport={manage} build={buildFromRow}
             save={(b) => erp.saveLedger(b)} onDone={() => list.reload()} />
-          <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={COLS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
           {manage && <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> Create</button>}
         </div>
@@ -227,7 +281,7 @@ export default function Ledgers() {
               {manage && <th className="itl-c-act">Action</th>}
             </tr></thead>
             <tbody>
-              {rows.map((l) => (
+              {pageRows.map((l) => (
                 <tr key={l.id} onClick={() => setPicked(l.id)} style={{ cursor: 'pointer' }}
                     className={l.id === current?.id ? 'is-picked' : undefined}>
                   {columns.visible.map((c) => {
@@ -237,7 +291,7 @@ export default function Ledgers() {
                   {manage && (
                     <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                       <div className="crm-row-actions itl-actions">
-                        <RowShare name="ledger" title={l.name} columns={IO} row={l} extra={[
+                        <RowShare name="ledger" title={l.name} columns={io} row={l} extra={[
                           { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(l) },
                           { label: 'Delete', icon: <IconTrash size={14} />, onClick: () => remove(l), danger: true, disabled: removing.busy },
                         ]} />
@@ -249,6 +303,7 @@ export default function Ledgers() {
             </tbody>
           </table></div>
         )}
+        {!list.error && list.data && <Pager pager={pager} noun="ledger" />}
       </section>
 
       {current && (

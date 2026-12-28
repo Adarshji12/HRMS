@@ -189,6 +189,7 @@ export interface SpareReturn {
   id: string
   dc_number: string | null
   pickup_challan: string | null
+  collect_status: 'ready' | 'collected' | null
   rma_no: string | null
   incident_id: string | null
   company_name: string | null
@@ -1260,6 +1261,9 @@ export const erp = {
   nextSpareDc: (on?: string) => api.get<{ number: string }>(`${B}/spare-dispatches/next-dc${on ? `?on=${on}` : ''}`),
   dcFormat: () => api.get<DcFormat>(`${B}/dispatch-settings/dc-format`),
   saveDcFormat: (body: Body) => api.put<DcFormat>(`${B}/dispatch-settings/dc-format`, body),
+  nextPickupChallan: (on?: string) => api.get<{ number: string }>(`${B}/spare-returns/next-pc${on ? `?on=${on}` : ''}`),
+  pcFormat: () => api.get<DcFormat>(`${B}/dispatch-settings/pc-format`),
+  savePcFormat: (body: Body) => api.put<DcFormat>(`${B}/dispatch-settings/pc-format`, body),
   deleteSpareDispatch: (id: string) => api.del(`${B}/spare-dispatches/${id}`),
   spareReturns: () => api.get<SpareReturn[]>(`${B}/spare-returns`),
   saveSpareReturn: (body: Body, id?: string) =>

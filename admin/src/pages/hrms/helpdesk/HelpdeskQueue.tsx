@@ -9,6 +9,7 @@ import { Empty, EmptyState, ErrorNote, Loading, StatTile } from '../../../compon
 import { Dialog } from '../../crm/parts'
 import { IconInfo } from '../../../components/Icons'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../../components/ViewSettings'
+import { Pager, usePaged } from '../../../components/Pager'
 import {
   PRIORITIES,
   PRIORITY_LABEL,
@@ -187,6 +188,7 @@ export default function HelpdeskQueue() {
       mine: user ? rows.filter((t) => t.assigned_to === user.id).length : 0,
     }
   }, [queue.data, user])
+  const { pageRows, pager } = usePaged(queue.data, key)
 
   function select(id: string | null) {
     const next = new URLSearchParams(params)
@@ -303,7 +305,7 @@ export default function HelpdeskQueue() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => (
+                  {pageRows.map((row) => (
                     <QueueRowView
                       key={row.id}
                       row={row}
@@ -316,6 +318,7 @@ export default function HelpdeskQueue() {
               </table>
             </div>
           )}
+          {!queue.loading && <Pager pager={pager} noun="ticket" />}
         </section>
 
         {catsOpen && (

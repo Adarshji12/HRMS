@@ -10,6 +10,7 @@ import { AuthedImage } from '../components/AuthedImage'
 import { EmptyState, ErrorNote, Loading, ProductivityBadge } from '../components/ui'
 import { IconCamera } from '../components/Icons'
 import { ExportButton } from '../components/ExportButton'
+import { Pager, usePaged } from '../components/Pager'
 
 interface Listing {
   total: number
@@ -63,6 +64,7 @@ export default function Screenshots() {
   )
 
   const filtered = userFilter || teamFilter || deptFilter || to !== from
+  const { pageRows: shotRows, pager } = usePaged(data?.items, qs)
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -183,7 +185,7 @@ export default function Screenshots() {
         <>
           <div className="sc-count"><b>{data.total}</b> captures</div>
           <div className="shot-grid">
-            {data.items.map((shot) => (
+            {shotRows.map((shot) => (
               <button className="shot-card" key={shot.id} onClick={() => setActive(shot)}>
                 <AuthedImage className="shot-img" path={shot.thumb_url} alt={`Capture at ${clockTime(shot.captured_at, data.timezone)}`} />
                 <div className="shot-meta">
@@ -202,6 +204,7 @@ export default function Screenshots() {
               </button>
             ))}
           </div>
+          <Pager pager={pager} noun="capture" />
         </>
       )}
 

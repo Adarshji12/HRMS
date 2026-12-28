@@ -8,12 +8,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { Loading, ErrorNote } from '../../components/ui'
 import { IconDownload, IconEdit, IconFilter, IconPlus, IconSearch, IconSheet } from '../../components/Icons'
 import { downloadCsv } from '../../lib/sheet'
-import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
+import { ColumnSettings, useColumns, useFormColumns, type ColumnDef } from '../../components/ViewSettings'
 import { Dialog } from '../crm/parts'
 import { todayISO } from '../crm/api'
 import { rupees, type SaleBill } from './api'
 import { DateText } from './parts'
 import { RowMenu } from './ErpBilling'
+import { headerFields } from './ErpSaleBill'
 import '../../styles/invoice.css'
 import '../../styles/sale-list.css'
 
@@ -52,7 +53,11 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
     { key: 'no', label: '#', thClass: 'sl-c', className: 'sl-c sl-dim', td: (_b, i) => <>{i}</> },
     { key: 'number', label: pur ? 'Bill No.' : 'No.', locked: true, td: (b) => <button type="button" className="sl-link" onClick={(e) => { e.stopPropagation(); onOpen(b) }}>{b.number}</button> },
     { key: 'date', label: 'Date', td: (b) => issue ? <span className="crm-nowrap">{b.bill_date.split('-').reverse().join('/')}</span> : <DateText iso={b.bill_date} /> },
-    ...(pur ? [{ key: 'supinv', label: 'Supplier Inv.', td: (b: SaleBill) => <>{b.supplier_inv_no ?? dash}</> }] : []),
+    ...(pur ? [
+      { key: 'supinv', label: 'Supplier Inv.', td: (b: SaleBill) => <>{b.supplier_inv_no ?? dash}</> },
+      { key: 'supdate', label: 'Invoice date', initial: false, td: (b: SaleBill) => <>{b.supplier_inv_date ? <DateText iso={b.supplier_inv_date} /> : dash}</> },
+      { key: 'type', label: 'Type (Credit / Cash)', initial: false, td: (b: SaleBill) => <>{b.bill_type === 'cash' ? 'Cash' : 'Credit'}</> },
+    ] : []),
     { key: 'party', label: recv ? 'Received from' : issue ? 'Issued to' : pur || pret ? 'Supplier' : 'Party', className: 'sl-party', td: (b) => <>{b.party_name}</> },
     ...(issue ? [
       { key: 'store', label: 'Store', td: (b: SaleBill) => <>{b.warehouse_name ?? dash}</> },
@@ -61,11 +66,13 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
     ] : [
       { key: 'station', label: 'Station', td: (b: SaleBill) => <>{b.station ?? dash}</> },
       { key: 'mobile', label: 'Mobile', className: 'sl-mono', td: (b: SaleBill) => <>{b.mobile ?? dash}</> },
+      ...(kind === 'quotation' ? [] : [{ key: 'store', label: 'Store', initial: false, td: (b: SaleBill) => <>{b.warehouse_name ?? dash}</> }]),
+      { key: 'narration', label: 'Narration', initial: false, td: (b: SaleBill) => <>{b.notes ?? dash}</> },
     ]),
     ...(issue ? [] : [
     ...(pur ? [] : [ret
       ? { key: 'against', label: 'Against Bill', td: (b: SaleBill) => <>{b.against_number ?? dash}</> }
-      : { key: 'valid', label: 'Valid till', td: (b: SaleBill) => <>{b.valid_till ? <DateText iso={b.valid_till} /> : dash}</> }]),
+      : { key: 'validtill', label: 'Valid till', td: (b: SaleBill) => <>{b.valid_till ? <DateText iso={b.valid_till} /> : dash}</> }]),
     { key: 'taxable', label: 'Taxable', thClass: 'sl-r', className: 'sl-r', td: (b: SaleBill) => <>{rupees(b.sub_total)}</> },
     { key: 'gst', label: 'GST', thClass: 'sl-r', className: 'sl-r', td: (b: SaleBill) => <>{rupees(b.tax_total)}</> },
     ]),
@@ -83,8 +90,10 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
         ]} />
       </span>
     ) },
-  ] as Col[], [ret, issue, pur])
-  const columns = useColumns(`erp-${kind}-list`, COLUMNS)
+  ] as Col[], [ret, issue, pur, kind])
+  // Columns follow the document's header fields: one hidden on the form drops out here too.
+  const COLS = useFormColumns(`erp-doc-${kind}`, headerFields(kind), COLUMNS, [], false)
+  const columns = useColumns(`erp-${kind}-list`, COLS)
 
   const needle = q.trim().toLowerCase()
   const shown = rows.filter((b) => (!from || b.bill_date >= from) && (!to || b.bill_date <= to)
@@ -132,7 +141,7 @@ export default function ErpDocList({ kind, word, rows, loading, error, canNew, o
             <IconFilter size={14} /> Filters{dateChanged && <span className="sl-count">1</span>}
           </button>
           <button aria-label="Export" title="Export" type="button" className="sl-btn" onClick={exportRows} disabled={shown.length === 0}><IconDownload size={14} /></button>
-          <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
+          <ColumnSettings defs={COLS} order={columns.pref.order} hidden={columns.pref.hidden} onSave={columns.save} onReset={columns.reset} />
           {canNew && <button type="button" className="sl-btn sl-btn-primary" onClick={onNew}><IconPlus size={14} /> Create <kbd>F2</kbd></button>}
         </div>
       </div>

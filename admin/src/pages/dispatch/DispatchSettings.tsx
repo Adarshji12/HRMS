@@ -23,7 +23,24 @@ function compose(f: { prefix: string; separator: string; year: string; digits: n
 }
 
 export default function DispatchSettings() {
-  const saved = useQuery('dispatch-dc-format', () => erp.dcFormat())
+  return (
+    <div className="crm dps">
+      <FormatCard kind="dc" />
+      <FormatCard kind="pc" />
+    </div>
+  )
+}
+
+const KINDS = {
+  dc: { title: 'DC ID format', blurb: 'How the D.C number of a new Dispatch Detail entry is made.', example: 'SDC', next: 'Next D.C number',
+        load: () => erp.dcFormat(), save: (b: Record<string, unknown>) => erp.saveDcFormat(b) },
+  pc: { title: 'Pick Up Challan format', blurb: 'How the Pick Up Challan of a new Return Detail entry is made.', example: 'PC', next: 'Next Pick Up Challan',
+        load: () => erp.pcFormat(), save: (b: Record<string, unknown>) => erp.savePcFormat(b) },
+} as const
+
+function FormatCard({ kind }: { kind: keyof typeof KINDS }) {
+  const k = KINDS[kind]
+  const saved = useQuery(`dispatch-${kind}-format`, () => k.load())
   const [form, setForm] = useState<{ prefix: string; separator: DcFormat['separator']; year: DcFormat['year']; digits: number; next: string } | null>(null)
   const { busy, error, run } = useRun()
   const [done, setDone] = useState(false)
@@ -46,7 +63,7 @@ export default function DispatchSettings() {
     const body: Record<string, unknown> = { prefix: form.prefix.trim(), separator: form.separator, year: form.year, digits: form.digits }
     // The next number only goes with the year mode it was read for; a new mode starts its own count.
     if (!yearChanged && nextNo !== saved.data?.next_number) body.next_number = nextNo
-    void run(async () => { await erp.saveDcFormat(body); saved.reload(); setDone(true) }, 'The DC ID format could not be saved')
+    void run(async () => { await k.save(body); saved.reload(); setDone(true) }, `The ${k.title} could not be saved`)
   }
 
   const saveBtn = (
@@ -56,13 +73,12 @@ export default function DispatchSettings() {
   )
 
   return (
-    <div className="crm dps">
       <section className="card dps-card">
         <header className="dps-head">
           <i className="dps-ic" aria-hidden><IconSheet size={15} /></i>
           <div className="dps-head-t">
-            <h2>DC ID format</h2>
-            <p>How the D.C number of a new Dispatch Detail entry is made.</p>
+            <h2>{k.title}</h2>
+            <p>{k.blurb}</p>
           </div>
           {(error || badPrefix) && <span className="error">{badPrefix ? 'Prefix can have only letters and numbers.' : error}</span>}
           {done && !error && <span className="dps-ok"><IconCheck size={14} /> Saved</span>}
@@ -72,7 +88,7 @@ export default function DispatchSettings() {
         <div className="dps-body">
           <div className="dps-grid">
             <Field label="Prefix">
-              <input value={form.prefix} maxLength={12} placeholder="e.g. SDC" onChange={(e) => set({ prefix: e.target.value.toUpperCase() })} />
+              <input value={form.prefix} maxLength={12} placeholder={`e.g. ${k.example}`} onChange={(e) => set({ prefix: e.target.value.toUpperCase() })} />
             </Field>
             <Field label="Separator">
               <select value={form.separator} onChange={(e) => set({ separator: e.target.value as DcFormat['separator'] })}>
@@ -96,7 +112,7 @@ export default function DispatchSettings() {
           </div>
 
           <aside className="dps-preview">
-            <span>Next D.C number</span>
+            <span>{k.next}</span>
             <b>{compose(form, yearChanged ? 1 : nextNo)}</b>
             <ul>
               <li>Restarts from 1 every April when the year is shown.</li>
@@ -106,6 +122,5 @@ export default function DispatchSettings() {
           </aside>
         </div>
       </section>
-    </div>
   )
 }

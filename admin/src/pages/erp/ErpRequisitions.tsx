@@ -15,7 +15,7 @@ import { RowMenu } from '../../components/RowMenu'
 import { CrmPage } from '../crm/parts'
 import { todayISO } from '../crm/api'
 import { erp, erpError, qtyText, rupees, type Requisition } from './api'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 import { cells, type Col } from './listColumns'
 import '../../styles/invoice.css'
 import '../../styles/so-view.css'
@@ -88,7 +88,7 @@ const REQ_COLUMNS: ReqColumn[] = [
     </>
   ) },
   { key: 'requested_by', label: 'Requested by', sort: 'requested_by', td: (r) => r.requested_by_name ?? '—' },
-  { key: 'warehouse', label: 'Deliver to', td: (r, ctx) => ctx.house[r.warehouse_id ?? ''] ?? <span className="itl-muted">—</span> },
+  { key: 'warehouse_id', label: 'Deliver to', td: (r, ctx) => ctx.house[r.warehouse_id ?? ''] ?? <span className="itl-muted">—</span> },
   { key: 'required_by', label: 'Needed by', sort: 'required_by',
     className: (r) => (late(r, todayISO()) ? 'rql-late' : ''),
     td: (r) => fullDate(r.required_by) ?? <span className="itl-muted">—</span> },
@@ -107,7 +107,8 @@ const REQ_COLUMNS: ReqColumn[] = [
 ]
 
 export default function ErpRequisitions() {
-  const columns = useColumns('erp-requisitions', REQ_COLUMNS)
+  const REQ_COLS = useFormColumns('erp-requisition-form', REQ_FIELDS, REQ_COLUMNS, [], false)
+  const columns = useColumns('erp-requisitions', REQ_COLS)
   const { user } = useAuth()
   const { can } = useAccess()
   const procurement = can('can_manage_procurement')
@@ -280,7 +281,7 @@ export default function ErpRequisitions() {
               </>
             )}
           </div>
-          <ColumnSettings defs={REQ_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={REQ_COLS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
           <div className="ivl-export">
             <button aria-label="Export" type="button" className="btn" disabled={!total} aria-haspopup="menu" aria-expanded={exporting}

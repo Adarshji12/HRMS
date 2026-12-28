@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { platformApi, type AuditItem } from '../../lib/platformApi'
 import { dateTime } from '../../lib/format'
+import { Pager, usePaged } from '../../components/Pager'
 
 /**
  * Who did what, across every customer.
@@ -46,6 +47,7 @@ export default function PlatformAudit() {
     }
     return out
   }, [items, action, onlyNotable])
+  const { pageRows, pager } = usePaged(rows, `${action}|${onlyNotable}`)
 
   if (error) return <div className="pf-error">{error}</div>
 
@@ -87,13 +89,14 @@ export default function PlatformAudit() {
         ) : rows.length === 0 ? (
           <p className="pf-muted" style={{ padding: 16 }}>Nothing matches.</p>
         ) : (
+          <>
           <div className="pf-table-wrap">
             <table className="pf-table">
               <thead>
                 <tr><th>When</th><th>Action</th><th>Company</th><th>Who</th><th>Target</th></tr>
               </thead>
               <tbody>
-                {rows.map((r, i) => (
+                {pageRows.map((r, i) => (
                   <tr key={`${r.at}-${i}`} className={NOTABLE.has(r.action) ? 'pf-row-notable' : undefined}>
                     <td className="pf-nowrap">{dateTime(r.at)}</td>
                     <td><code className="pf-code">{r.action}</code></td>
@@ -108,6 +111,8 @@ export default function PlatformAudit() {
               </tbody>
             </table>
           </div>
+          <Pager pager={pager} noun="event" />
+          </>
         )}
       </div>
     </div>

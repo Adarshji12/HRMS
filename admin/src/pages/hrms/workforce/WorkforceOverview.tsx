@@ -6,6 +6,7 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { useAuth } from '../../../lib/auth'
 import { Avatar, EmptyState, ErrorNote, Loading } from '../../../components/ui'
+import { Pager, usePaged } from '../../../components/Pager'
 import { IconBell, IconCalendar, IconChart, IconCheck, IconClock, IconReturn, IconStar, IconUsers } from '../../../components/Icons'
 
 /**
@@ -198,6 +199,7 @@ export default function WorkforceOverview() {
     null,
   )
   const holidayMax = Math.max(1, ...holidays.map((row) => row.employees))
+  const { pageRows: awayRows, pager: awayPager } = usePaged(data?.on_leave, window)
 
   if (q.error) return <ErrorNote>{q.error}</ErrorNote>
   if (q.loading || !data) return <Loading label="Reading the year…" />
@@ -551,6 +553,7 @@ export default function WorkforceOverview() {
             <b>Nobody is away</b>
           </div>
         ) : (
+          <>
           <div className="table-wrap">
             <table className="table">
               <thead>
@@ -562,7 +565,7 @@ export default function WorkforceOverview() {
                 </tr>
               </thead>
               <tbody>
-                {data.on_leave.map((row) => (
+                {awayRows.map((row) => (
                   <tr key={`${row.user_id}-${row.start_date}`}>
                     <td>
                       <div className="wf-person">
@@ -590,6 +593,8 @@ export default function WorkforceOverview() {
               </tbody>
             </table>
           </div>
+          <Pager pager={awayPager} noun="leave" />
+          </>
         )}
       </section>
     </div>

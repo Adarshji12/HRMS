@@ -14,6 +14,7 @@ import { useState, type ReactNode } from 'react'
 import { useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { RowMenu } from '../../components/RowMenu'
+import { Pager, usePaged } from '../../components/Pager'
 import '../../styles/crm.css'
 import '../../styles/hrdash.css'
 import '../../styles/leads.css'
@@ -118,6 +119,7 @@ function QuotationList() {
   const summary = useQuery('crm-quotation-summary', () => crm.quotationSummary())
 
   const list = (all.data ?? []).filter((row) => !status || row.status === status)
+  const { pageRows, pager } = usePaged(list, `${q}|${status}`)
   const countOf = (key: string) =>
     key ? (all.data ?? []).filter((row) => row.status === key).length : (all.data ?? []).length
 
@@ -273,7 +275,7 @@ function QuotationList() {
                   </tr>
                 </thead>
                 <tbody>
-                  {list.map((row) => {
+                  {pageRows.map((row) => {
                     return (
                       <tr key={row.id}>
                         {(columns.visible as QuotationColumn[]).map((col) => (
@@ -294,11 +296,7 @@ function QuotationList() {
                 </tbody>
               </table>
             </div>
-            <div className="crm-foot">
-              <span>
-                Showing {list.length} of {(all.data ?? []).length}
-              </span>
-            </div>
+            <Pager pager={pager} noun="quotation" />
           </>
         )}
       </section>

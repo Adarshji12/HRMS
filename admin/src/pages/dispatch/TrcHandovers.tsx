@@ -16,9 +16,10 @@ import ImportExport, { type IoColumn } from '../../components/ImportExport'
 import { erp, type TrcHandover } from '../erp/api'
 import { DateText, Dialog, Field, useRun } from '../erp/parts'
 import { cells, heads, type Col } from '../erp/listColumns'
+import { Pager, usePaged } from '../../components/Pager'
 import { useGridKeys } from '../masters/SpareDispatches'
 import { itemsOf, PickBox, type PickItem } from './PickBox'
-import { FormFieldsButton, useFormFields } from './formFields'
+import { DEMO, FormFieldsButton, useFormColumns, useFormFields, useFormIo } from './formFields'
 import type { FieldDef } from '../../components/ViewSettings'
 
 const CONDITION: Record<string, string> = { ok: 'Physically OK', damaged: 'Damaged' }
@@ -36,7 +37,7 @@ const LABELS: Record<string, Record<string, string>> = { condition: CONDITION, s
 const text = (v: string | null) => v || '—'
 const days = (n: number | null) => (n === null ? '—' : `${n} ${n === 1 ? 'day' : 'days'}`)
 
-const COLUMNS: Array<Col<TrcHandover>> = [
+const ALL_COLUMNS: Array<Col<TrcHandover>> = [
   { key: 'pickup_challan', label: 'Pick Up Challan', td: (r) => text(r.pickup_challan ?? null) },
   { key: 'dc_number', label: 'D.C Number', className: 'itl-mono', td: (r) => text(r.dc_number) },
   { key: 'rma_no', label: 'RMA No', td: (r) => text(r.rma_no) },
@@ -53,6 +54,10 @@ const COLUMNS: Array<Col<TrcHandover>> = [
   { key: 'returned_date', label: 'Returned Date (if Returned by TRC)', td: (r) => <DateText iso={r.returned_date} /> },
   { key: 'returned_ageing', label: 'Returned Ageing', thClass: 'crm-num', className: 'crm-num', td: (r) => days(r.returned_ageing_days) },
 ]
+
+/* Only the columns needed day to day show at first, so the list fits without scrolling sideways; the rest are a tick away under Columns. */
+const SHOWN = new Set(['pickup_challan', 'company_name', 'spare_name', 'serial_number', 'qty', 'reported_fault', 'returned_date'])
+const COLUMNS: Array<Col<TrcHandover>> = ALL_COLUMNS.map((c) => (SHOWN.has(c.key) ? c : { ...c, initial: false }))
 
 const SEARCHED: Array<keyof TrcHandover> = [
   'pickup_challan', 'dc_number', 'spare_name', 'spare_code', 'serial_number', 'part_number', 'company_name', 'rma_no', 'incident_id', 'location',
@@ -94,7 +99,7 @@ const IO: Array<IoColumn<TrcHandover>> = FIELDS.filter((f) => f.key !== 'spare_c
     if (LABELS[f.key]) return LABELS[f.key][String(v)] ?? ''
     return String(v)
   },
-  sample: f.type === 'date' ? '2026-12-18' : f.key === 'qty' ? '1' : LABELS[f.key] ? Object.values(LABELS[f.key])[0] : '',
+  sample: f.type === 'date' ? '2026-12-18' : f.key === 'qty' ? '1' : LABELS[f.key] ? Object.values(LABELS[f.key])[0] : DEMO[String(f.key)] ?? '',
 }))
 
 /** A date as Excel or a person writes it — 2026-12-18, 18-12-2026 or 18/12/2026 — as YYYY-MM-DD. */
@@ -127,7 +132,9 @@ function buildRow(rec: Record<string, string>): Record<string, unknown> {
 }
 
 export default function TrcHandovers() {
-  const columns = useColumns('dispatch-trc-handovers', COLUMNS)
+  const COLS = useFormColumns('dispatch-handover-form', HANDOVER_FORM, COLUMNS)
+  const ioCols = useFormIo('dispatch-handover-form', HANDOVER_FORM, IO)
+  const columns = useColumns('dispatch-trc-handovers', COLS)
   const list = useQuery('dispatch-trc-handovers-list', () => erp.trcHandovers())
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<TrcHandover | 'new' | null>(null)
@@ -135,6 +142,7 @@ export default function TrcHandovers() {
 
   const needle = q.trim().toLowerCase()
   const rows = (list.data ?? []).filter((r) => !needle || SEARCHED.some((k) => String(r[k] ?? '').toLowerCase().includes(needle)))
+  const { pageRows, pager } = usePaged(rows, q)
 
   function remove(r: TrcHandover) {
     if (!window.confirm(`Delete this entry${r.spare_name ? ` for “${r.spare_name}”` : ''}? This cannot be undone.`)) return
@@ -151,9 +159,9 @@ export default function TrcHandovers() {
         </div>
         {list.data && <span className="itl-count">{rows.length} of {list.data.length} entries</span>}
         <div className="crm-push" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ImportExport excel name="trc-handover" columns={IO} rows={rows} build={buildRow}
+          <ImportExport excel name="trc-handover" columns={ioCols} rows={rows} build={buildRow}
             save={(body) => erp.saveTrcHandover(body)} onDone={() => list.reload()} />
-          <ColumnSettings defs={COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={COLS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
           <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> Handover</button>
         </div>
@@ -166,13 +174,13 @@ export default function TrcHandovers() {
         ) : rows.length === 0 ? (
           <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search." />
         ) : (
-          <div className="table-wrap"><table className="itl">
+          <><div className="table-wrap"><table className="itl">
             <thead><tr>
               {heads<TrcHandover>(columns.visible)}
               <th className="itl-c-act">Actions</th>
             </tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {pageRows.map((r) => (
                 <tr key={r.id} className="itl-click" title="Click to edit" onClick={() => { if (!window.getSelection()?.toString()) setEditing(r) }}>
                   {cells<TrcHandover>(columns.visible, r)}
                   <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
@@ -187,6 +195,7 @@ export default function TrcHandovers() {
               ))}
             </tbody>
           </table></div>
+          <Pager pager={pager} noun="handover" /></>
         )}
       </section>
       {editing && (
@@ -234,7 +243,7 @@ const lineFrom = (r: Earlier, key: number, _isReturn: boolean): HandoverLine => 
  *  on a line fills that line. Each line is saved as its own handover entry, with the details above and below it. */
 const HANDOVER_FORM: FieldDef[] = [
   { key: 'pickup_challan', label: 'Pick Up Challan', section: 'head' },
-  { key: 'company_name', label: 'Company Name', section: 'head' },
+  { key: 'company_name', label: 'Company Name', section: 'head', fixed: true },
   { key: 'location', label: 'Location', section: 'head' },
   { key: 'returned_date', label: 'Returned Date', section: 'head' },
   { key: 'final_remarks', label: 'Final Remarks', section: 'head' },

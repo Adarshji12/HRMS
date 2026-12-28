@@ -177,12 +177,12 @@ export default function LeadDashboard({ overview = false }: { overview?: boolean
             {kpis.map((k) => {
               const body = (
                 <>
-                  <span className="hrd-kpi-top">
+                  <span className="hrd-kpi-icon" aria-hidden>{k.icon}</span>
+                  <span className="hrd-kpi-text">
                     <span className="hrd-kpi-label">{k.label}</span>
-                    <span className="hrd-kpi-icon" aria-hidden>{k.icon}</span>
+                    <span className="hrd-kpi-value">{k.value}</span>
+                    <span className="hrd-kpi-hint">{k.hint}</span>
                   </span>
-                  <span className="hrd-kpi-value">{k.value}</span>
-                  <span className="hrd-kpi-hint">{k.hint}</span>
                 </>
               )
               return k.to
@@ -196,6 +196,7 @@ export default function LeadDashboard({ overview = false }: { overview?: boolean
 
             <section className="card ld-panel">
               <PanelHead title="Outcomes" note={`Share of ${fmt(d.total_leads)} leads`} />
+              <OutcomeDonut total={d.total_leads} qualified={d.qualified_leads} converted={d.converted_leads} lost={d.lost_leads} />
               <div className="ld-outcomes">
                 <Outcome icon={<IconStar size={14} />} label="Qualified" value={d.qualified_leads} total={d.total_leads} tone="neutral" />
                 <Outcome icon={<IconCheck size={14} />} label="Converted" value={d.converted_leads} total={d.total_leads} tone="good" />
@@ -224,6 +225,7 @@ export default function LeadDashboard({ overview = false }: { overview?: boolean
                     // A stage with leads in it always draws something: a 0.3%
                     // bar rounded to nothing reads as an empty stage.
                     width={stage.count > 0 ? Math.max(2, stage.percent) : 0}
+                    color={stage.colour || undefined}
                     value={fmt(stage.count)}
                     note={`${stage.percent}%`}
                   />
@@ -365,23 +367,53 @@ function Outcome({
   )
 }
 
+/** Ring of the range's leads: qualified, converted, lost and the rest still open. */
+function OutcomeDonut({ total, qualified, converted, lost }: { total: number; qualified: number; converted: number; lost: number }) {
+  const open = Math.max(0, total - qualified - converted - lost)
+  const parts = [
+    { v: converted, c: 'var(--status-good)' },
+    { v: qualified, c: 'var(--brand)' },
+    { v: lost, c: 'var(--status-critical, #d92d20)' },
+    { v: open, c: 'var(--gridline)' },
+  ]
+  const sum = Math.max(1, parts.reduce((s, p) => s + p.v, 0))
+  let acc = 0
+  const bg = total
+    ? `conic-gradient(${parts.filter((p) => p.v).map((p) => {
+        const a = (acc / sum) * 360
+        acc += p.v
+        return `${p.c} ${a}deg ${(acc / sum) * 360}deg`
+      }).join(', ')})`
+    : 'var(--gridline)'
+  const rate = total ? Math.round((converted / total) * 100) : 0
+  return (
+    <div className="ld-odonut-wrap">
+      <div className="ld-odonut" style={{ background: bg }} role="img" aria-label="Lead outcomes">
+        <div className="ld-odonut-hole"><strong>{rate}%</strong><span>converted</span></div>
+      </div>
+    </div>
+  )
+}
+
 function Bar({
   label,
   title,
   width,
   value,
   note,
+  color,
 }: {
   label: ReactNode
   title: string
   width: number
   value: string
   note: string
+  color?: string
 }) {
   return (
     <div className="ld-bar">
       <span className="ld-bar-label" title={title}>{label}</span>
-      <span className="ld-bar-track"><span className="ld-bar-fill" style={{ width: `${width}%` }} /></span>
+      <span className="ld-bar-track"><span className="ld-bar-fill" style={{ width: `${width}%`, ...(color ? { background: color } : {}) }} /></span>
       <span className="ld-bar-value">{value}</span>
       <span className="ld-bar-note">{note}</span>
     </div>

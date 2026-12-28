@@ -10,6 +10,7 @@ import type { Department, Team, User } from '../lib/types'
 import { DatePresets, type Range } from '../components/DatePresets'
 import { ErrorNote, Loading } from '../components/ui'
 import { ExportButton } from '../components/ExportButton'
+import { Pager, usePaged } from '../components/Pager'
 import { rupees } from './Projects'
 
 interface Column {
@@ -105,6 +106,7 @@ export default function Reports() {
       data.columns.some((c) => String(row[c.key] ?? '').toLowerCase().includes(needle)),
     )
   }, [data, search])
+  const { pageRows, pager } = usePaged(rows, `${selected}|${query}|${search}`)
 
   const groups = useMemo(() => {
     const map = new Map<string, CatalogueEntry[]>()
@@ -206,6 +208,7 @@ export default function Reports() {
                   : 'Nothing recorded for this report in the selected range.'}
               </p>
             ) : (
+              <>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -218,7 +221,7 @@ export default function Reports() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row, index) => (
+                    {pageRows.map((row, index) => (
                       <tr key={index}>
                         {data.columns.map((c) => (
                           <td key={c.key} className={NUMERIC.includes(c.type) ? 'num' : undefined}>
@@ -245,6 +248,8 @@ export default function Reports() {
                   )}
                 </table>
               </div>
+              <Pager pager={pager} noun="row" />
+              </>
             )}
           </section>
         </div>

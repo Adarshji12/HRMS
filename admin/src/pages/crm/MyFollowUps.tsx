@@ -11,8 +11,8 @@
  * card is also the filter for its window.
  */
 
-import SampleFile from '../../components/SampleFile'
-import { readTable } from '../../lib/sheet'
+import ImportSteps from '../../components/ImportSteps'
+import { downloadTemplate, readTable } from '../../lib/sheet'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import '../../styles/crm.css'
@@ -25,6 +25,7 @@ import { relativeTime } from '../../lib/format'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import { IconAlert, IconBuilding, IconCalendar, IconCheck, IconClock, IconClose, IconEdit, IconPlus, IconSearch, IconSheet, IconTrash, IconUpload, IconUser, IconFilter } from '../../components/Icons'
 import ColumnExport, { withColumns } from '../../components/ColumnExport'
+import { Pager, usePaged } from '../../components/Pager'
 import { download } from '../../lib/api'
 import { IconDownload } from '../../components/Icons'
 import { RowMenu } from '../erp/ErpBilling'
@@ -52,7 +53,7 @@ import {
   StateText,
 } from './parts'
 import { splitCsvLine } from './MyLeads'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 
 type Window = '' | 'overdue' | 'today' | 'week' | 'upcoming'
 type Status = 'all' | 'pending' | 'done' | 'cancelled'
@@ -116,6 +117,7 @@ const FOLLOW_UP_COLUMNS: FollowUpColumn[] = [
       {r.outcome && <div className="crm-sub">Outcome: {r.outcome}</div>}
     </>
   ) },
+  { key: 'notes', label: 'Notes', initial: false, td: (r) => r.notes ?? dash },
   { key: 'owner', label: 'Owner', td: (r) => r.owner_name ?? <span className="crm-muted">Unassigned</span> },
   { key: 'status', label: 'Status', td: (r) => <StateText value={r.status} /> },
   { key: 'kind', label: 'Lead / Customer', initial: false, td: (r) => (r.subject_kind === 'customer' ? 'Customer' : 'Lead') },
@@ -135,7 +137,8 @@ const FOLLOW_UP_FIELDS: FieldDef[] = [
 
 export default function MyFollowUps() {
   const navigate = useNavigate()
-  const columns = useColumns('follow-ups', FOLLOW_UP_COLUMNS)
+  const followUpColumns = useFormColumns('follow-up-form', FOLLOW_UP_FIELDS, FOLLOW_UP_COLUMNS, [], false)
+  const columns = useColumns('follow-ups', followUpColumns)
   const [params] = useSearchParams()
   const [window, setWindow] = useState<Window>((params.get('window') ?? '') as Window)
   const [status, setStatus] = useState<Status>('pending')
@@ -173,6 +176,7 @@ export default function MyFollowUps() {
   )
 
   const list = rows.data ?? []
+  const { pageRows, pager } = usePaged(list, `${status}|${window}|${ownerId}|${q}|${kind}|${dueFrom}|${dueTo}`)
   const c = countWindows(pending.data ?? [])
   const extraFilters = [status !== 'pending' ? status : '', ownerId, kind, dueFrom, dueTo].filter(Boolean).length
   const filtered = Boolean(q || window || ownerId || extraFilters)
@@ -356,7 +360,7 @@ export default function MyFollowUps() {
               </div>
             )}
           </div>
-          <ColumnSettings defs={FOLLOW_UP_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={followUpColumns} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
           <button type="button" className="btn fu-icon-btn" onClick={() => setExporting(true)}
                   disabled={list.length === 0} title="Export follow-ups" aria-label="Export follow-ups">
@@ -437,7 +441,7 @@ export default function MyFollowUps() {
                     </tr>
                   </thead>
                   <tbody>
-                    {list.map((row) => (
+                    {pageRows.map((row) => (
                       <tr key={row.id}
                           className={`${row.status === 'pending' && row.is_overdue ? 'fu-row-late' : ''}${row.lead_id ? ' fu-row-link' : ''}`.trim() || undefined}
                           onClick={row.lead_id ? () => navigate(`/crm/leads/${row.lead_id}`) : undefined}>
@@ -461,11 +465,7 @@ export default function MyFollowUps() {
                   </tbody>
                 </table>
               </div>
-              <div className="crm-foot">
-                <span>
-                  Showing {list.length} follow-up{list.length === 1 ? '' : 's'}
-                </span>
-              </div>
+              <Pager pager={pager} noun="follow-up" />
             </>
           )}
         </div>
@@ -777,7 +777,7 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
   return (
     <Dialog
       title="Import follow-ups"
-      subtitle="An Excel or CSV file with a header row: Contact (Lead ID, customer code or mobile), Due date, and optionally Time, Follow-up type, Purpose, Notes."
+      subtitle="Fill the template and upload it."
       onClose={result ? onDone : onClose}
       footer={
         result ? (
@@ -796,23 +796,9 @@ function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDon
         )
       }
     >
+      <ImportSteps onTemplate={() => downloadTemplate('follow-ups-sample.xlsx', ['Contact', 'Contact name', 'Due date', 'Time', 'Follow-up type', 'Purpose', 'Notes'], [['="L-0001"', 'Asha Traders', `="${daysFromTodayISO(2)}"`, '10:30', 'Call', 'Send the quotation', 'Asked for annual pricing']])}
+        onFile={(f) => void readFile(f)} fileName={fileName} count={rows.length} onReset={() => { setRows([]); setFileName(''); setError(null) }} />
       <div className="crm-form">
-        <Field label="File" wide>
-          <input
-            type="file"
-            accept=".xlsx,.csv,text/csv"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              if (file) void readFile(file)
-            }}
-          />
-        
-          <SampleFile filename="follow-ups-sample.csv"
-            headers={['Contact', 'Contact name', 'Due date', 'Time', 'Follow-up type', 'Purpose', 'Notes']}
-            rows={[['="L-0001"', 'Asha Traders', `="${daysFromTodayISO(2)}"`, '10:30', 'Call', 'Send the quotation', 'Asked for annual pricing'],
-              ['="9876543210"', 'Ravi Kumar', `="${daysFromTodayISO(5)}"`, '15:00', 'Demo', 'Product walkthrough', '']]} />
-          <p className="muted-sm" style={{ margin: '6px 0 0' }}>Contact name is only there for you to read. Follow-up type (Call, Visit, Demo…) goes in front of the purpose. Each follow-up goes to its record's owner.</p>
-        </Field>
 
         {error && (
           <div className="crm-form-wide">

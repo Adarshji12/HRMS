@@ -12,6 +12,7 @@ import { useAuth } from '../../lib/auth'
 import { asUTC, dateTime } from '../../lib/format'
 import { downloadCsv, downloadXlsx } from '../../lib/sheet'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
+import { Pager, usePaged } from '../../components/Pager'
 import { IconCard, IconDownload, IconPlus, IconSearch, IconTrash, IconFilter } from '../../components/Icons'
 import { todayISO } from '../crm/api'
 import { CONDITIONS, erp, erpError, qtyText, rupees, type Movement, type StockBalance, type StockDoc } from './api'
@@ -195,6 +196,7 @@ function StockTab({ onLedger, onStart }: { onLedger: (itemId: string, warehouseI
   const needle = term.trim().toLowerCase()
   const rows = scope.filter((r) => has(needle, [r.item_code, r.item_name, r.warehouse_name])
     && (view !== 'low' || isLow(r)) && (view !== 'reserved' || Number(r.reserved_qty) > 0) && (view !== 'unsaleable' || r.condition !== 'good'))
+  const { pageRows, pager } = usePaged(rows, `${needle}|${warehouseId}|${condition}|${view}`)
   const sum = (xs: typeof all, f: (r: (typeof all)[number]) => string) => xs.reduce((n, r) => n + Number(f(r) || 0), 0)
   const low = scope.filter(isLow)
   const reserved = scope.filter((r) => Number(r.reserved_qty) > 0)
@@ -262,13 +264,14 @@ function StockTab({ onLedger, onStart }: { onLedger: (itemId: string, warehouseI
         ) : (
           <div className="table-wrap"><table className="ivl">
             <thead><tr>{heads<StockBalance>(columns.visible)}</tr></thead>
-            <tbody>{rows.map((r) => (
+            <tbody>{pageRows.map((r) => (
               <tr key={r.id} onClick={() => onLedger(r.item_id, r.warehouse_id)} title="Open the ledger for this item here">
                 {cells<StockBalance>(columns.visible, r)}
               </tr>
             ))}</tbody>
           </table></div>
         )}
+        {!q.error && q.data && <Pager pager={pager} noun="stock line" />}
       </section>
     </>
   )
@@ -310,6 +313,7 @@ function MovementsTab({ initial }: { initial: { itemId: string; warehouseId: str
   const needle = term.trim().toLowerCase()
   const rows = all.filter((m) => (!kind || m.kind === kind) && has(needle, [m.item_code, m.item_name, m.ref_number, m.reason, m.created_by_name, m.warehouse_name])
     && (!dates.from || localDay(m.created_at) >= dates.from) && (!dates.to || localDay(m.created_at) <= dates.to))
+  const { pageRows, pager } = usePaged(rows, `${needle}|${itemId}|${warehouseId}|${kind}|${dates.from}|${dates.to}`)
   const moved = (sign: 1 | -1) => rows.filter((m) => Number(m.quantity) * sign > 0)
   const units = (xs: typeof rows) => xs.reduce((n, m) => n + Math.abs(Number(m.quantity)), 0)
   const value = (xs: typeof rows) => xs.reduce((n, m) => n + Math.abs(Number(m.value)), 0)
@@ -359,13 +363,14 @@ function MovementsTab({ initial }: { initial: { itemId: string; warehouseId: str
           : rows.length === 0 ? <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search or the filters." /> : (
           <div className="table-wrap"><table className="ivl is-plain">
             <thead><tr>{heads<Movement>(columns.visible)}</tr></thead>
-            <tbody>{rows.map((m) => (
+            <tbody>{pageRows.map((m) => (
               <tr key={m.id}>
                 {cells<Movement>(columns.visible, m)}
               </tr>
             ))}</tbody>
           </table></div>
         )}
+        {!q.error && q.data && <Pager pager={pager} noun="movement" />}
       </section>
     </>
   )
@@ -461,6 +466,7 @@ function DocsTab({ startKind, onStarted }: { startKind: DocKind | null; onStarte
   const rows = all.filter((d) => (!kind || d.kind === kind) && (!status || d.status === status)
     && has(needle, [d.number, d.reason, d.notes, d.from_warehouse_name, d.to_warehouse_name, d.created_by_name, d.recipient_name, d.project_name])
     && (!dates.from || d.doc_date >= dates.from) && (!dates.to || d.doc_date <= dates.to))
+  const { pageRows, pager } = usePaged(rows, `${needle}|${kind}|${status}|${dates.from}|${dates.to}`)
   const count = (st: string) => all.filter((d) => d.status === st).length
   const statuses = ['draft', 'submitted', 'approved', 'rejected', 'posted', 'in_transit', 'received', 'cancelled']
   const clear = () => { setKind(''); setStatus(''); setTerm(''); dates.clear() }
@@ -507,13 +513,14 @@ function DocsTab({ startKind, onStarted }: { startKind: DocKind | null; onStarte
           : rows.length === 0 ? <EmptyState icon={<IconSearch size={22} />} title="Nothing matches" body="Change the search or the filters." /> : (
           <div className="table-wrap"><table className="ivl">
             <thead><tr>{heads<StockDoc>(columns.visible)}</tr></thead>
-            <tbody>{rows.map((d) => (
+            <tbody>{pageRows.map((d) => (
               <tr key={d.id} onClick={() => setOpen(d)}>
                 {cells<StockDoc>(columns.visible, d)}
               </tr>
             ))}</tbody>
           </table></div>
         )}
+        {!q.error && q.data && <Pager pager={pager} noun="document" />}
       </section>
       {creating && <DocForm initialKind={creating} onClose={closeForm} onSaved={(d, why) => { closeForm(); q.reload(); setProblem(why ?? null); setOpen(d) }} />}
       {open && <DocDrawer doc={open} problem={problem} onClose={() => { setOpen(null); setProblem(null) }} onChanged={(d) => { setProblem(null); setOpen(d); q.reload() }} />}

@@ -31,9 +31,18 @@ DC_SERIES = "SDC"
 DC_DEFAULT = {"prefix": "SDC", "separator": "/", "year": "short", "digits": 4}
 
 
-def dc_format(db: Session, org_id: uuid.UUID) -> dict:
-    saved = get_settings(db, org_id).dc_format or {}
-    return {**DC_DEFAULT, **{k: v for k, v in saved.items() if k in DC_DEFAULT}}
+#: Return Detail's Pick Up Challan numbers: PC/26-27/0001. Their format sits in the same settings
+#: JSON as the D.C format, under "pc", so no new column is needed.
+PC_SERIES = "SPC"
+PC_DEFAULT = {"prefix": "PC", "separator": "/", "year": "short", "digits": 4}
+_SERIES = {"dc": (DC_SERIES, DC_DEFAULT), "pc": (PC_SERIES, PC_DEFAULT)}
+
+
+def dc_format(db: Session, org_id: uuid.UUID, kind: str = "dc") -> dict:
+    stored = get_settings(db, org_id).dc_format or {}
+    saved = (stored.get("pc") or {}) if kind == "pc" else stored
+    default = _SERIES[kind][1]
+    return {**default, **{k: v for k, v in saved.items() if k in default}}
 
 
 def _dc_period(fmt: dict, on: date) -> str:
@@ -49,27 +58,37 @@ def _dc_compose(fmt: dict, on: date, n: int) -> str:
     return fmt["separator"].join(p for p in parts if p)
 
 
-def _dc_counter(db: Session, org_id: uuid.UUID, period: str) -> ErpCounter | None:
+def _dc_counter(db: Session, org_id: uuid.UUID, period: str, kind: str = "dc") -> ErpCounter | None:
     return db.scalar(select(ErpCounter).where(
-        ErpCounter.org_id == org_id, ErpCounter.series == DC_SERIES, ErpCounter.period == period))
+        ErpCounter.org_id == org_id, ErpCounter.series == _SERIES[kind][0], ErpCounter.period == period))
 
 
-def _peek_dc(db: Session, org_id: uuid.UUID, on: date) -> str:
-    fmt = dc_format(db, org_id)
-    row = _dc_counter(db, org_id, _dc_period(fmt, on))
+def _peek_dc(db: Session, org_id: uuid.UUID, on: date, kind: str = "dc") -> str:
+    fmt = dc_format(db, org_id, kind)
+    row = _dc_counter(db, org_id, _dc_period(fmt, on), kind)
     return _dc_compose(fmt, on, (row.last_number if row else 0) + 1)
 
 
-def _take_dc(db: Session, org_id: uuid.UUID, on: date) -> str:
-    fmt = dc_format(db, org_id)
+def _take_dc(db: Session, org_id: uuid.UUID, on: date, kind: str = "dc") -> str:
+    fmt = dc_format(db, org_id, kind)
     period = _dc_period(fmt, on)
-    row = _dc_counter(db, org_id, period)
+    row = _dc_counter(db, org_id, period, kind)
     if row is None:
-        row = ErpCounter(org_id=org_id, series=DC_SERIES, period=period, last_number=0)
+        row = ErpCounter(org_id=org_id, series=_SERIES[kind][0], period=period, last_number=0)
         db.add(row)
     row.last_number += 1
     db.flush()
     return _dc_compose(fmt, on, row.last_number)
+
+
+def take_pickup_challan(db: Session, org_id: uuid.UUID, on: date) -> str:
+    """The next Pick Up Challan number for a new Return Detail entry."""
+    return _take_dc(db, org_id, on, "pc")
+
+
+def peek_pickup_challan(db: Session, viewer: User, on: date | None = None) -> dict:
+    """The Pick Up Challan number the next return will get, shown on the empty popup. Not reserved."""
+    return {"number": _peek_dc(db, viewer.org_id, on or date.today(), "pc")}
 
 
 def peek_dc_number(db: Session, viewer: User, on: date | None = None) -> dict:
@@ -77,41 +96,47 @@ def peek_dc_number(db: Session, viewer: User, on: date | None = None) -> dict:
     return {"number": _peek_dc(db, viewer.org_id, on or date.today())}
 
 
-def _dc_settings_out(db: Session, org_id: uuid.UUID) -> dict:
+def _dc_settings_out(db: Session, org_id: uuid.UUID, kind: str = "dc") -> dict:
     today = date.today()
-    fmt = dc_format(db, org_id)
-    row = _dc_counter(db, org_id, _dc_period(fmt, today))
+    fmt = dc_format(db, org_id, kind)
+    row = _dc_counter(db, org_id, _dc_period(fmt, today), kind)
     nxt = (row.last_number if row else 0) + 1
     return {**fmt, "next_number": nxt, "preview": _dc_compose(fmt, today, nxt)}
 
 
-def get_dc_settings(db: Session, viewer: User) -> dict:
-    """Dispatch Settings → DC number format, with the number the next entry will get."""
-    return _dc_settings_out(db, viewer.org_id)
+def get_dc_settings(db: Session, viewer: User, kind: str = "dc") -> dict:
+    """Dispatch Settings → DC (or Pick Up Challan) number format, with the number the next entry will get."""
+    return _dc_settings_out(db, viewer.org_id, kind)
 
 
-def save_dc_settings(db: Session, viewer: User, payload: S.DcFormatIn, request: Request | None = None) -> dict:
-    """Changes how new D.C numbers look. Numbers already given out are kept as they are."""
+def save_dc_settings(db: Session, viewer: User, payload: S.DcFormatIn, request: Request | None = None,
+                     kind: str = "dc") -> dict:
+    """Changes how new D.C (or Pick Up Challan) numbers look. Numbers already given out are kept as they are."""
     require_menu_or(viewer, "can_manage_erp_masters")
     settings = get_settings(db, viewer.org_id)
     fmt = {"prefix": payload.prefix.strip().upper(), "separator": payload.separator,
            "year": payload.year, "digits": payload.digits}
-    settings.dc_format = fmt
+    stored = dict(settings.dc_format or {})
+    if kind == "pc":
+        stored["pc"] = fmt
+    else:
+        stored = {**fmt, **({"pc": stored["pc"]} if "pc" in stored else {})}
+    settings.dc_format = stored
     if payload.next_number is not None:
         period = _dc_period(fmt, date.today())
-        row = _dc_counter(db, viewer.org_id, period)
+        row = _dc_counter(db, viewer.org_id, period, kind)
         current = row.last_number if row else 0
         if payload.next_number <= current:
             raise ErpError("next_only_forward",
                            f"The next number can only move forward — {current} is already used, so it must be {current + 1} or more.", 422)
         if row is None:
-            row = ErpCounter(org_id=viewer.org_id, series=DC_SERIES, period=period, last_number=0)
+            row = ErpCounter(org_id=viewer.org_id, series=_SERIES[kind][0], period=period, last_number=0)
             db.add(row)
         row.last_number = payload.next_number - 1
     db.flush()
-    record_audit(db, viewer, "dispatch.dc_format.saved", settings, request=request, detail=fmt)
+    record_audit(db, viewer, f"dispatch.{kind}_format.saved", settings, request=request, detail=fmt)
     db.commit()
-    return _dc_settings_out(db, viewer.org_id)
+    return _dc_settings_out(db, viewer.org_id, kind)
 
 
 def _ageing(row: ErpSpareDispatch, today: date, returned: bool = False) -> int | None:

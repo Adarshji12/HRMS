@@ -11,9 +11,10 @@
  * through to add one line.
  */
 
-import SampleFile from '../../components/SampleFile'
-import { readTable } from '../../lib/sheet'
+import ImportSteps from '../../components/ImportSteps'
+import { downloadTemplate, readTable } from '../../lib/sheet'
 import ColumnExport from '../../components/ColumnExport'
+import { Pager, usePaged } from '../../components/Pager'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import '../../styles/invoice.css'
 import { RowMenu } from '../erp/ErpBilling'
@@ -73,7 +74,7 @@ import {
   StateText,
 } from './parts'
 import {
-  ColumnSettings, FieldSettings, useColumns, useFieldModes,
+  ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
   type ColumnDef, type FieldDef, type FieldSection,
 } from '../../components/ViewSettings'
 
@@ -134,13 +135,17 @@ const CUSTOMER_COLUMNS: CustomerColumn[] = [
   { key: 'status', label: 'Status', td: (r) => <StateText value={r.status} /> },
   { key: 'company', label: 'Company', initial: false, td: (r) => r.company ?? none },
   { key: 'email', label: 'Email', initial: false, td: (r) => r.email ?? none },
+  { key: 'whatsapp', label: 'WhatsApp number', initial: false, className: 'crm-nowrap', td: (r) => r.whatsapp ?? none },
   { key: 'type', label: 'Customer type', initial: false, td: (r) => r.customer_type ?? none },
   { key: 'industry', label: 'Industry', initial: false, td: (r) => r.industry_name ?? none },
   { key: 'source', label: 'Source', initial: false, td: (r) => r.source_name ?? none },
   { key: 'gstin', label: 'GSTIN', initial: false, className: 'crm-nowrap', td: (r) => r.gstin ?? none },
   { key: 'state', label: 'State', initial: false, td: (r) => r.state_name ?? none },
   { key: 'city', label: 'City', initial: false, td: (r) => r.city_name ?? none },
+  { key: 'pincode', label: 'Pincode', initial: false, className: 'crm-nowrap', td: (r) => r.pincode ?? none },
+  { key: 'address', label: 'Address', initial: false, td: (r) => r.address ?? none },
   { key: 'since', label: 'Customer since', initial: false, className: 'crm-nowrap', td: (r) => new Date(r.created_at).toLocaleDateString('en-IN') },
+  { key: 'notes', label: 'Notes', initial: false, td: (r) => r.notes ?? none },
 ]
 
 /** What the customer form can show, make mandatory or hide. A customer's name
@@ -186,7 +191,8 @@ function inCreated(iso: string, created: Created): boolean {
 
 export default function MyCustomers() {
   const [params, setParams] = useSearchParams()
-  const columns = useColumns('customers', CUSTOMER_COLUMNS)
+  const customerColumns = useFormColumns('customer-form', CUSTOMER_FIELDS, CUSTOMER_COLUMNS, [], false)
+  const columns = useColumns('customers', customerColumns)
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
   const [renewal, setRenewal] = useState('')
@@ -247,6 +253,7 @@ export default function MyCustomers() {
     (!sourceF || row.source_id === sourceF) &&
     (!stateF || row.state_id === stateF) &&
     (!cityF || row.city_id === cityF))
+  const { pageRows, pager } = usePaged(list, `${q}|${status}|${renewal}|${managerId}|${created}|${typeF}|${industryF}|${sourceF}|${stateF}|${cityF}`)
   const moreCount = [status, created, managerId, renewal, typeF, industryF, sourceF, stateF, cityF].filter(Boolean).length
   const filtered = Boolean(q || moreCount)
   const clearAll = () => {
@@ -458,7 +465,7 @@ export default function MyCustomers() {
         )}
 
         <span className="crm-push" />
-        <ColumnSettings defs={CUSTOMER_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+        <ColumnSettings defs={customerColumns} order={columns.pref.order} hidden={columns.pref.hidden}
                         onSave={columns.save} onReset={columns.reset} />
         <button className="ml-icon-btn" onClick={() => setExporting(true)} disabled={list.length === 0}
                 title="Export this view as CSV" aria-label="Export this view as CSV">
@@ -519,7 +526,7 @@ export default function MyCustomers() {
                   </tr>
                 </thead>
                 <tbody>
-                  {list.map((row) => (
+                  {pageRows.map((row) => (
                     <tr key={row.id}>
                       {(columns.visible as CustomerColumn[]).map((col) => (
                         <td key={col.key} className={col.className}>{col.td(row, { open: (id: string) => { setStartWith('details'); setOpenId(id) } })}</td>
@@ -542,11 +549,7 @@ export default function MyCustomers() {
                 </tbody>
               </table>
             </div>
-            <div className="crm-foot">
-              <span>
-                {list.length} of {everyone.length} customer{everyone.length === 1 ? '' : 's'}
-              </span>
-            </div>
+            <Pager pager={pager} noun="customer" />
           </>
         )}
       </section>
@@ -1725,7 +1728,7 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
   return (
     <Dialog
       title="Import customers"
-      subtitle="An Excel or CSV file with a header row. name and mobile are required; company, email, whatsapp, industry, lead source, city, state, gstin, pincode, address, notes and status (active, on hold, expired or churned; blank means active) are read when present."
+      subtitle="Fill the template and upload it."
       onClose={onClose}
       footer={
         result ? (
@@ -1740,19 +1743,10 @@ function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDon
         )
       }
     >
+      <ImportSteps onTemplate={() => downloadTemplate('customers-sample.xlsx', ['Name', 'Mobile', 'Company', 'Email', 'WhatsApp', 'Industry', 'Lead Source', 'City', 'State', 'GSTIN', 'Pincode', 'Address', 'Notes', 'Status'], [['Rahul Sharma', '9876543210', 'Acme Industries', 'rahul@acme.com', '9876543210', 'Manufacturing', 'Website', 'Chittorgarh', 'Rajasthan', '08AAAAA0000A1Z5', '311001', 'Vidyadhar nagar, Chittorgarh', 'Key account, pays in 30 days', 'Active']])}
+        onFile={(f) => void read(f)} fileName={fileName} count={rows.length} onReset={() => { setRows([]); setFileName(''); setError(null) }} />
       <div className="crm-form">
         {error && <div className="crm-form-wide"><ErrorNote>{error}</ErrorNote></div>}
-        <Field label="File" wide>
-          <input type="file" accept=".xlsx,.csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f) }} />
-        
-          <SampleFile filename="customers-sample.csv"
-            headers={['Name', 'Mobile', 'Company', 'Email', 'WhatsApp', 'Industry', 'Lead Source', 'City', 'State', 'GSTIN', 'Pincode', 'Address', 'Notes', 'Status']}
-            rows={[['Rahul Sharma', '9876543210', 'Acme Industries', 'rahul@acme.com', '9876543210', 'Manufacturing', 'Website', 'Chittorgarh', 'Rajasthan', '08AAAAA0000A1Z5', '311001', 'Vidyadhar nagar, Chittorgarh', 'Key account, pays in 30 days', 'Active'],
-                   ['Asha Verma', '9123456780', 'Verma Traders', 'asha@vermatraders.in', '9123456780', 'Retail', 'Referral', 'Jaipur', 'Rajasthan', '27BBBBB1111B1Z6', '302039', 'MI Road, Jaipur', 'Prefers WhatsApp for orders', 'Active']]} />
-        </Field>
-        {fileName && !result && rows.length > 0 && (
-          <p className="crm-form-wide crm-sub">{rows.length} row{rows.length === 1 ? '' : 's'} read from {fileName}.</p>
-        )}
         {result && (
           <div className="crm-form-wide">
             <p><strong>{result.ok}</strong> customer{result.ok === 1 ? '' : 's'} added.</p>

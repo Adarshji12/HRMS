@@ -86,9 +86,9 @@ import { leadDetailsText } from './LeadWhatsApp'
 import ColumnExport, { withColumns } from '../../components/ColumnExport'
 import { RowMenu } from '../../components/RowMenu'
 import { LeadEmailDialog } from './LeadEmail'
-import { ColumnSettings, FieldSettings, useColumns, useFieldModes, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
+import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 
-const PAGE_SIZES = [25, 50, 100]
+const PAGE_SIZES = [10, 25, 50, 100]
 
 /** What the leads table can show. A person picks and orders these from Settings;
  *  the first five are what it shows until they do. */
@@ -121,7 +121,7 @@ const LEAD_COLUMNS: LeadColumn[] = [
   { key: 'value', label: 'Expected revenue', initial: false, className: 'crm-nowrap', td: (l) => (l.value ? rupees(l.value) : dash) },
   { key: 'whatsapp', label: 'WhatsApp', initial: false, className: 'crm-nowrap', td: (l) => l.whatsapp ?? dash },
   { key: 'address', label: 'Address', initial: false, td: (l) => l.address ?? dash },
-  { key: 'notes', label: 'Notes', initial: false, td: (l) => l.notes ?? dash },
+  { key: 'notes', label: 'Internal notes', initial: false, td: (l) => l.notes ?? dash },
   { key: 'lastcontact', label: 'Last contacted', initial: false, className: 'crm-nowrap', td: (l) => (l.last_contacted_at ? new Date(l.last_contacted_at).toLocaleDateString('en-IN') : dash) },
   { key: 'lost', label: 'Lost reason', initial: false, td: (l) => l.lost_reason ?? dash },
   { key: 'converted', label: 'Converted on', initial: false, className: 'crm-nowrap', td: (l) => (l.converted_at ? new Date(l.converted_at).toLocaleDateString('en-IN') : dash) },
@@ -170,7 +170,8 @@ export default function MyLeads() {
   const [params, setParams] = useSearchParams()
 
   const [view, setView] = useState<'table' | 'kanban'>('table')
-  const columns = useColumns('leads', LEAD_COLUMNS)
+  const leadColumns = useFormColumns('lead-form', LEAD_FIELDS, LEAD_COLUMNS, [], false)
+  const columns = useColumns('leads', leadColumns)
   const [q, setQ] = useState('')
   const [debouncedQ, setDebouncedQ] = useState('')
   const [statusId, setStatusId] = useState('')
@@ -432,7 +433,7 @@ export default function MyLeads() {
           </button>
         </div>
         {view === 'table' && (
-          <ColumnSettings defs={LEAD_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
+          <ColumnSettings defs={leadColumns} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
         )}
         <span className="ml-divider" aria-hidden />
@@ -1462,7 +1463,7 @@ function ImportDialog({
             <span className="ei-step-num">1</span>
             <div className="ei-step-body">
               <b>Download the template</b>
-              <span>The columns this import reads, with two example rows.</span>
+              <span>The columns this import reads, with one example row.</span>
             </div>
             <button type="button" className="btn btn-sm" onClick={() => downloadTemplate('leads-sample.xlsx', LEAD_IMPORT_HEADERS, leadImportSampleRows())}>
               <IconDownload size={14} /> Template
@@ -1577,8 +1578,7 @@ function ImportDialog({
 
 const LEAD_IMPORT_HEADERS = ['Name', 'Mobile', 'WhatsApp', 'Company', 'Email', 'Source', 'Status', 'Industry', 'Item', 'Value', 'Lead Owner', 'City', 'State', 'Pincode', 'Address', 'Notes', 'Follow-up Date', 'Follow-up Type']
 const leadImportSampleRows = () => [
-  ['Rahul Sharma', '9876543210', '9876543210', 'Acme Industries', 'rahul@acme.com', 'Website', '', 'Manufacturing', '', '150000', 'Rohit Verma', 'Pune', 'Maharashtra', '411019', 'Plot 14, MIDC', 'Asked for a demo', daysFromTodayISO(3), 'Call'],
-  ['Asha Verma', '9123456780', '', '', '', 'Referral', '', '', '', '', '', 'Jaipur', 'Rajasthan', '302039', '', '', `${daysFromTodayISO(5)} 15:30`, 'Visit'],
+  ['Rahul Sharma', '9876543210', '9876543210', 'Acme Industries', 'rahul@acme.com', 'Website', 'New', 'Manufacturing', 'Laptop', '150000', 'Rohit Verma', 'Pune', 'Maharashtra', '411019', 'Plot 14, MIDC', 'Asked for a demo', daysFromTodayISO(3), 'Call'],
 ]
 
 /** Split one CSV line, honouring quoted cells containing commas.

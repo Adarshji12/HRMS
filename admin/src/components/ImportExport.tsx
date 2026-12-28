@@ -12,6 +12,7 @@ import { useState } from 'react'
 import { Dialog } from '../pages/crm/parts'
 import { splitCsvLine } from '../pages/crm/MyLeads'
 import { downloadCsv, downloadTemplate, readXlsx, type Cell } from '../lib/sheet'
+import ImportSteps from './ImportSteps'
 
 export interface IoColumn<T> {
   /** The key the import hands to `build`. */
@@ -89,6 +90,7 @@ export function ImportDialog<T>({ name, columns, build, save, onClose, onDone, e
   const [failed, setFailed] = useState<string[]>([])
   const [created, setCreated] = useState<number | null>(null)
 
+  const shown = name.replace(/-/g, ' ').replace(/\btrc\b/i, 'TRC')
   function template() {
     const header = columns.map((c) => c.label)
     const sample = [columns.map((c) => c.sample ?? '')]
@@ -145,29 +147,20 @@ export function ImportDialog<T>({ name, columns, build, save, onClose, onDone, e
   }
 
   return (
-    <Dialog title={`Import ${name}`} medium onClose={created !== null && created > 0 ? onDone : onClose}
-            subtitle={`${excel ? 'An Excel or CSV file' : 'A CSV'} with a header row.${columns.some((c) => c.required) ? ` ${columns.filter((c) => c.required).map((c) => c.label).join(', ')} ${columns.filter((c) => c.required).length === 1 ? 'is' : 'are'} required.` : ''}`}
+    <Dialog title={`Import ${shown}`} medium onClose={created !== null && created > 0 ? onDone : onClose}
+            subtitle="Fill the template and upload it."
             footer={<>
               {created !== null && created > 0
                 ? <button className="btn btn-primary" onClick={onDone}>Done</button>
                 : <>
                     <button className="btn" onClick={onClose}>Cancel</button>
                     <button className="btn btn-primary" onClick={() => void run()} disabled={busy || records.length === 0}>
-                      {busy ? 'Importing…' : `Import ${records.length || ''} ${name}`.replace('  ', ' ')}
+                      {busy ? 'Importing…' : `Import ${records.length || ''} ${shown}`.replace('  ', ' ')}
                     </button>
                   </>}
             </>}>
-      <div style={{ display: 'grid', gap: 14, padding: '8px 24px 20px' }}>
-        <div>
-          <input type="file" accept={excel ? '.xlsx,.csv,text/csv' : '.csv,text/csv'} onChange={(e) => { const f = e.target.files?.[0]; if (f) void readFile(f) }} />
-          <p className="muted-sm" style={{ margin: '8px 0 0' }}>
-            Not sure of the layout?{' '}
-            <button type="button" className="vw-link" onClick={template}>Download the template</button>
-          </p>
-        </div>
-        {fileName && records.length > 0 && created === null && (
-          <p className="muted-sm" style={{ margin: 0 }}><b>{records.length}</b> row{records.length === 1 ? '' : 's'} found in {fileName}.</p>
-        )}
+      <ImportSteps onTemplate={template} onFile={(f) => void readFile(f)} fileName={fileName} count={records.length}
+                   onReset={() => { setRecords([]); setFileName(''); setError(null) }} accept={excel ? '.xlsx,.csv,text/csv' : '.csv,text/csv'}>
         {error && <p className="error" style={{ margin: 0 }}>{error}</p>}
         {created !== null && (
           <p style={{ margin: 0 }}>
@@ -179,7 +172,7 @@ export function ImportDialog<T>({ name, columns, build, save, onClose, onDone, e
             {failed.map((f) => <li key={f}>{f}</li>)}
           </ul>
         )}
-      </div>
+      </ImportSteps>
     </Dialog>
   )
 }
