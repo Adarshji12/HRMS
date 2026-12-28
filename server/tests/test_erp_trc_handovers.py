@@ -36,3 +36,12 @@ def test_trc_handover_isolation_and_delete(client, acme, globex):
     assert client.put(f"{API}/trc-handovers/{row['id']}", json=_h(), headers=globex.headers()).status_code == 404
     assert client.delete(f"{API}/trc-handovers/{row['id']}", headers=acme.headers()).status_code == 204
     assert ok(client.get(f"{API}/trc-handovers", headers=acme.headers())) == []
+
+
+def test_handover_keeps_its_pickup_challan(client, acme):
+    """Handover to TRC is picked by the return's Pick Up Challan; the D.C Number travels with it."""
+    row = ok(client.post(f"{API}/trc-handovers", json={"pickup_challan": "PC-77", "dc_number": "SDC/26-27/0001", "rma_no": "RMA-77"},
+                         headers=acme.headers()), 201)
+    assert row["pickup_challan"] == "PC-77" and row["dc_number"] == "SDC/26-27/0001"
+    listed = ok(client.get(f"{API}/trc-handovers", headers=acme.headers()), 200)
+    assert any(r["id"] == row["id"] and r["pickup_challan"] == "PC-77" for r in listed)

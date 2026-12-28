@@ -1837,7 +1837,9 @@ class ErpTrcHandover(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "erp_trc_handovers"
 
     org_id: Mapped[uuid.UUID] = _org_fk()
-    #: The Dispatch Detail's D.C Number this job belongs to; typing it fills the rest of the form.
+    #: The Return Detail's Pick Up Challan the faulty spares came back on; picking it fills the form.
+    pickup_challan: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    #: The Dispatch Detail's D.C Number this job belongs to, taken from the return.
     dc_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
     rma_no: Mapped[str | None] = mapped_column(String(60), nullable=True)
     incident_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
@@ -1894,6 +1896,9 @@ class ErpTrcReceipt(UUIDMixin, TimestampMixin, Base):
     #: ok | damaged
     condition: Mapped[str | None] = mapped_column(String(12), nullable=True)
     repair_done: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: What the TRC found and the spares it used; moved here from Handover to TRC.
+    fault_finding: Mapped[str | None] = mapped_column(Text, nullable=True)
+    use_spares: Mapped[str | None] = mapped_column(String(300), nullable=True)
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[uuid.UUID | None] = _user_fk()
 

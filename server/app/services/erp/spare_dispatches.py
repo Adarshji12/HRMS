@@ -402,6 +402,74 @@ def save_dispatch_lines(db: Session, viewer: User, payload: S.SpareStockBulkIn, 
     return [_out(r, returned_keys=keys) for r in rows]
 
 
+def save_dispatch_group(db: Session, viewer: User, payload: S.DispatchGroupIn, request: Request | None = None) -> list[dict]:
+    """Edit dispatch: all the lines of one D.C Number, saved together.
+
+    A line with an id updates that row (only the fields sent); one without is a new spare on the same D.C, split
+    into units like a new dispatch; a saved row left out is deleted. Every Stock entry touched must still have
+    0 or more available afterwards. All saved, or none."""
+    require_menu_or(viewer, "can_manage_erp_masters")
+    dc = payload.dc_number.strip()
+    existing = {r.id: r for r in db.scalars(select(ErpSpareDispatch).where(
+        ErpSpareDispatch.org_id == viewer.org_id, ErpSpareDispatch.kind == "dispatch", ErpSpareDispatch.dc_number == dc))}
+    if not existing:
+        raise ErpError("not_found", f"No dispatch with D.C number {dc}.", 404)
+    lines = [l for l in payload.lines if l.id is not None or l.stock_id is not None or (l.qty or ZERO) > 0
+             or (l.serial_number or "").strip()]
+    if not lines:
+        raise ErpError("no_lines", "Add at least one spare.")
+    keep = {l.id for l in lines if l.id is not None}
+    if keep - existing.keys():
+        raise ErpError("not_found", "A line of this dispatch was not found — reopen it and try again.", 404)
+
+    touched = {r.stock_id for r in existing.values() if r.stock_id}
+    for row_id, row in existing.items():
+        if row_id not in keep:
+            record_audit(db, viewer, "spare_dispatch.deleted", row, request=request,
+                         detail={"spare_name": row.spare_name, "serial_number": row.serial_number, "dc_number": dc})
+            db.delete(row)
+    db.flush()
+
+    rows: list[ErpSpareDispatch] = []
+    for n, line in enumerate(lines, start=1):
+        row = existing.get(line.id) if line.id is not None else None
+        if line.stock_id is None and not (row is not None and row.stock_id is None):
+            raise ErpError("stock_required", f"Line {n}: pick the spare from stock — type its Serial Number or select the Spare Name.")
+        if line.stock_id is not None:
+            stock = get_owned(db, ErpSpareDispatch, viewer.org_id, line.stock_id, "stock entry")
+            if stock.kind != "stock":
+                raise ErpError("stock_required", f"Line {n}: that entry is not a stock entry.")
+            touched.add(stock.id)
+        if not (line.qty and line.qty > 0):
+            raise ErpError("qty_required", f"Line {n}: enter the quantity to dispatch.")
+        data = line.model_dump(exclude={"id"}, exclude_unset=row is not None)
+        data.update(kind="dispatch", dc_number=dc, category=None)
+        if row is None:
+            _condition(data)
+            row = ErpSpareDispatch(org_id=viewer.org_id, created_by=viewer.id)
+            db.add(row)
+        for field, value in data.items():
+            setattr(row, field, (value.strip() or None) if isinstance(value, str) else value)
+        db.flush()
+        rows.append(row)
+        if line.id is None:
+            rows.extend(_split_units(db, row))
+
+    for stock_id in touched:
+        stock = db.get(ErpSpareDispatch, stock_id)
+        if stock is not None and available(db, stock) < 0:
+            name = f" of {stock.spare_name}" if stock.spare_name else ""
+            free = available(db, stock) + sum((r.qty or ZERO) for r in rows if r.stock_id == stock_id)
+            db.rollback()
+            raise ErpError("short_stock", f"Only {max(free, ZERO).normalize():f}{name} available in stock.", 409)
+    for row in rows:
+        record_audit(db, viewer, "spare_dispatch.saved", row, request=request,
+                     detail={"spare_name": row.spare_name, "serial_number": row.serial_number, "dc_number": dc})
+    db.commit()
+    keys = _returned_keys(db, viewer.org_id)
+    return [_out(r, returned_keys=keys) for r in rows]
+
+
 def _split_units(db: Session, row: ErpSpareDispatch) -> list[ErpSpareDispatch]:
     """A new dispatch of N whole units becomes N rows of one unit each, all under the row's D.C Number.
 

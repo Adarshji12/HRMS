@@ -22,6 +22,7 @@ import '../../styles/crm.css'
 import '../../styles/hrdash.css'
 import '../../styles/leads.css'
 import { useQuery } from '../../lib/useQuery'
+import { canAdminister, useAuth } from '../../lib/auth'
 import { Avatar, EmptyState, ErrorNote, Loading } from '../../components/ui'
 import {
   IconAlert,
@@ -1011,6 +1012,7 @@ function CustomerForm({
   const [pincode, setPincode] = useState(customer?.pincode ?? '')
   const [address, setAddress] = useState(customer?.address ?? '')
   const [managerId, setManagerId] = useState(customer?.manager_id ?? '')
+  const { user: me } = useAuth()
   const [status, setStatus] = useState(customer?.status ?? 'active')
   const [notes, setNotes] = useState(customer?.notes ?? '')
   const [busy, setBusy] = useState(false)
@@ -1207,8 +1209,14 @@ function CustomerForm({
           </LfField>
         ),
     manager: fm('manager') !== 'hide' && (
-          <LfField label="Account manager" required={rq('manager')} hint="Left empty, the account is yours.">
-            <OwnerSelect ownOnly value={managerId} onChange={setManagerId} placeholder="You" />
+          <LfField label="Account manager" required={rq('manager')} hint={customer ? undefined : 'Left empty, the account is yours.'}>
+            {customer && !canAdminister(me) ? (
+              /* Only an administrator moves an account; anyone else sees who has it and leaves it there. */
+              <OwnerSelect value={managerId} onChange={setManagerId} disabled
+                only={customer.manager_id ? { id: customer.manager_id, full_name: customer.manager_name ?? 'Assigned' } : undefined} placeholder="Unassigned" />
+            ) : (
+              <OwnerSelect ownOnly={!customer} value={managerId} onChange={setManagerId} placeholder="You" />
+            )}
           </LfField>
         ),
     gstin: fm('gstin') !== 'hide' && (

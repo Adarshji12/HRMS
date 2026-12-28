@@ -316,6 +316,8 @@ function DesignationDialog({
 
   return (
     <Dialog
+      headAction={<FieldSettings defs={DESIGNATION_FIELDS} sections={DESIGNATION_SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} />}
       title={designation ? `Edit ${designation.name}` : 'Add Designation'}
       narrow
       onClose={onClose}
@@ -330,10 +332,6 @@ function DesignationDialog({
     >
       <div className="crm-form">
         {error && <div className="crm-form-wide"><ErrorNote>{error}</ErrorNote></div>}
-        <div className="crm-form-wide lf-settings">
-          <FieldSettings defs={DESIGNATION_FIELDS} sections={DESIGNATION_SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} />
-        </div>
         {fields.orderOf('designation').map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)}
       </div>
     </Dialog>

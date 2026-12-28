@@ -55,3 +55,31 @@ def test_receipt_results_part_pending_and_component_level_ok(client, acme):
     row = next(r for r in ok(client.get(f"{API}/spare-dispatches?kind=stock", headers=acme.headers())) if r["id"] == stock["id"])
     assert float(row["available_qty"]) == 1  # sent out 1, back 1 (component level OK); part pending adds nothing
     assert row["repaired_times"] >= 1
+
+
+def test_receipt_finds_the_right_stock_when_a_serial_is_in_two_categories(client, acme):
+    """The same serial under two categories: the unit that went out is the one that comes back."""
+    post = lambda body: ok(client.post(f"{API}/spare-dispatches", json=body, headers=acme.headers()), 201)  # noqa: E731
+    laptop = post({"kind": "stock", "spare_name": "Battery", "serial_number": "DUP-1", "category": "Laptop", "qty": "1"})
+    printer = post({"kind": "stock", "spare_name": "Toner board", "serial_number": "DUP-1", "category": "Printer", "qty": "1"})
+    post({"kind": "dispatch", "stock_id": laptop["id"], "serial_number": "DUP-1", "spare_name": "Battery", "qty": "1"})
+    back = ok(client.post(f"{API}/trc-receipts", json={"serial_number": "dup-1", "qty": "1", "repair_status": "repaired"},
+                          headers=acme.headers()), 201)
+    assert back["stock_id"] == laptop["id"]
+
+    # Nothing dispatched yet with this serial: the spare name settles it, and an unsettled one links to nothing.
+    a = post({"kind": "stock", "spare_name": "Fan", "serial_number": "DUP-2", "category": "Cooling", "qty": "1"})
+    post({"kind": "stock", "spare_name": "Lamp", "serial_number": "DUP-2", "category": "Light", "qty": "1"})
+    named = ok(client.post(f"{API}/trc-receipts", json={"serial_number": "DUP-2", "spare_name": "fan", "qty": "1"},
+                           headers=acme.headers()), 201)
+    assert named["stock_id"] == a["id"]
+    unsure = ok(client.post(f"{API}/trc-receipts", json={"serial_number": "DUP-2", "qty": "1"}, headers=acme.headers()), 201)
+    assert unsure["stock_id"] is None
+    assert printer["id"] != laptop["id"]
+
+
+def test_receipt_keeps_fault_finding_and_use_spares(client, acme):
+    """Fault Finding and Use Spares are recorded on Receive from TRC."""
+    row = ok(client.post(f"{API}/trc-receipts", json={"spare_name": "SMPS", "fault_finding": "Fuse blown", "use_spares": "Fuse 2A"},
+                         headers=acme.headers()), 201)
+    assert row["fault_finding"] == "Fuse blown" and row["use_spares"] == "Fuse 2A"

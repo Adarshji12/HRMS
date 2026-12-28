@@ -288,3 +288,37 @@ def test_a_serial_is_unique_within_its_category(client, acme):
     keyboard = next(r for r in ok(client.get(f"{API}/spare-dispatches?kind=stock", headers=acme.headers())) if r["category"] == "Keyboard")
     refused(client.put(f"{API}/spare-dispatches/{keyboard['id']}", json=_s(dc_number=None, serial_number="12345", category="Laptop"),
                        headers=acme.headers()), 409, "duplicate_serial")
+
+
+def test_dispatch_group_edit_updates_adds_and_deletes_lines_of_one_dc(client, acme):
+    """Edit dispatch opens every line of the D.C: kept lines are updated, new ones join the same D.C, left-out ones go."""
+    a = _stock(client, acme, qty="5", serial_number=None, spare_name="PSU")
+    b = _stock(client, acme, qty="2", serial_number=None, spare_name="Fan")
+    head = {"kind": "dispatch", "company_name": "Acme Hospital", "entry_date": date.today().isoformat()}
+    saved = ok(client.post(f"{API}/spare-dispatches/dispatch-lines",
+                           json={"lines": [{**head, "stock_id": a["id"], "qty": "2"}, {**head, "stock_id": b["id"], "qty": "1"}]},
+                           headers=acme.headers()), 201)
+    dc = saved[0]["dc_number"]
+    assert len(saved) == 3 and {r["dc_number"] for r in saved} == {dc}
+    psu = [r for r in saved if r["stock_id"] == a["id"]]
+    fan = [r for r in saved if r["stock_id"] == b["id"]][0]
+
+    group = {"dc_number": dc, "lines": [
+        {"id": psu[0]["id"], "kind": "dispatch", "stock_id": a["id"], "qty": "1", "rma_no": "RMA-1", "company_name": "Globex Clinic"},
+        {"kind": "dispatch", "stock_id": b["id"], "qty": "1", "company_name": "Globex Clinic"},
+    ]}
+    out = ok(client.put(f"{API}/spare-dispatches/dc-group", json=group, headers=acme.headers()), 200)
+    assert len(out) == 2 and {r["dc_number"] for r in out} == {dc}
+    rows = [r for r in ok(client.get(f"{API}/spare-dispatches?kind=dispatch", headers=acme.headers()), 200) if r["dc_number"] == dc]
+    ids = {r["id"] for r in rows}
+    assert psu[0]["id"] in ids and psu[1]["id"] not in ids and fan["id"] not in ids and len(rows) == 2
+    kept = next(r for r in rows if r["id"] == psu[0]["id"])
+    assert kept["rma_no"] == "RMA-1" and kept["company_name"] == "Globex Clinic" and kept["remarks"] is None
+
+    # More than the stock has, across the group, is refused and nothing changes.
+    over = {"dc_number": dc, "lines": [{"id": r["id"], "kind": "dispatch", "stock_id": r["stock_id"], "qty": "1"} for r in rows]
+            + [{"kind": "dispatch", "stock_id": b["id"], "qty": "5"}]}
+    refused(client.put(f"{API}/spare-dispatches/dc-group", json=over, headers=acme.headers()), 409)
+    after = [r for r in ok(client.get(f"{API}/spare-dispatches?kind=dispatch", headers=acme.headers()), 200) if r["dc_number"] == dc]
+    assert {r["id"] for r in after} == ids
+    refused(client.put(f"{API}/spare-dispatches/dc-group", json={"dc_number": "NOPE", "lines": over["lines"]}, headers=acme.headers()), 404)

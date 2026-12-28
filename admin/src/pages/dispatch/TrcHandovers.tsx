@@ -37,6 +37,7 @@ const text = (v: string | null) => v || '—'
 const days = (n: number | null) => (n === null ? '—' : `${n} ${n === 1 ? 'day' : 'days'}`)
 
 const COLUMNS: Array<Col<TrcHandover>> = [
+  { key: 'pickup_challan', label: 'Pick Up Challan', td: (r) => text(r.pickup_challan ?? null) },
   { key: 'dc_number', label: 'D.C Number', className: 'itl-mono', td: (r) => text(r.dc_number) },
   { key: 'rma_no', label: 'RMA No', td: (r) => text(r.rma_no) },
   { key: 'incident_id', label: 'Incident ID', td: (r) => text(r.incident_id) },
@@ -48,17 +49,13 @@ const COLUMNS: Array<Col<TrcHandover>> = [
   { key: 'serial_number', label: 'Serial Number', className: 'itl-mono', td: (r) => text(r.serial_number) },
   { key: 'qty', label: 'Qty', thClass: 'crm-num', className: 'crm-num', td: (r) => (r.qty === null ? '—' : String(Number(r.qty))) },
   { key: 'reported_fault', label: 'Reported Fault', title: (r) => r.reported_fault || undefined, td: (r) => text(r.reported_fault) },
-  { key: 'fault_finding', label: 'Fault Finding', title: (r) => r.fault_finding || undefined, td: (r) => text(r.fault_finding) },
-  { key: 'use_spares', label: 'Use Spares', td: (r) => text(r.use_spares) },
   { key: 'final_remarks', label: 'Final Remarks', title: (r) => r.final_remarks || undefined, td: (r) => text(r.final_remarks) },
   { key: 'returned_date', label: 'Returned Date (if Returned by TRC)', td: (r) => <DateText iso={r.returned_date} /> },
-  { key: 'status', label: 'Status', td: (r) => (r.status ? STATUS_LABEL[r.status] ?? r.status : '—') },
-  { key: 'condition', label: 'Condition', td: (r) => (r.condition ? CONDITION[r.condition] ?? r.condition : '—') },
   { key: 'returned_ageing', label: 'Returned Ageing', thClass: 'crm-num', className: 'crm-num', td: (r) => days(r.returned_ageing_days) },
 ]
 
 const SEARCHED: Array<keyof TrcHandover> = [
-  'dc_number', 'spare_name', 'spare_code', 'serial_number', 'part_number', 'company_name', 'rma_no', 'incident_id', 'location',
+  'pickup_challan', 'dc_number', 'spare_name', 'spare_code', 'serial_number', 'part_number', 'company_name', 'rma_no', 'incident_id', 'location',
 ]
 
 /* ------------------------------------------------------------- the form --- */
@@ -69,7 +66,8 @@ type FieldSpec = {
 }
 
 const FIELDS: FieldSpec[] = [
-  { key: 'dc_number', label: 'D.C Number', section: 'reference', placeholder: 'Type it to fetch the dispatch' },
+  { key: 'pickup_challan', label: 'Pick Up Challan', section: 'reference', placeholder: 'From Return Detail' },
+  { key: 'dc_number', label: 'D.C Number', section: 'reference', placeholder: 'e.g. SDC/26-27/0008' },
   { key: 'rma_no', label: 'RMA No', section: 'reference', placeholder: 'e.g. RMA-1024' },
   { key: 'incident_id', label: 'Incident ID', section: 'reference', placeholder: 'e.g. INC-5531' },
   { key: 'company_name', label: 'Company Name', section: 'reference', placeholder: 'Customer company' },
@@ -79,13 +77,9 @@ const FIELDS: FieldSpec[] = [
   { key: 'part_number', label: 'Part Number', section: 'spare', placeholder: 'Manufacturer part no.' },
   { key: 'serial_number', label: 'Serial Number', section: 'spare', placeholder: 'Unit serial' },
   { key: 'qty', label: 'Qty', section: 'spare', type: 'number', placeholder: '0' },
-  { key: 'status', label: 'Status', section: 'trc', type: 'select', options: TRC_STATUS },
-  { key: 'condition', label: 'Condition', section: 'trc', type: 'select', options: CONDITION },
-  { key: 'use_spares', label: 'Use Spares', section: 'trc', placeholder: 'Spares used in the repair' },
   { key: 'returned_date', label: 'Returned Date (if Returned by TRC)', section: 'trc', type: 'date' },
   { key: 'spare_description', label: 'Spare Description', section: 'notes', type: 'textarea', placeholder: 'What the spare is, its condition…' },
   { key: 'reported_fault', label: 'Reported Fault', section: 'notes', type: 'textarea', placeholder: 'The fault as reported' },
-  { key: 'fault_finding', label: 'Fault Finding', section: 'notes', type: 'textarea', placeholder: 'What the TRC found' },
   { key: 'final_remarks', label: 'Final Remarks', section: 'notes', type: 'textarea', placeholder: 'Anything worth noting' },
 ]
 
@@ -179,9 +173,9 @@ export default function TrcHandovers() {
             </tr></thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id}>
+                <tr key={r.id} className="itl-click" title="Click to edit" onClick={() => { if (!window.getSelection()?.toString()) setEditing(r) }}>
                   {cells<TrcHandover>(columns.visible, r)}
-                  <td className="itl-c-act">
+                  <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                     <div className="crm-row-actions itl-actions">
                       <RowMenu label="Entry actions" vertical items={[
                         { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(r) },
@@ -196,7 +190,7 @@ export default function TrcHandovers() {
         )}
       </section>
       {editing && (
-        <HandoverForm entry={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
+        <HandoverForm entry={editing === 'new' ? null : editing} group={editing === 'new' ? [] : (list.data ?? []).filter((x) => sameHandover(x, editing))} onClose={() => setEditing(null)}
                       onSaved={() => { setEditing(null); list.reload() }} />
       )}
     </div>
@@ -205,8 +199,15 @@ export default function TrcHandovers() {
 
 /* ------------------------------------------------------ the handover, as lines --- */
 
+/** Edit handover opens every line of its Pick Up Challan (an older one without a challan: of its D.C Number). */
+const sameHandover = (a: TrcHandover, b: TrcHandover) => {
+  if (a.id === b.id) return true
+  const key = (h: TrcHandover) => ((h.pickup_challan ?? '').trim() ? `pc:${h.pickup_challan}` : (h.dc_number ?? '').trim() ? `dc:${h.dc_number}` : '').trim().toLowerCase()
+  return Boolean(key(a)) && key(a) === key(b)
+}
+
 type HandoverLine = {
-  key: number; spare_code: string; serial_number: string; spare_name: string; rma_no: string; incident_id: string
+  key: number; id?: string; spare_code: string; serial_number: string; spare_name: string; rma_no: string; incident_id: string
   part_number: string; qty: string; reported_fault: string; spare_description: string
 }
 let lineSeq = 0
@@ -232,14 +233,10 @@ const lineFrom = (r: Earlier, key: number, _isReturn: boolean): HandoverLine => 
  *  Typing the D.C Number brings in that challan's returned spares (else its dispatched ones) as lines; an RMA No or Incident ID
  *  on a line fills that line. Each line is saved as its own handover entry, with the details above and below it. */
 const HANDOVER_FORM: FieldDef[] = [
-  { key: 'dc_number', label: 'D.C Number', section: 'head' },
+  { key: 'pickup_challan', label: 'Pick Up Challan', section: 'head' },
   { key: 'company_name', label: 'Company Name', section: 'head' },
   { key: 'location', label: 'Location', section: 'head' },
-  { key: 'status', label: 'Status', section: 'head' },
-  { key: 'condition', label: 'Condition', section: 'head' },
   { key: 'returned_date', label: 'Returned Date', section: 'head' },
-  { key: 'use_spares', label: 'Use Spares', section: 'head' },
-  { key: 'fault_finding', label: 'Fault Finding', section: 'head' },
   { key: 'final_remarks', label: 'Final Remarks', section: 'head' },
   { key: 'serial_number', label: 'Serial Number', section: 'lines' },
   { key: 'spare_name', label: 'Spare Name', section: 'lines' },
@@ -251,27 +248,26 @@ const HANDOVER_FORM: FieldDef[] = [
   { key: 'spare_description', label: 'Description', section: 'lines' },
 ]
 
-function HandoverForm({ entry, onClose, onSaved }: { entry: TrcHandover | null; onClose: () => void; onSaved: () => void }) {
+function HandoverForm({ entry, group = [], onClose, onSaved }: { entry: TrcHandover | null; group?: TrcHandover[]; onClose: () => void; onSaved: () => void }) {
   const fields = useFormFields('dispatch-handover-form', HANDOVER_FORM)
   const [head, setHead] = useState(() => ({
-    dc_number: str(entry?.dc_number), company_name: str(entry?.company_name), location: str(entry?.location),
-    status: str(entry?.status), repair_status: str(entry?.repair_status), condition: str(entry?.condition),
-    use_spares: str(entry?.use_spares), returned_date: str(entry?.returned_date),
-    fault_finding: str(entry?.fault_finding), final_remarks: str(entry?.final_remarks),
+    pickup_challan: str(entry?.pickup_challan), dc_number: str(entry?.dc_number), company_name: str(entry?.company_name), location: str(entry?.location),
+    repair_status: str(entry?.repair_status),
+    returned_date: str(entry?.returned_date), final_remarks: str(entry?.final_remarks),
   }))
   const [lines, setLines] = useState<HandoverLine[]>(() => entry
-    ? [{
-        key: ++lineSeq, spare_code: str(entry.spare_code), serial_number: str(entry.serial_number), spare_name: str(entry.spare_name),
+    ? [entry, ...group.filter((g) => g.id !== entry.id)].map((entry) => ({
+        key: ++lineSeq, id: entry.id, spare_code: str(entry.spare_code), serial_number: str(entry.serial_number), spare_name: str(entry.spare_name),
         rma_no: str(entry.rma_no), incident_id: str(entry.incident_id), part_number: str(entry.part_number),
         qty: entry.qty === null ? '' : String(Number(entry.qty)), reported_fault: str(entry.reported_fault), spare_description: str(entry.spare_description),
-      }]
+      }))
     : Array.from({ length: 3 }, blankLine))
   const [bad, setBad] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const { busy, error, run } = useRun()
   const setH = (k: keyof typeof head, v: string) => { setHead((h) => ({ ...h, [k]: v })); setBad(null) }
   const set = (key: number, patch: Partial<HandoverLine>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); setBad(null) }
-  const add = () => { if (!entry) setLines((ls) => [...ls, blankLine()]) }
+  const add = () => setLines((ls) => [...ls, blankLine()])
   const remove = (key: number) => setLines((ls) => (ls.length === 1 ? [blankLine()] : ls.filter((l) => l.key !== key)))
   const grid = useGridKeys(lines.length, add)
 
@@ -283,16 +279,16 @@ function HandoverForm({ entry, onClose, onSaved }: { entry: TrcHandover | null; 
   ]
 
   const fillHead = (r: Earlier) => setHead((h) => ({
-    ...h, dc_number: h.dc_number || str(r.dc_number ?? r.pickup_challan), company_name: h.company_name || str(r.company_name),
+    ...h, dc_number: h.dc_number || str(r.dc_number), pickup_challan: h.pickup_challan || str(r.pickup_challan), company_name: h.company_name || str(r.company_name),
     location: h.location || str(r.location),
   }))
 
-  /* D.C Number: the challan's returned spares come in as lines (its dispatched ones when nothing is returned yet). */
-  function lookUpDc(typed = head.dc_number) {
+  /* Pick Up Challan: the spares returned on that challan (Return Detail) come in as lines. */
+  function lookUpChallan(typed = head.pickup_challan) {
     const needle = norm(typed)
     if (!needle || entry) return
-    for (const src of earlier()) {
-      const hits = src.rows.filter((r) => norm(r.dc_number) === needle || (src.isReturn && norm(r.pickup_challan) === needle))
+    for (const src of earlier().filter((x) => x.isReturn)) {
+      const hits = src.rows.filter((r) => norm(r.pickup_challan) === needle)
       if (hits.length === 0) continue
       fillHead(hits[0])
       setLines((ls) => {
@@ -343,16 +339,16 @@ function HandoverForm({ entry, onClose, onSaved }: { entry: TrcHandover | null; 
     const seen = new Set<string>()
     return lists.flat().filter((i) => { const k = i.value.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true })
   }
-  const dcItems = merge(itemsOf(all[0].rows, 'pickup_challan', hintOf), itemsOf(all[0].rows, 'dc_number', hintOf), itemsOf(all[1].rows, 'dc_number', hintOf))
+  const challanItems = itemsOf(all[0].rows, 'pickup_challan', hintOf, 'return')
   const rmaItems = merge(itemsOf(all[0].rows, 'rma_no', hintOf), itemsOf(all[1].rows, 'rma_no', hintOf))
   const incidentItems = merge(itemsOf(all[0].rows, 'incident_id', hintOf), itemsOf(all[1].rows, 'incident_id', hintOf))
   const serialItems = itemsOf(all[0].rows, 'serial_number', hintOf, 'return')
   const loaded = Boolean(returns.data && dispatches.data)
   const known = (items: PickItem[], v: string) => !v.trim() || !loaded || items.some((i) => norm(i.value) === norm(v))
   // An old handover keeps whatever it was saved with; a new one is checked.
-  const dcBad = !entry && !known(dcItems, head.dc_number)
+  const challanBad = !entry && !known(challanItems, head.pickup_challan)
   const lineBad = (l: HandoverLine, k: 'rma_no' | 'incident_id') => !entry && !known(k === 'rma_no' ? rmaItems : incidentItems, l[k])
-  const problem = dcBad ? `D.C Number “${head.dc_number.trim()}” is not in Return Detail or Dispatch Detail. Pick one from the list.`
+  const problem = challanBad ? `Pick Up Challan “${head.pickup_challan.trim()}” is not in Return Detail. Pick one from the list.`
     : (() => {
         const n = lines.findIndex((l) => lineUsed(l) && (lineBad(l, 'rma_no') || lineBad(l, 'incident_id')))
         if (n < 0) return null
@@ -379,10 +375,18 @@ function HandoverForm({ entry, onClose, onSaved }: { entry: TrcHandover | null; 
     void run(async () => {
       let done = 0
       try {
-        for (const body of bodies) { await erp.saveTrcHandover(body, entry?.id); done += 1 }
+        for (const [i, body] of bodies.entries()) { await erp.saveTrcHandover(body, used[i].id); done += 1 }
       } catch (e) {
         if (done > 0) throw new Error(`${done} of ${bodies.length} lines were saved; line ${done + 1} could not be: ${(e as Error).message}`)
         throw e
+      }
+      // Edit: a saved line taken out of the table is deleted.
+      const kept = new Set(used.map((l) => l.id).filter(Boolean))
+      const gone = [...new Set([...(entry ? [entry.id] : []), ...group.map((g) => g.id)])].filter((id) => !kept.has(id))
+      try {
+        for (const id of gone) await erp.deleteTrcHandover(id)
+      } catch (e) {
+        throw new Error(`Saved, but a removed line could not be deleted: ${(e as Error).message}`)
       }
       onSaved()
     }, 'This handover could not be saved')
@@ -391,12 +395,6 @@ function HandoverForm({ entry, onClose, onSaved }: { entry: TrcHandover | null; 
   const lineInput = (l: HandoverLine, n: number, k: keyof Omit<HandoverLine, 'key'>, ph: string, extra: Record<string, unknown> = {}) => (
     <input value={l[k]} placeholder={ph} aria-label={`${ph}, line ${n + 1}`} autoComplete="off"
            onChange={(e) => set(l.key, { [k]: e.target.value })} {...extra} />
-  )
-  const choose = (k: 'status' | 'condition', opts: Record<string, string>) => (
-    <select value={head[k]} onChange={(e) => setH(k, e.target.value)}>
-      <option value="">Select</option>
-      {Object.entries(opts).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-    </select>
   )
 
   return (
@@ -412,11 +410,11 @@ function HandoverForm({ entry, onClose, onSaved }: { entry: TrcHandover | null; 
             </>}>
       <div className="spl">
         <div className="spl-grid spl-grid-3">
-          {fields.on('dc_number') && <Field label="D.C Number" required={fields.req('dc_number')}>
-            <PickBox value={head.dc_number} items={dcItems} label="D.C Number" autoFocus={!entry}
-                     placeholder="Select or type the D.C Number" empty={loaded ? 'No return or dispatch with that D.C Number' : 'Loading…'}
-                     onChange={(v) => setH('dc_number', v)} onPick={(v) => lookUpDc(v)} onLeave={() => lookUpDc()}
-                     invalid={dcBad} invalidText="Not in Return Detail or Dispatch Detail" />
+          {fields.on('pickup_challan') && <Field label="Pick Up Challan" required={fields.req('pickup_challan')}>
+            <PickBox value={head.pickup_challan} items={challanItems} label="Pick Up Challan" autoFocus={!entry}
+                     placeholder="Select or type the Pick Up Challan" empty={loaded ? 'No return with that Pick Up Challan' : 'Loading…'}
+                     onChange={(v) => setH('pickup_challan', v)} onPick={(v) => lookUpChallan(v)} onLeave={() => lookUpChallan()}
+                     invalid={challanBad} invalidText="Not in Return Detail" />
           </Field>}
           {fields.on('company_name') && <Field label="Company Name" required={fields.req('company_name')}><input value={head.company_name} placeholder="Customer company" onChange={(e) => setH('company_name', e.target.value)} /></Field>}
           {fields.on('location') && <Field label="Location" required={fields.req('location')}><input value={head.location} placeholder="City or site" onChange={(e) => setH('location', e.target.value)} /></Field>}
@@ -458,7 +456,7 @@ function HandoverForm({ entry, onClose, onSaved }: { entry: TrcHandover | null; 
                   {fields.on('reported_fault') && <td>{lineInput(l, n, 'reported_fault', 'The fault as reported')}</td>}
                   {fields.on('spare_description') && <td>{lineInput(l, n, 'spare_description', 'Condition, notes')}</td>}
                   <td className="spl-x">
-                    {!entry && (
+                    {(
                       <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
                               onClick={() => remove(l.key)}><IconTrash size={13} /></button>
                     )}
@@ -467,20 +465,14 @@ function HandoverForm({ entry, onClose, onSaved }: { entry: TrcHandover | null; 
               ))}
             </tbody>
           </table>
-          {!entry && <button type="button" className="spl-add" onClick={add}><IconPlus size={13} /> Add item</button>}
+          <button type="button" className="spl-add" onClick={add}><IconPlus size={13} /> Add item</button>
         </div>
 
         <div className="spl-head">
           <h3 className="itx-title"><IconUpload size={14} /> TRC details</h3>
         </div>
-        <div className="spl-grid spl-grid-3">
-          {fields.on('status') && <Field label="Status" required={fields.req('status')}>{choose('status', head.status && OLD_STATUS[head.status] ? { ...TRC_STATUS, [head.status]: OLD_STATUS[head.status] } : TRC_STATUS)}</Field>}
-          {fields.on('condition') && <Field label="Condition" required={fields.req('condition')}>{choose('condition', CONDITION)}</Field>}
+        <div className="spl-grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
           {fields.on('returned_date') && <Field label="Returned Date (if Returned by TRC)" required={fields.req('returned_date')}><input type="date" value={head.returned_date} onChange={(e) => setH('returned_date', e.target.value)} /></Field>}
-        </div>
-        <div className="spl-grid spl-grid-3">
-          {fields.on('use_spares') && <Field label="Use Spares" required={fields.req('use_spares')}><input value={head.use_spares} placeholder="Spares used in the repair" onChange={(e) => setH('use_spares', e.target.value)} /></Field>}
-          {fields.on('fault_finding') && <Field label="Fault Finding" required={fields.req('fault_finding')}><input value={head.fault_finding} placeholder="What the TRC found" onChange={(e) => setH('fault_finding', e.target.value)} /></Field>}
           {fields.on('final_remarks') && <Field label="Final Remarks" required={fields.req('final_remarks')}><input value={head.final_remarks} placeholder="Anything worth noting" onChange={(e) => setH('final_remarks', e.target.value)} /></Field>}
         </div>
       </div>

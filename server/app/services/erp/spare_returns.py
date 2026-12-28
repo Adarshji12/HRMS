@@ -69,10 +69,10 @@ def save_spare_return(
            if row_id else ErpSpareReturn(org_id=viewer.org_id, created_by=viewer.id))
     for field, value in payload.model_dump().items():
         setattr(row, field, value.strip() if isinstance(value, str) else value)
-    # The pick-up challan is the dispatch's D.C number: the two are kept the same.
-    dc = row.pickup_challan or row.dc_number or dispatch_dc(db, viewer.org_id, row.rma_no, row.incident_id)
-    row.pickup_challan = dc
-    row.dc_number = dc[:60] if dc else None  # the D.C column is narrower than the challan's
+    # The D.C Number is the dispatch's; left empty, it is found from the RMA No or Incident ID.
+    # The pick-up challan is the return's own number and is kept as typed.
+    if not row.dc_number:
+        row.dc_number = dispatch_dc(db, viewer.org_id, row.rma_no, row.incident_id)
     db.add(row)
     db.flush()
     record_audit(db, viewer, "spare_return.saved", row, request=request,

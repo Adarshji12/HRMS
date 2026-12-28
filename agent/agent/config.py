@@ -35,7 +35,7 @@ def data_dir() -> Path:
 CONFIG_PATH = data_dir() / "agent.json"
 #: The server this build ships pointing at. Change it here (or override with
 #: MYDESKTIME_SERVER) when packaging for a different deployment.
-DEFAULT_SERVER = os.environ.get("MYDESKTIME_SERVER", "http://103.59.180.126:4200")
+DEFAULT_SERVER = os.environ.get("MYDESKTIME_SERVER", "https://erp.lrsservices.in")
 
 SPOOL_PATH = data_dir() / "spool.db"
 LOG_PATH = data_dir() / "agent.log"

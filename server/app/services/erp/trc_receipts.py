@@ -46,16 +46,43 @@ def _names(db: Session, ids: set) -> dict:
     return {i: " · ".join(x for x in (code, name) if x) or "Stock entry" for i, code, name in rows}
 
 
-def _match_stock(db: Session, org_id: uuid.UUID, code: str | None, serial: str | None) -> uuid.UUID | None:
-    """The newest Stock entry with this spare code, else with this serial number."""
-    for column, value in ((ErpSpareDispatch.spare_code, code), (ErpSpareDispatch.serial_number, serial)):
-        if value and value.strip():
-            hit = db.scalar(select(ErpSpareDispatch.id).where(
-                ErpSpareDispatch.org_id == org_id, ErpSpareDispatch.kind == "stock",
-                func.lower(column) == value.strip().lower(),
-            ).order_by(ErpSpareDispatch.created_at.desc()).limit(1))
-            if hit:
-                return hit
+def _match_stock(
+    db: Session, org_id: uuid.UUID, code: str | None, serial: str | None,
+    name: str | None = None, part: str | None = None,
+) -> uuid.UUID | None:
+    """The Stock entry this spare came from.
+
+    A serial number is unique only within its category, so the same serial can sit in two Stock entries.
+    The unit coming back is the one that went out: the newest dispatch of this serial names its Stock entry.
+    Failing that, a Stock entry with this serial, narrowed by spare name and part number until one is left
+    (none when it is still ambiguous, rather than the wrong one). Last, the spare code as before."""
+    low = lambda v: (v or "").strip().lower()  # noqa: E731
+    if low(serial):
+        sent = db.scalar(select(ErpSpareDispatch.stock_id).where(
+            ErpSpareDispatch.org_id == org_id, ErpSpareDispatch.kind == "dispatch",
+            ErpSpareDispatch.stock_id.is_not(None),
+            func.lower(func.trim(ErpSpareDispatch.serial_number)) == low(serial),
+        ).order_by(ErpSpareDispatch.created_at.desc()).limit(1))
+        if sent:
+            return sent
+        rows = db.execute(select(ErpSpareDispatch.id, ErpSpareDispatch.spare_name, ErpSpareDispatch.part_number).where(
+            ErpSpareDispatch.org_id == org_id, ErpSpareDispatch.kind == "stock",
+            func.lower(func.trim(ErpSpareDispatch.serial_number)) == low(serial),
+        ).order_by(ErpSpareDispatch.created_at.desc())).all()
+        for want, idx in ((low(name), 1), (low(part), 2)):
+            if len(rows) > 1 and want:
+                narrowed = [r for r in rows if low(r[idx]) == want]
+                if narrowed:
+                    rows = narrowed
+        if len(rows) == 1:
+            return rows[0][0]
+        if rows:
+            return None
+    if low(code):
+        return db.scalar(select(ErpSpareDispatch.id).where(
+            ErpSpareDispatch.org_id == org_id, ErpSpareDispatch.kind == "stock",
+            func.lower(ErpSpareDispatch.spare_code) == low(code),
+        ).order_by(ErpSpareDispatch.created_at.desc()).limit(1))
     return None
 
 
@@ -78,7 +105,8 @@ def save_trc_receipt(
            if row_id else ErpTrcReceipt(org_id=viewer.org_id, created_by=viewer.id))
     for field, value in payload.model_dump().items():
         setattr(row, field, value.strip() if isinstance(value, str) else value)
-    row.stock_id = _match_stock(db, viewer.org_id, row.spare_code, row.serial_number)
+    row.stock_id = _match_stock(db, viewer.org_id, row.spare_code, row.serial_number,
+                                row.spare_name, row.part_number)
     db.add(row)
     db.flush()
     record_audit(db, viewer, "trc_receipt.saved", row, request=request,

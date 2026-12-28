@@ -635,16 +635,14 @@ function RequestForm({
     type: 'Type', amount: 'Amount (₹)', months: 'Number of months', purpose: rq('purpose') ? 'What is it for? *' : 'What is it for?',
   }
   return (
-    <Dialog title="Request an advance" subtitle="An administrator sanctions the amount and the term; it is deducted from payroll." onClose={onClose}
+    <Dialog
+      headAction={<FieldSettings defs={REQUEST_FIELDS} sections={REQUEST_SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} title="Request fields" />} title="Request an advance" subtitle="An administrator sanctions the amount and the term; it is deducted from payroll." onClose={onClose}
             footer={<>
               <button className="btn" onClick={onClose}>Cancel</button>
               <button className="btn btn-primary" disabled={!ready || busy} onClick={submit}>{busy ? 'Sending…' : 'Request'}</button>
             </>}>
       <div className="ln-dlg">
-        <div className="lf-settings">
-          <FieldSettings defs={REQUEST_FIELDS} sections={REQUEST_SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} title="Request fields" />
-        </div>
         <div className="ln-dlg-grid">
           {fields.orderOf('request').map((key) => fieldNodes[key] && (
             <label className="setting" key={key}>{labels[key]}{fieldNodes[key]}</label>

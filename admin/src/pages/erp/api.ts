@@ -214,6 +214,7 @@ export interface SpareReturn {
 /** Dispatch Management → Handover to TRC: one faulty spare sent to the TRC. Standalone — linked to nothing else. */
 export interface TrcHandover {
   id: string
+  pickup_challan?: string | null
   dc_number: string | null
   rma_no: string | null
   incident_id: string | null
@@ -253,6 +254,8 @@ export interface DcFormat {
 /** Dispatch Management → Receive from TRC: one spare coming back from the TRC. Standalone — linked to nothing else. */
 export interface TrcReceipt {
   id: string
+  fault_finding?: string | null
+  use_spares?: string | null
   spare_code: string | null
   /** The Stock entry it was matched to (spare code, else serial), and whether it adds to that stock. */
   stock_id: string | null
@@ -1251,6 +1254,8 @@ export const erp = {
   saveSpareDispatch: (body: Body, id?: string) =>
     id ? api.put<SpareDispatch>(`${B}/spare-dispatches/${id}`, body) : api.post<SpareDispatch>(`${B}/spare-dispatches`, body),
   saveDispatchLines: (body: Body) => api.post<SpareDispatch[]>(`${B}/spare-dispatches/dispatch-lines`, body),
+  /** Edit dispatch: every line of one D.C Number — lines with an id are updated, new ones added, left-out ones deleted. */
+  saveDispatchGroup: (body: Body) => api.put<SpareDispatch[]>(`${B}/spare-dispatches/dc-group`, body),
   saveStockLines: (body: Body) => api.post<SpareDispatch[]>(`${B}/spare-dispatches/stock-lines`, body),
   nextSpareDc: (on?: string) => api.get<{ number: string }>(`${B}/spare-dispatches/next-dc${on ? `?on=${on}` : ''}`),
   dcFormat: () => api.get<DcFormat>(`${B}/dispatch-settings/dc-format`),

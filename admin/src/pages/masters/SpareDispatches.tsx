@@ -218,9 +218,9 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
             </tr></thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id}>
+                <tr key={r.id} className="itl-click" title="Click to edit" onClick={() => { if (!window.getSelection()?.toString()) setEditing(r) }}>
                   {cells<SpareDispatch>(columns.visible, r)}
-                  <td className="itl-c-act">
+                  <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                     <div className="crm-row-actions itl-actions">
                       <RowMenu label="Entry actions" vertical items={[
                         { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(r) },
@@ -244,7 +244,7 @@ export default function SpareDispatches({ addLabel = 'New stock', noun = 'stock'
         <StockLinesForm entry={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />
       )}
       {editing && editing !== 'new' && full && (
-        <DispatchLinesForm entry={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />
+        <DispatchLinesForm entry={editing} group={editing.dc_number ? (list.data ?? []).filter((x) => x.dc_number === editing.dc_number) : [editing]} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload() }} />
       )}
     </div>
   )
@@ -630,6 +630,8 @@ function Suggest({ value, onChange, items, placeholder, label }: {
 type DispatchLine = {
   key: number; stock_id: string | null; rma_no: string; incident_id: string; spare_code: string; serial_number: string; spare_name: string; part_number: string
   spare_description: string; qty: string; rate: string; note: string | null
+  /** Edit dispatch: the saved row this line is, and whether that row was saved before Stock was required. */
+  id?: string; untied?: boolean
 }
 const blankDispatchLine = (): DispatchLine => ({
   key: ++lineSeq, stock_id: null, rma_no: '', incident_id: '', spare_code: '', serial_number: '', spare_name: '', part_number: '', spare_description: '', qty: '1', rate: '', note: null,
@@ -657,7 +659,7 @@ const DISPATCH_FORM: FieldDef[] = [
   { key: 'rate', label: 'Rate', section: 'lines' },
 ]
 
-function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; onClose: () => void; onSaved: () => void }) {
+function DispatchLinesForm({ entry, group, onClose, onSaved }: { entry?: SpareDispatch; group?: SpareDispatch[]; onClose: () => void; onSaved: () => void }) {
   const fields = useFormFields('dispatch-dispatch-form', DISPATCH_FORM)
   const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
   const [head, setHead] = useState<Record<string, string>>(() => entry
@@ -670,17 +672,18 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
         entry_date: today(), company_name: '', location: '',
         send_mode: '', docket_no: '', dispatch_date: '', delivery_date: '', delivery_status: '', remarks: '',
       })
-  /* Edit: the same table, with this entry as its one line. */
+  /* Edit: the same table, with every line of this D.C Number (the clicked one first). */
+  const saved = entry ? [entry, ...(group ?? []).filter((g) => g.id !== entry.id)] : []
   const [lines, setLines] = useState<DispatchLine[]>(() => entry
-    ? [{
-        key: ++lineSeq, stock_id: entry.stock_id ?? null, rma_no: str(entry.rma_no), incident_id: str(entry.incident_id),
-        spare_code: str(entry.spare_code), serial_number: str(entry.serial_number), spare_name: str(entry.spare_name),
-        part_number: str(entry.part_number), spare_description: str(entry.spare_description),
-        qty: entry.qty === null ? '' : String(Number(entry.qty)), rate: entry.rate === null ? '' : String(Number(entry.rate)), note: null,
-      }]
+    ? saved.map((e) => ({
+        key: ++lineSeq, id: e.id, untied: !e.stock_id, stock_id: e.stock_id ?? null, rma_no: str(e.rma_no), incident_id: str(e.incident_id),
+        spare_code: str(e.spare_code), serial_number: str(e.serial_number), spare_name: str(e.spare_name),
+        part_number: str(e.part_number), spare_description: str(e.spare_description),
+        qty: e.qty === null ? '' : String(Number(e.qty)), rate: e.rate === null ? '' : String(Number(e.rate)), note: null,
+      }))
     : Array.from({ length: 5 }, blankDispatchLine))
-  /* An older dispatch that was never tied to a Stock entry is not held to Stock. */
-  const untied = Boolean(entry && !entry.stock_id)
+  /* An older dispatch line that was never tied to a Stock entry is not held to Stock. */
+  const untiedLine = (l: DispatchLine) => Boolean(l.untied && !l.stock_id)
   const [bad, setBad] = useState<string | null>(null)
   const { busy, error, run } = useRun()
   const stock = useQuery('spare-dispatch-list:stock', () => erp.spareDispatches('stock'))
@@ -700,13 +703,13 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
   })()
   const set = (key: number, patch: Partial<DispatchLine>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); setBad(null) }
   const remove = (key: number) => setLines((ls) => (ls.length === 1 ? [blankDispatchLine()] : ls.filter((l) => l.key !== key)))
-  const addLine = () => { if (!entry) setLines((ls) => [...ls, blankDispatchLine()]) }
+  const addLine = () => setLines((ls) => [...ls, blankDispatchLine()])
   const grid = useGridKeys(lines.length, addLine)
 
   const rowsOf = stock.data ?? []
-  // On edit, this entry's own qty is back in its Stock entry while it is being changed.
+  // On edit, this D.C's own saved qty is back in its Stock entry while it is being changed.
   const avail = (id: string | null) => Number(rowsOf.find((r) => r.id === id)?.available_qty ?? 0)
-    + (entry && entry.stock_id && entry.stock_id === id ? Number(entry.qty ?? 0) : 0)
+    + saved.filter((e) => id && e.stock_id === id).reduce((n, e) => n + Number(e.qty ?? 0), 0)
   /* What is left of a Stock entry after the other lines of this challan take theirs. */
   const leftFor = (l: DispatchLine) =>
     l.stock_id ? avail(l.stock_id) - lines.filter((o) => o.key !== l.key && o.stock_id === l.stock_id).reduce((n, o) => n + (Number(o.qty) || 0), 0) : null
@@ -717,7 +720,7 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
       ? `Line ${n + 1}: ${l.spare_name || 'this spare'} is out of stock. Add it under Master → Dispatch Master → Stock first.`
       : `Line ${n + 1}: only ${left} of ${l.spare_name || 'this spare'} in stock, you entered ${Number(l.qty)}. Lower the Qty, or add ${Number(l.qty) - left} more under Master → Dispatch Master → Stock.`
   }
-  const isOver = (l: DispatchLine) => { const left = leftFor(l); return !untied && left !== null && Number(l.qty) > left }
+  const isOver = (l: DispatchLine) => { const left = leftFor(l); return !untiedLine(l) && left !== null && Number(l.qty) > left }
 
   const fill = (l: DispatchLine, hit: SpareDispatch) => set(l.key, {
     stock_id: hit.id, note: null,
@@ -729,7 +732,15 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
     const needle = l[key].trim().toLowerCase()
     if (!needle) return
     const matches = rowsOf.filter((r) => String(r[key] ?? '').trim().toLowerCase() === needle)
-    const hit = matches.find((r) => Number(r.available_qty ?? 0) > 0) ?? matches[0]
+    // A serial is unique only within its category: the same one in two categories is not guessed at.
+    const inStock = matches.filter((r) => Number(r.available_qty ?? 0) > 0)
+    const pool = inStock.length ? inStock : matches
+    if (key === 'serial_number' && pool.some((r) => r.id === l.stock_id)) return
+    if (key === 'serial_number' && pool.length > 1) {
+      set(l.key, { stock_id: null, note: `Serial in ${pool.length} categories, select the spare` })
+      return
+    }
+    const hit = pool[0]
     if (!hit) { set(l.key, { stock_id: null, note: 'Not in stock' }); return }
     if (hit.id !== l.stock_id) fill(l, hit)
   }
@@ -738,12 +749,12 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
     const left = avail(r.id) - lines.filter((o) => o.key !== l.key && o.stock_id === r.id).reduce((n, o) => n + (Number(o.qty) || 0), 0)
     return {
       value: r.id, label: r.spare_name || r.spare_code || 'Unnamed spare',
-      hint: [conditionOf(r).text, r.spare_code, r.serial_number && `SN ${r.serial_number}`, r.part_number].filter(Boolean).join(' · '),
+      hint: [conditionOf(r).text, r.category, r.spare_code, r.serial_number && `SN ${r.serial_number}`, r.part_number].filter(Boolean).join(' · '),
       tag: `${left} left`, disabled: left <= 0 && r.id !== l.stock_id,
     }
   })
 
-  const used = lines.filter((l) => l.stock_id || l.spare_code.trim() || l.serial_number.trim() || l.rma_no.trim() || l.incident_id.trim())
+  const used = lines.filter((l) => l.id || l.stock_id || l.spare_code.trim() || l.serial_number.trim() || l.rma_no.trim() || l.incident_id.trim())
   const totalQty = used.reduce((n, l) => n + (Number(l.qty) || 0), 0)
   const totalValue = used.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.rate) || 0), 0)
 
@@ -753,14 +764,27 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
     if (miss) { setBad(miss); return }
     for (const [n, l] of lines.entries()) {
       if (!used.includes(l)) continue
-      if (!l.stock_id && !untied) { setBad(`Line ${n + 1}: pick the spare from stock — type its Serial Number or select the Spare Name.`); return }
+      if (!l.stock_id && !untiedLine(l)) { setBad(`Line ${n + 1}: pick the spare from stock — type its Serial Number or select the Spare Name.`); return }
       if (!(Number(l.qty) > 0)) { setBad(`Line ${n + 1}: enter the quantity to dispatch.`); return }
       if (isOver(l)) { setBad(overMsg(n, l)); return }
     }
     const t = (v: string) => v.trim() || null
     const shared = Object.fromEntries(Object.entries(head).map(([k, v]) => [k, t(v)]))
+    const lineBody = (l: DispatchLine) => ({
+      ...shared, kind: 'dispatch', stock_id: l.stock_id, rma_no: t(l.rma_no), incident_id: t(l.incident_id), spare_code: t(l.spare_code),
+      serial_number: t(l.serial_number), spare_name: t(l.spare_name), part_number: t(l.part_number),
+      spare_description: t(l.spare_description), qty: t(l.qty), rate: t(l.rate),
+    })
+    if (entry?.dc_number) {
+      // Edit: every line of the D.C together — kept lines updated, new ones added, removed ones deleted.
+      void run(async () => {
+        await erp.saveDispatchGroup({ dc_number: entry.dc_number, lines: used.map((l) => ({ ...(l.id ? { id: l.id } : {}), ...lineBody(l) })) })
+        onSaved()
+      }, 'This dispatch could not be saved')
+      return
+    }
     if (entry) {
-      // Edit: this one entry saved over itself; what the table does not show is sent back as it is.
+      // An old entry with no D.C Number: this one entry saved over itself; what the table does not show is sent back as it is.
       const l = used[0]
       const body: Record<string, unknown> = Object.fromEntries(STORED.map((k) => [k, entry[k] ?? null]))
       Object.assign(body, shared, {
@@ -774,12 +798,7 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
       return
     }
     void run(async () => {
-      await erp.saveDispatchLines({
-        lines: used.map((l) => ({
-          ...shared, kind: 'dispatch', stock_id: l.stock_id, rma_no: t(l.rma_no), incident_id: t(l.incident_id), spare_code: t(l.spare_code), serial_number: t(l.serial_number),
-          spare_name: t(l.spare_name), part_number: t(l.part_number), spare_description: t(l.spare_description), qty: t(l.qty), rate: t(l.rate),
-        })),
-      })
+      await erp.saveDispatchLines({ lines: used.map(lineBody) })
       onSaved()
     }, 'This dispatch could not be saved')
   }
@@ -859,7 +878,7 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
                                onChange={(e) => set(l.key, { qty: e.target.value })} aria-label={`Qty, line ${n + 1}`} /></td>}
                     {fields.on('rate') && <td className="spl-num"><input inputMode="decimal" value={l.rate} placeholder="0.00" onChange={(e) => set(l.key, { rate: e.target.value })} aria-label={`Rate, line ${n + 1}`} /></td>}
                     <td className="spl-x">
-                      {!entry && (
+                      {(!entry || entry.dc_number) && (
                         <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
                                 onClick={() => remove(l.key)}><IconTrash size={13} /></button>
                       )}
@@ -869,7 +888,7 @@ function DispatchLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch;
               })}
             </tbody>
           </table>
-          {!entry && <button type="button" className="spl-add" onClick={addLine}><IconPlus size={13} /> Add item</button>}
+          {(!entry || entry.dc_number) && <button type="button" className="spl-add" onClick={addLine}><IconPlus size={13} /> Add item</button>}
         </div>
 
         <div className="spl-grid">

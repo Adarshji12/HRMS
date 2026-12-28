@@ -49,6 +49,8 @@ const COLUMNS: Array<Col<TrcReceipt>> = [
     r.adds_to_stock ? <span className="badge badge-success">+{Number(r.qty ?? 0)} · {r.stock_name}</span>
       : r.stock_id ? <span className="badge badge-neutral">Not added</span> : '—') },
   { key: 'condition', label: 'Condition', td: (r) => (r.condition ? CONDITION[r.condition] : '—') },
+  { key: 'use_spares', label: 'Use Spares', title: (r) => r.use_spares || undefined, td: (r) => text(r.use_spares ?? null) },
+  { key: 'fault_finding', label: 'Fault Finding', title: (r) => r.fault_finding || undefined, td: (r) => text(r.fault_finding ?? null) },
   { key: 'repair_done', label: 'Repair Done', title: (r) => r.repair_done || undefined, td: (r) => text(r.repair_done) },
   { key: 'received_by', label: 'Received By', td: (r) => text(r.received_by) },
   { key: 'send_mode', label: 'Courier / By Hand', td: (r) => (r.send_mode ? MODE[r.send_mode] : '—') },
@@ -86,6 +88,8 @@ const FIELDS: FieldSpec[] = [
   { key: 'docket_no', label: 'Docket No', section: 'receipt', placeholder: 'Courier docket' },
   { key: 'repair_status', label: 'Repair Status', section: 'result', type: 'select', options: STATUS },
   { key: 'condition', label: 'Condition', section: 'result', type: 'select', options: CONDITION },
+  { key: 'use_spares', label: 'Use Spares', section: 'result', placeholder: 'Spares used in the repair' },
+  { key: 'fault_finding', label: 'Fault Finding', section: 'result', type: 'textarea', placeholder: 'What the TRC found' },
   { key: 'repair_done', label: 'Repair Done', section: 'result', type: 'textarea', placeholder: 'What the TRC repaired or replaced' },
   { key: 'remarks', label: 'Remarks', section: 'result', type: 'textarea', placeholder: 'Anything worth noting' },
 ]
@@ -185,9 +189,9 @@ export default function TrcReceipts() {
             </tr></thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id}>
+                <tr key={r.id} className="itl-click" title="Click to edit" onClick={() => { if (!window.getSelection()?.toString()) setEditing(r) }}>
                   {cells<TrcReceipt>(columns.visible, r)}
-                  <td className="itl-c-act">
+                  <td className="itl-c-act" onClick={(e) => e.stopPropagation()}>
                     <div className="crm-row-actions itl-actions">
                       <RowMenu label="Entry actions" vertical items={[
                         { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(r) },
@@ -202,7 +206,7 @@ export default function TrcReceipts() {
         )}
       </section>
       {editing && (
-        <ReceiveForm entry={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
+        <ReceiveForm entry={editing === 'new' ? null : editing} group={editing === 'new' ? [] : (list.data ?? []).filter((x) => sameReceipt(x, editing))} onClose={() => setEditing(null)}
                      onSaved={() => { setEditing(null); list.reload() }} />
       )}
     </div>
@@ -211,8 +215,13 @@ export default function TrcReceipts() {
 
 /* -------------------------------------------------------- the receipt, as lines --- */
 
+/** Edit receipt opens every line saved together: a receipt has no D.C, so the same details on top (date, docket, person…). */
+const RECEIPT_HEAD = ['company_name', 'location', 'received_date', 'received_by', 'send_mode', 'docket_no', 'handover_date', 'use_spares', 'fault_finding', 'repair_done', 'remarks'] as const
+const sameReceipt = (a: TrcReceipt, b: TrcReceipt) => a.id === b.id
+  || (Boolean(a.received_date) && RECEIPT_HEAD.every((k) => String(a[k] ?? '').trim().toLowerCase() === String(b[k] ?? '').trim().toLowerCase()))
+
 type ReceiveLine = {
-  key: number; spare_code: string; serial_number: string; spare_name: string; rma_no: string; incident_id: string
+  key: number; id?: string; spare_code: string; serial_number: string; spare_name: string; rma_no: string; incident_id: string
   part_number: string; qty: string; repair_status: string; condition: string
 }
 let lineSeq = 0
@@ -249,6 +258,8 @@ const RECEIVE_FORM: FieldDef[] = [
   { key: 'docket_no', label: 'Docket No', section: 'head' },
   { key: 'handover_date', label: 'Handover Date', section: 'head' },
   { key: 'repair_status', label: 'Repair Status', section: 'head' },
+  { key: 'use_spares', label: 'Use Spares', section: 'head' },
+  { key: 'fault_finding', label: 'Fault Finding', section: 'head' },
   { key: 'repair_done', label: 'Repair Done', section: 'head' },
   { key: 'remarks', label: 'Remarks', section: 'head' },
   { key: 'serial_number', label: 'Serial Number', section: 'lines' },
@@ -263,27 +274,28 @@ const RECEIVE_FORM: FieldDef[] = [
 /** New receipt / Edit receipt, laid out like New dispatch: the receipt's details on top, one line a spare back from the TRC
  *  with its own repair result, then notes. A Serial Number, RMA No or Incident ID on a line fills it from Handover to TRC
  *  (else Return Detail, else Dispatch Detail). Each line is saved as its own receipt; repaired or replaced ones go back into Stock. */
-export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | null; onClose: () => void; onSaved: () => void }) {
+export function ReceiveForm({ entry, group = [], onClose, onSaved }: { entry: TrcReceipt | null; group?: TrcReceipt[]; onClose: () => void; onSaved: () => void }) {
   const fields = useFormFields('dispatch-receive-form', RECEIVE_FORM)
   const [head, setHead] = useState(() => ({
     company_name: str(entry?.company_name), location: str(entry?.location),
     received_date: entry ? str(entry.received_date) : todayIso(), received_by: str(entry?.received_by),
     send_mode: str(entry?.send_mode), docket_no: str(entry?.docket_no), handover_date: str(entry?.handover_date),
-    repair_status: str(entry?.repair_status), repair_done: str(entry?.repair_done), remarks: str(entry?.remarks),
+    repair_status: str(entry?.repair_status), use_spares: str(entry?.use_spares), fault_finding: str(entry?.fault_finding),
+    repair_done: str(entry?.repair_done), remarks: str(entry?.remarks),
   }))
   const [lines, setLines] = useState<ReceiveLine[]>(() => entry
-    ? [{
-        key: ++lineSeq, spare_code: str(entry.spare_code), serial_number: str(entry.serial_number), spare_name: str(entry.spare_name),
+    ? [entry, ...group.filter((g) => g.id !== entry.id)].map((entry) => ({
+        key: ++lineSeq, id: entry.id, spare_code: str(entry.spare_code), serial_number: str(entry.serial_number), spare_name: str(entry.spare_name),
         rma_no: str(entry.rma_no), incident_id: str(entry.incident_id), part_number: str(entry.part_number),
         qty: entry.qty === null ? '' : String(Number(entry.qty)), repair_status: str(entry.repair_status), condition: str(entry.condition),
-      }]
+      }))
     : Array.from({ length: 3 }, blankLine))
   const [bad, setBad] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const { busy, error, run } = useRun()
   const setH = (k: keyof typeof head, v: string) => { setHead((h) => ({ ...h, [k]: v })); setBad(null) }
   const set = (key: number, patch: Partial<ReceiveLine>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); setBad(null) }
-  const add = () => { if (!entry) setLines((ls) => [...ls, blankLine()]) }
+  const add = () => setLines((ls) => [...ls, blankLine()])
   const remove = (key: number) => setLines((ls) => (ls.length === 1 ? [blankLine()] : ls.filter((l) => l.key !== key)))
   const grid = useGridKeys(lines.length, add)
 
@@ -315,6 +327,8 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
       setHead((h) => ({
         ...h, company_name: h.company_name || str(r.company_name), location: h.location || str(r.location),
         repair_status: h.repair_status || from.repair_status,
+        // An older handover may carry what the TRC found and used.
+        use_spares: h.use_spares || str(r.use_spares), fault_finding: h.fault_finding || str(r.fault_finding),
         // A handover's date is the day it was made; a return carries its own handover date.
         handover_date: h.handover_date || (src.handover ? str(r.created_at).slice(0, 10) : str(r.handover_date)),
       }))
@@ -367,10 +381,18 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
     void run(async () => {
       let done = 0
       try {
-        for (const body of bodies) { await erp.saveTrcReceipt(body, entry?.id ?? undefined); done += 1 }
+        for (const [i, body] of bodies.entries()) { await erp.saveTrcReceipt(body, used[i].id); done += 1 }
       } catch (e) {
         if (done > 0) throw new Error(`${done} of ${bodies.length} lines were saved; line ${done + 1} could not be: ${(e as Error).message}`)
         throw e
+      }
+      // Edit: a saved line taken out of the table is deleted.
+      const kept = new Set(used.map((l) => l.id).filter(Boolean))
+      const gone = [...new Set([...(entry ? [entry.id] : []), ...group.map((g) => g.id)])].filter((id) => !kept.has(id))
+      try {
+        for (const id of gone) await erp.deleteTrcReceipt(id)
+      } catch (e) {
+        throw new Error(`Saved, but a removed line could not be deleted: ${(e as Error).message}`)
       }
       onSaved()
     }, 'This receipt could not be saved')
@@ -461,7 +483,7 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
                   {fields.on('qty') && <td className="spl-num">{lineInput(l, n, 'qty', '1', { inputMode: 'decimal', className: l.qty.trim() && !(Number(l.qty) >= 0) ? 'is-bad' : '' })}</td>}
                   {fields.on('condition') && <td>{lineSelect(l, n, 'condition', CONDITION, 'Condition')}</td>}
                   <td className="spl-x">
-                    {!entry && (
+                    {(
                       <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
                               onClick={() => remove(l.key)}><IconTrash size={13} /></button>
                     )}
@@ -470,10 +492,12 @@ export function ReceiveForm({ entry, onClose, onSaved }: { entry: TrcReceipt | n
               ))}
             </tbody>
           </table>
-          {!entry && <button type="button" className="spl-add" onClick={add}><IconPlus size={13} /> Add item</button>}
+          <button type="button" className="spl-add" onClick={add}><IconPlus size={13} /> Add item</button>
         </div>
 
-        <div className="spl-grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+        <div className="spl-grid spl-grid-4">
+          {fields.on('use_spares') && <Field label="Use Spares" required={fields.req('use_spares')}><input value={head.use_spares} placeholder="Spares used in the repair" onChange={(e) => setH('use_spares', e.target.value)} /></Field>}
+          {fields.on('fault_finding') && <Field label="Fault Finding" required={fields.req('fault_finding')}><input value={head.fault_finding} placeholder="What the TRC found" onChange={(e) => setH('fault_finding', e.target.value)} /></Field>}
           {fields.on('repair_done') && <Field label="Repair Done" required={fields.req('repair_done')}><input value={head.repair_done} placeholder="What the TRC repaired or replaced" onChange={(e) => setH('repair_done', e.target.value)} /></Field>}
           {fields.on('remarks') && <Field label="Remarks" required={fields.req('remarks')}><input value={head.remarks} placeholder="Anything worth noting" onChange={(e) => setH('remarks', e.target.value)} /></Field>}
         </div>

@@ -82,8 +82,8 @@ export default function SupportCenter() {
     /* No page heading: "My Support Desk" is the tab above. One bar on top —
        find the caller, the period, the counts — then the customer and the
        log form side by side, and the call history across the bottom. */
-    <div className="crm sd-page">
-      <div className="card sd-bar">
+    <div className="crm sd-page sd-v2">
+      <div className="sd-bar sd-hero">
         <div className="sd-bar-search">
           <IconSearch size={16} />
           <CustomerPicker
@@ -108,8 +108,8 @@ export default function SupportCenter() {
         </div>
       </div>
 
-      <div className="crm-desk">
-        <div className="sd-main">
+      <div className="sd-desk3">
+        <div className="sd-col-profile">
           {picked && !customer && detail.error ? (
             <ErrorNote>{crmError(detail.cause, 'That customer could not be loaded')}</ErrorNote>
           ) : picked && !customer ? (
@@ -119,9 +119,9 @@ export default function SupportCenter() {
           ) : (
             <EmptyProfile />
           )}
-
-          <CustomerTabs customer={customer} />
         </div>
+
+        <CustomerTabs customer={customer} />
 
         <LogPanel
           customer={customer}
@@ -183,6 +183,11 @@ function EmptyProfile() {
         <Fact icon={<IconMail size={14} />} label="Email" value={null} />
         <Fact icon={<IconUsers size={14} />} label="Account manager" value={null} />
         <Fact icon={<IconPin size={14} />} label="Location" value={null} />
+      </div>
+      <div className="sd-quick">
+        <div className="sd-quick-item"><span className="sd-quick-label">Active plans</span><span className="sd-quick-value">—</span></div>
+        <div className="sd-quick-item"><span className="sd-quick-label"><IconCalendar size={13} /> Next renewal</span><span className="sd-quick-value">—</span></div>
+        <div className="sd-quick-item"><span className="sd-quick-label">Open tickets</span><span className="sd-quick-value">—</span></div>
       </div>
     </section>
   )

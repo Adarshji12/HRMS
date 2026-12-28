@@ -928,6 +928,17 @@ class SpareStockBulkIn(_In):
     lines: list[SpareDispatchIn] = Field(min_length=1, max_length=200)
 
 
+class DispatchGroupLine(SpareDispatchIn):
+    """A line of Edit dispatch: with an id it is that saved row, without one it is a new spare on the challan."""
+    id: uuid.UUID | None = None
+
+
+class DispatchGroupIn(_In):
+    """Edit dispatch: every line of one D.C Number. Lines left out are deleted, lines without an id are added."""
+    dc_number: str = Field(min_length=1, max_length=60)
+    lines: list[DispatchGroupLine] = Field(min_length=1, max_length=200)
+
+
 class SpareReturnIn(_In):
     """Dispatch Management → Return Detail. Every field optional, as on the sheet."""
     pickup_challan: str | None = Field(default=None, max_length=80)
@@ -962,6 +973,7 @@ class DcFormatIn(_In):
 
 class TrcHandoverIn(_In):
     """Dispatch Management → Handover to TRC. Every field optional, as on the sheet."""
+    pickup_challan: str | None = Field(default=None, max_length=80)
     dc_number: str | None = Field(default=None, max_length=60)
     rma_no: str | None = Field(default=None, max_length=60)
     incident_id: str | None = Field(default=None, max_length=60)
@@ -1002,6 +1014,8 @@ class TrcReceiptIn(_In):
     repair_status: Literal["repaired", "replaced", "not_repairable", "part_pending", "component_level_ok"] | None = None
     condition: Literal["ok", "damaged"] | None = None
     repair_done: str | None = Field(default=None, max_length=2000)
+    fault_finding: str | None = Field(default=None, max_length=2000)
+    use_spares: str | None = Field(default=None, max_length=300)
     remarks: str | None = Field(default=None, max_length=2000)
 
 

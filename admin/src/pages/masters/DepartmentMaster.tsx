@@ -381,6 +381,8 @@ function DepartmentDialog({
 
   return (
     <Dialog
+      headAction={<FieldSettings defs={DEPARTMENT_FIELDS} sections={DEPARTMENT_SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} />}
       title={department ? `Edit ${department.name}` : 'Add Department'}
       narrow
       onClose={onClose}
@@ -395,10 +397,6 @@ function DepartmentDialog({
     >
       <div className="crm-form">
         {error && <div className="crm-form-wide"><ErrorNote>{error}</ErrorNote></div>}
-        <div className="crm-form-wide lf-settings">
-          <FieldSettings defs={DEPARTMENT_FIELDS} sections={DEPARTMENT_SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} />
-        </div>
         {fields.orderOf('department').map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)}
         {/* A div, not Field: Field is a <label>, which would forward a click
             anywhere on the names to the button inside it. */}

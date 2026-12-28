@@ -408,6 +408,8 @@ export function OpportunityForm({
 
   return (
     <Dialog
+      headAction={<FieldSettings defs={OPP_FIELDS} sections={OPP_SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} title="Opportunity fields" />}
       wide
       title={savedId ? 'Edit opportunity' : 'New opportunity'}
       subtitle={
@@ -439,10 +441,6 @@ export function OpportunityForm({
       }
     >
       <div className="crm-form">
-        <div className="crm-form-wide lf-settings">
-          <FieldSettings defs={OPP_FIELDS} sections={OPP_SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} title="Opportunity fields" />
-        </div>
         {error && (
           <div className="crm-form-wide">
             <ErrorNote>{error}</ErrorNote>
