@@ -2823,3 +2823,7 @@ input.cc-in {
 .sc-count b { color: var(--text-primary); }
 .sc-bar select { min-width: 0; width: 140px; }
 .sc-chip { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Edge adds its own show-password eye; the app already has one. */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear { display: none; }

@@ -4981,3 +4981,80 @@ table.sol .crm-icon-btn:disabled { opacity: .35; cursor: not-allowed; }
 .crm .cdel-list li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
 .crm .cdel-list li svg { color: var(--text-muted); flex: none; }
 .crm .cdel-warn { margin: 0; font-size: 13px; font-weight: 600; color: var(--status-critical); }
+
+/* ---- Support desk refresh ---------------------------------------------- */
+.crm.sd-page .sd-bar { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; }
+.crm.sd-page .sd-bar-search { flex: 1; min-width: 260px; }
+.crm.sd-page .sd-bar-search input { height: 42px; border-radius: 10px; }
+.crm.sd-page .sd-bar-period { position: relative; display: flex; align-items: center; }
+.crm.sd-page .sd-bar-period > svg { position: absolute; left: 11px; color: var(--text-muted); pointer-events: none; }
+.crm.sd-page .sd-bar-period select { height: 42px; min-width: 150px; padding-left: 32px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+.crm.sd-page .sd-bar-counts { display: flex; gap: 8px; border: 0; padding: 0; background: none; }
+.crm.sd-page .sd-bar-counts > span + span { border-left: 0; }
+.crm.sd-page .sd-kpi { --k: var(--brand); display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px 0 6px;
+  border: 1px solid var(--crm-hair); border-radius: 10px; background: var(--surface-1); font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; }
+.crm.sd-page .sd-kpi i { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-style: normal;
+  color: var(--k); background: color-mix(in srgb, var(--k) 12%, transparent); }
+.crm.sd-page .sd-kpi strong { margin-left: 2px; font-size: 16px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.crm.sd-page .sd-kpi.is-warn { --k: var(--status-warn); }
+.crm.sd-page .sd-kpi.is-good { --k: var(--status-good); }
+@media (max-width: 1100px) { .crm.sd-page .sd-bar { flex-wrap: wrap; } }
+
+.crm.sd-page .card { border-radius: 14px; }
+.crm.sd-page .sd-profile.is-empty .sd-avatar { border: 1.5px dashed var(--crm-hair); background: var(--surface-2); }
+.crm.sd-page .sd-profile.is-empty .sd-fact-value { color: var(--text-muted); }
+
+.crm.sd-page .sd-tabcard { padding: 12px 14px 14px; }
+.crm.sd-page .sd-seg { margin-bottom: 10px; }
+.crm.sd-page .sd-tab-wrap { border: 1px solid var(--crm-hair-soft); border-radius: 10px; overflow: auto; }
+.crm.sd-page .sd-empty-cell { padding: 26px 12px; font-size: 13px; color: var(--text-muted); text-align: center; }
+
+.crm.sd-page .sd-log-head { border-bottom: 1px solid var(--crm-hair-soft); }
+.crm.sd-page .sd-log-icon { border-radius: 9px; color: var(--brand); background: color-mix(in srgb, var(--brand) 10%, transparent); }
+.crm.sd-page .sd-choice { padding: 3px; border-radius: 10px; }
+.crm.sd-page .sd-choice button { height: 34px; border-radius: 8px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.crm.sd-page .sd-choice button > span { font-weight: 700; }
+.crm.sd-page .sd-choice button.is-on:first-child { color: var(--status-good); }
+.crm.sd-page .sd-choice button.is-on:last-child { color: var(--brand); }
+.crm.sd-page .sd-log textarea { min-height: 110px; border-radius: 10px; }
+.crm.sd-page .sd-log-save { display: inline-flex; align-items: center; gap: 8px; border-radius: 10px; }
+
+.crm.sd-page .sd-panel-head { display: flex; align-items: center; gap: 10px; }
+.crm.sd-page .sd-panel-icon { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--brand); background: color-mix(in srgb, var(--brand) 10%, transparent); }
+.crm.sd-page .sd-panel-count { padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: var(--text-secondary); background: var(--surface-2); }
+.crm.sd-page .sd-panel-scope { margin-left: auto; }
+.crm.sd-page .sd-history-table tbody tr:hover td { background: var(--surface-2); }
+
+/* ---- Support desk: contrast (balanced) ---------------------------------- */
+.crm.sd-page { --sd-ink: #1e293b; --sd-ink-2: #475569; --sd-line: #dfe5ee; }
+.crm.sd-page .card { border: 1px solid var(--sd-line); box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 2px 10px rgba(15, 23, 42, .04); }
+.crm.sd-page .sd-bar-search input, .crm.sd-page .sd-bar-period select { border-color: var(--sd-line); color: var(--sd-ink); }
+.crm.sd-page .sd-kpi { border-color: var(--sd-line); color: var(--sd-ink-2); font-weight: 500; }
+.crm.sd-page .sd-kpi strong { color: var(--sd-ink); }
+.crm.sd-page .sd-profile-name h2, .crm.sd-page .sd-log-head h2, .crm.sd-page .sd-panel-head h2 { color: var(--sd-ink); font-weight: 650; }
+.crm.sd-page .sd-profile-head, .crm.sd-page .sd-log-head, .crm.sd-page .sd-panel-head { border-bottom-color: var(--sd-line); }
+.crm.sd-page .sd-fact-label { color: #64748b; font-weight: 500; }
+.crm.sd-page .sd-fact-value { color: var(--sd-ink); font-weight: 500; }
+.crm.sd-page .sd-quick { border-top: 1px solid var(--sd-line); }
+.crm.sd-page .sd-quick-label { color: #64748b; font-weight: 600; }
+.crm.sd-page .sd-quick-value { color: var(--sd-ink); font-weight: 650; }
+.crm.sd-page .sd-seg { background: #f1f4f8; border: 1px solid var(--sd-line); }
+.crm.sd-page .sd-seg button { color: var(--sd-ink-2); font-weight: 500; }
+.crm.sd-page .sd-seg button.is-on { color: var(--sd-ink); font-weight: 650; }
+.crm.sd-page .sd-tab-wrap { border-color: var(--sd-line); }
+.crm.sd-page .sd-table thead th { background: #f4f6fa; color: #64748b; font-weight: 650; border-bottom: 1px solid var(--sd-line); }
+.crm.sd-page .sd-table tbody td { color: var(--sd-ink); }
+.crm.sd-page .sd-empty-cell { color: #64748b; font-weight: 400; }
+.crm.sd-page .sd-log .crm-field-label, .crm.sd-page .sd-log label > span:first-child { color: var(--sd-ink-2); font-weight: 600; }
+.crm.sd-page .sd-log select, .crm.sd-page .sd-log textarea { border-color: var(--sd-line); }
+.crm.sd-page .sd-choice { background: #f1f4f8; border: 1px solid var(--sd-line); }
+.crm.sd-page .sd-panel-count { color: var(--sd-ink-2); background: #f1f4f8; }
+.crm.sd-page .sd-panel-scope { color: #64748b; }
+
+/* Left column fills the height of the log panel: the tab card stretches. */
+.crm.sd-page .crm-desk { align-items: stretch; }
+.crm.sd-page .sd-main { display: flex; flex-direction: column; }
+.crm.sd-page .sd-tabcard { flex: 1; display: flex; flex-direction: column; }
+.crm.sd-page .sd-tab-wrap { flex: 1; }
+.crm.sd-page .sd-log { align-self: stretch; position: static; display: flex; flex-direction: column; }
+.crm.sd-page .sd-log-body { flex: 1; }

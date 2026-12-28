@@ -23,12 +23,14 @@ import { ErrorNote, Loading } from '../../components/ui'
 import {
   IconCalendar,
   IconCheck,
+  IconClock,
   IconFolder,
   IconMail,
   IconPhone,
   IconPin,
   IconSearch,
   IconStar,
+  IconUser,
   IconUsers,
 } from '../../components/Icons'
 import {
@@ -58,7 +60,6 @@ export default function SupportCenter() {
 
   /* The period the counts and the history cover. Picked in the select and
      applied with Set, so stepping through the options does not refetch. */
-  const [periodDraft, setPeriodDraft] = useState<Period>('today')
   const [period, setPeriod] = useState<Period>('today')
   const recent = useQuery<Interaction[]>('crm-support-recent', () => crm.interactions({ limit: 500 }))
   const inPeriod = (recent.data ?? []).filter((row) => withinPeriod(row.created_at, period))
@@ -95,18 +96,15 @@ export default function SupportCenter() {
           />
         </div>
         <div className="sd-bar-period">
-          <select value={periodDraft} onChange={(e) => setPeriodDraft(e.target.value as Period)} aria-label="Period">
+          <IconCalendar size={14} />
+          <select value={period} onChange={(e) => setPeriod(e.target.value as Period)} aria-label="Period">
             {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
           </select>
-          <button type="button" className="btn sd-bar-set" onClick={() => setPeriod(periodDraft)}
-                  disabled={periodDraft === period}>
-            Set
-          </button>
         </div>
         <div className="sd-bar-counts" aria-label="Calls in this period">
-          <span>Logged {PERIODS.find((p) => p.key === period)?.short} <strong>{counts.logged}</strong></span>
-          <span>Open <strong className="is-open">{counts.open}</strong></span>
-          <span>Closed <strong className="is-closed">{counts.closed}</strong></span>
+          <span className="sd-kpi is-brand"><i><IconPhone size={14} /></i><span>Logged</span><strong>{counts.logged}</strong></span>
+          <span className="sd-kpi is-warn"><i><IconClock size={14} /></i><span>Open</span><strong>{counts.open}</strong></span>
+          <span className="sd-kpi is-good"><i><IconCheck size={14} /></i><span>Closed</span><strong>{counts.closed}</strong></span>
         </div>
       </div>
 
@@ -174,7 +172,7 @@ function EmptyProfile() {
   return (
     <section className="card sd-profile is-empty">
       <div className="sd-profile-head">
-        <span className="sd-avatar" aria-hidden>—</span>
+        <span className="sd-avatar" aria-hidden><IconUser size={18} /></span>
         <div className="sd-profile-name">
           <h2>No customer selected</h2>
           <span className="crm-sub">Search above to load a customer</span>
@@ -205,8 +203,10 @@ function HistoryTable({ rows, loading, scope, showCustomer, onOpen }: {
   return (
     <section className="card sd-panel sd-history-card">
       <div className="sd-panel-head">
+        <span className="sd-panel-icon" aria-hidden><IconClock size={15} /></span>
         <h2>Last Support History</h2>
-        <span className="crm-sub">{scope} · {rows.length} call{rows.length === 1 ? '' : 's'}</span>
+        <span className="sd-panel-count">{rows.length}</span>
+        <span className="crm-sub sd-panel-scope">{scope}</span>
       </div>
       <div className="table-wrap sd-history-wrap">
         <table className="sd-table sd-history-table">
@@ -268,7 +268,7 @@ function HistoryTable({ rows, loading, scope, showCustomer, onOpen }: {
 function Profile({ customer, onClear }: { customer: CustomerDetail; onClear: () => void }) {
   const initials = customer.name
     .split(/\s+/)
-    .filter(Boolean)
+    .filter((word) => /^[\p{L}\p{N}]/u.test(word))
     .slice(0, 2)
     .map((word) => word[0]?.toUpperCase())
     .join('')
@@ -575,11 +575,11 @@ function LogPanel({
           <div className="sd-choice" role="radiogroup" aria-label="Interaction type">
             <button type="button" role="radio" aria-checked={direction === 'inbound'}
                     className={direction === 'inbound' ? 'is-on' : ''} onClick={() => setDirection('inbound')}>
-              ↓ Inbound
+              <span aria-hidden>↓</span> Inbound
             </button>
             <button type="button" role="radio" aria-checked={direction === 'outbound'}
                     className={direction === 'outbound' ? 'is-on' : ''} onClick={() => setDirection('outbound')}>
-              ↑ Outbound
+              <span aria-hidden>↑</span> Outbound
             </button>
           </div>
         </div>
@@ -621,7 +621,7 @@ function LogPanel({
           disabled={!customer || busy}
           title={customer ? undefined : 'Load a customer first'}
         >
-          {busy ? 'Saving…' : 'Save interaction'}
+          <IconCheck size={15} /> {busy ? 'Saving…' : 'Save interaction'}
         </button>
       </div>
     </section>
