@@ -230,7 +230,9 @@ export function SalesmanForm({ salesman, onClose, onSaved }: { salesman: Salesma
   }
 
   return (
-    <Dialog wide title={salesman ? `Edit salesman · ${salesman.code}` : 'New salesman'} subtitle="Add a salesman to the list" onClose={onClose}
+    <Dialog
+      headAction={<FieldSettings defs={FIELDS} sections={SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} title="Salesman fields" />} wide title={salesman ? `Edit salesman · ${salesman.code}` : 'New salesman'} subtitle="Add a salesman to the list" onClose={onClose}
             footer={<>
               {error && <span className="error">{error}</span>}
               {!error && missing && <span className="lf-foot-note lf-foot-link">Salesman name required</span>}
@@ -239,10 +241,6 @@ export function SalesmanForm({ salesman, onClose, onSaved }: { salesman: Salesma
               <button className="btn btn-primary" disabled={busy || missing || invalid} onClick={save}>{busy ? 'Saving…' : salesman ? 'Save' : 'Add salesman'}</button>
             </>}>
       <div style={{ display: 'grid', gap: 14, padding: '8px 24px 20px', overflowY: 'auto', minHeight: 0, flex: 1, alignContent: 'start' }}>
-        <div className="lf-settings">
-          <FieldSettings defs={FIELDS} sections={SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} title="Salesman fields" />
-        </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1.4fr', gap: 14 }}>
           {fields.orderOf('main').map((key) => <div key={key} style={{ display: 'contents' }}>{nodes[key]}</div>)}
         </div>

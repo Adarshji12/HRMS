@@ -227,7 +227,9 @@ function WalkinForm({ walkin, onClose, onSaved }: { walkin: Walkin | null; onClo
   }
 
   return (
-    <Dialog wide title={walkin ? 'Edit walk-in customer' : 'New walk-in customer'} subtitle={walkin ? undefined : 'Add a walk-in customer to the list'} onClose={onClose}
+    <Dialog
+      headAction={<FieldSettings defs={FIELDS} sections={SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} title="Walk-in customer fields" />} wide title={walkin ? 'Edit walk-in customer' : 'New walk-in customer'} subtitle={walkin ? undefined : 'Add a walk-in customer to the list'} onClose={onClose}
             footer={<>
               {error && <span className="error">{error}</span>}
               {!error && missing && <span className="lf-foot-note lf-foot-link">Name required</span>}
@@ -236,10 +238,6 @@ function WalkinForm({ walkin, onClose, onSaved }: { walkin: Walkin | null; onClo
               <button className="btn btn-primary" disabled={busy || missing || invalid} onClick={save}>{busy ? 'Saving…' : walkin ? 'Save' : 'Add walk-in customer'}</button>
             </>}>
       <div style={{ display: 'grid', gap: 14, padding: '8px 24px 20px', overflowY: 'auto', minHeight: 0, flex: 1, alignContent: 'start' }}>
-        <div className="lf-settings">
-          <FieldSettings defs={FIELDS} sections={SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} title="Walk-in customer fields" />
-        </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           {fields.orderOf('main').map((key) => <div key={key} style={{ display: 'contents' }}>{nodes[key]}</div>)}
         </div>

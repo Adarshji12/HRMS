@@ -419,7 +419,9 @@ function RequisitionForm({ req, onClose, onSaved }: { req: Requisition | null; o
     purpose: fm('purpose') !== 'hide' && <Field label="Justification" wide required={rq('purpose')}><textarea placeholder="e.g. Replacement stock for the Pune branch" rows={2} value={purpose} onChange={(e) => setPurpose(e.target.value)} /></Field>,
   }
   return (
-    <Dialog wide title={req ? `Edit ${req.number}` : 'New requisition'} onClose={onClose} footer={
+    <Dialog
+      headAction={<FieldSettings defs={REQ_FIELDS} sections={REQ_SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} />} wide title={req ? `Edit ${req.number}` : 'New requisition'} onClose={onClose} footer={
       <>
         {error && <span className="error">{error}</span>}
         {missing && <span className="error">Fill in the fields marked <b className="lf-req">*</b></span>}
@@ -432,10 +434,6 @@ function RequisitionForm({ req, onClose, onSaved }: { req: Requisition | null; o
     }>
       <div style={{ padding: '0 20px 12px' }}>
         <div className="crm-form" style={{ marginBottom: 12 }}>
-          <div className="crm-form-wide lf-settings">
-            <FieldSettings defs={REQ_FIELDS} sections={REQ_SECTIONS} modes={fields.modes} order={fields.order}
-              onSave={fields.save} onReset={fields.reset} />
-          </div>
           {fields.orderOf('main').map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)}
         </div><LineEditor lines={lines} onChange={setLines} items={items.data ?? []} rateFrom="standard_cost" />
         <p className="crm-sub">Rates are estimates — the purchase order carries the vendor's price.</p>

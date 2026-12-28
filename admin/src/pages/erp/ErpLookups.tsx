@@ -315,7 +315,9 @@ export function LookupForm({ kind, row, onClose, onSaved }: { kind: LookupKind; 
   }
 
   return (
-    <Dialog medium title={row ? `Edit ${spec.one}` : `New ${spec.one}`} onClose={onClose}
+    <Dialog
+      headAction={<FieldSettings defs={fieldDefs} sections={fieldSections} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} title={`${spec.title} fields`} />} medium title={row ? `Edit ${spec.one}` : `New ${spec.one}`} onClose={onClose}
             footer={<>
               {error && <span className="error">{error}</span>}
               {!error && missing && <span className="lf-foot-note lf-foot-link">{kind === 'unit' ? 'Code, Unit name required' : kind === 'hsn' ? 'HSN / SAC code, UQC required' : spec.parent ? `${spec.nameLabel}, ${spec.parent.label} required` : `${spec.nameLabel} required`}</span>}
@@ -323,10 +325,6 @@ export function LookupForm({ kind, row, onClose, onSaved }: { kind: LookupKind; 
               <button className="btn btn-primary" disabled={busy || missing || invalid} onClick={save}>{busy ? 'Saving…' : row ? 'Save' : `Add ${spec.one}`}</button>
             </>}>
       <div style={{ display: 'grid', gap: 14, padding: '8px 24px 20px', overflowY: 'auto', minHeight: 0, flex: 1, alignContent: 'start' }}>
-        <div className="lf-settings">
-          <FieldSettings defs={fieldDefs} sections={fieldSections} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} title={`${spec.title} fields`} />
-        </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           {fields.orderOf('main').map((key) => <div key={key} style={{ display: 'contents' }}>{nodes[key]}</div>)}
         </div>

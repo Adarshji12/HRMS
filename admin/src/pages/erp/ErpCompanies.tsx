@@ -254,7 +254,9 @@ function CompanyForm({ company, onClose, onSaved }: { company: Company | null; o
   }
 
   return (
-    <Dialog wide title={company ? `Edit company · ${company.name}` : 'New company'} subtitle={company ? undefined : 'Add a company to the list'} onClose={onClose}
+    <Dialog
+      headAction={<FieldSettings defs={FIELDS} sections={SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} title="Company fields" />} wide title={company ? `Edit company · ${company.name}` : 'New company'} subtitle={company ? undefined : 'Add a company to the list'} onClose={onClose}
             footer={<>
               {error && <span className="error">{error}</span>}
               {!error && missing && <span className="lf-foot-note lf-foot-link">Company name required</span>}
@@ -263,10 +265,6 @@ function CompanyForm({ company, onClose, onSaved }: { company: Company | null; o
               <button className="btn btn-primary" disabled={busy || missing || invalid} onClick={save}>{busy ? 'Saving…' : company ? 'Save' : 'Add company'}</button>
             </>}>
       <div style={{ display: 'grid', gap: 14, padding: '8px 24px 20px', overflowY: 'auto', minHeight: 0, flex: 1, alignContent: 'start' }}>
-        <div className="lf-settings">
-          <FieldSettings defs={FIELDS} sections={SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} title="Company fields" />
-        </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 14 }}>
           {fields.orderOf('main').map((key) => <div key={key} style={{ display: 'contents' }}>{nodes[key]}</div>)}
         </div>

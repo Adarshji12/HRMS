@@ -582,7 +582,9 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
 
 
   return (
-    <Dialog wide title={item ? `Edit item · ${item.code}` : 'New item'}
+    <Dialog
+      headAction={<FieldSettings defs={ITEM_FIELDS} sections={ITEM_SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} />} wide title={item ? `Edit item · ${item.code}` : 'New item'}
       onClose={onClose} footer={
       <>
         <span className="itx-req"><b>*</b> Required</span>
@@ -648,10 +650,6 @@ function ItemForm({ item, onClose, onSaved }: { item: Item | null; onClose: () =
 
         {/* ------------------------------------------------------- the details */}
         <div className="itx-main">
-          <div className="lf-settings">
-            <FieldSettings defs={ITEM_FIELDS} sections={ITEM_SECTIONS} modes={fields.modes} order={fields.order}
-              onSave={fields.save} onReset={fields.reset} />
-          </div>
           <section className="itx-section">
             <h3 className="itx-title"><IconSheet size={14} /> Basic details</h3>
             <div className="itx-grid">
@@ -976,7 +974,10 @@ function WarehouseForm({ wh, onClose, onSaved }: { wh: Warehouse | null; onClose
     ),
   }
   return (
-    <Dialog title={wh ? `Edit store · ${wh.code}` : 'New store'} subtitle={wh ? undefined : 'Add a store to the list'} onClose={onClose} footer={
+    <Dialog title={wh ? `Edit store · ${wh.code}` : 'New store'} subtitle={wh ? undefined : 'Add a store to the list'} onClose={onClose}
+      headAction={<FieldSettings defs={WAREHOUSE_FIELDS} sections={WAREHOUSE_SECTIONS} modes={fields.modes} order={fields.order}
+        onSave={fields.save} onReset={fields.reset} />}
+      footer={
       <>
         {error && <span className="error">{error}</span>}
         {!error && (missing || !form.name.trim()) && <span className="lf-foot-note lf-foot-link">Store name required</span>}
@@ -992,10 +993,6 @@ function WarehouseForm({ wh, onClose, onSaved }: { wh: Warehouse | null; onClose
       </>
     }>
       <div className="itf">
-        <div className="lf-settings">
-          <FieldSettings defs={WAREHOUSE_FIELDS} sections={WAREHOUSE_SECTIONS} modes={fields.modes} order={fields.order}
-            onSave={fields.save} onReset={fields.reset} />
-        </div>
         <div className="itf-grid itf-grid-1">
           {fields.orderOf('main').map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)}
         </div>
@@ -1372,7 +1369,9 @@ function VendorForm({ vendor, onClose, onSaved }: { vendor: Vendor | null; onClo
     fields.orderOf(section).map((key) => <Fragment key={key}>{fieldNodes[key]}</Fragment>)
 
   return (
-    <Dialog wide title={vendor ? `Edit vendor · ${vendor.code}` : 'New vendor'} onClose={onClose} footer={
+    <Dialog
+      headAction={<FieldSettings defs={VENDOR_FIELDS} sections={VENDOR_SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} />} wide title={vendor ? `Edit vendor · ${vendor.code}` : 'New vendor'} onClose={onClose} footer={
       <>
         {error && <span className="error">{error}</span>}
         {missing && <span className="lf-foot-note lf-foot-link">Fill in the fields marked <b className="lf-req">*</b></span>}
@@ -1384,10 +1383,6 @@ function VendorForm({ vendor, onClose, onSaved }: { vendor: Vendor | null; onClo
       </>
     }>
       <div className="itf">
-        <div className="lf-settings">
-          <FieldSettings defs={VENDOR_FIELDS} sections={VENDOR_SECTIONS} modes={fields.modes} order={fields.order}
-            onSave={fields.save} onReset={fields.reset} />
-        </div>
         <section className="itf-section">
           <header className="itf-head">
             <span className="itf-icon" aria-hidden><IconBuilding size={15} /></span>

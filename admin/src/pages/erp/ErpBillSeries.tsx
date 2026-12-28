@@ -355,7 +355,9 @@ function SeriesForm({ txnKey, txnLabel, series, onClose, onSaved }: { txnKey: st
   }
 
   return (
-    <Dialog wide title={series ? `Edit series · ${txnLabel}` : `New series · ${txnLabel}`}
+    <Dialog
+      headAction={<FieldSettings defs={SERIES_FIELDS} sections={SERIES_SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} title="Series fields" />} wide title={series ? `Edit series · ${txnLabel}` : `New series · ${txnLabel}`}
             subtitle="The number a bill takes: prefix, the year if it restarts yearly, the running number, suffix." onClose={onClose}
             footer={<>
               <span className="muted-sm">Next bill: <code>{preview(draft)}</code></span>
@@ -365,10 +367,6 @@ function SeriesForm({ txnKey, txnLabel, series, onClose, onSaved }: { txnKey: st
               <button className="btn btn-primary" disabled={busy || missing || nextBad} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
             </>}>
       <div className="bs-compact" style={{ display: 'grid', gap: 12, padding: '6px 22px 16px', overflowY: 'auto', minHeight: 0, flex: 1, alignContent: 'start' }}>
-        <div className="lf-settings">
-          <FieldSettings defs={SERIES_FIELDS} sections={SERIES_SECTIONS} modes={fields.modes} order={fields.order}
-                         onSave={fields.save} onReset={fields.reset} title="Series fields" />
-        </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           {fields.orderOf('main').map((key) => <div key={key} style={{ display: 'contents' }}>{nodes[key]}</div>)}
         </div>

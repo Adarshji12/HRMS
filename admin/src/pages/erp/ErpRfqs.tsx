@@ -498,7 +498,9 @@ function RfqForm({ rfq, onClose, onSaved }: { rfq: Rfq | null; onClose: () => vo
   }
 
   return (
-    <Dialog wide title={rfq ? `Edit ${rfq.number}` : 'New request for quotation'} onClose={onClose} footer={
+    <Dialog
+      headAction={<FieldSettings defs={RFQ_FIELDS} sections={RFQ_SECTIONS} modes={fields.modes} order={fields.order}
+          onSave={fields.save} onReset={fields.reset} />} wide title={rfq ? `Edit ${rfq.number}` : 'New request for quotation'} onClose={onClose} footer={
       <>
         {(error || block) && <span className="error">{error ?? block}</span>}
         <button className="btn" onClick={onClose}>Cancel</button>
@@ -508,10 +510,6 @@ function RfqForm({ rfq, onClose, onSaved }: { rfq: Rfq | null; onClose: () => vo
       <div className="rff-body">
         <section className="rff-sec">
           <h3>RFQ details</h3>
-          <div className="lf-settings">
-            <FieldSettings defs={RFQ_FIELDS} sections={RFQ_SECTIONS} modes={fields.modes} order={fields.order}
-              onSave={fields.save} onReset={fields.reset} />
-          </div>
           <div className="rff-grid">
             {fieldsOf('details')}
           </div>
