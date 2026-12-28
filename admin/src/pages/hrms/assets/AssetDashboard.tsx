@@ -81,25 +81,6 @@ export default function AssetDashboard() {
   if (!dash.data) return <Loading />
   const d = dash.data
 
-  if (d.total === 0) {
-    return (
-      <div>
-        <section className="card">
-          <EmptyState
-            icon={<IconCard size={22} />}
-            title="No assets yet"
-            body="Add laptops, phones, furniture, vehicles, software licences, domains, insurance policies — anything the company owns. Give it a renewal date and it will show up here when it falls due."
-            action={
-              <Link className="btn btn-primary" to="/assets?new=1">
-                Add the first asset
-              </Link>
-            }
-          />
-        </section>
-      </div>
-    )
-  }
-
   const maxCat = Math.max(1, ...d.by_category.map((c) => c.count))
   const maxHolder = Math.max(1, ...d.top_holders.map((h) => h.count))
   const statusOrder = ['assigned', 'available', 'under_repair', 'retired']

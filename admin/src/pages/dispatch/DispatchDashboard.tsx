@@ -2,8 +2,7 @@
 import { Link } from 'react-router-dom'
 import '../../styles/assets.css'
 import { useQuery } from '../../lib/useQuery'
-import { EmptyState, ErrorNote, Loading, StatTile } from '../../components/ui'
-import { IconTruck } from '../../components/Icons'
+import { ErrorNote, Loading, StatTile } from '../../components/ui'
 import { erp, type SpareDispatch } from '../erp/api'
 
 const STATUS: Array<{ key: string; label: string; color: string }> = [
@@ -41,17 +40,6 @@ export default function DispatchDashboard() {
   if (!stock.data || !sent.data) return <Loading />
   const s = stock.data
   const d = sent.data
-
-  if (s.length === 0 && d.length === 0) {
-    return (
-      <div>
-        <section className="card">
-          <EmptyState icon={<IconTruck size={22} />} title="Nothing to show yet"
-            body="Add spares under Master → Stock and record dispatches under Dispatch Detail." />
-        </section>
-      </div>
-    )
-  }
 
   const availOf = (r: SpareDispatch) => Number(r.available_qty ?? r.qty ?? 0) || 0
   const availQty = sum(s, availOf)
