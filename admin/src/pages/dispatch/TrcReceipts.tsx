@@ -1,6 +1,6 @@
 /* Dispatch Management → Receive from TRC: spares coming back from the TRC, as a list laid out
- * like the other Dispatch tabs — search, status and "Receive" on top, the columns below.
- * "Receive" (or Edit on a row) opens the entry form in a popup.
+ * like the other Dispatch tabs — search and status on top, the columns below.
+ * Clicking a row (or Edit on it) opens the entry form in a popup.
  *
  * Its own register (/erp/trc-receipts). Every field is optional. "TRC TAT" is worked out by the
  * server: days from the handover date to the received date, or to today while not received. */
@@ -49,7 +49,7 @@ const ALL_COLUMNS: Array<Col<TrcReceipt>> = [
   { key: 'stock', label: 'Back to Stock', title: (r) => r.stock_name || undefined, td: (r) => (
     r.adds_to_stock ? <span className="badge badge-success">+{Number(r.qty ?? 0)} · {r.stock_name}</span>
       : r.stock_id ? <span className="badge badge-neutral">Not added</span> : '—') },
-  { key: 'condition', label: 'Condition', td: (r) => (r.condition ? CONDITION[r.condition] : '—') },
+  { key: 'condition', label: 'Reported Fault', td: (r) => (r.condition ? CONDITION[r.condition] : '—') },
   { key: 'use_spares', label: 'Use Spares', title: (r) => r.use_spares || undefined, td: (r) => text(r.use_spares ?? null) },
   { key: 'fault_finding', label: 'Fault Finding', title: (r) => r.fault_finding || undefined, td: (r) => text(r.fault_finding ?? null) },
   { key: 'repair_done', label: 'Repair Done', title: (r) => r.repair_done || undefined, td: (r) => text(r.repair_done) },
@@ -62,7 +62,7 @@ const ALL_COLUMNS: Array<Col<TrcReceipt>> = [
 ]
 
 /* Only the columns needed day to day show at first, so the list fits without scrolling sideways; the rest are a tick away under Columns. */
-const SHOWN = new Set(['received_date', 'company_name', 'spare_name', 'serial_number', 'qty', 'repair_status', 'condition'])
+const SHOWN = new Set(['rma_no', 'incident_id', 'part_number', 'serial_number', 'qty', 'use_spares', 'received_by', 'docket_no', 'handover_date', 'remarks'])
 const COLUMNS: Array<Col<TrcReceipt>> = ALL_COLUMNS.map((c) => (SHOWN.has(c.key) ? c : { ...c, initial: false }))
 
 const SEARCHED: Array<keyof TrcReceipt> = [
@@ -92,7 +92,7 @@ const FIELDS: FieldSpec[] = [
   { key: 'send_mode', label: 'Courier / By Hand', section: 'receipt', type: 'select', options: MODE },
   { key: 'docket_no', label: 'Docket No', section: 'receipt', placeholder: 'Courier docket' },
   { key: 'repair_status', label: 'Repair Status', section: 'result', type: 'select', options: STATUS },
-  { key: 'condition', label: 'Condition', section: 'result', type: 'select', options: CONDITION },
+  { key: 'condition', label: 'Reported Fault', section: 'result', type: 'select', options: CONDITION },
   { key: 'use_spares', label: 'Use Spares', section: 'result', placeholder: 'Spares used in the repair' },
   { key: 'fault_finding', label: 'Fault Finding', section: 'result', type: 'textarea', placeholder: 'What the TRC found' },
   { key: 'repair_done', label: 'Repair Done', section: 'result', type: 'textarea', placeholder: 'What the TRC repaired or replaced' },
@@ -179,7 +179,6 @@ export default function TrcReceipts() {
             save={(body) => erp.saveTrcReceipt(body)} onDone={() => list.reload()} />
           <ColumnSettings defs={COLS} order={columns.pref.order} hidden={columns.pref.hidden}
             onSave={columns.save} onReset={columns.reset} />
-          <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus size={15} /> Receive</button>
         </div>
       </div>
       {list.error && <ErrorNote>{list.error}</ErrorNote>}
@@ -250,12 +249,17 @@ const FROM_STATUS: Record<string, string> = {
   repair: 'repaired', scrap: 'not_repairable', part_pending: 'part_pending', component_level_ok: 'component_level_ok', replaced: 'replaced',
 }
 
+/** A handover's Reported Fault ("Physically OK" / "Damaged") as this form's Reported Fault key. */
+const conditionOf = (v: unknown) =>
+  Object.keys(CONDITION).find((k) => k === norm(v) || CONDITION[k].toLowerCase() === norm(v)) ?? ''
+
 /** An earlier entry (a handover, a return or a dispatch) as a receive line. */
 const lineFrom = (r: Earlier, key: number): ReceiveLine => ({
   key, spare_code: str(r.spare_code), serial_number: str(r.serial_number), spare_name: str(r.spare_name),
   rma_no: str(r.rma_no), incident_id: str(r.incident_id), part_number: str(r.part_number),
   qty: r.qty === null || r.qty === undefined ? '1' : String(Number(r.qty)),
-  repair_status: str(r.repair_status) || FROM_STATUS[str(r.status)] || '', condition: str(r.condition),
+  repair_status: str(r.repair_status) || FROM_STATUS[str(r.status)] || '',
+  condition: conditionOf(r.reported_fault) || conditionOf(r.condition),
 })
 
 const RECEIVE_FORM: FieldDef[] = [
@@ -277,7 +281,7 @@ const RECEIVE_FORM: FieldDef[] = [
   { key: 'incident_id', label: 'Incident ID', section: 'lines' },
   { key: 'part_number', label: 'Part Number', section: 'lines' },
   { key: 'qty', label: 'Qty', section: 'lines' },
-  { key: 'condition', label: 'Condition', section: 'lines' },
+  { key: 'condition', label: 'Reported Fault', section: 'lines' },
 ]
 
 /** New receipt / Edit receipt, laid out like New dispatch: the receipt's details on top, one line a spare back from the TRC
@@ -466,7 +470,7 @@ export function ReceiveForm({ entry, group = [], onClose, onSaved }: { entry: Tr
             <thead><tr>
               <th className="spl-no">#</th>{fields.on('serial_number') && <th>Serial Number</th>}{fields.on('spare_name') && <th>Spare Name</th>}
               {fields.on('rma_no') && <th>RMA No</th>}{fields.on('incident_id') && <th>Incident ID</th>}{fields.on('part_number') && <th>Part Number</th>}
-              {fields.on('qty') && <th className="spl-num">Qty</th>}{fields.on('condition') && <th>Condition</th>}<th />
+              {fields.on('qty') && <th className="spl-num">Qty</th>}{fields.on('condition') && <th>Reported Fault</th>}<th />
             </tr></thead>
             <tbody>
               {lines.map((l, n) => (
@@ -490,7 +494,7 @@ export function ReceiveForm({ entry, group = [], onClose, onSaved }: { entry: Tr
                   </td>}
                   {fields.on('part_number') && <td>{lineInput(l, n, 'part_number', 'Part no.')}</td>}
                   {fields.on('qty') && <td className="spl-num">{lineInput(l, n, 'qty', '1', { inputMode: 'decimal', className: l.qty.trim() && !(Number(l.qty) >= 0) ? 'is-bad' : '' })}</td>}
-                  {fields.on('condition') && <td>{lineSelect(l, n, 'condition', CONDITION, 'Condition')}</td>}
+                  {fields.on('condition') && <td>{lineSelect(l, n, 'condition', CONDITION, 'Reported Fault')}</td>}
                   <td className="spl-x">
                     {(
                       <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}

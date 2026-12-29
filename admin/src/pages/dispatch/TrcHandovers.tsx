@@ -99,7 +99,7 @@ const IO: Array<IoColumn<TrcHandover>> = FIELDS.filter((f) => f.key !== 'spare_c
     if (LABELS[f.key]) return LABELS[f.key][String(v)] ?? ''
     return String(v)
   },
-  sample: f.type === 'date' ? '2026-12-18' : f.key === 'qty' ? '1' : LABELS[f.key] ? Object.values(LABELS[f.key])[0] : DEMO[String(f.key)] ?? '',
+  sample: f.type === 'date' ? '2026-12-18' : f.key === 'qty' ? '1' : f.key === 'spare_description' ? 'Physically OK' : LABELS[f.key] ? Object.values(LABELS[f.key])[0] : DEMO[String(f.key)] ?? '',
 }))
 
 /** A date as Excel or a person writes it — 2026-12-18, 18-12-2026 or 18/12/2026 — as YYYY-MM-DD. */
@@ -230,6 +230,9 @@ const lineUsed = (l: HandoverLine) =>
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const norm = (v: unknown) => str(v).trim().toLowerCase()
 type Earlier = Record<string, unknown>
+
+/* Reported Fault on a handover line is picked from the same two choices as Receive from TRC. */
+const DESCRIPTIONS = ['Physically OK', 'Damaged']
 
 /** An earlier entry (a return, else a dispatch) as a handover line, serial number included. */
 const lineFrom = (r: Earlier, key: number, _isReturn: boolean): HandoverLine => ({
@@ -462,8 +465,14 @@ function HandoverForm({ entry, group = [], onClose, onSaved }: { entry: TrcHando
                   </td>}
                   {fields.on('part_number') && <td>{lineInput(l, n, 'part_number', 'Part no.')}</td>}
                   {fields.on('qty') && <td className="spl-num">{lineInput(l, n, 'qty', '1', { inputMode: 'decimal', className: l.qty.trim() && !(Number(l.qty) >= 0) ? 'is-bad' : '' })}</td>}
-                  {fields.on('reported_fault') && <td>{lineInput(l, n, 'reported_fault', 'The fault as reported')}</td>}
-                  {fields.on('spare_description') && <td>{lineInput(l, n, 'spare_description', 'Condition, notes')}</td>}
+                  {fields.on('reported_fault') && <td>
+                    <select value={l.reported_fault} onChange={(e) => set(l.key, { reported_fault: e.target.value })} aria-label={`Reported Fault, line ${n + 1}`}>
+                      <option value="">Select</option>
+                      {DESCRIPTIONS.map((d) => <option key={d} value={d}>{d}</option>)}
+                      {l.reported_fault && !DESCRIPTIONS.includes(l.reported_fault) && <option value={l.reported_fault}>{l.reported_fault}</option>}
+                    </select>
+                  </td>}
+                  {fields.on('spare_description') && <td>{lineInput(l, n, 'spare_description', 'Description')}</td>}
                   <td className="spl-x">
                     {(
                       <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}

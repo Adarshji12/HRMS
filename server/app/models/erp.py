@@ -1879,6 +1879,9 @@ class ErpTrcReceipt(UUIDMixin, TimestampMixin, Base):
     #: Counts towards its available qty only when repaired or replaced.
     stock_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("erp_spare_dispatches.id", ondelete="SET NULL"), nullable=True, index=True)
+    #: The Handover to TRC entry this was opened from; editing that handover updates this entry.
+    handover_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("erp_trc_handovers.id", ondelete="SET NULL"), nullable=True, index=True)
     rma_no: Mapped[str | None] = mapped_column(String(60), nullable=True)
     incident_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
     company_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
