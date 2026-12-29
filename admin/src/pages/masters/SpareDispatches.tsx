@@ -373,22 +373,24 @@ const lineUsed = (l: StockLine) =>
 
 /** Dispatch Master → New stock: a date, then one line a spare, as on the ERP's item tables. Each line is saved as its own
  *  Stock entry. "Add item" copies the line above without its serial, so five units of one spare are quick to enter.
- *  Edit (`entry`) shows the same table with that entry as its one line; Qty there is what is in stock now. */
+ *  Edit (`entry`) is the same form with that entry filled in on the first line (its Qty as it was received); lines added
+ *  under it are saved as new Stock entries. */
 function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; onClose: () => void; onSaved: () => void }) {
   const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
   const num = (v: unknown) => (v === null || v === undefined || v === '' ? '' : String(Number(v)))
   const [date, setDate] = useState(entry ? str(entry.entry_date) : today())
   const [remarks, setRemarks] = useState(entry ? str(entry.remarks) : '')
+  const [entryKey] = useState(() => ++lineSeq)
   const [lines, setLines] = useState<StockLine[]>(() => entry
     ? [{
-        key: ++lineSeq, category: str(entry.category), spare_code: str(entry.spare_code), spare_name: str(entry.spare_name), part_number: str(entry.part_number),
-        serial_number: str(entry.serial_number), qty: num(entry.available_qty ?? entry.qty), rate: num(entry.rate), spare_description: str(entry.spare_description),
-      }]
+        key: entryKey, category: str(entry.category), spare_code: str(entry.spare_code), spare_name: str(entry.spare_name), part_number: str(entry.part_number),
+        serial_number: str(entry.serial_number), qty: num(entry.qty), rate: num(entry.rate), spare_description: str(entry.spare_description),
+      }, ...Array.from({ length: 4 }, () => blankLine())]
     : Array.from({ length: 5 }, () => blankLine()))
   const [bad, setBad] = useState<string | null>(null)
   const { busy, error, run } = useRun()
   const set = (key: number, patch: Partial<StockLine>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); setBad(null) }
-  const add = () => { if (!entry) setLines((ls) => [...ls, blankLine(ls[ls.length - 1])]) }
+  const add = () => setLines((ls) => [...ls, blankLine(ls[ls.length - 1])])
   /* Enter on a filled line copies it into the empty line below (all but the serial number); a click does not. */
   const copyDown = (row: number) => setLines((ls) => {
     const from = ls[row], below = ls[row + 1]
@@ -396,7 +398,7 @@ function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; on
     return ls.map((l, i) => (i === row + 1 ? { ...blankLine(from), key: l.key, qty: from.qty } : l))
   })
   const grid = useGridKeys(lines.length, add, copyDown)
-  const remove = (key: number) => setLines((ls) => (ls.length === 1 ? [blankLine()] : ls.filter((l) => l.key !== key)))
+  const remove = (key: number) => setLines((ls) => (ls.length === 1 ? [blankLine()] : ls.filter((l) => l.key !== key || (entry && key === entryKey))))
   const categories = useSpareCategories()
 
   const used = lines.filter(lineUsed)
@@ -413,7 +415,7 @@ function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; on
   const isDup = (l: StockLine) => Boolean(l.serial_number.trim()) && (serialCount.get(serialKey(l)) ?? 0) > 1
 
   function save() {
-    if (entry) { saveEdit(); return }
+    if (entry && !lineUsed(lines[0])) { setBad('Line 1: enter the Spare Name.'); return }
     if (used.length === 0) { setBad('Add at least one spare.'); return }
     for (const [n, l] of lines.entries()) {
       if (!lineUsed(l)) continue
@@ -424,6 +426,7 @@ function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; on
       if (needsCategory(l)) { setBad(categoryMsg(n, l)); return }
       if (isDup(l)) { setBad(`Serial number ${l.serial_number.trim()} under ${l.category.trim() || 'no category'} is entered twice.`); return }
     }
+    if (entry) { saveEdit(); return }
     const t = (v: string) => v.trim() || null
     void run(async () => {
       await erp.saveStockLines({
@@ -437,28 +440,36 @@ function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; on
     }, 'This stock could not be saved')
   }
 
-  /* Edit: one entry, saved over itself. What the table does not show (Spare Code, dispatch fields) is sent back as it is. */
+  /* Edit: the first line is the entry, saved over itself (what the table does not show, Spare Code and the dispatch
+     fields, is sent back as it is); any other filled line becomes a new Stock entry. Checked above, as New stock is. */
   function saveEdit() {
     if (!entry) return
     const l = lines[0]
-    if (!l.spare_name.trim() && !l.spare_code.trim()) { setBad('Enter the Spare Name.'); return }
-    if (!l.qty.trim() || !(Number(l.qty) >= 0)) { setBad('Qty must be a number, 0 or more.'); return }
-    if (serialMany(l)) { setBad(manyMsg(0, l)); return }
-    if (needsCategory(l)) { setBad(categoryMsg(null, l)); return }
-    if (l.rate && !(Number(l.rate) >= 0)) { setBad('Rate must be a number.'); return }
     const t = (v: string) => v.trim() || null
+    const added = used.filter((x) => x.key !== entryKey)
     const body: Record<string, unknown> = Object.fromEntries(STORED.map((k) => [k, entry[k] ?? null]))
     Object.assign(body, {
       kind: entry.kind, entry_date: date || null, remarks: t(remarks),
       spare_name: t(l.spare_name), part_number: t(l.part_number), serial_number: t(l.serial_number),
       rate: t(l.rate), spare_description: t(l.spare_description), category: t(l.category),
-      // The table's Qty is what is in stock now; the server stores what was received (now + out − back).
-      qty: entry.available_qty !== undefined && entry.available_qty !== null
-        ? String(Number(l.qty) + Number(entry.qty ?? 0) - Number(entry.available_qty)) : t(l.qty),
+      // Qty is what was received, as entered on New stock; what is left in stock is worked out from it.
+      qty: t(l.qty),
     })
     body.stock_condition = body.stock_condition === 'repaired' ? 'repaired' : 'fresh'
     body.repair_count = body.stock_condition === 'repaired' ? Math.max(1, Number(body.repair_count) || 1) : 0
-    void run(async () => { await erp.saveSpareDispatch(body, entry.id); onSaved() }, 'This entry could not be saved')
+    void run(async () => {
+      await erp.saveSpareDispatch(body, entry.id)
+      if (added.length) {
+        await erp.saveStockLines({
+          lines: added.map((x) => ({
+            kind: 'stock', entry_date: date || null, remarks: t(remarks), category: t(x.category),
+            spare_code: t(x.spare_code), spare_name: t(x.spare_name), part_number: t(x.part_number), serial_number: t(x.serial_number),
+            qty: t(x.qty), rate: t(x.rate), spare_description: t(x.spare_description),
+          })),
+        })
+      }
+      onSaved()
+    }, 'This entry could not be saved')
   }
 
   return (
@@ -512,7 +523,7 @@ function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; on
                     <td className="spl-num"><input inputMode="decimal" value={l.rate} placeholder="0.00" onChange={(e) => set(l.key, { rate: e.target.value })} aria-label={`Rate, line ${n + 1}`} /></td>
                     <td><input value={l.spare_description} placeholder="Condition, notes" onChange={(e) => set(l.key, { spare_description: e.target.value })} aria-label={`Description, line ${n + 1}`} /></td>
                     <td className="spl-x">
-                      {!entry && (
+                      {!(entry && l.key === entryKey) && (
                         <button type="button" className="crm-icon-btn crm-icon-danger" title="Remove line" aria-label={`Remove line ${n + 1}`}
                                 onClick={() => remove(l.key)}><IconTrash size={13} /></button>
                       )}
@@ -522,7 +533,7 @@ function StockLinesForm({ entry, onClose, onSaved }: { entry?: SpareDispatch; on
               })}
             </tbody>
           </table>
-          {!entry && <button type="button" className="spl-add" onClick={add}><IconPlus size={13} /> Add item</button>}
+          <button type="button" className="spl-add" onClick={add}><IconPlus size={13} /> Add item</button>
         </div>
         <div className="spl-meta">
           <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
