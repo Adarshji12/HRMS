@@ -648,6 +648,7 @@ function Shell() {
           {mainModuleLink('assets', 'Asset Management')}
           {mainModuleLink('dispatch', 'Dispatch Management')}
           {mainModuleLink('time', 'Desk Monitors')}
+          {mainModuleLink('reports', 'Reports')}
           {mainModuleLink('helpdesk', 'HelpDesk')}
           {mainModuleLink('settings', 'Setting')}
         </div>
@@ -816,7 +817,6 @@ function Shell() {
             <Route path="/screenshots" element={<Screenshots />} />
             <Route path="/projects" element={page('projects', <Projects />)} />
             <Route path="/projects/:projectId" element={<ProjectDetail />} />
-            <Route path="/reports" element={page('reports', <Reports />)} />
             <Route
               path="/settings/tracking"
               element={granted("/settings/tracking") ? <Settings /> : <Navigate to={'/screenshots'} replace />}
@@ -993,6 +993,16 @@ function Shell() {
 
           {/* An employee sent to /assets lands on their own kit rather than a
               403 — the admin register is a different page, not a locked door. */}
+          {/* Reports by head. Each page is the same report screen showing that head's reports; the server
+              also refuses a head this person may not open. */}
+          <Route element={<ModulePanel group={mod('reports')} />}>
+            <Route path="/reports" element={page('reports', <Reports head="desk" />)} />
+            {(['hr', 'payroll', 'crm', 'erp', 'dispatch', 'assets'] as const).map((h) => (
+              <Route key={h} path={`/reports/${h}`}
+                element={routeOpen(`/reports/${h}`, user?.menu_rights) ? <Reports head={h} /> : <Navigate to="/" replace />} />
+            ))}
+          </Route>
+
           <Route element={<ModulePanel group={mod('assets')} />}>
             <Route path="/my-assets" element={<MyAssets />} />
             <Route path="/assets" element={granted("/assets") ? <Assets /> : <Navigate to="/my-assets" replace />} />

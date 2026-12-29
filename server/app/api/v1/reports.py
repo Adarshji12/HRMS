@@ -1,4 +1,9 @@
-"""Reports: one endpoint per shape, thirteen report definitions behind it."""
+"""Reports: one endpoint per shape, every report definition behind it.
+
+Reports are grouped by head (HR, Payroll, CRM, ERP, Dispatch, Assets, Desk Monitor), each its own page under the
+Reports menu. A head is open to whoever may open its menu (``/reports/<head>``; Desk Monitor's is ``/reports``) and
+only while the company's plan includes the module it reports on.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +16,8 @@ from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
-from app.api.deps import deny_page, CurrentUser, DbSession, visible_user_ids
+from app.api.deps import CurrentUser, DbSession, visible_user_ids
+from app.api.tenancy import CurrentTenant
 from app.models import User
 from app.services import report_builder as rb
 from app.services import reports as agg
@@ -64,10 +70,52 @@ def _filters(
     )
 
 
+#: head -> (its menu, the plan module it reports on, who may open it when the role is not limited by menu)
+_HEADS: dict[str, tuple[str, str | None, str]] = {
+    "hr": ("/reports/hr", None, "team"),
+    "payroll": ("/reports/payroll", "payroll", "admin"),
+    "crm": ("/reports/crm", "crm", ""),
+    "erp": ("/reports/erp", "erp", "team"),
+    "dispatch": ("/reports/dispatch", "erp", "admin"),
+    "assets": ("/reports/assets", "assets", "admin"),
+    "desk": ("/reports", None, ""),
+}
+
+
+def _head_open(db, viewer: User, tenant, head: str) -> bool:
+    from app.services import subscriptions as subs
+
+    menu, module, level = _HEADS[head]
+    if head == "desk" and "reports" in (viewer.hidden_pages or []):
+        return False
+    if module and not subs.entitlement(db, tenant).allows_module(module):
+        return False
+    rights = viewer.menu_rights
+    if rights is not None:
+        return bool((rights.get(menu) or {}).get("access"))
+    if level == "admin":
+        return viewer.role_enum.can_administer
+    if level == "team":
+        return viewer.sees_others
+    return True
+
+
+def _require_head(db, viewer: User, tenant, key: str) -> None:
+    head = rb.head_of(key)
+    if head is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown report: {key}")
+    if not _head_open(db, viewer, tenant, head):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"You do not have access to {rb.HEADS[head]} reports.")
+
+
 @router.get("/catalogue")
-def catalogue(viewer: CurrentUser) -> list[dict]:
-    deny_page(viewer, "reports")
-    return rb.CATALOGUE
+def catalogue(viewer: CurrentUser, db: DbSession, tenant: CurrentTenant, head: str | None = None) -> list[dict]:
+    """The reports this person may run; ``head`` narrows it to one Reports page."""
+    if head is not None and head not in _HEADS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown head: {head}")
+    heads = [head] if head else list(_HEADS)
+    open_heads = {h for h in heads if _head_open(db, viewer, tenant, h)}
+    return [e for e in rb.CATALOGUE if e["head"] in open_heads]
 
 
 @router.get("/{key}")
@@ -75,13 +123,14 @@ def run_report(
     key: str,
     viewer: CurrentUser,
     db: DbSession,
+    tenant: CurrentTenant,
     start: date | None = None,
     end: date | None = None,
     user_id: uuid.UUID | None = None,
     team_id: uuid.UUID | None = None,
     department_id: uuid.UUID | None = None,
 ) -> dict:
-    deny_page(viewer, "reports")
+    _require_head(db, viewer, tenant, key)
     f = _filters(db, viewer, start, end, user_id, team_id, department_id)
     try:
         report = rb.build(db, key, f)
@@ -100,13 +149,14 @@ def export_report(
     key: str,
     viewer: CurrentUser,
     db: DbSession,
+    tenant: CurrentTenant,
     start: date | None = None,
     end: date | None = None,
     user_id: uuid.UUID | None = None,
     team_id: uuid.UUID | None = None,
     department_id: uuid.UUID | None = None,
 ) -> StreamingResponse:
-    deny_page(viewer, "reports")
+    _require_head(db, viewer, tenant, key)
     f = _filters(db, viewer, start, end, user_id, team_id, department_id)
     try:
         report = rb.build(db, key, f)
@@ -140,5 +190,70 @@ def export_report(
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def _cell(value, kind: str):
+    """One value as a spreadsheet should hold it: numbers stay numbers so the sheet can sum them."""
+    if value is None:
+        return ""
+    if kind == "duration":
+        return round(value / 3600, 2)
+    if kind == "money":
+        return round(value / 100, 2)
+    if kind == "time":
+        return str(value).replace("T", " ")[:19]
+    return value
+
+
+@router.get("/{key}/export.xlsx")
+def export_report_xlsx(
+    key: str,
+    viewer: CurrentUser,
+    db: DbSession,
+    tenant: CurrentTenant,
+    start: date | None = None,
+    end: date | None = None,
+    user_id: uuid.UUID | None = None,
+    team_id: uuid.UUID | None = None,
+    department_id: uuid.UUID | None = None,
+) -> StreamingResponse:
+    """The report as an Excel sheet: a bold header row, the rows, and the Total row when the report has one."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    from openpyxl.utils import get_column_letter
+
+    _require_head(db, viewer, tenant, key)
+    f = _filters(db, viewer, start, end, user_id, team_id, department_id)
+    try:
+        report = rb.build(db, key, f)
+    except KeyError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown report: {key}") from None
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "".join("-" if ch in '\\/*?:[]' else ch for ch in report.title)[:31] or "Report"
+    ws.append([c.label for c in report.columns])
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    for row in report.rows:
+        ws.append([_cell(row.get(c.key), c.type) for c in report.columns])
+    if report.totals:
+        ws.append([("Total" if i == 0 else _cell(report.totals.get(c.key), c.type) if c.key in report.totals else "")
+                   for i, c in enumerate(report.columns)])
+        for cell in ws[ws.max_row]:
+            cell.font = Font(bold=True)
+    for i, c in enumerate(report.columns, start=1):
+        width = max([len(str(c.label))] + [len(str(_cell(r.get(c.key), c.type))) for r in report.rows[:200]])
+        ws.column_dimensions[get_column_letter(i)].width = min(max(width + 2, 10), 50)
+    ws.freeze_panes = "A2"
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    filename = f"{key}-report-{f.start.isoformat()}-to-{f.end.isoformat()}.xlsx"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

@@ -263,8 +263,23 @@ export const NAV: NavGroup[] = [
       { page: 'apps', to: '/apps', label: 'Apps & Websites', icon: IconGlobe },
       { to: '/screenshots', label: 'Screenshots', icon: IconCamera },
       { page: 'projects', to: '/projects', label: 'Projects', icon: IconFolder },
-      { page: 'reports', to: '/reports', label: 'Reports', icon: IconChart },
       { to: '/settings/tracking', label: 'Settings', icon: IconGear, adminOnly: true },
+    ],
+  },
+  /* Reports, one page per head: each lists that head's reports and opens them with the same filters,
+     table and export. Desk Monitor's reports keep /reports so saved links still open them. */
+  {
+    heading: 'Reports',
+    key: 'reports',
+    icon: IconChart,
+    items: [
+      { to: '/reports/hr', label: 'HR Reports', icon: IconUsers, teamOnly: true },
+      { to: '/reports/payroll', label: 'Payroll Reports', icon: IconCard, adminOnly: true },
+      { to: '/reports/crm', label: 'CRM Reports', icon: IconStar },
+      { to: '/reports/erp', label: 'ERP Reports', icon: IconSheet, teamOnly: true },
+      { to: '/reports/dispatch', label: 'Dispatch Reports', icon: IconTruck, adminOnly: true },
+      { to: '/reports/assets', label: 'Asset Reports', icon: IconBuilding, adminOnly: true },
+      { page: 'reports', to: '/reports', label: 'Desk Monitor Reports', icon: IconGauge, end: true },
     ],
   },
   /* Asset Management and Helpdesk were one module called "Workplace", which is

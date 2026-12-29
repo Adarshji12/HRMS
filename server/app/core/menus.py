@@ -64,7 +64,7 @@ class Group:
 #: Roles screen locks those rows. Mirrors teamOnly / adminOnly / ownerOnly in the console's nav.tsx (a test keeps them
 #: in step).
 LEVELS: dict[str, str] = {
-    **{k: "team" for k in ("/employees", "/workforce", "/attendance/team", "/leave/team", "/helpdesk/queue", "/tracking",
+    **{k: "team" for k in ("/reports/hr", "/reports/erp", "/employees", "/workforce", "/attendance/team", "/leave/team", "/helpdesk/queue", "/tracking",
                            "/hrms/leave", "/hrms/working-hours", "/departments", "/designations", "/branches",
                            "/locations", "/holidays")},
     **{k: "admin" for k in (
@@ -73,6 +73,7 @@ LEVELS: dict[str, str] = {
         "/payroll/year-end", "/settings/approvals", "/settings/tracking", "/assets/dashboard", "/assets",
         "/assets/renewals", "/assets/report", "/crm/settings",
         "/settings/expenses", "/settings/developer", "/erp/settings", "/masters", "/hrms/settings",
+        "/reports/payroll", "/reports/dispatch", "/reports/assets",
         "/dispatch", "/dispatch/detail", "/dispatch/returns", "/dispatch/trc-handover", "/dispatch/trc-receive", "/dispatch/settings")},
     "/settings/email": "owner",
 }
@@ -205,8 +206,15 @@ GROUPS: tuple[Group, ...] = (
        _m("/apps", "Apps & Websites", "time", ("/admin/rules", "/admin/reclassify")),
        _m("/screenshots", "Screenshots", "time", rights=("can_view_screenshots",)),
        _m("/projects", "Projects", "time", ("/projects",), ("can_manage_projects",)),
-       _m("/reports", "Reports", "time", rights=("can_export_data",)),
        _m("/settings/tracking", "Desk Monitor settings", "time", ("/admin/settings",))),
+    _g("reports", "Reports", "Reports for each head: HR, Payroll, CRM, ERP, Dispatch, Assets and Desk Monitor.",
+       _m("/reports/hr", "HR Reports", "reports"),
+       _m("/reports/payroll", "Payroll Reports", "reports"),
+       _m("/reports/crm", "CRM Reports", "reports"),
+       _m("/reports/erp", "ERP Reports", "reports"),
+       _m("/reports/dispatch", "Dispatch Reports", "reports"),
+       _m("/reports/assets", "Asset Reports", "reports"),
+       _m("/reports", "Desk Monitor Reports", "reports", rights=("can_export_data",))),
     _g("assets", "Asset Management", "Company equipment and who holds it.",
        _m("/assets/dashboard", "Asset dashboard", "assets"),
        _m("/assets", "All assets", "assets", ("/assets",), ("can_manage_assets",)),
@@ -316,6 +324,9 @@ RENAMED: dict[str, str] = {
 INHERITS: dict[str, str] = {
     **{m.key: "/masters" for m in MENUS if m.parent == "/masters"},
     **{key: "/departments" for key in ("/branches", "/locations", "/holidays")},
+    # A role saved before Reports had its own head: each head's reports follow the module they report on.
+    "/reports/hr": "/hrms/dashboard", "/reports/payroll": "/payroll/runs", "/reports/crm": "/crm",
+    "/reports/erp": "/erp", "/reports/dispatch": "/dispatch", "/reports/assets": "/assets/report",
 }
 
 

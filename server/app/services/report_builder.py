@@ -1110,6 +1110,46 @@ CATALOGUE = [
 ]
 
 
+#: Which head (Reports menu) each built-in group belongs to.
+_HEAD_OF_GROUP = {"Time": "desk", "Productivity": "desk", "People": "desk", "Work": "desk",
+                  "Attendance": "hr", "Leave": "hr", "Onboarding": "hr", "Assets": "assets"}
+for _entry in CATALOGUE:
+    _entry["head"] = _HEAD_OF_GROUP[_entry["group"]]
+
+#: The heads, in menu order: key -> label.
+HEADS = {"hr": "HR", "payroll": "Payroll", "crm": "CRM", "erp": "ERP", "dispatch": "Dispatch",
+         "assets": "Assets", "desk": "Desk Monitor"}
+
+
+def _load_heads() -> None:
+    """Each head's own reports live in ``reports_<head>.py``; their catalogue rows join this one."""
+    import importlib
+
+    for head in ("hr", "payroll", "crm", "erp", "dispatch"):
+        try:
+            module = importlib.import_module(f"app.services.reports_{head}")
+        except ModuleNotFoundError as exc:
+            if exc.name != f"app.services.reports_{head}":
+                raise
+            continue
+        for entry in module.CATALOGUE:
+            CATALOGUE.append({**entry, "head": head})
+        BUILDERS.update(module.BUILDERS)
+
+
+_load_heads()
+
+#: Reports that show how things stand today; the date range does not change them, so the console hides it.
+SNAPSHOTS = {"asset_register", "leave_balance", "hr_employee_list", "hr_headcount", "crm_customers", "erp_stock_summary",
+             "erp_receivables", "dispatch_stock_summary", "dispatch_return_pending", "dispatch_trc_pending"}
+for _entry in CATALOGUE:
+    _entry["dated"] = _entry["key"] not in SNAPSHOTS
+
+
+def head_of(key: str) -> str | None:
+    return next((e["head"] for e in CATALOGUE if e["key"] == key), None)
+
+
 def build(db: Session, key: str, f: Filters) -> Report:
     builder = BUILDERS.get(key)
     if builder is None:

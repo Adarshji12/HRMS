@@ -11,6 +11,7 @@ interface CatalogueEntry {
   key: string
   title: string
   group: string
+  head?: string
 }
 
 type Scope = 'all' | 'pages' | 'people' | 'projects' | 'reports'
@@ -126,7 +127,7 @@ export default function CommandPalette({
         kind: 'reports',
         label: report.title,
         meta: report.group,
-        to: `/reports?r=${report.key}`,
+        to: `${report.head && report.head !== 'desk' ? `/reports/${report.head}` : '/reports'}?r=${report.key}`,
         icon: IconChart,
       })
     }
