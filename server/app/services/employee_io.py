@@ -653,20 +653,14 @@ class FileRefused(ValueError):
     """The upload cannot be read at all — as opposed to a row that is wrong."""
 
 
-def read_rows(content: bytes, filename: str,
-              cols: tuple[Column, ...] = COLUMNS) -> list[tuple[int, dict[str, object]]]:
-    """(sheet row number, {column key: raw value}) for every non-empty row.
-
-    The header row is found rather than assumed: the sample has a band of
-    section names above it, and a hand-made file may not. Columns that are not
-    in ``cols`` (unknown, or a field this company's form hides) are ignored.
-    """
+def _read_table(content: bytes, filename: str) -> list[list[object]]:
+    """Every row of the upload's first sheet (the "Employees" sheet of the sample), as cell values."""
     if len(content) > MAX_BYTES:
         raise FileRefused(f"The file is larger than {MAX_BYTES // (1024 * 1024)} MB.")
     name = (filename or "").lower()
     if name.endswith(".csv"):
         text = content.decode("utf-8-sig", errors="replace")
-        table = list(csv.reader(io.StringIO(text)))
+        table: list[list[object]] = [list(r) for r in csv.reader(io.StringIO(text))]
     elif name.endswith((".xlsx", ".xlsm")):
         try:
             wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
@@ -675,10 +669,45 @@ def read_rows(content: bytes, filename: str,
         ws = wb["Employees"] if "Employees" in wb.sheetnames else wb.worksheets[0]
         table = [list(r) for r in ws.iter_rows(values_only=True)]
     else:
-        raise FileRefused("Upload the sample .xlsx file (or a .csv with the same columns).")
-
+        raise FileRefused("Upload an Excel file (.xlsx) or a .csv.")
     if not table:
         raise FileRefused("The file is empty.")
+    return table
+
+
+def _data_rows(table: list[list[object]], header_at: int,
+               keys: list[str | None]) -> list[tuple[int, dict[str, object]]]:
+    """(sheet row number, {key: raw value}) for every row under the header that has anything in it."""
+    rows: list[tuple[int, dict[str, object]]] = []
+    for number, raw in enumerate(table[header_at + 1:], start=header_at + 2):
+        values = {k: v for k, v in zip(keys, raw) if k}
+        if all(v is None or str(v).strip() == "" for v in values.values()):
+            continue
+        rows.append((number, values))
+    if len(rows) > MAX_ROWS:
+        raise FileRefused(f"The file has {len(rows)} employees; the limit is {MAX_ROWS} per file.")
+    return rows
+
+
+def read_rows(content: bytes, filename: str, cols: tuple[Column, ...] = COLUMNS, *,
+              mapping: dict[str, int] | None = None,
+              header_row: int | None = None) -> list[tuple[int, dict[str, object]]]:
+    """(sheet row number, {column key: raw value}) for every non-empty row.
+
+    With ``mapping`` (field key → the file's column, counted from 0, as the
+    import's Match columns step sends it) the file can be any layout: its
+    columns are read where the person said they are, under the header row
+    ``header_row`` (counted from 0; found when not given). Without it, the
+    columns are found by their headers, as on the sample file.
+
+    The header row is found rather than assumed: the sample has a band of
+    section names above it, and a hand-made file may not. Columns that are not
+    in ``cols`` (unknown, or a field this company's form hides) are ignored.
+    """
+    table = _read_table(content, filename)
+    if mapping is not None:
+        return _mapped_rows(table, cols, mapping, header_row)
+
     header_at = next(
         (i for i, r in enumerate(table[:5]) if "email" in [_HEADER_KEYS.get(_norm(h)) for h in r]),
         None,
@@ -693,12 +722,194 @@ def read_rows(content: bytes, filename: str,
     missing = [c.header for c in ALL_COLUMNS if c.field in _FIXED_FIELDS and c.key not in keys]
     if missing:
         raise FileRefused("The header row is missing: " + ", ".join(missing) + ".")
+    return _data_rows(table, header_at, keys)
+
+
+# ------------------------------------------------------------ match columns --
+#
+# A company's own spreadsheet rarely looks like the sample: City may be the
+# fifth column and called "Town", the name may be one "Employee Name" column.
+# The import's Match columns step lets the person say which of their columns
+# holds which field. ``inspect`` reads the file and suggests a match from the
+# headers; ``read_rows(mapping=...)`` then reads the file the way it was matched.
+
+#: Not a field of the form: one column with the whole name, split into first,
+#: middle and last name (first word, middle words, last word).
+FULL_NAME = "full_name"
+
+#: Other names a column often goes by, as ``_norm`` leaves them.
+_SYNONYMS: dict[str, str] = {}
+for _key, _names in {
+    FULL_NAME: ("name", "full name", "employee name", "emp name", "staff name", "candidate name",
+                "name of employee", "employee full name", "person name", "naam", "karmchari naam"),
+    "first_name": ("fname", "given name", "first"),
+    "middle_name": ("middle", "mname"),
+    "last_name": ("surname", "lname", "family name", "last"),
+    "email": ("email", "e mail", "email id", "e mail id", "mail", "mail id", "official email",
+              "official email id", "office email", "company email", "email address", "work email id",
+              "work mail"),
+    "phone": ("mobile", "mobile no", "mob no", "mobile num", "phone", "phone no", "phone number",
+              "contact", "contact no", "contact number", "cell", "cell no", "whatsapp", "whatsapp no",
+              "mobile number", "phone num"),
+    "employee_code": ("emp id", "emp code", "employee code", "employee no", "emp no", "staff id",
+                      "staff code", "employee number", "id", "code", "ecode", "empid", "empcode"),
+    "joined_on": ("doj", "joining date", "join date", "joined on", "date of join", "joining"),
+    "date_of_birth": ("dob", "birth date", "birthday", "d o b"),
+    "gender": ("sex", "m f"),
+    "marital_status": ("marital", "married"),
+    "blood_group": ("blood", "bg"),
+    "father_name": ("father name", "fathers name", "father s name", "spouse name", "father husband name",
+                    "father spouse name", "guardian name", "pita ka naam", "pita naam"),
+    "personal_email": ("personal mail", "personal email id", "private email"),
+    "alternate_phone": ("alternate mobile", "alt phone", "alt mobile", "alternate number", "other phone"),
+    "emergency_name": ("emergency contact", "emergency person"),
+    "emergency_phone": ("emergency number", "emergency contact number", "emergency mobile", "emergency no"),
+    "current_address": ("address", "present address", "residential address", "local address",
+                        "correspondence address", "full address"),
+    "current_city": ("city", "town", "present city", "district", "shahar", "nagar", "sheher"),
+    "current_state": ("state", "province", "present state", "pradesh", "rajya"),
+    "current_postal_code": ("pincode", "pin", "pin code", "zip", "zip code", "postal code", "postcode"),
+    "current_country": ("country",),
+    "permanent_postal_code": ("permanent pincode", "permanent pin", "permanent pin code"),
+    "department": ("dept", "department name", "dept name", "division"),
+    "designation": ("title", "job title", "position", "post", "job role"),
+    "manager_email": ("manager", "reporting to", "reports to", "manager email", "reporting manager email",
+                      "reporting manager email id"),
+    "employment_type": ("emp type", "type of employment", "employee type"),
+    "grade": ("band", "level"),
+    "probation_months": ("probation", "probation period"),
+    "notice_period_days": ("notice period", "notice"),
+    "work_location": ("location", "office location", "work place", "base location"),
+    "gross_monthly": ("salary", "gross", "gross salary", "monthly salary", "monthly gross", "gross pay",
+                      "monthly ctc", "ctc per month"),
+    "pan": ("pan no", "pan number", "pan card", "pan card no"),
+    "aadhaar": ("aadhar", "aadhar no", "aadhaar no", "aadhaar number", "aadhar number", "aadhar card",
+                "aadhaar card", "uid"),
+    "uan": ("uan no", "uan number"),
+    "pf_number": ("pf", "pf no", "epf no", "epf number"),
+    "esi_number": ("esi", "esic", "esi no", "esic no", "esic number"),
+    "bank_account": ("account no", "a c no", "ac no", "bank account", "bank account no",
+                     "bank account number", "account"),
+    "bank_ifsc": ("ifsc code", "ifsc no"),
+    "bank_name": ("bank",),
+    "bank_branch": ("branch name",),
+    "bank_account_name": ("account name", "name as per bank"),
+    "employee_category": ("category", "emp category"),
+    "status": ("employee status", "emp status"),
+    "role": ("user role", "access role"),
+}.items():
+    for _name in _names:
+        _SYNONYMS[_norm(_name)] = _key
+
+
+def _guess(header: object) -> str | None:
+    n = _norm(header)
+    if not n:
+        return None
+    return _HEADER_KEYS.get(n) or _SYNONYMS.get(n)
+
+
+def _header_at(table: list[list[object]], active: set[str]) -> int:
+    """The header row: of the first ten, the one most of whose cells name a field;
+    when none does, the first with two or more cells filled in."""
+    best, best_hits = None, 0
+    for i, row in enumerate(table[:10]):
+        hits = sum(1 for h in row if _guess(h) in active)
+        if hits > best_hits:
+            best, best_hits = i, hits
+    if best is not None:
+        return best
+    return next((i for i, row in enumerate(table[:10])
+                 if sum(1 for h in row if _text(h)) >= 2), 0)
+
+
+#: Left blank, these take the company's default (category, work schedule).
+_HAS_DEFAULT = {"employee_category", "schedule"}
+
+
+def mapping_fields(cols: tuple[Column, ...]) -> list[dict]:
+    """The fields a file's columns can be matched to, in the form's order and sections."""
+    out = []
+    for col in cols:
+        # Required here means the import cannot go on without a column for it: a
+        # Mandatory field that the form fills in by itself (joining date today,
+        # role Employee, the default category...) can be left out of the file.
+        blocking = col.required and col.key not in _FORM_FILLS and col.key not in _HAS_DEFAULT \
+            and not col.key.startswith("permanent_")
+        out.append({"key": col.key, "label": col.header, "group": col.group,
+                    "required": blocking, "help": col.help})
+        if col.key == "first_name":
+            out.insert(len(out) - 1, {
+                "key": FULL_NAME, "label": "Full name", "group": col.group, "required": False,
+                "help": "The whole name in one column: split into first, middle and last name. "
+                        "Use it when the file has no separate First name column.",
+            })
+    return out
+
+
+def inspect(content: bytes, filename: str, cols: tuple[Column, ...] = COLUMNS) -> dict:
+    """What the Match columns step shows: the file's columns, a few values from
+    each, the fields they can go to, and a suggested match from their headers."""
+    table = _read_table(content, filename)
+    active = {c.key for c in cols} | {FULL_NAME}
+    header_at = _header_at(table, active)
+    header = list(table[header_at]) if header_at < len(table) else []
+    body = table[header_at + 1:]
+    width = max([len(header)] + [len(r) for r in body[:200]])
+
+    suggested: dict[str, int] = {}
+    for i in range(width):
+        key = _guess(header[i] if i < len(header) else None)
+        if key in active and key not in suggested:
+            suggested[key] = i
+    if "first_name" in suggested:
+        suggested.pop(FULL_NAME, None)
+    email_at = suggested.get("email")
+
+    columns = []
+    for i in range(width):
+        title = _text(header[i]) if i < len(header) else ""
+        samples: list[str] = []
+        for r in body:
+            if email_at is not None and email_at < len(r) and _text(r[email_at]).lower() == EXAMPLE_EMAIL:
+                continue  # the sample file's example row
+            value = _text(r[i]) if i < len(r) else ""
+            if value:
+                samples.append(value[:80])
+            if len(samples) == 3:
+                break
+        if title or samples:
+            columns.append({"index": i, "header": title or f"Column {get_column_letter(i + 1)}",
+                            "letter": get_column_letter(i + 1), "samples": samples})
+
+    rows = sum(1 for r in body if any(_text(v) for v in r))
+    return {"header_row": header_at, "rows": rows, "columns": columns,
+            "fields": mapping_fields(cols), "suggested": suggested}
+
+
+def _mapped_rows(table: list[list[object]], cols: tuple[Column, ...], mapping: dict[str, int],
+                 header_row: int | None) -> list[tuple[int, dict[str, object]]]:
+    active = {c.key for c in cols} | {FULL_NAME}
+    width = max(len(r) for r in table)
+    chosen = {k: i for k, i in mapping.items() if k in active and isinstance(i, int) and 0 <= i < width}
+    if "email" not in chosen or not ({"first_name", FULL_NAME} & chosen.keys()):
+        raise FileRefused("Match a column to Work email, and to First name or Full name.")
+    header_at = header_row if header_row is not None and 0 <= header_row < len(table) \
+        else _header_at(table, active)
 
     rows: list[tuple[int, dict[str, object]]] = []
     for number, raw in enumerate(table[header_at + 1:], start=header_at + 2):
-        values = {k: v for k, v in zip(keys, raw) if k}
+        values = {k: (raw[i] if i < len(raw) else None) for k, i in chosen.items()}
         if all(v is None or str(v).strip() == "" for v in values.values()):
             continue
+        whole = values.pop(FULL_NAME, None)
+        if whole is not None and not _text(values.get("first_name")):
+            first, middle, last = split_name(_text(whole))
+            values["first_name"] = first
+            if not _text(values.get("middle_name")):
+                values["middle_name"] = middle
+            if not _text(values.get("last_name")):
+                values["last_name"] = last
         rows.append((number, values))
     if len(rows) > MAX_ROWS:
         raise FileRefused(f"The file has {len(rows)} employees; the limit is {MAX_ROWS} per file.")
@@ -729,6 +940,26 @@ def _date(value: object) -> date | None:
         except ValueError:
             continue
     raise ValueError(f"“{text}” is not a date — use YYYY-MM-DD")
+
+
+#: What the import's review table shows of each row, besides name and email.
+PREVIEW_KEYS = ("employee_code", "phone", "department", "designation", "joined_on")
+
+
+def preview(values: dict[str, object]) -> dict[str, str]:
+    """A row's review-table details, as the file has them (a date as YYYY-MM-DD)."""
+    out = {}
+    for key in PREVIEW_KEYS:
+        value = values.get(key)
+        if key == "joined_on":
+            try:
+                when = _date(value)
+            except ValueError:
+                when = None
+            out[key] = when.isoformat() if when else _text(value)
+        else:
+            out[key] = _text(value)
+    return out
 
 
 _HEADER_BY_KEY = {c.key: c.header for c in ALL_COLUMNS}

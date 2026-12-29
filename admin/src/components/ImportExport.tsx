@@ -2,17 +2,18 @@
  * Import and Export buttons for a list page.
  *
  * Export writes the rows the list is showing (so a filtered list exports the
- * filtered rows) as a CSV that opens in Excel. Import reads a CSV with a header
- * row, creates the rows one at a time through the page's own save call, and
- * reports which rows failed and why — so the same rules the form enforces apply
- * to an import, and one bad row never blocks the good ones.
+ * filtered rows) as a CSV that opens in Excel. Import takes any Excel or CSV:
+ * its columns are matched to the fields (./import/ImportWizard), every row is
+ * checked through the page's own `build`, and the ready ones are created one at
+ * a time through the page's own save call — so the same rules the form enforces
+ * apply to an import, and one bad row never blocks the good ones.
  */
 
 import { useState } from 'react'
-import { Dialog } from '../pages/crm/parts'
-import { splitCsvLine } from '../pages/crm/MyLeads'
-import { downloadCsv, downloadTemplate, readXlsx, type Cell } from '../lib/sheet'
-import ImportSteps from './ImportSteps'
+import { downloadCsv, downloadTemplate, type Cell } from '../lib/sheet'
+import ImportWizard, { requiredCheck } from './import/ImportWizard'
+import type { ImportRecord, MatchField } from './import/columnMatch'
+import type { ReviewRow } from './import/parts'
 
 export interface IoColumn<T> {
   /** The key the import hands to `build`. */
@@ -68,7 +69,7 @@ export default function ImportExport<T>({
       </button>
       {open && (
         <ImportDialog name={name} columns={columns} build={build} save={save} excel={excel}
-                      onClose={() => setOpen(false)} onDone={() => { setOpen(false); onDone() }} />
+                      onClose={() => setOpen(false)} onDone={onDone} />
       )}
     </>
   )
@@ -83,14 +84,14 @@ export function ImportDialog<T>({ name, columns, build, save, onClose, onDone, e
   onClose: () => void
   onDone: () => void
 }) {
-  const [records, setRecords] = useState<Array<Record<string, string>>>([])
-  const [fileName, setFileName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [failed, setFailed] = useState<string[]>([])
-  const [created, setCreated] = useState<number | null>(null)
-
   const shown = name.replace(/-/g, ' ').replace(/\btrc\b/i, 'TRC')
+  const one = shown.endsWith('ies') ? `${shown.slice(0, -3)}y` : shown.replace(/s$/, '')
+  const title = `Import ${shown.replace(/^./, (c) => c.toUpperCase())}`
+  const fields: MatchField[] = columns.map((c) => ({
+    key: c.key, label: c.label, required: c.required,
+    help: c.sample ? `For example: ${c.sample.replace(/^="(.*)"$/, '$1')}` : undefined,
+  }))
+
   function template() {
     const header = columns.map((c) => c.label)
     const sample = [columns.map((c) => c.sample ?? '')]
@@ -98,81 +99,39 @@ export function ImportDialog<T>({ name, columns, build, save, onClose, onDone, e
     else downloadCsv(`${name}-import-template.csv`, header, sample)
   }
 
-  async function readFile(file: File) {
-    setError(null); setFailed([]); setCreated(null)
-    let table: string[][]
-    try {
-      table = /\.xlsx$/i.test(file.name)
-        ? await readXlsx(file)
-        : (await file.text()).replace(/^﻿/, '').split(/\r?\n/).map((l) => splitCsvLine(l))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'That file could not be read.'); setRecords([]); return
-    }
-    table = table.filter((r) => r.some((c) => (c ?? '').trim()))
-    if (table.length < 2) { setError('That file has a header but no rows.'); setRecords([]); return }
-    const header = table[0].map((h) => (h ?? '').trim().toLowerCase().replace(/\s*\*$/, ''))
-    const index = new Map<string, number>()
-    columns.forEach((c) => {
-      const at = header.findIndex((h) => h === c.label.toLowerCase() || h === c.key.toLowerCase())
-      if (at >= 0) index.set(c.key, at)
+  /* Each row is built the way its save will be, so a value the page refuses (a bad date, an unknown unit)
+     shows on the review, before anything is saved. */
+  function check(records: ImportRecord[]): ReviewRow[] {
+    return records.map((r) => {
+      const row = requiredCheck(fields, r)
+      if (row.state !== 'ready') return row
+      try {
+        build(r.values)
+        return row
+      } catch (err) {
+        return { ...row, state: 'error', messages: [err instanceof Error ? err.message : String(err)] }
+      }
     })
-    const missing = columns.filter((c) => c.required && !index.has(c.key)).map((c) => c.label)
-    if (missing.length) { setError(`The file has no “${missing.join('”, “')}” column. Download the template to see the layout.`); setRecords([]); return }
-    setFileName(file.name)
-    setRecords(table.slice(1).map((cells) => {
-      const rec: Record<string, string> = {}
-      index.forEach((at, key) => { rec[key] = (cells[at] ?? '').trim() })
-      return rec
-    }))
   }
 
-  async function run() {
-    setBusy(true); setError(null)
-    const problems: string[] = []
-    let ok = 0
-    for (let i = 0; i < records.length; i++) {
-      const rec = records[i]
-      const line = i + 2 // the header is line 1
+  async function run(rows: ReviewRow[]): Promise<ReviewRow[]> {
+    const out: ReviewRow[] = []
+    for (const r of rows) {
+      if (r.state !== 'ready') { out.push(r); continue }
       try {
-        const lacking = columns.filter((c) => c.required && !rec[c.key])
-        if (lacking.length) throw new Error(`${lacking.map((c) => c.label).join(', ')} is required`)
-        await save(build(rec))
-        ok++
+        await save(build(r.values))
+        out.push({ ...r, state: 'created', messages: [] })
       } catch (err) {
-        problems.push(`Row ${line}: ${err instanceof Error ? err.message : String(err)}`)
+        out.push({ ...r, state: 'error', messages: [err instanceof Error ? err.message : String(err)] })
       }
     }
-    setBusy(false); setCreated(ok); setFailed(problems)
-    if (!problems.length) onDone()
+    return out
   }
 
   return (
-    <Dialog title={`Import ${shown}`} medium onClose={created !== null && created > 0 ? onDone : onClose}
-            subtitle="Fill the template and upload it."
-            footer={<>
-              {created !== null && created > 0
-                ? <button className="btn btn-primary" onClick={onDone}>Done</button>
-                : <>
-                    <button className="btn" onClick={onClose}>Cancel</button>
-                    <button className="btn btn-primary" onClick={() => void run()} disabled={busy || records.length === 0}>
-                      {busy ? 'Importing…' : `Import ${records.length || ''} ${shown}`.replace('  ', ' ')}
-                    </button>
-                  </>}
-            </>}>
-      <ImportSteps onTemplate={template} onFile={(f) => void readFile(f)} fileName={fileName} count={records.length}
-                   onReset={() => { setRecords([]); setFileName(''); setError(null) }} accept={excel ? '.xlsx,.csv,text/csv' : '.csv,text/csv'}>
-        {error && <p className="error" style={{ margin: 0 }}>{error}</p>}
-        {created !== null && (
-          <p style={{ margin: 0 }}>
-            <b>{created}</b> imported{failed.length ? `, ${failed.length} not imported:` : '.'}
-          </p>
-        )}
-        {failed.length > 0 && (
-          <ul style={{ margin: 0, paddingLeft: 18, maxHeight: 180, overflow: 'auto', color: '#dc2626', fontSize: 13 }}>
-            {failed.map((f) => <li key={f}>{f}</li>)}
-          </ul>
-        )}
-      </ImportSteps>
-    </Dialog>
+    <ImportWizard id={name} title={title} noun={[shown, one]} fields={fields} onTemplate={template}
+                  check={check} run={run} onClose={onClose} onImported={onDone}
+                  hint={<>Needed: {fields.filter((f) => f.required).map((f, i) => <span key={f.key}>{i ? ', ' : ''}<b>{f.label}</b></span>)}
+                    {fields.some((f) => f.required) ? '. ' : ''}Every row is checked before anything is saved.</>} />
   )
 }

@@ -11,8 +11,10 @@
  * through to add one line.
  */
 
-import ImportSteps from '../../components/ImportSteps'
-import { downloadTemplate, readTable } from '../../lib/sheet'
+import ImportWizard, { requiredCheck } from '../../components/import/ImportWizard'
+import type { ImportRecord, MatchField } from '../../components/import/columnMatch'
+import type { ReviewColumn, ReviewRow } from '../../components/import/parts'
+import { downloadTemplate } from '../../lib/sheet'
 import ColumnExport from '../../components/ColumnExport'
 import { Pager, usePaged } from '../../components/Pager'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -1621,146 +1623,112 @@ function PlanForm({
 
 /* ------------------------------------------------------------- import --- */
 
-/** One quoted-CSV line into cells. */
-function csvCells(line: string): string[] {
-  const out: string[] = []
-  let cur = ''
-  let quoted = false
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]
-    if (quoted) {
-      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++ }
-      else if (ch === '"') quoted = false
-      else cur += ch
-    } else if (ch === '"') quoted = true
-    else if (ch === ',') { out.push(cur); cur = '' }
-    else cur += ch
-  }
-  out.push(cur)
-  return out.map((c) => c.trim())
-}
-
 const IMPORT_COLUMNS = ['name', 'mobile', 'company', 'email', 'whatsapp', 'gstin', 'pincode', 'address', 'notes'] as const
 
 /** "Active", "On hold", "on-hold" all mean the same status; a blank cell leaves the customer Active. */
 const statusValue = (raw: string | undefined) => (raw ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
 
-/** Customers from a CSV, one create per row. There is no bulk endpoint for
+const CUSTOMER_IMPORT_FIELDS: MatchField[] = [
+  { key: 'name', label: 'Name', group: 'Customer', required: true, aliases: ['customer name', 'full name'] },
+  { key: 'mobile', label: 'Mobile', group: 'Customer', required: true, aliases: ['mobile number', 'phone', 'contact no'] },
+  { key: 'company', label: 'Company', group: 'Customer', aliases: ['company name', 'firm'] },
+  { key: 'email', label: 'Email', group: 'Customer', aliases: ['email id', 'mail id'] },
+  { key: 'whatsapp', label: 'WhatsApp', group: 'Customer', aliases: ['whatsapp number', 'whatsapp no'] },
+  { key: 'industry', label: 'Industry', group: 'Details', aliases: ['industry type', 'vertical'], help: 'As in Master > Lead Master > Industry' },
+  { key: 'lead_source', label: 'Lead Source', group: 'Details', aliases: ['source'], help: 'As in Master > Lead Master > Source' },
+  { key: 'gstin', label: 'GSTIN', group: 'Details', aliases: ['gst', 'gst no'] },
+  { key: 'status', label: 'Status', group: 'Details', help: 'Active, On hold…; Active when blank' },
+  { key: 'notes', label: 'Notes', group: 'Details', aliases: ['remarks', 'remark'] },
+  { key: 'city', label: 'City', group: 'Address', help: 'As in the Cities master' },
+  { key: 'state', label: 'State', group: 'Address', help: 'As in the States master' },
+  { key: 'pincode', label: 'Pincode', group: 'Address', aliases: ['pin code', 'pin'] },
+  { key: 'address', label: 'Address', group: 'Address' },
+]
+
+const cuDash = (v?: string) => (v && v.trim() ? v : <span className="crm-muted">—</span>)
+
+const CUSTOMER_REVIEW: ReviewColumn[] = [
+  { key: 'name', label: 'Customer', render: (r) => (
+    <div className="eim-who"><b>{r.values.name || '—'}</b>{(r.values.company || r.values.email) && <span>{r.values.company || r.values.email}</span>}</div>
+  ) },
+  { key: 'mobile', label: 'Mobile', width: 112, render: (r) => cuDash(r.values.mobile) },
+  { key: 'industry', label: 'Industry', width: 120, render: (r) => cuDash(r.values.industry) },
+  { key: 'city', label: 'City', width: 130, render: (r) => cuDash([r.values.city, r.values.state].filter((v) => v?.trim()).join(', ')) },
+]
+
+/** Customers from any sheet, one create per row. There is no bulk endpoint for
  *  customers, so each row goes through the same create the form uses — with
- *  the same validation — and the result says which rows did not make it. */
+ *  the same validation. Industry, source, state and city are matched by name
+ *  while checking, so a name that is not in its master shows before anything is saved. */
 function ImportCustomersDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [rows, setRows] = useState<Array<Record<string, string>>>([])
-  const [fileName, setFileName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<{ ok: number; failed: Array<{ row: number; reason: string }> } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  async function read(file: File) {
-    setError(null)
-    setResult(null)
-    setFileName(file.name)
-    let lines: string[][]
-    try { lines = await readTable(file, csvCells) } catch (err) { setRows([]); setError(err instanceof Error ? err.message : 'That file could not be read.'); return }
-    if (lines.length < 2) { setRows([]); setError('The file has no rows under its header.'); return }
-    const head = lines[0].map((h) => h.toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_|_$/g, ''))
-    if (!head.includes('name') || !head.includes('mobile')) {
-      setRows([])
-      setError('The first line must be a header with at least "name" and "mobile" columns.')
-      return
-    }
-    setRows(lines.slice(1).map((cells) => {
-      return Object.fromEntries(head.map((h, i) => [h, cells[i] ?? '']))
-    }))
-  }
-
-  async function run() {
-    setBusy(true)
-    const failed: Array<{ row: number; reason: string }> = []
-    let ok = 0
-    // Industry is matched by name, as the lead import does, so a sheet carries "Manufacturing" and not an id.
+  async function check(records: ImportRecord[]): Promise<ReviewRow[]> {
     const byName = (list: Array<{ name: unknown; id: string }>) => new Map(list.map((m) => [String(m.name).trim().toLowerCase(), m.id]))
-    const industries = byName(await crm.masters('industries').catch(() => []))
-    const sources = byName(await crm.masters('sources').catch(() => []))
-    const states = byName(await crm.masters('states').catch(() => []))
-    const cityRows = (await crm.masters<{ id: string; name: string; state_id?: string | null }>('cities').catch(() => []))
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i]
-      const body: Record<string, string | null> = {}
-      for (const key of IMPORT_COLUMNS) body[key] = r[key]?.trim() || null
-      if (statusValue(r.status)) body.status = statusValue(r.status)
-      const industryName = (r.industry ?? r.industry_type ?? '').trim()
+    const [industries, sources, states, cityRows] = await Promise.all([
+      crm.masters('industries').catch(() => []).then(byName),
+      crm.masters('sources').catch(() => []).then(byName),
+      crm.masters('states').catch(() => []).then(byName),
+      crm.masters<{ id: string; name: string; state_id?: string | null }>('cities').catch(() => []),
+    ])
+    return records.map((record) => {
+      const row = requiredCheck(CUSTOMER_IMPORT_FIELDS, record)
+      if (row.state !== 'ready') return row
+      const v = { ...row.values }
+      const messages: string[] = []
+      const industryName = (v.industry ?? '').trim()
       if (industryName) {
         const id = industries.get(industryName.toLowerCase())
-        if (!id) { failed.push({ row: i + 2, reason: `No industry called \u201c${industryName}\u201d. Add it under Master > Lead Master > Industry first.` }); continue }
-        body.industry_id = id
+        if (id) v._industry_id = id
+        else messages.push(`No industry called “${industryName}”. Add it under Master > Lead Master > Industry first.`)
       }
-      const sourceName = (r.lead_source ?? r.source ?? '').trim()
+      const sourceName = (v.lead_source ?? '').trim()
       if (sourceName) {
         const id = sources.get(sourceName.toLowerCase())
-        if (!id) { failed.push({ row: i + 2, reason: `No lead source called “${sourceName}”. Add it under Master > Lead Master > Source first.` }); continue }
-        body.source_id = id
+        if (id) v._source_id = id
+        else messages.push(`No lead source called “${sourceName}”. Add it under Master > Lead Master > Source first.`)
       }
-      const stateName = (r.state ?? '').trim()
+      const stateName = (v.state ?? '').trim()
       if (stateName) {
         const id = states.get(stateName.toLowerCase())
-        if (!id) { failed.push({ row: i + 2, reason: `No state called “${stateName}” in the States master.` }); continue }
-        body.state_id = id
+        if (id) v._state_id = id
+        else messages.push(`No state called “${stateName}” in the States master.`)
       }
-      const cityName = (r.city ?? '').trim()
+      const cityName = (v.city ?? '').trim()
       if (cityName) {
         const hits = cityRows.filter((c) => String(c.name).trim().toLowerCase() === cityName.toLowerCase())
-        const city = hits.find((c) => !body.state_id || !c.state_id || c.state_id === body.state_id) ?? hits[0]
-        if (!city) { failed.push({ row: i + 2, reason: `No city called “${cityName}” in the Cities master.` }); continue }
-        body.city_id = city.id
+        const city = hits.find((c) => !v._state_id || !c.state_id || c.state_id === v._state_id) ?? hits[0]
+        if (city) v._city_id = city.id
+        else messages.push(`No city called “${cityName}” in the Cities master.`)
       }
+      return { ...row, values: v, state: messages.length ? 'error' : 'ready', messages }
+    })
+  }
+
+  async function run(rows: ReviewRow[]): Promise<ReviewRow[]> {
+    const out: ReviewRow[] = []
+    for (const r of rows) {
+      if (r.state !== 'ready') { out.push(r); continue }
+      const v = r.values
+      const body: Record<string, string | null> = {}
+      for (const key of IMPORT_COLUMNS) body[key] = v[key]?.trim() || null
+      if (statusValue(v.status)) body.status = statusValue(v.status)
+      if (v._industry_id) body.industry_id = v._industry_id
+      if (v._source_id) body.source_id = v._source_id
+      if (v._state_id) body.state_id = v._state_id
+      if (v._city_id) body.city_id = v._city_id
       try {
         await crm.createCustomer(body)
-        ok++
+        out.push({ ...r, state: 'created', messages: [] })
       } catch (err) {
-        failed.push({ row: i + 2, reason: crmError(err, 'Rejected') })
+        out.push({ ...r, state: 'error', messages: [crmError(err, 'Rejected')] })
       }
     }
-    setBusy(false)
-    setResult({ ok, failed })
-    if (ok) onDone()
+    return out
   }
 
   return (
-    <Dialog
-      title="Import customers"
-      subtitle="Fill the template and upload it."
-      onClose={onClose}
-      footer={
-        result ? (
-          <button className="btn btn-primary" onClick={onClose}>Done</button>
-        ) : (
-          <>
-            <button className="btn" onClick={onClose}>Cancel</button>
-            <button className="btn btn-primary" onClick={() => void run()} disabled={busy || rows.length === 0}>
-              {busy ? 'Importing…' : `Import ${rows.length || ''} customer${rows.length === 1 ? '' : 's'}`}
-            </button>
-          </>
-        )
-      }
-    >
-      <ImportSteps onTemplate={() => downloadTemplate('customers-sample.xlsx', ['Name', 'Mobile', 'Company', 'Email', 'WhatsApp', 'Industry', 'Lead Source', 'City', 'State', 'GSTIN', 'Pincode', 'Address', 'Notes', 'Status'], [['Rahul Sharma', '9876543210', 'Acme Industries', 'rahul@acme.com', '9876543210', 'Manufacturing', 'Website', 'Chittorgarh', 'Rajasthan', '08AAAAA0000A1Z5', '311001', 'Vidyadhar nagar, Chittorgarh', 'Key account, pays in 30 days', 'Active']])}
-        onFile={(f) => void read(f)} fileName={fileName} count={rows.length} onReset={() => { setRows([]); setFileName(''); setError(null) }} />
-      <div className="crm-form">
-        {error && <div className="crm-form-wide"><ErrorNote>{error}</ErrorNote></div>}
-        {result && (
-          <div className="crm-form-wide">
-            <p><strong>{result.ok}</strong> customer{result.ok === 1 ? '' : 's'} added.</p>
-            {result.failed.length > 0 && (
-              <>
-                <p className="crm-sub">{result.failed.length} row{result.failed.length === 1 ? '' : 's'} skipped:</p>
-                <ul className="cu-import-fails">
-                  {result.failed.slice(0, 20).map((f) => <li key={f.row}>Line {f.row}: {f.reason}</li>)}
-                </ul>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-    </Dialog>
+    <ImportWizard id="customers" title="Import customers" noun={['customers', 'customer']} fields={CUSTOMER_IMPORT_FIELDS}
+                  onTemplate={() => downloadTemplate('customers-sample.xlsx', ['Name', 'Mobile', 'Company', 'Email', 'WhatsApp', 'Industry', 'Lead Source', 'City', 'State', 'GSTIN', 'Pincode', 'Address', 'Notes', 'Status'], [['Rahul Sharma', '9876543210', 'Acme Industries', 'rahul@acme.com', '9876543210', 'Manufacturing', 'Website', 'Chittorgarh', 'Rajasthan', '08AAAAA0000A1Z5', '311001', 'Vidyadhar nagar, Chittorgarh', 'Key account, pays in 30 days', 'Active']])}
+                  check={check} run={run} reviewColumns={() => CUSTOMER_REVIEW} onClose={onClose} onImported={onDone}
+                  hint={<><b>Name</b> and <b>Mobile</b> are needed. Industry, Lead Source, State and City must already be in their masters. Every row is checked before anything is saved.</>} />
   )
 }

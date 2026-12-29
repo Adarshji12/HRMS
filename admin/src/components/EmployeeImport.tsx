@@ -1,25 +1,32 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { api, download } from '../lib/api'
 import { Dialog } from '../pages/crm/parts'
 import { ErrorNote } from './ui'
-import { IconCheck, IconDownload, IconSheet, IconUpload } from './Icons'
+import { missingRequired, remember, startingMatch, type FileColumn, type Mapping, type MatchField } from './import/columnMatch'
+import { ImportStepper, MatchColumns, MatchNote, ReviewTable, UploadStep, type ReviewColumn, type ReviewRow } from './import/parts'
 import '../styles/crm.css'
 
-/* Import employees from the sample Excel file.
- *
- * Three steps in one dialog: choose a file (with the sample one link away),
- * check it — the server reads every row and says which are ready and what is
- * wrong with the rest, writing nothing — and import, which creates only the
- * ready rows. The check is not optional: a spreadsheet of forty people with
- * three bad rows should say so before anybody is created, not after.
+/* Import employees from any Excel or CSV file, in the three steps every import has (./import):
+ *  1. Upload — the sample file is one click away, but any layout will do.
+ *  2. Match columns — every field of Add employee, by section, with a drop-down of the file's own
+ *     columns. Here the server reads the file and suggests the match ("Town" is City, "Mail ID" is
+ *     Work email); what the person picks is remembered for the next file with the same headers.
+ *  3. Review & import — the server checks every row, writing nothing, then creates only the ready
+ *     ones. The check is not optional: forty people with three bad rows should say so before
+ *     anybody is created.
  */
 
 interface ImportRow {
   row: number
   name: string
   email: string
-  state: 'ready' | 'error' | 'skipped' | 'created'
+  state: ReviewRow['state']
   messages: string[]
+  employee_code?: string
+  phone?: string
+  department?: string
+  designation?: string
+  joined_on?: string
 }
 
 interface ImportResult {
@@ -30,30 +37,103 @@ interface ImportResult {
   created: number
 }
 
-const STATE_LABEL: Record<ImportRow['state'], string> = {
-  ready: 'Ready', error: 'Needs fixing', skipped: 'Skipped', created: 'Imported',
+interface FileInfo {
+  header_row: number
+  rows: number
+  columns: FileColumn[]
+  fields: MatchField[]
+  suggested: Record<string, number>
 }
 
+const MEMORY = 'employees'
+const FULL_NAME = 'full_name'
+/** A Full name column stands in for First name. */
+const COVERED = { first_name: FULL_NAME }
+
+function firstMatch(info: FileInfo): Mapping {
+  const out = startingMatch(MEMORY, info.fields, info.columns, info.suggested)
+  if (out.first_name !== undefined) delete out[FULL_NAME]
+  return out
+}
+
+/** 2026-12-01 as 01 Dec 2026; anything else as the file has it. */
+function fmtDate(v: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v)
+  if (!m) return v
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    .toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+const REVIEW_COLUMNS: ReviewColumn[] = [
+  {
+    key: 'name', label: 'Employee', width: 200,
+    render: (r) => (
+      <div className="eim-who">
+        <b title={r.values.name}>{r.values.name || '—'}</b>
+        <span title={r.values.email}>{r.values.email || '—'}{r.values.employee_code ? ` · ${r.values.employee_code}` : ''}</span>
+      </div>
+    ),
+  },
+  { key: 'phone', label: 'Mobile', width: 108 },
+  { key: 'department', label: 'Department', width: 118 },
+  { key: 'designation', label: 'Designation', width: 118 },
+  { key: 'joined_on', label: 'Joining', width: 100, render: (r) => (r.values.joined_on ? fmtDate(r.values.joined_on) : <span className="crm-muted">—</span>) },
+]
+
+const asReview = (r: ImportRow): ReviewRow => ({
+  row: r.row, state: r.state, messages: r.messages,
+  values: {
+    name: r.name, email: r.email, employee_code: r.employee_code ?? '', phone: r.phone ?? '',
+    department: r.department ?? '', designation: r.designation ?? '', joined_on: r.joined_on ?? '',
+  },
+})
+
 export default function EmployeeImport({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
-  const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
+  const [info, setInfo] = useState<FileInfo | null>(null)
+  const [mapping, setMapping] = useState<Mapping>({})
   const [checked, setChecked] = useState<ImportResult | null>(null)
   const [done, setDone] = useState<ImportResult | null>(null)
-  const [busy, setBusy] = useState<'sample' | 'check' | 'import' | null>(null)
+  const [busy, setBusy] = useState<'sample' | 'read' | 'check' | 'import' | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const step = checked || done ? 2 : info ? 1 : 0
+
+  async function read(next: File) {
+    setFile(next)
+    setInfo(null)
+    setChecked(null)
+    setDone(null)
+    setError(null)
+    setBusy('read')
+    try {
+      const form = new FormData()
+      form.append('file', next)
+      const result = await api.upload<FileInfo>('/admin/employees/import/columns', form)
+      setInfo(result)
+      setMapping(firstMatch(result))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That file could not be read.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   async function send(commit: boolean) {
-    if (!file) return
+    if (!file || !info) return
     setBusy(commit ? 'import' : 'check')
     setError(null)
     try {
       const form = new FormData()
       form.append('file', file)
+      form.append('mapping', JSON.stringify(mapping))
+      form.append('header_row', String(info.header_row))
       const result = await api.upload<ImportResult>(`/admin/employees/import?commit=${commit}`, form)
       if (commit) {
         setDone(result)
         if (result.created > 0) onImported()
       } else {
+        remember(MEMORY, info.columns, mapping)
         setChecked(result)
       }
     } catch (err) {
@@ -75,128 +155,64 @@ export default function EmployeeImport({ onClose, onImported }: { onClose: () =>
     }
   }
 
-  function pick(next: File | null) {
-    setFile(next)
+  function restart() {
+    setFile(null)
+    setInfo(null)
     setChecked(null)
     setDone(null)
     setError(null)
   }
 
+  const missing = info ? missingRequired(info.fields, mapping, COVERED) : []
   const result = done ?? checked
+
   const footer = done ? (
     <button className="btn btn-primary" onClick={onClose}>Done</button>
   ) : checked ? (
     <>
-      <button className="btn" onClick={() => { pick(null); input.current?.click() }}>Choose another file</button>
+      <button className="btn" onClick={() => setChecked(null)}>Back to columns</button>
       <button className="btn btn-primary" disabled={busy !== null || checked.ready === 0} onClick={() => void send(true)}>
         {busy === 'import' ? 'Importing…' : `Import ${checked.ready} employee${checked.ready === 1 ? '' : 's'}`}
       </button>
     </>
-  ) : (
+  ) : info ? (
     <>
-      <button className="btn" onClick={onClose}>Cancel</button>
-      <button className="btn btn-primary" disabled={!file || busy !== null} onClick={() => void send(false)}>
-        {busy === 'check' ? 'Checking…' : 'Check file'}
+      <MatchNote missing={missing} />
+      <button className="btn" onClick={restart}>Choose another file</button>
+      <button className="btn btn-primary" disabled={busy !== null || missing.length > 0} onClick={() => void send(false)}>
+        {busy === 'check' ? 'Checking…' : `Check ${info.rows} row${info.rows === 1 ? '' : 's'}`}
       </button>
     </>
+  ) : (
+    <button className="btn" onClick={onClose}>Cancel</button>
   )
 
   return (
     <div className="crm">
-      <Dialog
-        title="Import employees"
-        subtitle="Fill the sample Excel file, then upload it. Every row is checked before anything is saved."
-        onClose={onClose}
-        footer={footer}
-        wide
-      >
+      <Dialog title="Import employees" onClose={onClose} footer={footer} wide className="eim-dialog">
         <div className="ei">
+          <ImportStepper step={step} />
           {error && <ErrorNote>{error}</ErrorNote>}
 
-          {!done && (
-            <div className="ei-steps">
-              <div className="ei-step">
-                <span className="ei-step-num">1</span>
-                <div className="ei-step-body">
-                  <b>Download the sample file</b>
-                  <span>Its drop-downs list your departments, designations, teams and roles.</span>
-                </div>
-                <button className="btn btn-sm" disabled={busy === 'sample'} onClick={() => void sample()}>
-                  <IconDownload size={14} /> {busy === 'sample' ? 'Preparing…' : 'Sample file'}
-                </button>
-              </div>
-              <div className="ei-step">
-                <span className="ei-step-num">2</span>
-                <div className="ei-step-body">
-                  <b>Choose the filled file</b>
-                  <span>{file ? file.name : '.xlsx from the sample, or a .csv with the same columns.'}</span>
-                </div>
-                <button className="btn btn-sm" onClick={() => input.current?.click()}>
-                  <IconUpload size={14} /> {file ? 'Change' : 'Choose file'}
-                </button>
-                <input
-                  ref={input}
-                  type="file"
-                  accept=".xlsx,.xlsm,.csv"
-                  hidden
-                  onChange={(e) => pick(e.target.files?.[0] ?? null)}
-                />
-              </div>
-            </div>
+          {step === 0 && (
+            <UploadStep onFile={(f) => void read(f)} onTemplate={() => void sample()} reading={busy === 'read'}
+                        fileName={file?.name} templateBusy={busy === 'sample'}
+                        templateText="The sample file has every column, with drop-downs of your departments, designations and roles."
+                        hint={<>Needed: <b>Work email</b> and <b>First name</b> (or one <b>Full name</b> column). Leave Employee ID
+                          out to issue IDs from HR Settings. Up to 1,000 employees per file.</>} />
           )}
 
-          {result && (
-            <>
-              <div className="ei-summary">
-                {done ? (
-                  <span className={`ei-chip ${done.created ? 'is-good' : 'is-bad'}`}>
-                    <IconCheck size={14} /> {done.created} imported
-                  </span>
-                ) : (
-                  <span className="ei-chip is-good">{result.ready} ready</span>
-                )}
-                {result.errors > 0 && <span className="ei-chip is-bad">{result.errors} need fixing</span>}
-                {result.skipped > 0 && <span className="ei-chip">{result.skipped} skipped</span>}
-                <span className="ei-summary-note">
-                  {done
-                    ? done.errors ? 'Fix the rows below in the file and import it again — the imported ones will show as already existing.' : 'Everyone in the file is now on the Employees list.'
-                    : result.errors ? 'Rows that need fixing are left out. Fix them in the file and check again, or import the ready ones now.' : 'Nothing has been saved yet.'}
-                </span>
-              </div>
-
-              <div className="ei-table table-wrap">
-                <table>
-                  <thead>
-                    <tr><th>Row</th><th>Name</th><th>Work email</th><th>Status</th><th>Details</th></tr>
-                  </thead>
-                  <tbody>
-                    {result.rows.map((r) => (
-                      <tr key={r.row} className={`is-${r.state}`}>
-                        <td className="crm-sub">{r.row}</td>
-                        <td className="crm-strong">{r.name || <span className="crm-muted">—</span>}</td>
-                        <td>{r.email || <span className="crm-muted">—</span>}</td>
-                        <td><span className={`ei-state is-${r.state}`}>{STATE_LABEL[r.state]}</span></td>
-                        <td className="ei-msg">
-                          {r.messages.length ? (
-                            <ul>{r.messages.map((m) => <li key={m}>{m}</li>)}</ul>
-                          ) : <span className="crm-muted">—</span>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
+          {step === 1 && info && file && (
+            <MatchColumns fileName={file.name} rows={info.rows} columns={info.columns} fields={info.fields}
+                          mapping={mapping} onChange={setMapping} onReset={() => setMapping(firstMatch(info))}
+                          covered={COVERED} coveredText={{ first_name: 'From Full name' }} />
           )}
 
-          {!result && !file && (
-            <div className="ei-hint">
-              <IconSheet size={16} />
-              <span>
-                Required: <b>First name</b> and <b>Work email</b>. Leave Employee ID blank to issue IDs
-                from HR Settings. Up to 1,000 employees per file.
-              </span>
-            </div>
+          {step === 2 && result && (
+            <ReviewTable rows={result.rows.map(asReview)} columns={REVIEW_COLUMNS} done={!!done}
+                         note={done
+                           ? done.errors ? 'Fix the rows below in the file and import it again — the imported ones will show as already existing.' : 'Everyone in the file is now on the Employees list.'
+                           : undefined} />
           )}
         </div>
       </Dialog>

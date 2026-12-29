@@ -99,7 +99,7 @@ export default function AssetImport({ fields, onDone }: { fields: FieldDef[]; on
       </button>
       {open && (
         <ImportDialog name="assets" columns={columns} build={build} save={(body) => api.post('/assets', body)}
-                      onClose={() => setOpen(false)} onDone={() => { setOpen(false); onDone() }} />
+                      onClose={() => setOpen(false)} onDone={onDone} />
       )}
     </>
   )

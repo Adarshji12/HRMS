@@ -878,6 +878,8 @@ class LeadImportResult(BaseModel):
     skipped: int
     #: One line per rejected row, naming the row number and the reason.
     errors: list[str] = []
+    #: The 1-based positions of the rows skipped as duplicates.
+    skipped_rows: list[int] = []
 
 
 class LeadCaptureIn(CrmBase):

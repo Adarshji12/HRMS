@@ -194,7 +194,7 @@ def test_import_skips_duplicates_by_mobile(client, acme):
         },
         headers=acme.headers(),
     ).json()
-    assert result == {"created": 1, "skipped": 1, "errors": []}
+    assert result == {"created": 1, "skipped": 1, "errors": [], "skipped_rows": [1]}
     # An unknown source is created rather than dropped; an unknown status is not.
     assert any(s["name"] == "Exhibition" for s in _masters(client, acme, "sources"))
 

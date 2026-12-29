@@ -2464,6 +2464,197 @@ a.crm-code, .link-btn.crm-code { color: var(--crm-accent-ink); }
 .crm .ei-state.is-created { color: color-mix(in srgb, var(--status-good) 82%, var(--text-primary)); background: color-mix(in srgb, var(--status-good) 12%, transparent); }
 .crm .ei-state.is-error { color: color-mix(in srgb, var(--status-critical) 82%, var(--text-primary)); background: color-mix(in srgb, var(--status-critical) 10%, transparent); }
 
+/* Employee import, Match columns: a stepper, then every field by section with a drop-down of the file's columns. */
+.crm .eim-dialog.crm-dialog-wide { width: min(1080px, 100%); }
+.crm .eim-stepper { display: flex; align-items: center; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.crm .eim-stepper li {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 12.5px; font-weight: 600; color: var(--text-muted);
+}
+.crm .eim-stepper li + li::before {
+  content: ""; width: 34px; height: 1px; background: var(--crm-hair); margin-right: 2px;
+}
+.crm .eim-stepper-dot {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  font-size: 11.5px; font-weight: 700;
+  color: var(--text-muted); background: var(--crm-sunken); border: 1px solid var(--crm-hair);
+}
+.crm .eim-stepper li.is-current { color: var(--text-primary); }
+.crm .eim-stepper li.is-current .eim-stepper-dot { color: var(--brand-on); background: var(--brand); border-color: var(--brand); }
+.crm .eim-stepper li.is-done { color: var(--text-secondary); }
+.crm .eim-stepper li.is-done .eim-stepper-dot {
+  color: #fff; background: var(--status-good); border-color: var(--status-good);
+}
+
+.crm .eim-drop {
+  display: grid; justify-items: center; gap: 6px; text-align: center;
+  padding: 30px 20px; border: 1.5px dashed var(--crm-hair); border-radius: 14px;
+  background: var(--crm-sunken); transition: border-color .15s, background .15s;
+}
+.crm .eim-drop.is-over { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 7%, var(--crm-sunken)); }
+.crm .eim-drop b { font-size: 14.5px; }
+.crm .eim-drop > span:not(.eim-drop-icon) { font-size: 12.5px; color: var(--text-muted); margin-bottom: 6px; }
+.crm .eim-drop-icon {
+  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; margin-bottom: 4px;
+  color: var(--brand); background: color-mix(in srgb, var(--brand) 11%, transparent);
+}
+.crm .eim-drop .btn { display: inline-flex; align-items: center; gap: 6px; }
+
+.crm .eim { display: grid; gap: 12px; min-width: 0; }
+.crm .eim-file {
+  display: flex; align-items: center; gap: 12px; padding: 11px 14px;
+  border: 1px solid var(--crm-hair); border-radius: 12px; background: var(--crm-sunken);
+}
+.crm .eim-file-icon {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; flex: none;
+  color: var(--status-good); background: color-mix(in srgb, var(--status-good) 12%, transparent);
+}
+.crm .eim-file-body { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.crm .eim-file-body b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crm .eim-file-body span { font-size: 12px; color: var(--text-muted); }
+.crm .eim-meter { display: grid; gap: 5px; width: 190px; flex: none; }
+.crm .eim-meter-num { font-size: 12px; color: var(--text-muted); text-align: right; }
+.crm .eim-meter-num b { color: var(--text-primary); font-size: 13px; }
+.crm .eim-bar { position: relative; display: block; height: 5px; border-radius: 99px; background: var(--crm-hair); overflow: hidden; }
+.crm .eim-bar i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--status-good); transition: width .2s; }
+
+.crm .eim-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.crm .eim-tools-gap { flex: 1; }
+.crm .eim-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--crm-sunken); border: 1px solid var(--crm-hair); }
+.crm .eim-seg button {
+  border: 0; background: none; cursor: pointer; padding: 5px 12px; border-radius: 7px;
+  font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-secondary);
+}
+.crm .eim-seg button.is-on { color: var(--text-primary); background: var(--surface, #fff); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+
+.crm .eim-groups {
+  border: 1px solid var(--crm-hair); border-radius: 12px; overflow: auto; max-height: 52vh;
+}
+.crm .eim-group + .eim-group { border-top: 1px solid var(--crm-hair); }
+.crm .eim-group-head {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px;
+  border: 0; background: none; cursor: pointer; font: inherit; color: var(--text-secondary); text-align: left;
+  position: sticky; top: 0; z-index: 1;
+}
+.crm .eim-group.is-open .eim-group-head { background: var(--crm-sunken); border-bottom: 1px solid var(--crm-hair); }
+.crm .eim-group-head:hover { color: var(--text-primary); }
+.crm .eim-group-name { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; flex: none; }
+.crm .eim-group-head .eim-bar { flex: 1; }
+.crm .eim-group-count {
+  flex: none; min-width: 44px; text-align: center; padding: 1px 8px; border-radius: 99px;
+  font-size: 11.5px; font-weight: 650; border: 1px solid var(--crm-hair); background: var(--surface, #fff);
+}
+
+.crm .eim-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.crm .eim-row {
+  position: relative; display: grid; grid-template-columns: 20px minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, .8fr);
+  align-items: center; column-gap: 8px; row-gap: 2px; padding: 5px 12px 5px 14px; min-height: 42px;
+  border-bottom: 1px solid var(--crm-hair);
+}
+.crm .eim-grid .eim-row:nth-child(odd) { border-right: 1px solid var(--crm-hair); }
+.crm .eim-row::before {
+  content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 0 3px 3px 0;
+  background: transparent;
+}
+.crm .eim-row.is-matched::before, .crm .eim-row.is-covered::before { background: var(--status-good); }
+.crm .eim-row.is-needed::before { background: var(--status-critical); }
+.crm .eim-row.is-needed { background: color-mix(in srgb, var(--status-critical) 3%, transparent); }
+.crm .eim-row-mark {
+  display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  color: var(--text-muted); background: var(--crm-sunken);
+}
+.crm .eim-row.is-matched .eim-row-mark, .crm .eim-row.is-covered .eim-row-mark {
+  color: var(--status-good); background: color-mix(in srgb, var(--status-good) 13%, transparent);
+}
+.crm .eim-row.is-needed .eim-row-mark { color: var(--status-critical); background: color-mix(in srgb, var(--status-critical) 11%, transparent); }
+.crm .eim-row-label { display: flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; }
+.crm .eim-row-name { font-size: 12.5px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.crm .eim-req {
+  flex: none; padding: 0 6px; border-radius: 99px; font-size: 10px; font-weight: 650; line-height: 16px;
+  color: color-mix(in srgb, var(--status-critical) 85%, var(--text-primary));
+  background: color-mix(in srgb, var(--status-critical) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--status-critical) 22%, transparent);
+}
+.crm .eim-help { display: inline-flex; flex: none; color: var(--text-muted); cursor: help; }
+.crm .eim-row select { width: 100%; min-width: 0; height: 30px; min-height: 30px; padding-top: 0; padding-bottom: 0; font-size: 12.5px; border-radius: 8px; }
+.crm .eim-row select.is-bad { border-color: color-mix(in srgb, var(--status-critical) 55%, var(--crm-hair)); }
+.crm .eim-sample {
+  min-width: 0; padding: 5px 8px; border-radius: 7px; font-size: 12px;
+  color: var(--text-secondary); background: var(--crm-sunken);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.crm .eim-sample.is-blank { color: var(--text-muted); background: none; }
+.crm .eim-row-warn {
+  grid-column: 2 / -1; display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; color: color-mix(in srgb, var(--status-warn) 80%, var(--text-primary));
+}
+
+.crm .eim-unused { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.crm .eim-unused-title { color: var(--text-muted); font-weight: 600; }
+.crm .eim-tag {
+  padding: 2px 9px; border-radius: 7px; color: var(--text-secondary);
+  background: var(--crm-sunken); border: 1px solid var(--crm-hair);
+}
+.crm .eim-foot-note {
+  display: inline-flex; align-items: center; gap: 6px; margin-right: auto;
+  font-size: 12.5px; color: var(--text-muted);
+}
+
+@media (max-width: 860px) {
+  .crm .eim-grid { grid-template-columns: 1fr; }
+  .crm .eim-grid .eim-row:nth-child(odd) { border-right: 0; }
+  .crm .eim-meter { width: 130px; }
+}
+@media (max-width: 560px) {
+  .crm .eim-row { grid-template-columns: 22px minmax(0, 1fr); }
+  .crm .eim-row select, .crm .eim-row .eim-sample { grid-column: 2; }
+  .crm .eim-file { flex-wrap: wrap; }
+  .crm .eim-stepper li > span:last-child { display: none; }
+}
+
+/* Compact top of the Match columns step. */
+.crm .eim-dialog .ei { gap: 10px; padding: 12px 18px 14px; }
+.crm .eim-dialog .crm-dialog-head { padding-top: 14px; padding-bottom: 12px; }
+.crm .eim-stepper li { font-size: 12px; gap: 6px; }
+.crm .eim-stepper li + li::before { width: 24px; }
+.crm .eim-stepper-dot { width: 18px; height: 18px; font-size: 10.5px; }
+.crm .eim-file { padding: 7px 12px; gap: 10px; border-radius: 10px; }
+.crm .eim-file-icon { width: 28px; height: 28px; border-radius: 8px; }
+.crm .eim-file-body b { font-size: 13px; }
+.crm .eim-file-body span { font-size: 11.5px; }
+.crm .eim-meter { width: 160px; gap: 4px; }
+.crm .eim-meter-num { font-size: 11.5px; }
+.crm .eim-meter-num b { font-size: 12px; }
+.crm .eim-tools .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.crm .eim-seg { padding: 2px; border-radius: 8px; }
+.crm .eim-seg button { padding: 3px 10px; font-size: 12px; border-radius: 6px; }
+.crm .eim-drop { padding: 22px 18px; }
+.crm .eim-dialog .crm-dialog-foot { padding: 9px 18px; gap: 6px; }
+.crm .eim-dialog .crm-dialog-foot .btn { height: 32px; padding: 0 14px; font-size: 13px; border-radius: 8px; }
+.crm .eim-dialog .eim-foot-note { font-size: 12px; }
+.crm .eim-dialog .ei-table { border-radius: 10px; }
+.crm table.eim-review { width: 100%; min-width: 980px; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.crm table.eim-review tbody td { white-space: nowrap; }
+.crm table.eim-review tbody td.ei-msg { white-space: normal; }
+.crm .eim-who { display: grid; gap: 1px; min-width: 0; }
+.crm .eim-who b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+.crm .eim-who span { font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
+.crm table.eim-review thead th {
+  position: sticky; top: 0; z-index: 1;
+  padding: 8px 10px; text-align: left;
+  font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--text-secondary); background: var(--crm-sunken);
+  border-bottom: 1px solid var(--crm-hair);
+}
+.crm table.eim-review thead th + th { border-left: 1px solid var(--crm-hair-soft, var(--crm-hair)); }
+.crm table.eim-review tbody td {
+  padding: 8px 10px; font-size: 13px; vertical-align: middle;
+  border-bottom: 1px solid var(--crm-hair-soft, var(--crm-hair));
+  overflow: hidden; text-overflow: ellipsis;
+}
+.crm table.eim-review tbody tr:last-child td { border-bottom: 0; }
+.crm table.eim-review .ei-msg ul { font-size: 12px; }
+
 /* Lead import: the same three-step card as employee import, plus a drop zone. */
 .crm .li .ei-step { transition: border-color .15s, background .15s; }
 .crm .li .li-drop { border-style: dashed; }

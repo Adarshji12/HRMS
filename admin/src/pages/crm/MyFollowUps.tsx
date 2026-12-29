@@ -11,8 +11,10 @@
  * card is also the filter for its window.
  */
 
-import ImportSteps from '../../components/ImportSteps'
-import { downloadTemplate, readTable } from '../../lib/sheet'
+import ImportWizard, { requiredCheck } from '../../components/import/ImportWizard'
+import type { ImportRecord, MatchField } from '../../components/import/columnMatch'
+import type { ReviewColumn, ReviewRow } from '../../components/import/parts'
+import { downloadTemplate } from '../../lib/sheet'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import '../../styles/crm.css'
@@ -52,7 +54,6 @@ import {
   OwnerSelect,
   StateText,
 } from './parts'
-import { splitCsvLine } from './MyLeads'
 import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 
 type Window = '' | 'overdue' | 'today' | 'week' | 'upcoming'
@@ -474,10 +475,7 @@ export default function MyFollowUps() {
       {importing && (
         <ImportFollowUpsDialog
           onClose={() => setImporting(false)}
-          onDone={() => {
-            setImporting(false)
-            reloadAll()
-          }}
+          onDone={reloadAll}
         />
       )}
 
@@ -708,149 +706,82 @@ function parseDue(day: string, at: string): string | null {
   return Number.isNaN(when.getTime()) || when.getDate() !== Number(d) ? null : when.toISOString()
 }
 
-/** CSV import. Parsed in the browser and posted as rows, as on My Leads; the
- *  server matches each contact by Lead ID, customer code or mobile. */
-function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [rows, setRows] = useState<Array<Record<string, string>>>([])
-  const [fileName, setFileName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [result, setResult] = useState<{ created: number; errors: string[] } | null>(null)
+/** Import follow-ups: upload any sheet, match its columns, review every row, then import.
+ *  The server matches each contact by Lead ID, customer code or mobile. */
+const FOLLOW_UP_IMPORT_FIELDS: MatchField[] = [
+  { key: 'contact', label: 'Contact', group: 'Follow-up', required: true, aliases: ['lead id', 'customer code', 'mobile', 'lead', 'customer'], help: 'Lead ID, customer code or mobile' },
+  { key: 'contact_name', label: 'Contact name', group: 'Follow-up', aliases: ['name', 'lead name', 'customer name'] },
+  { key: 'due_date', label: 'Due date', group: 'Follow-up', required: true, aliases: ['date', 'due', 'follow up date', 'followup date'], help: '2026-11-03 or 03-11-2026' },
+  { key: 'time', label: 'Time', group: 'Follow-up', aliases: ['due time'], help: '15:00; 10:00 when blank' },
+  { key: 'follow_up_type', label: 'Follow-up type', group: 'Follow-up', aliases: ['type', 'follow up type', 'followup type'] },
+  { key: 'purpose', label: 'Purpose', group: 'Follow-up', aliases: ['subject'] },
+  { key: 'notes', label: 'Notes', group: 'Follow-up', aliases: ['remarks', 'remark'] },
+  { key: 'owner', label: 'Owner', group: 'Follow-up', aliases: ['assigned to', 'lead owner'] },
+]
 
-  async function readFile(file: File) {
-    setError(null)
-    setResult(null)
-    let lines: string[][]
-    try { lines = await readTable(file, splitCsvLine) } catch (err) { setError(err instanceof Error ? err.message : 'That file could not be read.'); return }
-    if (lines.length < 2) {
-      setError('That file has a header but no rows.')
-      return
-    }
-    const header = lines[0].map((cell) => cell.trim().toLowerCase())
-    setRows(
-      lines.slice(1).map((cells) => {
-        const row: Record<string, string> = {}
-        header.forEach((column, index) => {
-          // The sample writes mobiles and dates as ="…" so Excel keeps them as typed; read that back as plain text.
-          row[column] = (cells[index] ?? '').trim().replace(/^="?(.*?)"?$/, '$1')
-        })
-        return row
-      }),
-    )
-    setFileName(file.name)
+const fuDash = (v?: string) => (v && v.trim() ? v : <span className="crm-muted">—</span>)
+const fuDue = (r: ReviewRow) => parseDue((r.values.due_date ?? '').trim(), (r.values.time ?? '').trim())
+const fuPurpose = (r: ReviewRow) =>
+  // "Call" + "Send the quotation" -> "Call: Send the quotation"; either one alone stands as the purpose.
+  [(r.values.follow_up_type ?? '').trim(), (r.values.purpose ?? '').trim()].filter(Boolean).join(': ').slice(0, 300)
+
+const FOLLOW_UP_REVIEW: ReviewColumn[] = [
+  { key: 'contact', label: 'Contact', render: (r) => (
+    <div className="eim-who"><b>{r.values.contact || '—'}</b>{r.values.contact_name && <span>{r.values.contact_name}</span>}</div>
+  ) },
+  { key: 'due', label: 'Due', width: 150, render: (r) => {
+    const due = fuDue(r)
+    return due ? new Date(due).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : fuDash(r.values.due_date)
+  } },
+  { key: 'purpose', label: 'Purpose', width: 190, render: (r) => fuDash(fuPurpose(r)) },
+  { key: 'owner', label: 'Owner', width: 120, render: (r) => fuDash(r.values.owner) },
+]
+
+function ImportFollowUpsDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  function check(records: ImportRecord[]): ReviewRow[] {
+    return records.map((record) => {
+      const row = requiredCheck(FOLLOW_UP_IMPORT_FIELDS, record)
+      if (row.state === 'ready' && !fuDue(row)) {
+        return { ...row, state: 'error', messages: ['The due date or time could not be read.'] }
+      }
+      return row
+    })
   }
 
-  const parsed = rows.map((row) => {
-    const contact = row.contact || row['lead id'] || row['customer code'] || row.mobile || ''
-    const due = parseDue(row['due date'] || row.date || row.due || '', row.time || '')
-    // "Call" + "Send the quotation" -> "Call: Send the quotation"; either one alone stands as the purpose.
-    const kind = row['follow-up type'] || row['follow up type'] || row.type || ''
-    const purpose = [kind, row.purpose || ''].filter(Boolean).join(': ').slice(0, 300)
-    return { contact, due, purpose, notes: row.notes || '', owner: row.owner || row['assigned to'] || '' }
-  })
-  const usable = parsed.filter((row) => row.contact && row.due)
-
-  async function run() {
-    setBusy(true)
-    setError(null)
+  async function run(rows: ReviewRow[]): Promise<ReviewRow[]> {
+    const ready = rows.filter((r) => r.state === 'ready')
+    let out: Awaited<ReturnType<typeof crm.importFollowUps>>
     try {
-      const out = await crm.importFollowUps({
-        rows: usable.map((row) => ({
-          contact: row.contact,
-          due_at: row.due,
-          purpose: row.purpose || null,
-          notes: row.notes || null,
-          owner: row.owner || null,
+      out = await crm.importFollowUps({
+        rows: ready.map((r) => ({
+          contact: (r.values.contact ?? '').trim(),
+          due_at: fuDue(r),
+          purpose: fuPurpose(r) || null,
+          notes: (r.values.notes ?? '').trim() || null,
+          owner: (r.values.owner ?? '').trim() || null,
         })),
       })
-      if (out.errors.length === 0) {
-        onDone()
-        return
-      }
-      setResult(out)
     } catch (err) {
-      setError(crmError(err, 'The import failed'))
+      throw new Error(crmError(err, 'The import failed'))
     }
-    setBusy(false)
+    const failed = new Map<number, string>()
+    for (const line of out.errors) {
+      const m = /^Row (\d+):\s*(.*)$/.exec(line)
+      if (m) failed.set(Number(m[1]), m[2]) // the server counts from 2, the first row after a header
+    }
+    const outcome = new Map<ReviewRow, ReviewRow>()
+    ready.forEach((r, i) => {
+      const reason = failed.get(i + 2)
+      outcome.set(r, reason ? { ...r, state: 'error', messages: [reason] } : { ...r, state: 'created', messages: [] })
+    })
+    return rows.map((r) => outcome.get(r) ?? r)
   }
 
   return (
-    <Dialog
-      title="Import follow-ups"
-      subtitle="Fill the template and upload it."
-      onClose={result ? onDone : onClose}
-      footer={
-        result ? (
-          <button className="btn btn-primary" onClick={onDone}>
-            Done
-          </button>
-        ) : (
-          <>
-            <button className="btn" onClick={onClose} type="button">
-              Cancel
-            </button>
-            <button className="btn btn-primary" onClick={run} disabled={busy || usable.length === 0}>
-              {busy ? 'Importing…' : `Import ${usable.length} follow-up${usable.length === 1 ? '' : 's'}`}
-            </button>
-          </>
-        )
-      }
-    >
-      <ImportSteps onTemplate={() => downloadTemplate('follow-ups-sample.xlsx', ['Contact', 'Contact name', 'Due date', 'Time', 'Follow-up type', 'Purpose', 'Notes'], [['="L-0001"', 'Asha Traders', `="${daysFromTodayISO(2)}"`, '10:30', 'Call', 'Send the quotation', 'Asked for annual pricing']])}
-        onFile={(f) => void readFile(f)} fileName={fileName} count={rows.length} onReset={() => { setRows([]); setFileName(''); setError(null) }} />
-      <div className="crm-form">
-
-        {error && (
-          <div className="crm-form-wide">
-            <ErrorNote>{error}</ErrorNote>
-          </div>
-        )}
-        {result && (
-          <div className="crm-form-wide">
-            <ErrorNote>
-              <div>
-                {result.created} added. {result.errors.length} row{result.errors.length === 1 ? ' was' : 's were'} refused:
-              </div>
-              <ul>
-                {result.errors.slice(0, 8).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </ErrorNote>
-          </div>
-        )}
-
-        {fileName && !result && (
-          <div className="crm-form-wide">
-            <p className="crm-sub">
-              {fileName} — {usable.length} usable row{usable.length === 1 ? '' : 's'}
-              {parsed.length !== usable.length &&
-                `, ${parsed.length - usable.length} skipped for a missing contact or an unreadable date`}
-            </p>
-            <div className="table-wrap" style={{ maxHeight: 220 }}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Contact</th>
-                    <th>Due</th>
-                    <th>Purpose</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {usable.slice(0, 25).map((row, index) => (
-                    <tr key={`${row.contact}-${index}`}>
-                      <td>{row.contact}</td>
-                      <td>{new Date(row.due!).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</td>
-                      <td>{row.purpose || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </div>
-    </Dialog>
+    <ImportWizard id="follow-ups" title="Import follow-ups" noun={['follow-ups', 'follow-up']} fields={FOLLOW_UP_IMPORT_FIELDS}
+                  onTemplate={() => downloadTemplate('follow-ups-sample.xlsx', ['Contact', 'Contact name', 'Due date', 'Time', 'Follow-up type', 'Purpose', 'Notes'], [['="L-0001"', 'Asha Traders', `="${daysFromTodayISO(2)}"`, '10:30', 'Call', 'Send the quotation', 'Asked for annual pricing']])}
+                  check={check} run={run} reviewColumns={() => FOLLOW_UP_REVIEW} onClose={onClose} onImported={onDone}
+                  hint={<><b>Contact</b> (Lead ID, customer code or mobile) and <b>Due date</b> are needed. Every row is checked before anything is saved.</>} />
   )
 }
 

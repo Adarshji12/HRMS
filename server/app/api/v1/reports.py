@@ -118,6 +118,29 @@ def catalogue(viewer: CurrentUser, db: DbSession, tenant: CurrentTenant, head: s
     return [e for e in rb.CATALOGUE if e["head"] in open_heads]
 
 
+@router.get("/dashboard")
+def head_dashboard(
+    viewer: CurrentUser,
+    db: DbSession,
+    tenant: CurrentTenant,
+    head: str,
+    start: date | None = None,
+    end: date | None = None,
+    user_id: uuid.UUID | None = None,
+    team_id: uuid.UUID | None = None,
+    department_id: uuid.UUID | None = None,
+) -> dict:
+    """One head's figures and charts, each worked out from the rows of one of its reports."""
+    from app.services import report_dashboard
+
+    if head not in _HEADS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown head: {head}")
+    if not _head_open(db, viewer, tenant, head):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"You do not have access to {rb.HEADS[head]} reports.")
+    f = _filters(db, viewer, start, end, user_id, team_id, department_id)
+    return report_dashboard.build(db, head, f)
+
+
 @router.get("/{key}")
 def run_report(
     key: str,

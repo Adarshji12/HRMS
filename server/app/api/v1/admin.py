@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import (
     FileResponse,
     JSONResponse,
@@ -1396,6 +1397,33 @@ def employee_report(payload: EmployeeReportIn, viewer: CurrentUser, db: DbSessio
     return _xlsx_response(content, "employee-report.xlsx")
 
 
+@router.post("/employees/import/columns")
+async def import_employee_columns(admin: AdminUser, db: DbSession, file: UploadFile = File(...)) -> dict:
+    """The import's Match columns step: the file's columns with a few values
+    from each, the fields they can go to, and a match suggested from their headers.
+    Nothing is written."""
+    content = await file.read()
+    cols = employee_io.columns_for(employee_io.form_modes(db, admin.org_id))
+    try:
+        return employee_io.inspect(content, file.filename or "", cols)
+    except employee_io.FileRefused as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
+
+
+def _import_mapping(raw: str | None) -> dict[str, int] | None:
+    """The Match columns step's choice, sent as JSON: field key → column (from 0)."""
+    if raw is None or raw == "":
+        return None
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        value = None
+    if not isinstance(value, dict) or not all(
+            isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) for k, v in value.items()):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The column match could not be read.")
+    return value
+
+
 @router.post("/employees/import")
 async def import_employees(
     admin: AdminUser,
@@ -1403,6 +1431,8 @@ async def import_employees(
     db: DbSession,
     file: UploadFile = File(...),
     commit: bool = Query(default=False),
+    mapping: str | None = Form(default=None),
+    header_row: int | None = Form(default=None),
 ) -> dict:
     """Check an employee spreadsheet, and with ``commit=true`` create its rows.
 
@@ -1411,11 +1441,16 @@ async def import_employees(
     each in its own savepoint, so one that the server still refuses (out of
     seats, say) does not undo the others — and managers named by email are
     linked once everybody in the file exists.
+
+    ``mapping`` (JSON, field key → column counted from 0) and ``header_row``
+    come from the Match columns step, for a file laid out its own way; without
+    them the columns are found by the sample file's headers.
     """
     content = await file.read()
     cols = employee_io.columns_for(employee_io.form_modes(db, admin.org_id))
     try:
-        rows = employee_io.read_rows(content, file.filename or "", cols)
+        rows = employee_io.read_rows(content, file.filename or "", cols,
+                                     mapping=_import_mapping(mapping), header_row=header_row)
     except employee_io.FileRefused as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
 
@@ -1491,8 +1526,10 @@ async def import_employees(
             return "created" if item.email in made else "error"
         return item.state
 
+    raw = dict(rows)
     out = [
         {"row": i.row, "name": i.name, "email": i.email, "state": state(i),
+         **employee_io.preview(raw.get(i.row, {})),
          "messages": [i.skipped] if i.skipped else (i.errors or i.warnings)}
         for i in checked
     ]

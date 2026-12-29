@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 from datetime import date
 
 from openpyxl import Workbook, load_workbook
@@ -345,3 +346,84 @@ def test_hr_fields_are_validated_at_the_check(client, tenants):
     assert row["state"] == "error"
     text = " ".join(row["messages"])
     assert "Gender" in text and "PAN" in text and "IFSC" in text and "Probation" in text
+
+
+# ------------------------------------------------------------ match columns --
+
+
+def _own_layout() -> bytes:
+    """A company's own sheet: a title row, its own headers, City in the fifth column, one name column."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Staff"
+    ws.append(["LRS staff list"])
+    ws.append(["Emp Name", "Mail ID", "Contact No", "Pradesh", "Town", "Remarks"])
+    ws.append(["Rohit Kumar Verma", "rohit.v@acmecorp.com", 9811122233, "Madhya Pradesh", "Indore", "new"])
+    ws.append(["Sana Ali", "sana.ali@acmecorp.com", "9811122234", "Gujarat", "Surat", ""])
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def _inspect(client, tenant, content: bytes, name: str = "staff.xlsx"):
+    return client.post("/api/v1/admin/employees/import/columns", headers=tenant.headers(),
+                       files={"file": (name, content, "application/octet-stream")})
+
+
+def test_match_columns_reads_any_layout_and_suggests_from_the_headers(client, tenants):
+    acme, _ = tenants
+    body = _inspect(client, acme, _own_layout()).json()
+    assert body["header_row"] == 1          # the title row above is not the header
+    assert body["rows"] == 2
+    by_header = {c["header"]: c for c in body["columns"]}
+    assert by_header["Town"]["index"] == 4 and by_header["Town"]["samples"] == ["Indore", "Surat"]
+    s = body["suggested"]
+    assert (s["full_name"], s["email"], s["phone"], s["current_city"]) == (0, 1, 2, 4)
+    assert "Remarks" not in {next(c["header"] for c in body["columns"] if c["index"] == i) for i in s.values()}
+    keys = [f["key"] for f in body["fields"]]
+    assert keys.index("full_name") == keys.index("first_name") - 1
+    required = {f["key"] for f in body["fields"] if f["required"]}
+    assert {"first_name", "email"} <= required
+    assert {"joined_on", "role"}.isdisjoint(required)   # the form fills these in when left out
+
+
+def test_match_columns_suggests_everything_on_the_sample_file(client, tenants):
+    acme, _ = tenants
+    sample = client.get("/api/v1/admin/employees/template.xlsx", headers=acme.headers()).content
+    body = _inspect(client, acme, sample).json()
+    assert body["header_row"] == 1
+    assert set(body["suggested"]) == set(KEYS)
+    assert "full_name" not in body["suggested"]
+    # The example row is not shown as a sample.
+    email = next(c for c in body["columns"] if c["index"] == body["suggested"]["email"])
+    assert EXAMPLE_EMAIL not in email["samples"]
+
+
+def test_a_matched_file_imports_where_the_person_said_the_columns_are(client, tenants):
+    acme, _ = tenants
+    _grant_seats(acme.id)
+    mapping = {"full_name": 0, "email": 1, "phone": 2, "current_state": 3, "current_city": 4}
+    body = client.post(
+        "/api/v1/admin/employees/import?commit=true", headers=acme.headers(),
+        files={"file": ("staff.xlsx", _own_layout(), "application/octet-stream")},
+        data={"mapping": json.dumps(mapping), "header_row": "1"},
+    ).json()
+    assert body["created"] == 2, body
+    assert [r["row"] for r in body["rows"]] == [3, 4]
+    assert body["rows"][0]["phone"] == "9811122233"          # the review table's details
+    people = {u["email"]: u for u in client.get("/api/v1/admin/employees", headers=acme.headers()).json()}
+    rohit = client.get(f"/api/v1/people/{people['rohit.v@acmecorp.com']['id']}", headers=acme.headers()).json()
+    assert (rohit["current_city"], rohit["current_state"]) == ("Indore", "Madhya Pradesh")
+    assert people["rohit.v@acmecorp.com"]["full_name"] == "Rohit Kumar Verma"
+    assert people["rohit.v@acmecorp.com"]["phone"] == "9811122233"
+
+
+def test_a_match_without_email_or_name_is_refused(client, tenants):
+    acme, _ = tenants
+    for mapping in ({"full_name": 0}, {"email": 1}, "not json"):
+        response = client.post(
+            "/api/v1/admin/employees/import", headers=acme.headers(),
+            files={"file": ("staff.xlsx", _own_layout(), "application/octet-stream")},
+            data={"mapping": mapping if isinstance(mapping, str) else json.dumps(mapping)},
+        )
+        assert response.status_code == 422, mapping

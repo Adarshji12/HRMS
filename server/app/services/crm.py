@@ -1601,6 +1601,7 @@ def import_leads(
 
     created = skipped = 0
     errors: list[str] = []
+    skipped_rows: list[int] = []
     org_row = db.get(Organization, org_id)
     tz_name = org_row.timezone if org_row is not None else None
     for index, row in enumerate(payload.rows, start=1):
@@ -1614,6 +1615,7 @@ def import_leads(
             continue
         if block and _mobile_key(mobile) in existing_mobiles:
             skipped += 1
+            skipped_rows.append(index)
             continue
         source = sources.get((row.source or "").strip().lower())
         if row.source and source is None:
@@ -1688,7 +1690,7 @@ def import_leads(
         audit(db, org_id=viewer.org_id, actor=viewer, action="crm.lead.import", request=request,
               detail={"created": created, "skipped": skipped, "errors": len(errors)})
     db.commit()
-    return S.LeadImportResult(created=created, skipped=skipped, errors=errors)
+    return S.LeadImportResult(created=created, skipped=skipped, errors=errors, skipped_rows=skipped_rows)
 
 
 def capture_lead(db: Session, org: Organization, payload: S.LeadCaptureIn) -> CrmLead:

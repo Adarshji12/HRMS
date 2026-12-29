@@ -37,3 +37,29 @@ def test_a_report_downloads_as_excel(client, acme):
     assert r.status_code == 200 and "spreadsheetml" in r.headers["content-type"]
     ws = load_workbook(io.BytesIO(r.content)).active
     assert ws.cell(1, 1).value == "Asset tag" or ws.cell(1, 1).value
+
+
+def test_each_head_has_a_dashboard_built_from_its_reports(client, acme):
+    for head in ("hr", "payroll", "crm", "erp", "dispatch", "assets", "desk"):
+        r = client.get(f"{API}/dashboard?head={head}", headers=acme.headers())
+        assert r.status_code == 200, (head, r.text)
+        body = r.json()
+        assert body["tiles"] and body["charts"], head
+        keys = {e["key"] for e in client.get(f"{API}/catalogue?head={head}", headers=acme.headers()).json()}
+        assert {t["report"] for t in body["tiles"]} | {c["report"] for c in body["charts"]} <= keys, head
+        trend = next(c for c in body["charts"] if c["kind"] == "trend")
+        assert len(trend["points"]) == 30  # the default 30 days, one slot a day
+    assert client.get(f"{API}/dashboard?head=nope", headers=acme.headers()).status_code == 404
+
+
+def test_a_dashboard_is_refused_like_its_head(client, acme):
+    staff = acme.headers(acme.employee_token)
+    assert client.get(f"{API}/dashboard?head=payroll", headers=staff).status_code == 403
+    assert client.get(f"{API}/dashboard?head=crm", headers=staff).status_code == 200
+
+
+def test_a_long_range_dashboard_groups_by_month(client, acme):
+    r = client.get(f"{API}/dashboard?head=erp&start=2026-04-01&end=2026-12-29", headers=acme.headers()).json()
+    trend = next(c for c in r["charts"] if c["kind"] == "trend")
+    assert [p["label"] for p in trend["points"]][:2] == ["Apr", "May"] and len(trend["points"]) == 9
+    assert r["prev_end"] == "2026-03-31"

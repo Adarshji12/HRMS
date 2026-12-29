@@ -728,7 +728,7 @@ export const crm = {
     api.put<AccessMember>(`/crm/access/${userId}`, body),
   assignLeads: (body: unknown) => api.post<{ moved: number }>('/crm/leads/assign', body),
   importLeads: (body: unknown) =>
-    api.post<{ created: number; skipped: number; errors: string[] }>('/crm/leads/import', body),
+    api.post<{ created: number; skipped: number; errors: string[]; skipped_rows?: number[] }>('/crm/leads/import', body),
 
   followUps: (params: Record<string, string | undefined>) =>
     api.get<FollowUp[]>(`/crm/follow-ups${qs(params)}`),
