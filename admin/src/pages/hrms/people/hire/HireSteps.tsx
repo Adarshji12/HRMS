@@ -19,6 +19,7 @@ import type { Department, Designation, EmployeeDocument, PayComponent, SalaryStr
 import type { OrgRole } from '../../roles/Roles'
 import type { Asset } from '../../assets/assetLib'
 import { Dialog } from '../../../crm/parts'
+import { SearchSelect } from '../../../erp/parts'
 import {
   ATTENDANCE_METHODS, ATTENDANCE_TYPES, BGV_STATUSES, BLOOD_GROUPS, DOC_TYPES, EMPLOYMENT_TYPES, PROBATION_STATUSES, RELATIONSHIPS,
   fullName, type Errors, type HireDraft, type OnFile, type StepId,
@@ -264,7 +265,7 @@ function Text({
 }
 
 function Choice({
-  p, k, label, options, empty, hint, required,
+  p, k, label, options, empty, hint, required, searchable,
 }: {
   p: StepProps
   k: keyof HireDraft
@@ -273,9 +274,25 @@ function Choice({
   empty?: string
   hint?: ReactNode
   required?: boolean
+  /** A list you can type into, for the long ones (departments, designations, people). */
+  searchable?: boolean
 }) {
   const mode = p.fm(k as string)
   if (mode === 'hide') return null
+  if (searchable) {
+    return (
+      <Field label={label} hint={hint} error={shown(p, k)} required={required || mode === 'mandatory'}>
+        <SearchSelect
+          value={p.d[k] as string}
+          onChange={(v) => p.set({ [k]: v } as Partial<HireDraft>)}
+          options={empty !== undefined ? [{ value: '', label: empty }, ...options] : options}
+          placeholder={empty ?? 'Select…'}
+          invalid={Boolean(shown(p, k))}
+          label={label}
+        />
+      </Field>
+    )
+  }
   return (
     <Field label={label} hint={hint} error={shown(p, k)} required={required || mode === 'mandatory'}>
       <select
@@ -551,16 +568,16 @@ function positionNodes(p: StepProps): Record<string, ReactNode> {
   const { lk } = p
   return {
         department_id: (
-          <Choice p={p} k="department_id" label="Department" empty="Unassigned"
+          <Choice p={p} k="department_id" label="Department" empty="Unassigned" searchable
                   options={lk.departments.filter((x) => x.is_active).map((x) => ({ value: x.id, label: x.name }))}
                   hint={lk.departments.length ? undefined : 'No departments yet — add them under Department & Designation.'} />
         ),
         designation_id: (
-          <Choice p={p} k="designation_id" label="Designation" empty="Unassigned"
+          <Choice p={p} k="designation_id" label="Designation" empty="Unassigned" searchable
                   options={lk.designations.filter((x) => x.is_active).map((x) => ({ value: x.id, label: x.name }))} />
         ),
         manager_id: (
-          <Choice p={p} k="manager_id" label="Reporting manager" empty="Nobody — top level"
+          <Choice p={p} k="manager_id" label="Reporting manager" empty="Nobody — top level" searchable
                   options={lk.people.filter((x) => x.is_active).map((x) => ({
                     value: x.id,
                     label: x.designation_name ? `${x.full_name} · ${x.designation_name}` : x.full_name,

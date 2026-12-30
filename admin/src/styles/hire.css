@@ -429,3 +429,8 @@
 .hire-methods-pop { z-index: 1000; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1, #fff); box-shadow: 0 12px 32px rgba(15, 23, 42, .16); }
 .hire-methods-opt { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
 .hire-methods-opt:hover { background: var(--surface-2); }
+
+/* Searchable drop-downs (department, designation, manager) look like the form's other selects. */
+.hire-grid .ss-btn { min-height: 0; height: var(--control-h, 34px); padding: 0 10px 0 11px; font-size: 13.5px; border-radius: 8px; }
+.hire-grid .ss-val b, .hire-grid .ss-opt b { font-weight: 400; }
+.hire-grid .ss-pop { min-width: 100%; }
