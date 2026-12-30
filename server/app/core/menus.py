@@ -140,6 +140,7 @@ GROUPS: tuple[Group, ...] = (
        _m("/masters/states", "State", "masters", ("/crm/masters/states",), parent="/masters"),
        _m("/masters/districts", "District", "masters", ("/crm/masters/districts",), parent="/masters"),
        _m("/masters/cities", "City", "masters", ("/crm/masters/cities",), parent="/masters"),
+       _m("/masters/work-locations", "Work location", "masters", ("/crm/masters/work-locations",), parent="/masters"),
        _m("/masters/erp/stations", "Stations", "masters", ("/erp/stations",), parent="/masters"),
        # Inventory
        _m("/masters/erp/items", "Items", "masters", ("/erp/items",), parent="/masters"),

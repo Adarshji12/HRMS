@@ -32,6 +32,7 @@ export interface ShiftRow {
   week_offs: Record<string, string> | null
   color: string
   is_default: boolean
+  is_flexi: boolean
   assigned_count: number
 }
 
@@ -135,7 +136,8 @@ export default function ShiftMaster({ onChanged }: { onChanged?: () => void }) {
               </thead>
               <tbody>
                 {pageRows.map((s) => (
-                  <tr key={s.id}>
+                  <tr key={s.id} onClick={isAdmin ? () => setEditing(s) : undefined}
+                      style={isAdmin ? { cursor: 'pointer' } : undefined}>
                     <td>
                       <span className="sm-dot" style={{ background: s.color }} aria-hidden />
                       <span className="crm-strong">{s.name}</span>
@@ -143,13 +145,13 @@ export default function ShiftMaster({ onChanged }: { onChanged?: () => void }) {
                       <div className="crm-sub sm-offs">{describeOffs(s.week_offs) || 'Follows the work schedule'}</div>
                     </td>
                     <td className="sm-mono">{s.start_time} – {s.end_time}</td>
-                    <td className="crm-muted sm-mono">{s.grace_minutes} min</td>
+                    <td className="crm-muted sm-mono">{s.is_flexi ? 'Flexi' : `${s.grace_minutes} min`}</td>
                     <td className="crm-num dm-count">{s.assigned_count}</td>
                     <td>
                       <span className={`crm-state ${s.is_active ? 'crm-state-good' : 'crm-state-idle'}`}>{s.is_active ? 'Active' : 'Inactive'}</span>
                     </td>
                     {isAdmin && (
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <div className="crm-row-actions">
                           <RowMenu vertical label={`More actions for ${s.name}`} items={[
                             { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(s) },
@@ -210,6 +212,7 @@ function ShiftDialog({
     color: shift?.color ?? '#2563eb',
     is_default: shift?.is_default ?? firstShift,
     is_active: shift?.is_active ?? true,
+    is_flexi: shift?.is_flexi ?? false,
   })
   const [offs, setOffs] = useState<Offs>(() => toOffs(shift?.week_offs ?? (shift ? null : { sun: 'all' })))
   const [busy, setBusy] = useState(false)
@@ -239,9 +242,10 @@ function ShiftDialog({
     const half = Number(form.half)
     const full = Number(form.full)
     const brk = Number(form.brk)
-    if (!Number.isInteger(grace) || grace < 0 || grace > 240) return setError('Grace is a whole number of minutes, 0 to 240.')
+    if (!Number.isInteger(grace) || grace < 0 || grace > 1440) return setError('Grace is a whole number of minutes, 0 to 1440.')
     if (!(half >= 0.5 && half <= 12)) return setError('Half day is between 0.5 and 12 hours.')
     if (!(full >= 1 && full <= 24)) return setError('Full day is between 1 and 24 hours.')
+    if (full < half) return setError('Full day hours cannot be less than half day hours.')
     if (!Number.isInteger(brk) || brk < 0 || brk > 480) return setError('Break is a whole number of minutes, 0 to 480.')
     setBusy(true)
     setError(null)
@@ -261,6 +265,7 @@ function ShiftDialog({
       color: form.color,
       is_default: form.is_default,
       is_active: form.is_active,
+      is_flexi: form.is_flexi,
     }
     try {
       if (shift) await api.patch(`/attendance/shifts/${shift.id}`, body)
@@ -348,6 +353,10 @@ function ShiftDialog({
             <span className="crm-field-label">Colour</span>
             <input type="color" className="sm-color" value={form.color} onChange={(e) => set({ color: e.target.value })} aria-label="Colour" />
           </div>
+          <label className="crm-check">
+            <input type="checkbox" checked={form.is_flexi} onChange={(e) => set({ is_flexi: e.target.checked })} />
+            Flexi shift
+          </label>
           <label className="crm-check">
             <input type="checkbox" checked={form.is_default} onChange={(e) => set({ is_default: e.target.checked })} />
             Default shift for new employees

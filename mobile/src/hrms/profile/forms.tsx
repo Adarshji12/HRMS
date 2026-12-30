@@ -225,6 +225,7 @@ export function EmploymentForm({ profile, onDone }: { profile: Profile; onDone: 
   const [d, setD] = useState<Draft>(base)
   const set = (k: keyof Draft, v: string) => setD((prev) => ({ ...prev, [k]: v }))
   const num = (v: string) => v.replace(/\D/g, '').slice(0, 3)
+  const places = useLoad(() => api.get<Master[]>('/crm/masters/work-locations'), [])
 
   async function submit() {
     const pm = d.probation_months === '' ? null : Number(d.probation_months)
@@ -243,7 +244,8 @@ export function EmploymentForm({ profile, onDone }: { profile: Profile; onDone: 
       <FormGroup>
         <SelectField label="Employment type" placeholder="Select employment type" value={d.employment_type} onChange={(v) => set('employment_type', v)} options={opts(EMPLOYMENT, d.employment_type)} />
         <TextField label="Attendance Branch" placeholder="e.g. Bengaluru HQ" maxLength={120} value={d.work_location} onChange={(v) => set('work_location', v)} />
-        <TextField label="Work location" placeholder="e.g. Jaipur – Malviya Nagar site" maxLength={160} value={d.work_place} onChange={(v) => set('work_place', v)} />
+        <SelectField label="Work location" placeholder="Select work location" value={d.work_place} onChange={(v) => set('work_place', v)}
+          options={opts((places.data ?? []).filter((r) => r.is_active).map((r) => r.name), d.work_place, (v) => v)} />
         <SelectField label="Attendance type" placeholder="Select attendance type" value={d.attendance_type} onChange={(v) => set('attendance_type', v)} options={opts(ATTENDANCE, d.attendance_type)} />
         <TextField label="Grade / band" placeholder="e.g. L3" maxLength={40} value={d.grade} onChange={(v) => set('grade', v)} />
         <TextField label="Probation (months)" placeholder="6" inputMode="numeric" value={d.probation_months} onChange={(v) => set('probation_months', num(v))} />

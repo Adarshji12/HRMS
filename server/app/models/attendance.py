@@ -350,6 +350,8 @@ class Shift(UUIDMixin, TimestampMixin, Base):
     # without re-parsing two strings, and a 22:00-06:00 shift and a hypothetical
     # 22:00-22:00 one must not be told apart by a comparison that ties.
     is_night_shift: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    #: Flexi: come any time inside the window; never late or early out, only the hours count.
+    is_flexi: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     #: Minutes that make a full day (the half-day threshold is the other line).
     full_day_minutes: Mapped[int] = mapped_column(Integer, default=480, nullable=False)

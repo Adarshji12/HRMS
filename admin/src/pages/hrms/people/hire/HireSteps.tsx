@@ -126,13 +126,37 @@ function WorkLocationSelect({ p }: { p: StepProps }) {
   const branches = branchesQ.data ?? []
   const current = p.d.work_location
   return (
-    <Field label="Attendance Branch" required error={shown(p, 'work_location')}
+    <Field label="Attendance Branch" required={p.fm('work_location') === 'mandatory'} error={shown(p, 'work_location')}
            hint={branches.length === 0 && !branchesQ.loading ? 'No branches yet — add one under Master → Branch.' : 'Counts them in that branch and its locations.'}>
       <select value={current} onChange={(e) => p.set({ work_location: e.target.value })}>
         <option value="">Select branch</option>
         {current && !branches.some((b) => b.name === current) && <option value={current}>{current}</option>}
         {branches.map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}
       </select>
+    </Field>
+  )
+}
+
+/** Work location: picked from Master → Geography → Work Location. */
+function WorkPlaceSelect({ p }: { p: StepProps }) {
+  const listQ = useQuery('work-locations', () => crm.masters('work-locations'))
+  const mode = p.fm('work_place')
+  if (mode === 'hide') return null
+  const current = p.d.work_place
+  const names = (listQ.data ?? []).filter((r) => r.is_active).map((r) => r.name)
+  if (current && !names.includes(current)) names.unshift(current)
+  return (
+    <Field label="Work location" error={shown(p, 'work_place')} required={mode === 'mandatory'}>
+      <SearchSelect
+        value={current}
+        onChange={(v) => p.set({ work_place: v })}
+        options={[{ value: '', label: 'Select' }, ...names.map((n) => ({ value: n, label: n }))]}
+        placeholder="Select"
+        invalid={Boolean(shown(p, 'work_place'))}
+        label="Work location"
+        floating
+        rows={5}
+      />
     </Field>
   )
 }
@@ -289,6 +313,8 @@ function Choice({
           placeholder={empty ?? 'Select…'}
           invalid={Boolean(shown(p, k))}
           label={label}
+          floating
+          rows={5}
         />
       </Field>
     )
@@ -442,7 +468,7 @@ function personalNodes(p: StepProps): Record<string, ReactNode> {
         ),
         marital_status: (
           <Choice p={p} k="marital_status" label="Marital status" empty="Select" options={[
-            { value: 'single', label: 'Single' }, { value: 'married', label: 'Married' },
+            { value: 'single', label: 'Single' }, { value: 'married', label: 'Married' }, { value: 'separated', label: 'Separated' },
             { value: 'divorced', label: 'Divorced' }, { value: 'widowed', label: 'Widowed' },
           ]} />
         ),
@@ -665,7 +691,7 @@ function attendanceNodes(p: StepProps): Record<string, ReactNode> {
                   hint="The office Wi-Fi’s public IP. Separate several with commas; a range like 10.0.0.0/24 works too." />
           : null,
         work_location: d.attendance_methods.includes('site') ? <WorkLocationSelect p={p} /> : null,
-        work_place: <Text p={p} k="work_place" label="Work location" maxLength={160} placeholder="e.g. Jaipur – Malviya Nagar site" />,
+        work_place: <WorkPlaceSelect p={p} />,
   }
 }
 

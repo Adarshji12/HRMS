@@ -372,7 +372,7 @@ export interface PickOption {
 
 /** A dropdown you can type into: a button that opens a searchable list.
  *  Arrow keys, Enter and Escape work as in a native select. */
-export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€¦', empty = 'Nothing found', clearable, invalid, label, footer, limit, inGrid }: {
+export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€¦', empty = 'Nothing found', clearable, invalid, label, footer, limit, inGrid, floating, rows }: {
   value: string
   onChange: (value: string) => void
   options: PickOption[]
@@ -386,8 +386,16 @@ export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€
   limit?: number
   /** In a line table the arrows move between cells, so â†“ does not open the list (Enter or Space does). */
   inGrid?: boolean
+  /** Inside a box that clips (overflow hidden / clip): the list floats over the page instead,
+   *  below the field or above it when there is no room, and closes when the page scrolls. */
+  floating?: boolean
+  /** How many options show before the list scrolls. */
+  rows?: number
 }) {
   const [open, setOpen] = useState(false)
+  const [float, setFloat] = useState<React.CSSProperties | null>(null)
+  /** `rows` options tall, measured from a real option once the list is open. */
+  const [rowsHeight, setRowsHeight] = useState<number | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
@@ -407,6 +415,36 @@ export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€
     document.addEventListener('mousedown', away)
     return () => document.removeEventListener('mousedown', away)
   }, [open])
+  useLayoutEffect(() => {
+    if (!open || !rows) return
+    const li = listRef.current?.querySelector('li')
+    if (li) setRowsHeight(li.offsetHeight * rows + 8)
+  }, [open, rows])
+  useLayoutEffect(() => {
+    if (!open || !floating) { setFloat(null); return }
+    const place = () => {
+      const r = btn.current?.getBoundingClientRect()
+      if (!r) return
+      const height = popRef.current?.offsetHeight ?? 260
+      const below = window.innerHeight - r.bottom - 8
+      const up = below < height && r.top > below
+      const width = Math.max(r.width, 260)
+      setFloat({ position: 'fixed', left: r.left, width, minWidth: width, maxWidth: width, right: 'auto',
+                 top: up ? Math.max(8, r.top - height - 4) : r.bottom + 4, bottom: 'auto', zIndex: 1000 })
+    }
+    place()
+    const close = (e: Event) => { if (!popRef.current?.contains(e.target as Node)) setOpen(false) }
+    // A frame later, so the search box taking focus (which may scroll the page) does not close it.
+    const start = requestAnimationFrame(() => {
+      window.addEventListener('scroll', close, true)
+      window.addEventListener('resize', close)
+    })
+    return () => {
+      cancelAnimationFrame(start)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [open, floating, rowsHeight])
   useLayoutEffect(() => {
     if (!open) { setFlip(false); return }
     const pop = popRef.current
@@ -449,13 +487,14 @@ export function SearchSelect({ value, onChange, options, placeholder = 'Selectâ€
         <i className="ss-caret" aria-hidden />
       </button>
       {open && (
-        <div className={`ss-pop${flip ? ' is-end' : ''}`} ref={popRef}>
+        <div className={`ss-pop${flip && !floating ? ' is-end' : ''}`} ref={popRef}
+             style={floating ? (float ?? { position: 'fixed', visibility: 'hidden' }) : undefined}>
           <div className="ss-search">
             <IconSearch size={14} />
             <input autoFocus value={q} placeholder="Type to searchâ€¦" onKeyDown={key}
               onChange={(e) => { setQ(e.target.value); setAt(0) }} aria-label={label ? `Search ${label}` : 'Search'} />
           </div>
-          <ul className="ss-list" role="listbox" ref={listRef}>
+          <ul className="ss-list" role="listbox" ref={listRef} style={rows ? { maxHeight: rowsHeight ?? rows * 34 + 8 } : undefined}>
             {shown.length === 0 ? <li className="ss-empty">{empty}</li> : shown.map((o, n) => (
               <li key={o.value} role="option" aria-selected={o.value === value} aria-disabled={o.disabled}
                 className={`${n === at ? 'is-at' : ''}${o.value === value ? ' is-on' : ''}${o.disabled ? ' is-off' : ''}`}

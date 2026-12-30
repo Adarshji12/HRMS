@@ -449,7 +449,7 @@ function Details({
  *  family of lists (say every Inventory master) in one click. Keys not listed here show after the groups. */
 const MASTER_SECTIONS: Array<{ key: string; label: string; menus: string[] }> = [
   { key: 'lead', label: 'Lead Master', menus: ['/masters/statuses', '/masters/sources', '/masters/industries', '/masters/requirement-types'] },
-  { key: 'geography', label: 'Geography', menus: ['/masters/countries', '/masters/states', '/masters/districts', '/masters/cities', '/masters/erp/stations'] },
+  { key: 'geography', label: 'Geography', menus: ['/masters/countries', '/masters/states', '/masters/districts', '/masters/cities', '/masters/erp/stations', '/masters/work-locations'] },
   { key: 'inventory', label: 'Inventory Masters', menus: ['/masters/erp/items', '/masters/erp/companies', '/masters/item-categories', '/masters/erp/subcategories', '/masters/erp/units', '/masters/erp/hsn', '/masters/erp/warehouses', '/masters/erp/racks'] },
   { key: 'ledger', label: 'Ledger Master', menus: ['/masters/erp/ledgers', '/masters/erp/accounts'] },
   { key: 'update', label: 'Update Master', menus: ['/masters/erp/ledger-openings', '/masters/erp/stock-openings'] },

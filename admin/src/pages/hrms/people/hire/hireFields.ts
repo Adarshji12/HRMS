@@ -164,6 +164,11 @@ export function applyFieldModes(
     const step = errors[STEP_OF(def.section)]
     const m = mode(def.key)
     if (def.fixed) continue
+    // Attendance Branch is drawn only when Site / Geofencing is ticked.
+    if (def.key === 'work_location' && !d.attendance_methods.includes('site')) {
+      delete step[def.key]
+      continue
+    }
     if (m === 'hide') {
       delete step[def.key]
       continue

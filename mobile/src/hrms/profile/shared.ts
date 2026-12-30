@@ -47,11 +47,11 @@ export const PROFILE_FIELDS = [
 ] as const
 
 export const GENDERS = ['female', 'male', 'other', 'undisclosed']
-export const MARITAL = ['single', 'married', 'divorced', 'widowed', 'other']
+export const MARITAL = ['single', 'married', 'separated', 'divorced', 'widowed', 'other']
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
 export const RELATIONSHIPS = ['Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Friend', 'Other']
 export const ATTENDANCE = ['office', 'hybrid', 'remote', 'field']
-export const EMPLOYMENT = ['full_time', 'part_time', 'contract', 'intern', 'consultant', 'on_roll', 'trainee']
+export const EMPLOYMENT = ['full_time', 'part_time', 'contract', 'intern', 'consultant', 'onroll', 'trainee']
 export const CONFIRMATION = ['not_applicable', 'probation', 'confirmed', 'extended', 'terminated']
 export const DOC_TYPES = [
   'pan_card', 'aadhaar_card', 'passport', 'visa', 'offer_letter', 'contract',

@@ -946,7 +946,7 @@ def _shift_out(shift: Shift, assigned: dict[uuid.UUID, int]) -> ShiftOut:
         full_day_hours=shift.full_day_minutes / 60.0,
         break_minutes=shift.break_minutes,
         week_offs=json.loads(shift.week_offs) if shift.week_offs else None,
-        color=shift.color, is_default=shift.is_default,
+        color=shift.color, is_default=shift.is_default, is_flexi=shift.is_flexi,
         assigned_count=assigned.get(shift.id, 0),
     )
 
@@ -1015,7 +1015,7 @@ def update_shift(
     shift = _shift(db, admin.org_id, shift_id)
     data = payload.model_dump()
     # A client that predates these fields does not send them: keep what is stored.
-    for kept in ("full_day_minutes", "break_minutes", "week_offs", "color", "is_default"):
+    for kept in ("full_day_minutes", "break_minutes", "week_offs", "color", "is_default", "is_flexi"):
         if kept not in payload.model_fields_set:
             data.pop(kept)
     if "week_offs" in data:

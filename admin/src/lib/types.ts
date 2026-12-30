@@ -480,7 +480,7 @@ export type ConfirmationStatus =
   | 'not_applicable' | 'probation' | 'confirmed' | 'consultant' | 'extended' | 'terminated'
 
 export type EmploymentType =
-  | 'full_time' | 'part_time' | 'contract' | 'intern' | 'consultant' | 'on_roll' | 'trainee'
+  | 'full_time' | 'part_time' | 'contract' | 'intern' | 'consultant' | 'onroll' | 'trainee'
 
 export interface EmployeeProfile {
   user_id: string

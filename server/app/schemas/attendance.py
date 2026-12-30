@@ -308,7 +308,7 @@ class ShiftIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     start_time: str = Field(default="09:00", pattern=_TIME_PATTERN)
     end_time: str = Field(default="18:00", pattern=_TIME_PATTERN)
-    grace_minutes: int = Field(default=15, ge=0, le=240)
+    grace_minutes: int = Field(default=15, ge=0, le=1440)
     # Minutes, matching the column and WorkSchedule's other durations. The
     # spec's hours figure is served back on ShiftOut as a derived field.
     half_day_threshold_minutes: int = Field(default=240, ge=30, le=720)
@@ -321,6 +321,14 @@ class ShiftIn(BaseModel):
     week_offs: dict[str, str] | None = None
     color: str = Field(default="#2563eb", pattern=r"^#[0-9a-fA-F]{6}$")
     is_default: bool = False
+    #: Never late or early out; only the hours worked decide the day.
+    is_flexi: bool = False
+
+    @model_validator(mode="after")
+    def _full_day_covers_half(self):
+        if "full_day_minutes" in self.model_fields_set and self.full_day_minutes < self.half_day_threshold_minutes:
+            raise ValueError("Full day hours cannot be less than half day hours.")
+        return self
 
     @field_validator("week_offs")
     @classmethod
@@ -358,6 +366,7 @@ class ShiftOut(ORMModel):
     week_offs: dict[str, str] | None = None
     color: str = "#2563eb"
     is_default: bool = False
+    is_flexi: bool = False
     #: Derived, so the shift list needs no client-side join.
     assigned_count: int = 0
 

@@ -32,7 +32,8 @@ import { Avatar, ErrorNote, Loading, Meter } from '../../../components/ui'
 import { IconArrowLeft, IconBriefcase, IconBuilding, IconUser } from '../../../components/Icons'
 import type { EmployeeProfile } from '../../../lib/types'
 import EmployeeDocuments from './EmployeeDocuments'
-import { crm, type CityRow, type Country, type StateRow } from '../../crm/api'
+import { crm, type CityRow, type Country, type Master, type StateRow } from '../../crm/api'
+import { SearchSelect } from '../../erp/parts'
 import '../../../styles/people.css'
 
 /* What "complete" means, stated rather than inferred.
@@ -67,11 +68,11 @@ const TABS = [
 ] as const
 
 const GENDERS = ['female', 'male', 'other', 'undisclosed'] as const
-const MARITAL = ['single', 'married', 'divorced', 'widowed', 'other'] as const
+const MARITAL = ['single', 'married', 'separated', 'divorced', 'widowed', 'other'] as const
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const
 const RELATIONSHIPS = ['Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Friend', 'Other'] as const
 const ATTENDANCE = ['office', 'hybrid', 'remote', 'field'] as const
-const EMPLOYMENT = ['full_time', 'part_time', 'contract', 'intern', 'consultant', 'on_roll', 'trainee'] as const
+const EMPLOYMENT = ['full_time', 'part_time', 'contract', 'intern', 'consultant', 'onroll', 'trainee'] as const
 const CONFIRMATION = ['not_applicable', 'probation', 'confirmed', 'consultant', 'extended', 'terminated'] as const
 
 function title(value: string | null | undefined): string {
@@ -831,6 +832,13 @@ function Secret({
 
 /* --- employment and confirmation ------------------------------------------ */
 
+/** The Work location list (Master → Geography → Work Location), keeping a saved name that is no longer on it. */
+function workPlaces(rows: Master[] | undefined, current: string) {
+  const names = (rows ?? []).filter((r) => r.is_active).map((r) => r.name)
+  if (current && !names.includes(current)) names.unshift(current)
+  return [{ value: '', label: 'Select' }, ...names.map((n) => ({ value: n, label: n }))]
+}
+
 function EmploymentSection({
   profile,
   onSaved,
@@ -872,6 +880,7 @@ function EmploymentSection({
   )
 
   const ro = !editable
+  const places = useQuery('work-locations', () => crm.masters('work-locations'))
   return (
     <SectionShell heading="Employment" icon={<IconBriefcase size={20} />} tone="green"
                   blurb="Joining timeline, attendance branch, background verification, and confirmation log."
@@ -894,8 +903,9 @@ function EmploymentSection({
                onChange={(e) => state.set('work_location', e.target.value)} />
       </Field>
       <Field label="Work location">
-        <input placeholder="e.g. Jaipur – Malviya Nagar site" maxLength={160} value={state.draft.work_place} disabled={ro}
-               onChange={(e) => state.set('work_place', e.target.value)} />
+        {ro ? <input value={state.draft.work_place} disabled />
+          : <SearchSelect value={state.draft.work_place} onChange={(v) => state.set('work_place', v)}
+                          options={workPlaces(places.data, state.draft.work_place)} placeholder="Select" label="Work location" />}
       </Field>
       <Field label="Attendance type">
         <select value={state.draft.attendance_type} disabled={ro}

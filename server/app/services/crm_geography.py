@@ -17,7 +17,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.crm import CrmCity, CrmCountry, CrmDistrict, CrmState
+from app.models.crm import CrmCity, CrmCountry, CrmDistrict, CrmState, CrmWorkLocation
 
 _DATA = Path(__file__).resolve().parent.parent / "data" / "india_geography.json"
 
@@ -117,5 +117,20 @@ def load_india(db: Session, org_id: uuid.UUID) -> dict[str, int]:
                            district_id=district.id if district else None))
             cities.add(_key(city["name"]))
             added["cities"] += 1
+    db.flush()
+    fill_work_locations(db, org_id)
+    return added
+
+
+def fill_work_locations(db: Session, org_id: uuid.UUID) -> int:
+    """Put every city's name on the Work Location list, once. Flushes; returns how many were added."""
+    have = {_key(n) for n in db.scalars(select(CrmWorkLocation.name).where(CrmWorkLocation.org_id == org_id))}
+    added = 0
+    for name in db.scalars(select(CrmCity.name).where(CrmCity.org_id == org_id).order_by(CrmCity.name)):
+        if _key(name) in have:
+            continue
+        db.add(CrmWorkLocation(org_id=org_id, name=name.strip()[:160]))
+        have.add(_key(name))
+        added += 1
     db.flush()
     return added

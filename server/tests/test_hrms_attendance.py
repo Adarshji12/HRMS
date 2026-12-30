@@ -1324,3 +1324,64 @@ def test_manual_attendance_punches_from_anywhere_unflagged(client, tenants, offi
     with SessionLocal() as db:
         row = db.scalar(select(AttendanceRecord).where(AttendanceRecord.org_id == acme.id))
         assert row.check_in_distance_m is None
+
+
+def _put_on(acme, **shift) -> None:
+    with SessionLocal() as db:
+        row = Shift(id=uuid.uuid4(), org_id=acme.id, name=shift.pop("name", "GS"), is_active=True, **shift)
+        db.add(row)
+        db.add(ShiftAssignment(id=uuid.uuid4(), org_id=acme.id, user_id=acme.employee.id,
+                               shift_id=row.id, effective_from=date(2024, 1, 1)))
+        db.commit()
+
+
+def _day_after_job(acme, hours: float) -> str:
+    start = datetime(2024, 3, 13, 9, 30, tzinfo=timezone.utc)
+    _record(acme.id, acme.employee.id, WORKDAY, check_in_at=start, check_out_at=start + timedelta(hours=hours),
+            check_in_source="web", check_out_source="web")
+    _run_job_for(WORKDAY)
+    with SessionLocal() as db:
+        return db.scalar(select(AttendanceRecord.status).where(
+            AttendanceRecord.org_id == acme.id, AttendanceRecord.user_id == acme.employee.id,
+            AttendanceRecord.date == WORKDAY))
+
+
+@pytest.mark.parametrize("hours, status", [(9, "present"), (8.75, "present"), (5, "half_day"),
+                                           (4.5, "half_day"), (4, "absent")])
+def test_a_shift_s_full_and_half_day_hours_decide_the_day(tenants, weekday_schedule, hours, status):
+    """GS: half day 4:30, full day 8:45. 8:45 or more present, 4:30 or more half day, less absent."""
+    acme, _ = tenants
+    _put_on(acme, start_time="09:30", end_time="18:30", grace_minutes=30,
+            half_day_threshold_minutes=270, full_day_minutes=525)
+    assert _day_after_job(acme, hours) == status
+
+
+def test_a_flexi_shift_is_never_late_or_early_and_counts_hours(client, tenants, weekday_schedule):
+    acme, _ = tenants
+    _put_on(acme, name="Flexi Shift", start_time="08:00", end_time="07:57", grace_minutes=0,
+            half_day_threshold_minutes=270, full_day_minutes=530, is_flexi=True)
+    start = datetime(2024, 3, 13, 13, 0, tzinfo=timezone.utc)
+    _record(acme.id, acme.employee.id, WORKDAY, check_in_at=start, check_out_at=start + timedelta(hours=9),
+            check_in_source="web", check_out_source="web", worked_minutes=540)
+    day = client.get("/api/v1/attendance/me", params={"start": WORKDAY.isoformat(), "end": WORKDAY.isoformat()},
+                     headers=acme.headers(acme.employee_token)).json()[0]
+    assert day["is_late"] is False and day["is_early_out"] is False
+
+
+def test_shift_form_takes_a_long_grace_and_a_flexi_flag_but_not_full_below_half(client, tenants):
+    acme, _ = tenants
+    body = {"name": "Flexi Shift 1", "start_time": "06:00", "end_time": "23:59", "grace_minutes": 900,
+            "half_day_threshold_minutes": 240, "full_day_minutes": 480, "is_flexi": True}
+    made = client.post("/api/v1/attendance/shifts", json=body, headers=acme.headers())
+    assert made.status_code == 201, made.text
+    assert made.json()["grace_minutes"] == 900 and made.json()["is_flexi"] is True
+    # An older form that does not send the flag keeps it.
+    kept = client.patch(f"/api/v1/attendance/shifts/{made.json()['id']}",
+                        json={"name": "Flexi Shift 1", "start_time": "06:00", "end_time": "23:59",
+                              "grace_minutes": 900, "half_day_threshold_minutes": 240},
+                        headers=acme.headers())
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["is_flexi"] is True
+    bad = client.post("/api/v1/attendance/shifts", json={**body, "name": "Bad", "full_day_minutes": 200},
+                      headers=acme.headers())
+    assert bad.status_code == 422

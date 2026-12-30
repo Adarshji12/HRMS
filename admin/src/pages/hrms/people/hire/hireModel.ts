@@ -373,8 +373,6 @@ export function validate(d: HireDraft): Record<StepId, Errors> {
     const bad = d.allowed_ips.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).find((x) => !v4.test(x) && !/^[0-9a-fA-F:]+(\/\d{1,3})?$/.test(x))
     if (bad) e.attendance.allowed_ips = `“${bad}” is not a valid IP address.`
   }
-  if (d.attendance_methods.includes('site') && !d.work_location.trim())
-    e.attendance.work_location = 'Pick the branch they work from.'
 
   if (d.current_postal_code && !pinOk(d.current_postal_code, d.current_country))
     e.address.current_postal_code = PIN_MSG
@@ -469,7 +467,7 @@ export const EMPLOYMENT_TYPES = [
   { value: 'contract', label: 'Contract' },
   { value: 'intern', label: 'Intern' },
   { value: 'consultant', label: 'Consultant' },
-  { value: 'on_roll', label: 'On roll' },
+  { value: 'onroll', label: 'Onroll' },
   { value: 'trainee', label: 'Trainee' },
 ]
 

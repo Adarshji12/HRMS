@@ -194,6 +194,13 @@ export const LISTS: ListDef[] = [
     parent: { kind: 'states', label: 'State', field: 'state_id' },
   },
   {
+    kind: 'work-locations',
+    label: 'Work Location Master',
+    description: 'Where people work. Picked as Work location on the employee form.',
+    columns: [{ key: 'name', label: 'Work location' }],
+    fields: [{ key: 'name', label: 'Name', kind: 'text', placeholder: 'e.g. Jaipur' }],
+  },
+  {
     kind: 'industries',
     label: 'Industry / Vertical',
     description: 'What a lead or customer does, for segmenting the pipeline and setting vertical-wise targets.',
@@ -1016,9 +1023,9 @@ export const MASTER_GROUPS: MasterGroup[] = [
     key: 'geography',
     title: 'Geography',
     description: 'Where leads and customers are — and, through the state, which GST applies.',
-    kinds: ['countries', 'states', 'districts', 'cities'],
+    kinds: ['countries', 'states', 'districts', 'cities', 'work-locations'],
     links: [{ label: 'Stations', to: '/masters/erp/stations' }],
-    rowOrder: ['countries', 'states', 'districts', 'cities', '/masters/erp/stations'],
+    rowOrder: ['countries', 'states', 'districts', 'cities', '/masters/erp/stations', 'work-locations'],
   },
   {
     key: 'lead',

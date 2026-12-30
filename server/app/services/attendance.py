@@ -964,7 +964,8 @@ def day_out(
     is_early_out = False
     early_out_minutes = 0
 
-    if shift is not None:
+    # A flexi shift is never late or early out: only the hours worked decide its day.
+    if shift is not None and not shift.is_flexi:
         shift_start = _local_dt(record.date, shift.start_time, tz)
         shift_end = _local_dt(record.date, shift.end_time, tz)
         # A night shift ends on the following local date. ``<=`` rather than
@@ -1302,9 +1303,11 @@ def is_night(shift: Shift | None) -> bool:
     return shift is not None and (shift.is_night_shift or shift.end_time <= shift.start_time)
 
 
-#: A closed day with less work than this is absent, not a half day: a check-in
-#: followed straight by a check-out is not a day worked.
+#: With no shift: a closed day with less work than this is absent, not a half day (a
+#: check-in followed straight by a check-out is not a day worked), and this much or more
+#: is present. A shift sets its own half-day and full-day hours instead.
 ABSENT_BELOW_MINUTES = 30
+NO_SHIFT_FULL_DAY_MINUTES = 240
 
 
 def classify(context: DayContext, user: User, record: AttendanceRecord | None) -> str:
@@ -1331,7 +1334,8 @@ def classify(context: DayContext, user: User, record: AttendanceRecord | None) -
     3. **Approved full-day leave** outranks a punch for the same reason: the
        leave ledger has already been debited for that day, and a stray punch
        must not silently make the day both taken and worked.
-    4. **The punches themselves**, judged against the shift's half-day threshold.
+    4. **The punches themselves**, judged against the shift's hours: full-day hours
+       or more is present, half-day hours or more is a half day, less is absent.
     5. **Approved half-day leave with no punch at all** — half the day is
        accounted for and the other half was not worked.
     6. **Absent**, which is what is left.
@@ -1355,13 +1359,17 @@ def classify(context: DayContext, user: User, record: AttendanceRecord | None) -
             if context.day < context.today and not is_night(shift):
                 return AttendanceStatus.HALF_DAY.value
             return AttendanceStatus.PRESENT.value
-        threshold = shift.half_day_threshold_minutes if shift else 240
+        if shift is not None:
+            half = shift.half_day_threshold_minutes
+            full = max(shift.full_day_minutes, half)
+        else:
+            half, full = ABSENT_BELOW_MINUTES, NO_SHIFT_FULL_DAY_MINUTES
         worked = worked_minutes_between(record.check_in_at, record.check_out_at)
-        if worked >= threshold:
+        if worked >= full:
             return AttendanceStatus.PRESENT.value
-        if worked < ABSENT_BELOW_MINUTES:
-            # Punched in and straight out (or nearly): no work was done, so the
-            # day is absent — unless an approved half-day leave covers half of it.
+        if worked < half:
+            # Less than the half-day hours (a check-in followed straight by a check-out
+            # included): absent, unless an approved half-day leave covers half of it.
             if application is not None and application.is_half_day:
                 return AttendanceStatus.HALF_DAY.value
             return AttendanceStatus.ABSENT.value

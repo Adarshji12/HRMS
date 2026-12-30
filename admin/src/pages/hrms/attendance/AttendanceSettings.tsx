@@ -2190,7 +2190,7 @@ export function Shifts({
         <input placeholder="10"
           type="number"
           min={0}
-          max={240}
+          max={1440}
           required={rq('grace_minutes')}
           value={form.grace_minutes}
           onChange={(e) => setForm({ ...form, grace_minutes: Number(e.target.value) })}

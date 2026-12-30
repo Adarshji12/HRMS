@@ -94,3 +94,20 @@ def test_an_old_spelling_is_renamed_not_duplicated(client, tenants):
         names = list(db.scalars(select(CrmDistrict.name).where(CrmDistrict.state_id == odisha.id)).all())
     assert added.get("renamed") == 1 and added["districts"] == 0
     assert "Cuttack" in names and "Kataka" not in names and names.count("Cuttack") == 1
+
+
+def test_loading_india_fills_the_work_location_list_with_city_names(client, tenants):
+    acme, _ = tenants
+    assert client.post("/api/v1/crm/geography/india", headers=acme.headers()).status_code == 200
+    rows = client.get("/api/v1/crm/masters/work-locations", headers=acme.headers()).json()
+    names = {r["name"] for r in rows}
+    assert {"Kochi", "Hyderabad"} <= names
+    assert len(names) == len(rows)
+    client.post("/api/v1/crm/geography/india", headers=acme.headers())
+    assert len(client.get("/api/v1/crm/masters/work-locations", headers=acme.headers()).json()) == len(rows)
+
+    made = client.post("/api/v1/crm/masters/work-locations", json={"name": "Jaipur – Malviya Nagar site"},
+                       headers=acme.headers())
+    assert made.status_code == 201, made.text
+    again = client.post("/api/v1/crm/masters/work-locations", json={"name": "kochi"}, headers=acme.headers())
+    assert again.status_code in (409, 422)

@@ -58,7 +58,7 @@ class EmploymentType(str, enum.Enum):
     CONTRACT = "contract"
     INTERN = "intern"
     CONSULTANT = "consultant"
-    ON_ROLL = "on_roll"
+    ONROLL = "onroll"
     TRAINEE = "trainee"
 
 
@@ -100,6 +100,7 @@ class Gender(str, enum.Enum):
 class MaritalStatus(str, enum.Enum):
     SINGLE = "single"
     MARRIED = "married"
+    SEPARATED = "separated"
     DIVORCED = "divorced"
     WIDOWED = "widowed"
     OTHER = "other"

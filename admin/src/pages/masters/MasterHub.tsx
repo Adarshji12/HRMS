@@ -35,6 +35,7 @@ const TAGLINES: Record<string, string> = {
   states: 'Decides which GST applies',
   districts: 'Within a state',
   cities: 'Within a district',
+  'work-locations': 'Where people work',
   statuses: 'Where a lead stands',
   sources: 'Where a lead came from',
   industries: 'What the customer does',

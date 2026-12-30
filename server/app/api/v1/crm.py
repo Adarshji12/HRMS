@@ -58,6 +58,7 @@ MASTER_SCHEMAS: dict[str, tuple[type, type]] = {
     "states": (S.StateIn, S.StateOut),
     "districts": (S.DistrictIn, S.DistrictOut),
     "cities": (S.CityIn, S.CityOut),
+    "work-locations": (S.NamedIn, S.MasterOut),
     "dispositions": (S.DispositionIn, S.DispositionOut),
     "visit-types": (S.VisitTypeIn, S.VisitTypeOut),
     "territories": (S.TerritoryIn, S.TerritoryOut),

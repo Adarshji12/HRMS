@@ -391,6 +391,20 @@ class CrmDistrict(UUIDMixin, TimestampMixin, Base):
     state: Mapped["CrmState"] = relationship(back_populates="districts")
 
 
+class CrmWorkLocation(UUIDMixin, TimestampMixin, Base):
+    """Where an employee works (Master → Geography → Work Location). Picked on the employee form,
+    which stores the name on the profile's ``work_place``. Filled from the city list to begin with."""
+
+    __tablename__ = "crm_work_locations"
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_crm_work_locations_org_name"),)
+
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
 class CrmCity(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "crm_cities"
     __table_args__ = (
