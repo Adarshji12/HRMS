@@ -79,6 +79,8 @@ class ConfirmationStatus(str, enum.Enum):
     NOT_APPLICABLE = "not_applicable"
     PROBATION = "probation"
     CONFIRMED = "confirmed"
+    #: Works on a consultancy footing: no probation to end, so never on the probation-due list.
+    CONSULTANT = "consultant"
     EXTENDED = "extended"
     TERMINATED = "terminated"
 

@@ -223,10 +223,18 @@ export default function Reports({ head = 'desk' }: { head?: string }) {
   return (
     <div className={`rpt rpt-split${railShut ? ' rail-shut' : ''}`}>
       <nav className={`rpt-rail${railShut ? ' is-shut' : ''}`} aria-label="Reports">
-        <button type="button" className="rpt-rail-toggle" onClick={toggleRail} title={railShut ? 'Expand' : 'Collapse'}>
-          <IconPanel size={15} /> <span>{railShut ? 'Expand' : 'Collapse'}</span>
-        </button>
-        <span className="rpt-rail-head">Overview</span>
+        <div className="rpt-rail-top">
+          <span className="rpt-rail-head">Overview</span>
+          <button
+            type="button"
+            className="rpt-rail-toggle"
+            onClick={toggleRail}
+            title={railShut ? 'Expand' : 'Collapse'}
+            aria-label={railShut ? 'Expand' : 'Collapse'}
+          >
+            <IconPanel size={14} />
+          </button>
+        </div>
         <button
           type="button"
           className={`rpt-link${onDash ? ' is-on' : ''}`}

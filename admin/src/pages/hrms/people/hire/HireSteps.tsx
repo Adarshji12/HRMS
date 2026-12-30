@@ -20,7 +20,7 @@ import type { OrgRole } from '../../roles/Roles'
 import type { Asset } from '../../assets/assetLib'
 import { Dialog } from '../../../crm/parts'
 import {
-  ATTENDANCE_METHODS, ATTENDANCE_TYPES, BGV_STATUSES, BLOOD_GROUPS, DOC_TYPES, EMPLOYMENT_TYPES, RELATIONSHIPS,
+  ATTENDANCE_METHODS, ATTENDANCE_TYPES, BGV_STATUSES, BLOOD_GROUPS, DOC_TYPES, EMPLOYMENT_TYPES, PROBATION_STATUSES, RELATIONSHIPS,
   fullName, type Errors, type HireDraft, type OnFile, type StepId,
 } from './hireModel'
 
@@ -577,6 +577,12 @@ function JobTerms(p: StepProps) {
           grade: <Text p={p} k="grade" label="Grade / band" placeholder="L3" />,
           probation_months: (
             <Text p={p} k="probation_months" label="Probation (months)" type="number" />
+          ),
+          probation_status: (
+            <Choice p={p} k="probation_status" label="Probation status" empty="Select"
+                    options={PROBATION_STATUSES.some((o) => o.value === p.d.probation_status) || !p.d.probation_status
+                      ? PROBATION_STATUSES
+                      : [...PROBATION_STATUSES, { value: p.d.probation_status, label: p.d.probation_status.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) }]} />
           ),
           notice_period_days: (
             <Text p={p} k="notice_period_days" label="Notice period (days)" type="number" />
@@ -1159,6 +1165,7 @@ export function ReviewStep(p: StepProps & { allErrors: Record<StepId, Errors> })
           <Row label="Reports to" value={name(lk.people, d.manager_id)} />
           <Row label="Type" value={label(EMPLOYMENT_TYPES, d.employment_type)} />
           <Row label="Probation" value={d.probation_months && d.probation_months !== '0' ? `${d.probation_months} months` : 'None'} />
+          <Row label="Probation status" value={label(PROBATION_STATUSES, d.probation_status)} />
           <Row label="Notice" value={d.notice_period_days ? `${d.notice_period_days} days` : ''} />
         </ReviewCard>
         <ReviewCard title="Attendance" step="attendance" goTo={goTo} errors={n('attendance')}>

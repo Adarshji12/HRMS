@@ -476,7 +476,7 @@ export interface Rule {
  * be a field the server never sends and a habit worth not starting. */
 
 export type ConfirmationStatus =
-  | 'not_applicable' | 'probation' | 'confirmed' | 'extended' | 'terminated'
+  | 'not_applicable' | 'probation' | 'confirmed' | 'consultant' | 'extended' | 'terminated'
 
 export type EmploymentType =
   | 'full_time' | 'part_time' | 'contract' | 'intern' | 'consultant'

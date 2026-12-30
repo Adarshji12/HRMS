@@ -1491,9 +1491,12 @@ async def import_employees(
             if item.employment is not None:
                 steps.append(("employment terms", lambda u=user, it=item: corehr_svc.update_employment(
                     db, admin, u.id, it.employment, request=request)))
-            if item.probation_months > 0:
-                steps.append(("probation", lambda u=user: corehr_svc.set_confirmation(
-                    db, admin, u.id, ConfirmationIn(status="probation", note="Started at import."),
+            standing = item.probation_status or ("probation" if item.probation_months > 0 else None)
+            if standing:
+                steps.append(("probation status", lambda u=user, it=item, st=standing: corehr_svc.set_confirmation(
+                    db, admin, u.id, ConfirmationIn(
+                        status=st, note="Set at import.",
+                        effective_on=it.values["joined_on"] if st == "confirmed" else None),
                     request=request)))
             if item.shift_id is not None:
                 def assign(u=user, it=item):

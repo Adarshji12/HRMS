@@ -80,6 +80,7 @@ CHOICES: dict[str, list[tuple[str, str]]] = {
     "attendance_type": [("office", "Office"), ("hybrid", "Hybrid"), ("remote", "Remote"),
                         ("field", "Field")],
     "lwf_applicable": [("yes", "Yes"), ("no", "No")],
+    "probation_status": [("consultant", "Consultant"), ("confirmed", "Confirmed"), ("probation", "Probation")],
 }
 
 #: Attendance Settings: several may be given, separated by commas. Blank means any method.
@@ -172,6 +173,8 @@ ALL_COLUMNS: tuple[Column, ...] = (
     _c("Employment", "employment_type", "Employment type", 16, needs=_P),
     _c("Employment", "grade", "Grade / band", 12, needs=_P),
     _c("Employment", "probation_months", "Probation (months)", 16, "0 if they join confirmed; up to 36.", needs=_P),
+    _c("Employment", "probation_status", "Probation status", 18,
+       "Consultant, Confirmed or Probation. Blank means Probation when probation months are set.", needs=_P),
     _c("Employment", "notice_period_days", "Notice period (days)", 18, "Up to 365.", needs=_P),
     _c("Employment", "bgv_status", "Background verification", 20, needs=_P),
     # Attendance & shift.
@@ -478,7 +481,7 @@ def template(lk: Lookups, cols: tuple[Column, ...] = COLUMNS) -> bytes:
         "department": first(lk.departments), "designation": first(lk.designations),
         "manager_email": colleagues[0] if colleagues else "",
         "employment_type": "Full-time", "grade": "L2",
-        "probation_months": 6, "notice_period_days": 30, "bgv_status": "Pending",
+        "probation_months": 6, "probation_status": "Probation", "notice_period_days": 30, "bgv_status": "Pending",
         "attendance_type": "Office", "shift": first(lk.shifts),
         "schedule": first(lk.schedules, lk.default_schedule),
         "attendance_methods": "Manual Attendance", "work_location": "Pune office",
@@ -604,6 +607,9 @@ def _row_values(u: User, lk: Lookups, managers: dict, profile: EmployeeProfile |
     if profile is None:
         return values
     label = {k: dict(v) for k, v in CHOICES.items()}
+    status = getattr(profile, "confirmation_status", None)
+    values["probation_status"] = (None if not status or status == "not_applicable"
+                                  else label["probation_status"].get(status, status.replace("_", " ").title()))
     for key in (*_PROFILE_KEYS, *_EMPLOYMENT_KEYS):
         if key in _SECRET:
             continue
@@ -778,6 +784,7 @@ for _key, _names in {
     "employment_type": ("emp type", "type of employment", "employee type"),
     "grade": ("band", "level"),
     "probation_months": ("probation", "probation period"),
+    "probation_status": ("confirmation", "confirmation status", "probation state"),
     "notice_period_days": ("notice period", "notice"),
     "work_location": ("location", "office location", "work place", "base location"),
     "gross_monthly": ("salary", "gross", "gross salary", "monthly salary", "monthly gross", "gross pay",
@@ -987,6 +994,8 @@ class Checked:
     profile: EmployeeProfileIn | None = None
     employment: EmploymentIn | None = None
     probation_months: int = 0
+    #: Consultant / confirmed / probation, as chosen in the file; None leaves it to the probation months.
+    probation_status: str | None = None
     shift_id: object = None
     #: The joining salary, made the way the form makes it.
     salary: StructureIn | None = None
@@ -1220,6 +1229,9 @@ def check(rows: list[tuple[int, dict]], lk: Lookups, cols: tuple[Column, ...] = 
         item.salary = _salary(item, v, lk, joined, when, can_payroll)
 
         item.probation_months = months
+        item.probation_status = choice("probation_status")
+        if item.probation_status and not can_people:
+            item.errors.append("Probation status needs the “See and edit HR records” permission.")
         item.shift_id = shift.id if shift else None
         item.values = {
             "email": email,

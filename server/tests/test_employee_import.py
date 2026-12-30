@@ -336,6 +336,33 @@ def test_the_full_record_is_saved_not_only_the_account(client, tenants):
     assert profile["probation_end_on"] == "2026-10-01"
 
 
+def test_probation_status_is_saved_from_the_file(client, tenants):
+    acme, _ = tenants
+    _grant_seats(acme.id)
+    content = _xlsx([
+        {"first_name": "Kabir", "email": "kabir@acmecorp.com", "joined_on": date(2026, 4, 1),
+         "probation_status": "Consultant"},
+        {"first_name": "Isha", "email": "isha@acmecorp.com", "joined_on": date(2026, 4, 1),
+         "probation_status": "confirmed"},
+        {"first_name": "Dev", "email": "dev@acmecorp.com", "joined_on": date(2026, 4, 1),
+         "probation_months": 3},
+        {"first_name": "Bad", "email": "bad.ps@acmecorp.com", "probation_status": "abc"},
+    ])
+    body = _post(client, acme, content, commit=True).json()
+    assert body["created"] == 3, body
+    bad = next(r for r in body["rows"] if r["email"] == "bad.ps@acmecorp.com")
+    assert "Probation status" in " ".join(bad["messages"])
+    people = {u["email"]: u for u in client.get("/api/v1/admin/employees", headers=acme.headers()).json()}
+
+    def profile(email):
+        return client.get(f"/api/v1/people/{people[email]['id']}", headers=acme.headers()).json()
+
+    assert profile("kabir@acmecorp.com")["confirmation_status"] == "consultant"
+    isha = profile("isha@acmecorp.com")
+    assert isha["confirmation_status"] == "confirmed" and isha["confirmed_on"] == "2026-04-01"
+    assert profile("dev@acmecorp.com")["confirmation_status"] == "probation"  # from the months, as before
+
+
 def test_hr_fields_are_validated_at_the_check(client, tenants):
     acme, _ = tenants
     content = _xlsx([{

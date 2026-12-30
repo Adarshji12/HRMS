@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import '../../../styles/hrmshome.css'
 import { api } from '../../../lib/api'
@@ -994,6 +995,10 @@ export default function ApprovalsInbox() {
               />
             )}
           </div>
+          <div className="ai-subbar">
+          <span className="ai-summary">
+            <b>{lane === 'all' ? outstanding.length : lane === 'costsheet' ? costsheetsWaiting(costsheetQ.data) : counts[lane] ?? 0}</b> waiting
+          </span>
           <div className="ai-tools">
             {lane !== 'costsheet' && (<>
             <label className="ai-search">
@@ -1027,6 +1032,7 @@ export default function ApprovalsInbox() {
             >
               <IconReturn size={14} />
             </button>
+          </div>
           </div>
         </div>
 
@@ -1257,15 +1263,17 @@ function QueueRow({
     }
   }
 
-  /* The outcome note opens by itself once a decision lands, but it is then an
-     ordinary open row: the chevron can fold it away again. */
-  useEffect(() => { if (settled) setOpen(true) }, [settled])
-  const expanded = open || rejecting || Boolean(failure)
+  /* A failed decision shows where it happened: in the popup if it is open, else under the row. */
+  const close = () => { if (busy) return; setOpen(false); setRejecting(false); setNote('') }
+  const openDetails = (reject = false) => { setOpen(true); setRejecting(reject) }
 
   return (
     <>
-      <tr className={`ai-tr${picked ? ' ai-tr-picked' : ''}${settled ? ' ai-tr-done' : ''}`}>
-        <td className="ai-col-check">
+      <tr
+        className={`ai-tr ai-tr-click${picked ? ' ai-tr-picked' : ''}${settled ? ' ai-tr-done' : ''}`}
+        onClick={() => openDetails()}
+      >
+        <td className="ai-col-check" onClick={(e) => e.stopPropagation()}>
           {canDecide && !settled && (
             <input
               type="checkbox"
@@ -1295,7 +1303,7 @@ function QueueRow({
           </span>
           <div className="muted-sm">{dateTime(item.waitingSince)}</div>
         </td>
-        <td className="row-actions">
+        <td className="row-actions" onClick={(e) => e.stopPropagation()}>
           {settled ? (
             <span className={`badge ${settled.approved ? 'badge-success' : 'badge-danger'}`}>
               {settled.approved ? 'Approved' : 'Rejected'}
@@ -1320,71 +1328,160 @@ function QueueRow({
                     {
                       label: 'Reject',
                       icon: <IconClose size={14} />,
-                      onClick: () => setRejecting((v) => !v),
+                      onClick: () => openDetails(true),
                       disabled,
                       danger: true,
                       hint: 'Reject with a reason',
                     },
                   ]
                 : []),
-              { label: 'Details', icon: <IconChevronDown size={14} />, onClick: () => setOpen((v) => !v) },
+              { label: 'Details', icon: <IconChevronDown size={14} />, onClick: () => openDetails() },
             ]}
           />
         </td>
       </tr>
-      {expanded && (
+      {failure && !open && (
         <tr className="ai-detail">
           <td />
           <td colSpan={5}>
-            <div className="ai-facts">{item.facts}</div>
-            {item.quote && <p className="ai-quote">“{item.quote}”</p>}
-            {settled && <div className="notice notice-ok ai-row-msg">{settled.message}</div>}
-            {!settled && !canDecide && (
-              <p className="ai-note">
-                This is your own request. Deciding it yourself would defeat the point of approval,
-                so it waits for somebody above you — it is listed here because the wait is real.
-              </p>
-            )}
-            {!settled && canDecide && rejecting && (
-              <div className="ai-actions">
-                <input
-                  className="ai-reason"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  maxLength={2000}
-                  placeholder="Reason for rejecting — they will see this"
-                  disabled={disabled}
-                  autoFocus
-                />
-                <button
-                  className="btn btn-sm btn-danger"
-                  disabled={disabled || !canReject}
-                  onClick={() => void act(false)}
-                  title={canReject ? undefined : 'Give a reason first'}
-                >
-                  {busy === 'reject' ? 'Rejecting…' : 'Confirm reject'}
-                </button>
-                <button
-                  className="btn btn-sm btn-ghost"
-                  disabled={disabled}
-                  onClick={() => {
-                    setRejecting(false)
-                    setNote('')
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
-            {failure && (
-              <div className="ai-row-msg">
-                <ErrorNote>{failure}</ErrorNote>
-              </div>
-            )}
+            <div className="ai-row-msg"><ErrorNote>{failure}</ErrorNote></div>
           </td>
         </tr>
       )}
+      {open && (
+        <RequestPopup
+          item={item}
+          now={now}
+          settled={settled}
+          failure={failure}
+          canDecide={canDecide}
+          rejecting={rejecting}
+          note={note}
+          busy={busy}
+          disabled={disabled}
+          canReject={canReject}
+          onNote={setNote}
+          onReject={() => setRejecting(true)}
+          onCancelReject={() => { setRejecting(false); setNote('') }}
+          onAct={(approve) => void act(approve)}
+          onClose={close}
+        />
+      )}
     </>
+  )
+}
+
+/** The request in a popup: who, what, how long it has waited, the facts it turns on, and the decision. */
+function RequestPopup({
+  item, now, settled, failure, canDecide, rejecting, note, busy, disabled, canReject,
+  onNote, onReject, onCancelReject, onAct, onClose,
+}: {
+  item: InboxItem
+  now: number
+  settled: Settled | undefined
+  failure: string | undefined
+  canDecide: boolean
+  rejecting: boolean
+  note: string
+  busy: 'approve' | 'reject' | null
+  disabled: boolean
+  canReject: boolean
+  onNote: (v: string) => void
+  onReject: () => void
+  onCancelReject: () => void
+  onAct: (approve: boolean) => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [onClose])
+
+  return createPortal(
+    <div className="ai-modal-backdrop" onMouseDown={onClose}>
+      <section
+        className="ai-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${LANE_LABEL[item.lane]} request from ${item.personName}`}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <header className="ai-modal-head">
+          <Identity name={item.personName} />
+          <span className="badge badge-neutral ai-type">
+            <span className={`ai-dot ai-lane-${item.lane}`} />
+            {LANE_LABEL[item.lane]}
+          </span>
+          <button type="button" className="icon-btn ai-modal-x" aria-label="Close" onClick={onClose}>
+            <IconClose size={16} />
+          </button>
+        </header>
+
+        <div className="ai-modal-body">
+          <div className="ai-modal-claim">{item.claim}</div>
+          <div className="ai-modal-wait">
+            <IconClock size={13} />
+            <span className={`ai-age ${ageClass(item.waitingSince, now)}`}>Waiting {waited(item.waitingSince, now)}</span>
+            <span className="muted-sm">since {dateTime(item.waitingSince)}</span>
+          </div>
+          <div className="ai-modal-facts">{item.facts}</div>
+          {item.quote && <p className="ai-quote">“{item.quote}”</p>}
+          {settled && <div className="notice notice-ok ai-row-msg">{settled.message}</div>}
+          {!settled && !canDecide && (
+            <p className="ai-note">
+              This is your own request. It waits for somebody above you to decide.
+            </p>
+          )}
+          {!settled && canDecide && rejecting && (
+            <label className="ai-modal-reason">
+              <span>Reason for rejecting</span>
+              <textarea
+                value={note}
+                onChange={(e) => onNote(e.target.value)}
+                maxLength={2000}
+                rows={3}
+                placeholder="They will see this"
+                disabled={disabled}
+                autoFocus
+              />
+            </label>
+          )}
+          {failure && <div className="ai-row-msg"><ErrorNote>{failure}</ErrorNote></div>}
+        </div>
+
+        <footer className="ai-modal-foot">
+          {!settled && canDecide ? (
+            rejecting ? (
+              <>
+                <button type="button" className="btn" disabled={disabled} onClick={onCancelReject}>Back</button>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={disabled || !canReject}
+                  onClick={() => onAct(false)}
+                  title={canReject ? undefined : 'Give a reason first'}
+                >
+                  <IconClose size={14} /> {busy === 'reject' ? 'Rejecting…' : 'Confirm reject'}
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn ai-btn-reject" disabled={disabled} onClick={onReject}>
+                  <IconClose size={14} /> Reject
+                </button>
+                <button type="button" className="btn btn-primary ai-btn-approve" disabled={disabled} onClick={() => onAct(true)}>
+                  <IconCheck size={14} /> {busy === 'approve' ? 'Approving…' : 'Approve'}
+                </button>
+              </>
+            )
+          ) : (
+            <button type="button" className="btn" onClick={onClose}>Close</button>
+          )}
+        </footer>
+      </section>
+    </div>,
+    document.body,
   )
 }
 /* ------------------------------------------------------------- calendar --- */

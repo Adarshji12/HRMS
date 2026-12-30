@@ -30,7 +30,7 @@ import { Dialog } from '../../../crm/parts'
 import { FieldSettings, useFieldModes } from '../../../../components/ViewSettings'
 import { HIRE_FIELDS, HIRE_SECTIONS, applyFieldModes } from './hireFields'
 import {
-  STEPS, addMonths, changed, compact, countErrors, draftFromEmployee, emptyDraft, fullName, suggestCode, validate,
+  PROBATION_STATUSES, STEPS, addMonths, changed, compact, countErrors, draftFromEmployee, emptyDraft, fullName, suggestCode, validate,
   type HireDraft, type OnFile, type StepId,
 } from './hireModel'
 import {
@@ -74,6 +74,9 @@ interface EditSource {
  */
 /** The sections the Edit dialog shows. */
 const DIALOG_STEPS: StepId[] = ['basic']
+
+
+const probationLabel = (v: string) => PROBATION_STATUSES.find((o) => o.value === v)?.label ?? v
 
 export default function AddEmployee() {
   return <HireForm />
@@ -408,6 +411,12 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
       if (Object.keys(employment).length) {
         add('employment', 'Employment terms & attendance type', (id) => api.patch(`/people/${id}/employment`, employment))
       }
+      if (d.probation_status && d.probation_status !== o.probation_status) {
+        add('probation', `Probation status: ${probationLabel(d.probation_status)}`, (id) => api.post(`/people/${id}/confirmation`, {
+          status: d.probation_status, note: 'Changed on the employee form.',
+          ...(d.probation_status === 'confirmed' && d.joined_on ? { effective_on: d.joined_on } : {}),
+        }))
+      }
     }
 
     if (d.shift_id && d.shift_id !== o.shift_id) {
@@ -471,9 +480,15 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
         bgv_status: d.bgv_status,
       })
       add('employment', 'Employment terms & attendance type', (id) => api.patch(`/people/${id}/employment`, employment))
-      if (months > 0) {
-        add('probation', `Probation of ${months} month${months === 1 ? '' : 's'}`,
-          (id) => api.post(`/people/${id}/confirmation`, { status: 'probation', note: 'Started at hire.' }))
+      const standing = d.probation_status || (months > 0 ? 'probation' : '')
+      if (standing) {
+        add('probation', standing === 'probation' && months > 0
+          ? `Probation of ${months} month${months === 1 ? '' : 's'}`
+          : `Probation status: ${probationLabel(standing)}`,
+          (id) => api.post(`/people/${id}/confirmation`, {
+            status: standing, note: 'Set at hire.',
+            ...(standing === 'confirmed' && d.joined_on ? { effective_on: d.joined_on } : {}),
+          }))
       }
     }
 

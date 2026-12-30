@@ -78,6 +78,8 @@ export interface HireDraft {
   work_location: string
   grade: string
   probation_months: string
+  /** consultant / confirmed / probation; blank leaves it to the probation months. */
+  probation_status: string
   notice_period_days: string
   bgv_status: string
 
@@ -149,7 +151,7 @@ export function emptyDraft(): HireDraft {
 
     department_id: '', designation_id: '', team_id: '', manager_id: '',
     employment_type: 'full_time', work_location: '', grade: '',
-    probation_months: '6', notice_period_days: '30', bgv_status: '',
+    probation_months: '6', probation_status: '', notice_period_days: '30', bgv_status: '',
 
     attendance_type: 'office', attendance_methods: [], allowed_ips: '', shift_id: '', schedule_id: '', can_punch_anywhere: false,
 
@@ -240,6 +242,7 @@ export function draftFromEmployee(user: User, profile: EmployeeProfile | null, s
     employment_type: v(pr?.employment_type), work_location: v(pr?.work_location), grade: v(pr?.grade),
     probation_months: pr?.probation_months == null ? '' : String(pr.probation_months),
     notice_period_days: pr?.notice_period_days == null ? '' : String(pr.notice_period_days),
+    probation_status: pr?.confirmation_status && pr.confirmation_status !== 'not_applicable' ? pr.confirmation_status : '',
     bgv_status: v(pr?.bgv_status),
 
     attendance_type: pr?.attendance_type || 'office',
@@ -515,6 +518,12 @@ export const DOC_TYPES = [
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
 
 export const RELATIONSHIPS = ['Father', 'Mother', 'Spouse', 'Sibling', 'Son', 'Daughter', 'Friend', 'Other']
+
+export const PROBATION_STATUSES = [
+  { value: 'consultant', label: 'Consultant' },
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'probation', label: 'Probation' },
+]
 
 export const BGV_STATUSES = [
   { value: 'pending', label: 'Pending' },

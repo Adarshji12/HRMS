@@ -72,7 +72,7 @@ const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const
 const RELATIONSHIPS = ['Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Friend', 'Other'] as const
 const ATTENDANCE = ['office', 'hybrid', 'remote', 'field'] as const
 const EMPLOYMENT = ['full_time', 'part_time', 'contract', 'intern', 'consultant'] as const
-const CONFIRMATION = ['not_applicable', 'probation', 'confirmed', 'extended', 'terminated'] as const
+const CONFIRMATION = ['not_applicable', 'probation', 'confirmed', 'consultant', 'extended', 'terminated'] as const
 
 function title(value: string | null | undefined): string {
   if (!value) return '—'

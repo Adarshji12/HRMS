@@ -81,6 +81,7 @@ export const HIRE_FIELDS: FieldDef[] = [
   f('job-terms', 'employment_type', 'Employment type'),
   f('job-terms', 'grade', 'Grade / band'),
   f('job-terms', 'probation_months', 'Probation (months)'),
+  f('job-terms', 'probation_status', 'Probation status'),
   f('job-terms', 'notice_period_days', 'Notice period (days)'),
   f('job-terms', 'bgv_status', 'Background verification'),
 
