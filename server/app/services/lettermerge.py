@@ -68,7 +68,7 @@ FIELDS: tuple[MergeField, ...] = (
     MergeField("employee.manager", "Reporting manager", "Arjun Mehta", "Employee"),
     MergeField("employee.joined_on", "Date of joining", "3 August 2026", "Employee"),
     MergeField("employee.employment_type", "Employment type", "Full time", "Employee"),
-    MergeField("employee.work_location", "Work location", "Bengaluru", "Employee"),
+    MergeField("employee.work_location", "Attendance Branch", "Bengaluru", "Employee"),
     MergeField("employee.confirmed_on", "Confirmation date", "3 November 2026", "Employee"),
     MergeField("employee.probation_end_on", "Probation ends", "3 November 2026", "Employee"),
     MergeField("employee.address", "Current address", "12 Residency Road", "Employee"),

@@ -73,7 +73,8 @@ CHOICES: dict[str, list[tuple[str, str]]] = {
     "permanent_same": [("yes", "Yes"), ("no", "No")],
     "employment_type": [("full_time", "Full-time"), ("part_time", "Part-time"),
                         ("contract", "Contract"), ("intern", "Intern"),
-                        ("consultant", "Consultant")],
+                        ("consultant", "Consultant"), ("on_roll", "On roll"),
+                        ("trainee", "Trainee")],
     "bgv_status": [("pending", "Pending"), ("in_progress", "In progress"),
                    ("cleared", "Cleared"), ("flagged", "Flagged"),
                    ("not_required", "Not required")],
@@ -187,7 +188,8 @@ ALL_COLUMNS: tuple[Column, ...] = (
     _c("Attendance", "attendance_methods", "Attendance Settings", 26,
        "Manual Attendance, Site / Geofencing Based, Biometric Attendance — several separated by commas. Blank means any method.",
        needs=_P),
-    _c("Attendance", "work_location", "Work location", 16, needs=_P),
+    _c("Attendance", "work_location", "Attendance Branch", 16, needs=_P),
+    _c("Attendance", "work_place", "Work location", 22, "Where they actually work, e.g. Jaipur – Malviya Nagar site.", needs=_P),
     _c("Attendance", "allowed_ips", "IP address", 20,
        "Only with Manual Attendance: the office Wi-Fi's public IP. Several separated by commas; a range like 10.0.0.0/24 works too.",
        needs=_P),
@@ -272,7 +274,7 @@ _PROFILE_KEYS = (
     "pf_number", "esi_number", "lwf_applicable", "bank_name", "bank_branch", "bank_ifsc",
     "bank_account", "bank_account_name",
 )
-_EMPLOYMENT_KEYS = ("employment_type", "work_location", "grade", "attendance_type",
+_EMPLOYMENT_KEYS = ("employment_type", "work_location", "work_place", "grade", "attendance_type",
                     "attendance_methods", "allowed_ips", "probation_months",
                     "notice_period_days", "bgv_status")
 #: Never written to an export: stored encrypted, shown masked.
@@ -296,9 +298,10 @@ _OLD_HEADERS = {
     "Permanent PIN code": "permanent_postal_code", "Manager email": "manager_email",
     "Emergency phone": "emergency_phone", "Monthly gross": "gross_monthly",
 }
-_HEADER_KEYS = ({_norm(h): k for h, k in _OLD_HEADERS.items()}
-                | {_norm(c.header): c.key for c in ALL_COLUMNS}
-                | {_norm(c.key): c.key for c in ALL_COLUMNS})
+# A header beats a key: "Work location" is the work_place column's header, not the work_location key.
+_HEADER_KEYS = ({_norm(c.key): c.key for c in ALL_COLUMNS}
+                | {_norm(h): k for h, k in _OLD_HEADERS.items()}
+                | {_norm(c.header): c.key for c in ALL_COLUMNS})
 
 
 def _ckey(text: object) -> str:
@@ -484,7 +487,7 @@ def template(lk: Lookups, cols: tuple[Column, ...] = COLUMNS) -> bytes:
         "probation_months": 6, "probation_status": "Probation", "notice_period_days": 30, "bgv_status": "Pending",
         "attendance_type": "Office", "shift": first(lk.shifts),
         "schedule": first(lk.schedules, lk.default_schedule),
-        "attendance_methods": "Manual Attendance", "work_location": "Pune office",
+        "attendance_methods": "Manual Attendance", "work_location": "Pune office", "work_place": "Pune – Hinjewadi site",
         "allowed_ips": "192.168.1.10", "gross_monthly": 50000, "salary_from": date.today(),
         "pan": "ABCDE1234F", "aadhaar": "123456789012", "uan": "100200300400",
         "pf_number": "MHPUN00123450000012345", "esi_number": "3100123456", "lwf_applicable": "No",
@@ -786,7 +789,8 @@ for _key, _names in {
     "probation_months": ("probation", "probation period"),
     "probation_status": ("confirmation", "confirmation status", "probation state"),
     "notice_period_days": ("notice period", "notice"),
-    "work_location": ("location", "office location", "work place", "base location"),
+    "work_location": ("attendance branch", "branch", "branch name"),
+    "work_place": ("work location", "location", "work place", "work site", "site", "base location", "posting", "posted at"),
     "gross_monthly": ("salary", "gross", "gross salary", "monthly salary", "monthly gross", "gross pay",
                       "monthly ctc", "ctc per month"),
     "pan": ("pan no", "pan number", "pan card", "pan card no"),

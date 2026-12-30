@@ -206,6 +206,7 @@ export interface User {
   /** Who they report to, and the branch / office from their HR record. */
   manager_name?: string | null
   work_location?: string | null
+  work_place?: string | null
   employment_type?: string | null
 }
 
@@ -479,7 +480,7 @@ export type ConfirmationStatus =
   | 'not_applicable' | 'probation' | 'confirmed' | 'consultant' | 'extended' | 'terminated'
 
 export type EmploymentType =
-  | 'full_time' | 'part_time' | 'contract' | 'intern' | 'consultant'
+  | 'full_time' | 'part_time' | 'contract' | 'intern' | 'consultant' | 'on_roll' | 'trainee'
 
 export interface EmployeeProfile {
   user_id: string
@@ -544,6 +545,7 @@ export interface EmployeeProfile {
 
   employment_type: string | null
   work_location: string | null
+  work_place: string | null
   attendance_type?: string | null
   /** Comma-separated manual, site, biometric. Empty = any method. */
   attendance_methods?: string | null
@@ -610,6 +612,7 @@ export interface DirectoryEntry {
   team: string | null
   manager_name: string | null
   work_location: string | null
+  work_place: string | null
   status: string | null
 }
 
@@ -796,6 +799,7 @@ export interface ExpenseClaim {
   user_department?: string | null
   user_location?: string | null
   work_location?: string | null
+  work_place?: string | null
   project_label?: string | null
   line_count: number
 

@@ -6,7 +6,8 @@
  * Every key is the draft key of the field, so the step components look their
  * mode up by the same name they bind the input to. A step's sub-sections (Name,
  * Work contact, Joining ...) are each their own part of the form; a field can
- * be moved to another part of the same step (HIRE_MOVE_GROUPS), never across steps.
+ * be moved to another part, also on another step (HIRE_MOVE_GROUPS). It keeps
+ * the permission and the checks of the part it comes from.
  *
  * Bespoke parts of a step are not listed and stay as they are: the attendance
  * type cards, the role cards' contents, the pay component picker, the asset and
@@ -37,10 +38,10 @@ export const HIRE_SECTIONS: FieldSection[] = [
   { id: 'access', label: 'Access & role' },
 ]
 
-/** Parts of one step a field may be moved between (form Settings → Arrange). */
+/** Parts a field may be moved between (form Settings → Arrange): any part, on any
+ *  step, except Access & role, whose role cards are drawn by hand. */
 export const HIRE_MOVE_GROUPS: string[][] = [
-  ['basic-name', 'basic-contact', 'job-position', 'basic-joining', 'job-terms'],
-  ['personal-info', 'personal-contact', 'personal-emergency'],
+  HIRE_SECTIONS.map((s) => s.id).filter((id) => id !== 'access'),
 ]
 
 const f = (section: string, key: string, label: string, extra: Partial<FieldDef> = {}): FieldDef =>
@@ -94,7 +95,8 @@ export const HIRE_FIELDS: FieldDef[] = [
   f('attendance-shift', 'shift_id', 'Shift'),
   f('attendance-shift', 'schedule_id', 'Work schedule'),
   f('attendance-shift', 'attendance_methods', 'Attendance Settings'),
-  f('attendance-shift', 'work_location', 'Work location'),
+  f('attendance-shift', 'work_location', 'Attendance Branch'),
+  f('attendance-shift', 'work_place', 'Work location'),
   f('attendance-shift', 'allowed_ips', 'IP address'),
 
   f('pay-salary', 'gross_monthly', 'Monthly gross (₹)'),
@@ -117,6 +119,25 @@ export const HIRE_FIELDS: FieldDef[] = [
 
 /** The step each part of the form belongs to. */
 const STEP_OF = (section: string): StepId => section.split('-')[0] as StepId
+
+/** The step a part is shown on: employment terms sit on Basic details, the addresses on Personal details. */
+export const SHOWN_ON = (section: string): StepId => {
+  const step = STEP_OF(section)
+  return step === 'job' ? 'basic' : step === 'address' ? 'personal' : step
+}
+
+/** Errors counted on the step where each field is drawn now, after any move. */
+export function errorsWhereShown(errors: Record<StepId, Errors>, placed: Record<string, string>): Record<StepId, Errors> {
+  const out = Object.fromEntries(Object.entries(errors).map(([k, v]) => [k, { ...v }])) as Record<StepId, Errors>
+  for (const def of HIRE_FIELDS) {
+    const from = SHOWN_ON(def.section)
+    const to = SHOWN_ON(placed[def.key] ?? def.section)
+    if (from === to || !out[from] || out[from][def.key] === undefined) continue
+    out[to] = { ...out[to], [def.key]: out[from][def.key] }
+    delete out[from][def.key]
+  }
+  return out
+}
 
 /**
  * Lay a person's Show / Mandatory / Hide choices over the errors `validate`

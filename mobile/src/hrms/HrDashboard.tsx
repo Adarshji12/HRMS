@@ -191,7 +191,7 @@ export default function HrDashboard({ user }: { user: User }) {
 /* ---------------------------------------------------- workforce breakdown --- */
 
 type WfTab = 'department' | 'branch' | 'type' | 'status'
-const EMPLOYMENT_LABELS: Record<string, string> = { full_time: 'Full-time', part_time: 'Part-time', contract: 'Contract', intern: 'Intern', consultant: 'Consultant' }
+const EMPLOYMENT_LABELS: Record<string, string> = { full_time: 'Full-time', part_time: 'Part-time', contract: 'Contract', intern: 'Intern', consultant: 'Consultant', on_roll: 'On roll', trainee: 'Trainee' }
 const STATUS_LABELS: Record<string, string> = { active: 'Active', pending_setup: 'Pre-joining', inactive: 'Inactive' }
 const WF_SERIES = ['#004070', '#087999', '#18b8e0', '#386984']
 const WF_OTHER = '#9aa7b4'

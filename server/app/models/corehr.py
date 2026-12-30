@@ -58,6 +58,8 @@ class EmploymentType(str, enum.Enum):
     CONTRACT = "contract"
     INTERN = "intern"
     CONSULTANT = "consultant"
+    ON_ROLL = "on_roll"
+    TRAINEE = "trainee"
 
 
 class AttendanceType(str, enum.Enum):
@@ -202,7 +204,10 @@ class EmployeeProfile(TimestampMixin, Base):
     # tenure already read it there, and a second copy here would be the one that
     # drifts.
     employment_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    #: The attendance branch (shown as "Attendance Branch"): the branch whose geofence a site punch is checked against.
     work_location: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    #: Where this person actually works (shown as "Work location"), e.g. "Jaipur – Malviya Nagar site". Free text.
+    work_place: Mapped[str | None] = mapped_column(String(160), nullable=True)
     # How this person's attendance is expected to be captured — office, remote,
     # hybrid or field. A planning fact HR records at hire, not the per-punch
     # work-mode declaration, which stays on the attendance record.

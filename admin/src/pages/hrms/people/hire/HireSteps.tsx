@@ -126,7 +126,7 @@ function WorkLocationSelect({ p }: { p: StepProps }) {
   const branches = branchesQ.data ?? []
   const current = p.d.work_location
   return (
-    <Field label="Work location" required error={shown(p, 'work_location')}
+    <Field label="Attendance Branch" required error={shown(p, 'work_location')}
            hint={branches.length === 0 && !branchesQ.loading ? 'No branches yet — add one under Master → Branch.' : 'Counts them in that branch and its locations.'}>
       <select value={current} onChange={(e) => p.set({ work_location: e.target.value })}>
         <option value="">Select branch</option>
@@ -351,9 +351,39 @@ function Locked({ children }: { children: ReactNode }) {
 
 /* ----------------------------------------------------------------- steps --- */
 
-export function BasicStep(p: StepProps) {
-  // One set of fields for the whole step: a field moved to another part (form Settings) is drawn there.
-  const nodes: Record<string, ReactNode> = {
+/**
+ * Every field of the form, keyed by its draft key. Each step draws its parts from
+ * this one set, so a field moved to another part (form Settings → Arrange) is drawn
+ * there, even on another step. A field still needs the permission of the part it
+ * comes from: without it, it is left out wherever it has been moved to.
+ */
+function useFormNodes(p: StepProps): Record<string, ReactNode> {
+  const geo = useGeography()
+  const earnings = useMemo(() => p.lk.components.filter((c) => c.kind === 'earning' && c.is_active), [p.lk.components])
+  return {
+    ...basicNodes(p),
+    ...positionNodes(p),
+    ...attendanceNodes(p),
+    ...(p.can.people ? {
+      ...termsNodes(p),
+      ...personalNodes(p),
+      ...addressNodes(p, 'current', geo),
+      // While the permanent address is the same as the current one there is nothing to fill in.
+      ...(p.d.permanent_same ? {} : addressNodes(p, 'permanent', geo)),
+      ...statutoryNodes(p),
+      ...bankNodes(p),
+    } : {}),
+    ...(p.can.payroll && earnings.length ? salaryNodes(p, earnings) : {}),
+  }
+}
+
+/** The fields of one part, in the arranged order, including any moved into it. */
+function Fields({ p, id, nodes }: { p: StepProps; id: string; nodes: Record<string, ReactNode> }) {
+  return <>{p.orderOf(id).map((key) => <Fragment key={key}>{nodes[key]}</Fragment>)}</>
+}
+
+function basicNodes(p: StepProps): Record<string, ReactNode> {
+  return {
         first_name: <Text p={p} k="first_name" label="First name" required />,
         middle_name: <Text p={p} k="middle_name" label="Middle name" />,
         last_name: <Text p={p} k="last_name" label="Last name" />,
@@ -383,10 +413,11 @@ export function BasicStep(p: StepProps) {
             ? 'They appear in onboarding, not in attendance, until they join.'
             : undefined} />
         ),
-        ...positionNodes(p),
-        // Employment terms need the HR records permission, wherever they have been moved to.
-        ...(p.can.people ? termsNodes(p) : {}),
   }
+}
+
+export function BasicStep(p: StepProps) {
+  const nodes = useFormNodes(p)
   return (
     <>
       {/* Name and work contact share one row: the five fields fit side by side on a wide screen. */}
@@ -400,11 +431,8 @@ export function BasicStep(p: StepProps) {
   )
 }
 
-export function PersonalStep(p: StepProps) {
-  if (!p.can.people) {
-    return <Locked>You need the “See and edit HR records” permission to record personal details. The employee can fill these in themselves from My Profile.</Locked>
-  }
-  const nodes: Record<string, ReactNode> = {
+function personalNodes(p: StepProps): Record<string, ReactNode> {
+  return {
         date_of_birth: <Text p={p} k="date_of_birth" label="Date of birth" type="date" />,
         gender: (
           <Choice p={p} k="gender" label="Gender" empty="Select" options={[
@@ -444,6 +472,13 @@ export function PersonalStep(p: StepProps) {
                   options={RELATIONSHIPS.map((r) => ({ value: r, label: r }))} />
         ),
         emergency_phone: <Text p={p} k="emergency_phone" label="Emergency phone" type="tel" inputMode="numeric" phone placeholder="98765 43210" />,
+  }
+}
+
+export function PersonalStep(p: StepProps) {
+  const nodes = useFormNodes(p)
+  if (!p.can.people) {
+    return <Locked>You need the “See and edit HR records” permission to record personal details. The employee can fill these in themselves from My Profile.</Locked>
   }
   return (
     <>
@@ -493,8 +528,7 @@ function GeoSelect({
   )
 }
 
-function AddressBlock({ p, prefix }: { p: StepProps; prefix: 'current' | 'permanent' }) {
-  const geo = useGeography()
+function addressNodes(p: StepProps, prefix: 'current' | 'permanent', geo: ReturnType<typeof useGeography>): Record<string, ReactNode> {
   const k = (s: string) => `${prefix}_${s}` as keyof HireDraft
   const val = (s: string) => p.d[k(s)] as string
   const put = (patch: Record<string, string>) => {
@@ -509,7 +543,7 @@ function AddressBlock({ p, prefix }: { p: StepProps; prefix: 'current' | 'perman
   const names = (rows: Array<{ name: string }>) => rows.map((r) => ({ value: r.name, label: r.name }))
   const hid = (s: string) => p.fm(k(s) as string) === 'hide'
   const req = (s: string) => p.fm(k(s) as string) === 'mandatory'
-  const nodes: Record<string, ReactNode> = {
+  return {
     [k('address')]: !hid('address') && (
       <Field label="Address" wide required={req('address')} error={shown(p, k('address'))}>
         <textarea rows={2} value={val('address')}
@@ -537,18 +571,18 @@ function AddressBlock({ p, prefix }: { p: StepProps; prefix: 'current' | 'perman
     [k('postal_code')]: <Text p={p} k={k('postal_code')} label="PIN / postal code"
                     {...(['', 'IN'].includes(val('country').toUpperCase()) ? { maxLength: 6, inputMode: 'numeric' as const, digitsOnly: true, placeholder: '6-digit PIN code' } : {})} />,
   }
-  return <>{p.orderOf(`address-${prefix}`).map((key) => <Fragment key={key}>{nodes[key]}</Fragment>)}</>
 }
 
 const allHidden = (p: StepProps, id: string) => p.orderOf(id).every((k) => p.fm(k) === 'hide')
 
 export function AddressStep(p: StepProps) {
+  const nodes = useFormNodes(p)
   if (!p.can.people) {
     return <Locked>Addresses are part of the HR record. You need the “See and edit HR records” permission.</Locked>
   }
   return (
     <>
-      {!allHidden(p, 'address-current') && <Section title="Current address"><AddressBlock p={p} prefix="current" /></Section>}
+      {!allHidden(p, 'address-current') && <Section title="Current address"><Fields p={p} id="address-current" nodes={nodes} /></Section>}
       <section className="hire-section">
         <Toggle
           checked={p.d.permanent_same}
@@ -557,7 +591,7 @@ export function AddressStep(p: StepProps) {
         />
       </section>
       {!p.d.permanent_same && !allHidden(p, 'address-permanent') && (
-        <Section title="Permanent address"><AddressBlock p={p} prefix="permanent" /></Section>
+        <Section title="Permanent address"><Fields p={p} id="address-permanent" nodes={nodes} /></Section>
       )}
     </>
   )
@@ -607,9 +641,37 @@ function termsNodes(p: StepProps): Record<string, ReactNode> {
   }
 }
 
-export function AttendanceStep(p: StepProps) {
+function attendanceNodes(p: StepProps): Record<string, ReactNode> {
   const { d, lk } = p
   const shift = lk.shifts.find((s) => s.id === d.shift_id)
+  return {
+        shift_id: (
+          <Choice p={p} k="shift_id" label="Shift" empty="No shift — use the work schedule"
+                  options={lk.shifts.filter((s) => s.is_active).map((s) => ({
+                    value: s.id,
+                    label: `${s.name} (${s.start_time}–${s.end_time}${s.is_night_shift ? ', night' : ''})`,
+                  }))}
+                  hint={shift
+                    ? `Effective from the joining date. Late marks count from ${shift.start_time}.`
+                    : lk.shifts.length ? undefined : 'No shifts defined yet — add them in Attendance settings.'} />
+        ),
+        schedule_id: (
+          <Choice p={p} k="schedule_id" label="Work schedule" empty="Company default"
+                  options={lk.schedules.map((s) => ({ value: s.id, label: `${s.name} (${s.start_time}–${s.end_time})` }))} />
+        ),
+        attendance_methods: <MethodsSelect p={p} />,
+        allowed_ips: d.attendance_methods.includes('manual')
+          ? <Text p={p} k="allowed_ips" label="IP address" maxLength={200} placeholder="e.g. 103.65.21.197"
+                  hint="The office Wi-Fi’s public IP. Separate several with commas; a range like 10.0.0.0/24 works too." />
+          : null,
+        work_location: d.attendance_methods.includes('site') ? <WorkLocationSelect p={p} /> : null,
+        work_place: <Text p={p} k="work_place" label="Work location" maxLength={160} placeholder="e.g. Jaipur – Malviya Nagar site" />,
+  }
+}
+
+export function AttendanceStep(p: StepProps) {
+  const { d } = p
+  const nodes = useFormNodes(p)
   return (
     <>
       <section className="hire-section">
@@ -640,37 +702,15 @@ export function AttendanceStep(p: StepProps) {
           ))}
         </div>
       </section>
-      <Part p={p} id="attendance-shift" title="Shift and schedule" nodes={{
-        shift_id: (
-          <Choice p={p} k="shift_id" label="Shift" empty="No shift — use the work schedule"
-                  options={lk.shifts.filter((s) => s.is_active).map((s) => ({
-                    value: s.id,
-                    label: `${s.name} (${s.start_time}–${s.end_time}${s.is_night_shift ? ', night' : ''})`,
-                  }))}
-                  hint={shift
-                    ? `Effective from the joining date. Late marks count from ${shift.start_time}.`
-                    : lk.shifts.length ? undefined : 'No shifts defined yet — add them in Attendance settings.'} />
-        ),
-        schedule_id: (
-          <Choice p={p} k="schedule_id" label="Work schedule" empty="Company default"
-                  options={lk.schedules.map((s) => ({ value: s.id, label: `${s.name} (${s.start_time}–${s.end_time})` }))} />
-        ),
-        attendance_methods: <MethodsSelect p={p} />,
-        allowed_ips: d.attendance_methods.includes('manual')
-          ? <Text p={p} k="allowed_ips" label="IP address" maxLength={200} placeholder="e.g. 103.65.21.197"
-                  hint="The office Wi-Fi’s public IP. Separate several with commas; a range like 10.0.0.0/24 works too." />
-          : null,
-        work_location: d.attendance_methods.includes('site') ? <WorkLocationSelect p={p} /> : null,
-      }} />
+      <Part p={p} id="attendance-shift" title="Shift and schedule" nodes={nodes} />
     </>
   )
 }
 
-export function PayStep(p: StepProps) {
-  const { d, lk, can } = p
-  const earnings = useMemo(() => lk.components.filter((c) => c.kind === 'earning' && c.is_active), [lk.components])
+function salaryNodes(p: StepProps, earnings: PayComponent[]): Record<string, ReactNode> {
+  const { d } = p
   const gross = toPaise(d.gross_monthly)
-  const salaryNodes: Record<string, ReactNode> = {
+  return {
     gross_monthly: p.fm('gross_monthly') !== 'hide' && (
       <Field label="Monthly gross (₹)" error={shown(p, 'gross_monthly')} required={p.fm('gross_monthly') === 'mandatory'}
              hint={gross ? `${money(gross * 12)} a year.` : undefined}>
@@ -691,6 +731,12 @@ export function PayStep(p: StepProps) {
       </Field>
     ),
   }
+}
+
+export function PayStep(p: StepProps) {
+  const { d, lk, can } = p
+  const earnings = useMemo(() => lk.components.filter((c) => c.kind === 'earning' && c.is_active), [lk.components])
+  const nodes = useFormNodes(p)
   return (
     <>
       {can.payroll && earnings.length === 0 ? (
@@ -712,7 +758,7 @@ export function PayStep(p: StepProps) {
             </p>
           )}
           <div className="hire-grid">
-            {p.orderOf('pay-salary').map((key) => <Fragment key={key}>{salaryNodes[key]}</Fragment>)}
+            <Fields p={p} id="pay-salary" nodes={nodes} />
           </div>
           {d.gross_monthly && p.fm('gross_monthly') !== 'hide' && (
             earnings.length ? (
@@ -756,7 +802,16 @@ export function PayStep(p: StepProps) {
 
       {can.people && (
         <>
-          <Part p={p} id="pay-statutory" title="Statutory" desc="Encrypted at rest and masked everywhere. Revealing one later is a separate, audited action." nodes={{
+          <Part p={p} id="pay-statutory" title="Statutory" desc="Encrypted at rest and masked everywhere. Revealing one later is a separate, audited action." nodes={nodes} />
+          <Part p={p} id="pay-bank" title="Bank account" desc="Where salary is paid." nodes={nodes} />
+        </>
+      )}
+    </>
+  )
+}
+
+function statutoryNodes(p: StepProps): Record<string, ReactNode> {
+  return {
             pan: (
               <Text p={p} k="pan" label="PAN" upper maxLength={10} placeholder="ABCDE1234F"
                     hint={p.onFile?.pan ? `On file: ${p.onFile.pan}. Type a new one to replace it.` : undefined} />
@@ -772,8 +827,12 @@ export function PayStep(p: StepProps) {
               <Choice p={p} k="lwf_applicable" label="LWF applicable" empty="Select"
                       options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
             ),
-          }} />
-          <Part p={p} id="pay-bank" title="Bank account" desc="Where salary is paid." nodes={{
+  }
+}
+
+function bankNodes(p: StepProps): Record<string, ReactNode> {
+  const { d } = p
+  return {
             bank_account_name: (
               <Text p={p} k="bank_account_name" label="Account holder name"
                     placeholder={fullName(d) || undefined} />
@@ -786,11 +845,7 @@ export function PayStep(p: StepProps) {
             bank_ifsc: <Text p={p} k="bank_ifsc" label="IFSC" upper maxLength={11} placeholder="HDFC0001234" />,
             bank_name: <Text p={p} k="bank_name" label="Bank name" />,
             bank_branch: <Text p={p} k="bank_branch" label="Branch" />,
-          }} />
-        </>
-      )}
-    </>
-  )
+  }
 }
 
 export function AssetsStep(p: StepProps) {
@@ -1183,7 +1238,8 @@ export function ReviewStep(p: StepProps & { allErrors: Record<StepId, Errors> })
           <Row label="Type" value={label(ATTENDANCE_TYPES, d.attendance_type)} />
           <Row label="Methods" value={d.attendance_methods.length ? d.attendance_methods.map((v) => label(ATTENDANCE_METHODS, v)).join(', ') : 'Any'} />
           {d.attendance_methods.includes('manual') && d.allowed_ips && <Row label="IP address" value={d.allowed_ips} />}
-          {d.attendance_methods.includes('site') && <Row label="Work location" value={d.work_location} />}
+          {d.attendance_methods.includes('site') && <Row label="Attendance Branch" value={d.work_location} />}
+          <Row label="Work location" value={d.work_place} />
           <Row label="Shift" value={name(lk.shifts, d.shift_id)} />
           <Row label="Schedule" value={name(lk.schedules, d.schedule_id) || 'Company default'} />
         </ReviewCard>

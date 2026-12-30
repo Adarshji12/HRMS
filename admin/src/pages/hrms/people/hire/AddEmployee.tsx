@@ -28,7 +28,7 @@ import type { HrSettings } from '../../HRMSSettings'
 import { ErrorNote, Loading } from '../../../../components/ui'
 import { Dialog } from '../../../crm/parts'
 import { FieldSettings, useFieldModes } from '../../../../components/ViewSettings'
-import { HIRE_FIELDS, HIRE_SECTIONS, HIRE_MOVE_GROUPS, applyFieldModes } from './hireFields'
+import { HIRE_FIELDS, HIRE_SECTIONS, HIRE_MOVE_GROUPS, applyFieldModes, errorsWhereShown } from './hireFields'
 import {
   PROBATION_STATUSES, STEPS, addMonths, changed, compact, countErrors, draftFromEmployee, emptyDraft, fullName, suggestCode, validate,
   type HireDraft, type OnFile, type StepId,
@@ -267,13 +267,14 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
     })
     // The address is filled in on the Personal details step, and employment on
     // Basic details, so their errors are counted there.
-    return {
+    // A field moved to another step (form Settings → Arrange) is counted where it is drawn.
+    return errorsWhereShown({
       ...r,
       basic: { ...r.basic, ...r.job }, job: {},
       personal: { ...r.personal, ...r.address }, address: {},
-    }
+    }, fields.sections)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [d, editing, original, fields.modes, can.people, can.payroll, lookups.data])
+  }, [d, editing, original, fields.modes, JSON.stringify(fields.sections), can.people, can.payroll, lookups.data])
   const settingsButton = (
     <FieldSettings defs={HIRE_FIELDS} sections={HIRE_SECTIONS} modes={fields.modes} order={fields.order}
                    moveGroups={HIRE_MOVE_GROUPS} placed={fields.sections}
@@ -398,7 +399,7 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
       }
 
       const employment: Record<string, unknown> = changed(o, d, [
-        'employment_type', 'work_location', 'grade', 'attendance_type', 'bgv_status',
+        'employment_type', 'work_location', 'work_place', 'grade', 'attendance_type', 'bgv_status',
       ])
       if (d.attendance_methods.join(',') !== o.attendance_methods.join(',')) employment.attendance_methods = d.attendance_methods.join(',')
       if (d.allowed_ips.trim() !== o.allowed_ips.trim()) employment.allowed_ips = d.allowed_ips.trim()
@@ -471,7 +472,7 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
     if (can.people) {
       const months = Number(d.probation_months || 0)
       const employment = compact({
-        employment_type: d.employment_type, work_location: d.work_location.trim(), grade: d.grade.trim(),
+        employment_type: d.employment_type, work_location: d.work_location.trim(), work_place: d.work_place.trim(), grade: d.grade.trim(),
         attendance_type: d.attendance_type,
         attendance_methods: d.attendance_methods.join(','),
         allowed_ips: d.attendance_methods.includes('manual') ? d.allowed_ips.trim() : '',

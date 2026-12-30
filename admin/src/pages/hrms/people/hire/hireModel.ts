@@ -76,6 +76,7 @@ export interface HireDraft {
   manager_id: string
   employment_type: string
   work_location: string
+  work_place: string
   grade: string
   probation_months: string
   /** consultant / confirmed / probation; blank leaves it to the probation months. */
@@ -150,7 +151,7 @@ export function emptyDraft(): HireDraft {
     permanent_postal_code: '', permanent_country: 'IN',
 
     department_id: '', designation_id: '', team_id: '', manager_id: '',
-    employment_type: 'full_time', work_location: '', grade: '',
+    employment_type: 'full_time', work_location: '', work_place: '', grade: '',
     probation_months: '6', probation_status: '', notice_period_days: '30', bgv_status: '',
 
     attendance_type: 'office', attendance_methods: [], allowed_ips: '', shift_id: '', schedule_id: '', can_punch_anywhere: false,
@@ -239,7 +240,7 @@ export function draftFromEmployee(user: User, profile: EmployeeProfile | null, s
 
     department_id: v(user.department_id), designation_id: v(user.designation_id),
     team_id: v(user.team_id), manager_id: v(user.manager_id),
-    employment_type: v(pr?.employment_type), work_location: v(pr?.work_location), grade: v(pr?.grade),
+    employment_type: v(pr?.employment_type), work_location: v(pr?.work_location), work_place: v(pr?.work_place), grade: v(pr?.grade),
     probation_months: pr?.probation_months == null ? '' : String(pr.probation_months),
     notice_period_days: pr?.notice_period_days == null ? '' : String(pr.notice_period_days),
     probation_status: pr?.confirmation_status && pr.confirmation_status !== 'not_applicable' ? pr.confirmation_status : '',
@@ -468,6 +469,8 @@ export const EMPLOYMENT_TYPES = [
   { value: 'contract', label: 'Contract' },
   { value: 'intern', label: 'Intern' },
   { value: 'consultant', label: 'Consultant' },
+  { value: 'on_roll', label: 'On roll' },
+  { value: 'trainee', label: 'Trainee' },
 ]
 
 export const ATTENDANCE_METHODS: Array<{ value: string; label: string }> = [

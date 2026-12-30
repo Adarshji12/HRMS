@@ -61,7 +61,8 @@ const EMPLOYEE_COLUMNS: EmployeeColumn[] = [
     </>
   ) },
   { key: 'employee_category_id', label: 'Category', td: (employee) => employee.employee_category_name ?? dash },
-  { key: 'work_location', label: 'Branch', td: (employee) => employee.work_location ?? dash },
+  { key: 'work_location', label: 'Attendance Branch', td: (employee) => employee.work_location ?? dash },
+  { key: 'work_place', label: 'Work location', td: (employee) => employee.work_place ?? dash },
   { key: 'manager_id', label: 'Reports to', td: (employee) => employee.manager_name ?? dash },
   { key: 'joined_on', label: 'Joined', className: 'emp-nowrap', td: (employee) => (
     employee.joined_on ? shortDate(employee.joined_on) : dash

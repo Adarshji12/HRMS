@@ -230,6 +230,16 @@ def test_an_employee_cannot_confirm_themselves(client, tenants):
     assert response.status_code == 403
 
 
+def test_work_location_is_kept_apart_from_the_attendance_branch(client, tenants):
+    acme, _ = tenants
+    body = client.patch(
+        f"/api/v1/people/{acme.employee.id}/employment",
+        json={"work_location": "Pune office", "work_place": "Jaipur – Malviya Nagar site"},
+        headers=acme.headers(),
+    ).json()
+    assert (body["work_location"], body["work_place"]) == ("Pune office", "Jaipur – Malviya Nagar site")
+
+
 def test_confirming_stamps_a_date_and_audits_the_transition(client, tenants):
     acme, _ = tenants
     client.patch(

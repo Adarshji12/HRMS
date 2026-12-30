@@ -78,6 +78,7 @@ class UserOut(ORMModel):
     employee_category_name: str | None = None
     manager_name: str | None = None
     work_location: str | None = None
+    work_place: str | None = None
     employment_type: str | None = None
     # Permissions restrict within the role; they never grant beyond it. See the
     # note on the columns in app.models.user.

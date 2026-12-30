@@ -409,7 +409,7 @@ function NA({ what }: { what?: string }) {
 type WfTab = 'department' | 'branch' | 'type' | 'status'
 
 const EMPLOYMENT_LABELS: Record<string, string> = {
-  full_time: 'Full-time', part_time: 'Part-time', contract: 'Contract', intern: 'Intern', consultant: 'Consultant',
+  full_time: 'Full-time', part_time: 'Part-time', contract: 'Contract', intern: 'Intern', consultant: 'Consultant', on_roll: 'On roll', trainee: 'Trainee',
 }
 const STATUS_LABELS: Record<string, string> = { active: 'Active', pending_setup: 'Pre-joining', inactive: 'Inactive' }
 

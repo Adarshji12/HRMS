@@ -518,7 +518,7 @@ export function FieldSettings({
                   <div className="vw-arrange-head">
                     <p className="vw-note">
                       Which field comes first in each part of the form, and the order Tab follows.
-                      Drag a row, or use its arrows.{moveGroups && ' A row can be dragged into another part of the same step, or moved with ⇄.'}
+                      Drag a row, or use its arrows.{moveGroups && ' A row can be dragged into another part, or moved with ⇄.'}
                     </p>
                     <button type="button" className="vw-link" onClick={() => { setList(standardOrder); setPlace(ownPlace()) }}>Standard order</button>
                   </div>
@@ -552,7 +552,7 @@ export function FieldSettings({
                                   <select className="vw-move" aria-label={`Move ${d.label} to another part`} title="Move to another part"
                                           value="" onChange={(e) => { if (e.target.value) moveTo(key, e.target.value) }}>
                                     <option value="">⇄</option>
-                                    {targetsOf(key).map((s) => <option key={s.id} value={s.id}>{s.label.split(' · ').pop()}</option>)}
+                                    {targetsOf(key).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                                   </select>
                                 )}
                               </div>

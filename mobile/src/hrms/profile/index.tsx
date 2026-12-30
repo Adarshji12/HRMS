@@ -182,7 +182,8 @@ function Employment({ p, onEdit, onConfirm }: { p: Profile; onEdit?: () => void;
       <KV label="Status" value={title(p.status)} />
       <KV label="Joined on" value={p.joined_on ? fmtDate(p.joined_on) : ''} />
       <KV label="Employment type" value={title(p.employment_type)} />
-      <KV label="Work location" value={p.work_location} />
+      <KV label="Attendance Branch" value={p.work_location} />
+      <KV label="Work location" value={p.work_place} />
       <KV label="Attendance type" value={title(p.attendance_type)} />
       <KV label="Grade / band" value={p.grade} />
       <KV label="Probation (months)" value={p.probation_months ?? ''} />

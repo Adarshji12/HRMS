@@ -54,7 +54,7 @@ const PROFILE_FIELDS = [
   'emergency_name', 'emergency_relationship', 'emergency_phone',
   'uan', 'pf_number', 'esi_number', 'bank_name', 'bank_branch', 'bank_ifsc',
   'bank_account_name',
-  'employment_type', 'work_location', 'probation_months', 'notice_period_days',
+  'employment_type', 'work_location', 'work_place', 'probation_months', 'notice_period_days',
   'father_name', 'attendance_type',
 ] as const
 
@@ -71,7 +71,7 @@ const MARITAL = ['single', 'married', 'divorced', 'widowed', 'other'] as const
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const
 const RELATIONSHIPS = ['Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Friend', 'Other'] as const
 const ATTENDANCE = ['office', 'hybrid', 'remote', 'field'] as const
-const EMPLOYMENT = ['full_time', 'part_time', 'contract', 'intern', 'consultant'] as const
+const EMPLOYMENT = ['full_time', 'part_time', 'contract', 'intern', 'consultant', 'on_roll', 'trainee'] as const
 const CONFIRMATION = ['not_applicable', 'probation', 'confirmed', 'consultant', 'extended', 'terminated'] as const
 
 function title(value: string | null | undefined): string {
@@ -843,6 +843,7 @@ function EmploymentSection({
     {
       employment_type: profile.employment_type ?? '',
       work_location: profile.work_location ?? '',
+      work_place: profile.work_place ?? '',
       attendance_type: profile.attendance_type ?? '',
       grade: profile.grade ?? '',
       probation_months: profile.probation_months ?? ('' as number | ''),
@@ -873,7 +874,7 @@ function EmploymentSection({
   const ro = !editable
   return (
     <SectionShell heading="Employment" icon={<IconBriefcase size={20} />} tone="green"
-                  blurb="Joining timeline, work location, background verification, and confirmation log."
+                  blurb="Joining timeline, attendance branch, background verification, and confirmation log."
                   count={countFilled(state.draft)}
                   editable={editable} state={state}>
       <Field label="Joined on">
@@ -888,9 +889,13 @@ function EmploymentSection({
           {EMPLOYMENT.map((t) => <option key={t} value={t}>{title(t)}</option>)}
         </select>
       </Field>
-      <Field label="Work location">
+      <Field label="Attendance Branch">
         <input placeholder="e.g. Bengaluru HQ" value={state.draft.work_location} disabled={ro}
                onChange={(e) => state.set('work_location', e.target.value)} />
+      </Field>
+      <Field label="Work location">
+        <input placeholder="e.g. Jaipur – Malviya Nagar site" maxLength={160} value={state.draft.work_place} disabled={ro}
+               onChange={(e) => state.set('work_place', e.target.value)} />
       </Field>
       <Field label="Attendance type">
         <select value={state.draft.attendance_type} disabled={ro}

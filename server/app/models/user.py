@@ -423,6 +423,11 @@ class User(UUIDMixin, TimestampMixin, Base):
         return self.profile.work_location if self.profile else None
 
     @property
+    def work_place(self) -> str | None:
+        """Where they actually work, from their HR record (shown as "Work location")."""
+        return self.profile.work_place if self.profile else None
+
+    @property
     def employment_type(self) -> str | None:
         """Full-time / part-time / contract / intern … from their HR record."""
         return self.profile.employment_type if self.profile else None

@@ -215,7 +215,7 @@ export function StatutoryForm({ profile, onDone }: { profile: Profile; onDone: (
 export function EmploymentForm({ profile, onDone }: { profile: Profile; onDone: () => void }) {
   const p = profile
   const base = {
-    employment_type: p.employment_type ?? '', work_location: p.work_location ?? '', attendance_type: p.attendance_type ?? '',
+    employment_type: p.employment_type ?? '', work_location: p.work_location ?? '', work_place: p.work_place ?? '', attendance_type: p.attendance_type ?? '',
     grade: p.grade ?? '', probation_months: p.probation_months === null ? '' : String(p.probation_months),
     notice_period_days: p.notice_period_days === null ? '' : String(p.notice_period_days),
     probation_end_on: p.probation_end_on ?? '', bgv_status: p.bgv_status ?? '', bgv_agency: p.bgv_agency ?? '',
@@ -242,7 +242,8 @@ export function EmploymentForm({ profile, onDone }: { profile: Profile; onDone: 
     <FormScreen title="Employment" onSubmit={submit} onDone={onDone}>
       <FormGroup>
         <SelectField label="Employment type" placeholder="Select employment type" value={d.employment_type} onChange={(v) => set('employment_type', v)} options={opts(EMPLOYMENT, d.employment_type)} />
-        <TextField label="Work location" placeholder="e.g. Bengaluru HQ" maxLength={120} value={d.work_location} onChange={(v) => set('work_location', v)} />
+        <TextField label="Attendance Branch" placeholder="e.g. Bengaluru HQ" maxLength={120} value={d.work_location} onChange={(v) => set('work_location', v)} />
+        <TextField label="Work location" placeholder="e.g. Jaipur – Malviya Nagar site" maxLength={160} value={d.work_place} onChange={(v) => set('work_place', v)} />
         <SelectField label="Attendance type" placeholder="Select attendance type" value={d.attendance_type} onChange={(v) => set('attendance_type', v)} options={opts(ATTENDANCE, d.attendance_type)} />
         <TextField label="Grade / band" placeholder="e.g. L3" maxLength={40} value={d.grade} onChange={(v) => set('grade', v)} />
         <TextField label="Probation (months)" placeholder="6" inputMode="numeric" value={d.probation_months} onChange={(v) => set('probation_months', num(v))} />

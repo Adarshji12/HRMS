@@ -608,7 +608,7 @@ def require_at_site(
     if not place:
         raise _refuse(
             http_status.HTTP_403_FORBIDDEN, "site_not_assigned",
-            "You are set to punch from a site, but no branch is assigned to you. Ask HR to set your work location.",
+            "You are set to punch from a site, but no branch is assigned to you. Ask HR to set your attendance branch.",
         )
     branch = db.scalar(select(Branch).where(Branch.org_id == org.id, func.lower(Branch.name) == place))
     sites = [
