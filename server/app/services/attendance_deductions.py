@@ -73,16 +73,19 @@ def scan(db: Session, org: Organization, user_ids: list[uuid.UUID], year: int, m
             )
             status = record.status if regularized else att.classify(context, user, record)
             tally = out.setdefault(user.id, Tally())
-            if status == AttendanceStatus.ABSENT.value:
+            if (not regularized and record is not None and record.check_in_at is not None
+                    and record.check_out_at is None
+                    and status in (AttendanceStatus.PRESENT.value, AttendanceStatus.HALF_DAY.value)):
+                # A missed check-out shows as Half day, but payroll books it as the
+                # company's "Missing check-out counts as" says.
+                tally.missing.append(day)
+            elif status == AttendanceStatus.ABSENT.value:
                 tally.absent.append(day)
             elif status == AttendanceStatus.HALF_DAY.value:
                 leave = context.leave.get(user.id)
                 worked_half = leave is not None and leave.is_half_day and record is not None and record.check_in_at is not None
                 if not worked_half:
                     tally.half.append(day)
-            elif (status == AttendanceStatus.PRESENT.value and not regularized and record is not None
-                  and record.check_in_at is not None and record.check_out_at is None):
-                tally.missing.append(day)
         day += timedelta(days=1)
     return out
 

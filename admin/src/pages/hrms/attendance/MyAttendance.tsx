@@ -667,8 +667,12 @@ function PunchCard({
   const [workMode, setWorkMode] = useState<WorkMode>('office')
 
   const busy = phase !== null
+  /* Only a night shift carries over midnight. A day shift's check-in left open
+     yesterday is a missed check-out (it reads Half day), and today starts fresh. */
+  const yesterdayNight = Boolean(yesterday?.shift_start_time && yesterday?.shift_end_time
+    && yesterday.shift_end_time <= yesterday.shift_start_time)
   const openNightShift =
-    yesterday && yesterday.check_in_at && !yesterday.check_out_at ? yesterday : null
+    yesterday && yesterday.check_in_at && !yesterday.check_out_at && yesterdayNight ? yesterday : null
   const canPunchIn = !manualOff && !today?.check_in_at && !openNightShift
   const canPunchOut = !manualOff && Boolean((today?.check_in_at && !today.check_out_at) || openNightShift)
   const activeOffices = (offices ?? []).filter((o) => o.is_active)

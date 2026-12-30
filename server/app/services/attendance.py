@@ -859,13 +859,16 @@ def punch_out(
     if record is None or record.check_in_at is None:
         # A night shift's attendance day is the date it started, so an 06:00
         # check-out belongs to yesterday's row. Only an *open* one: a closed
-        # yesterday must not be reopened by today's stray tap.
+        # yesterday must not be reopened by today's stray tap — and only a night
+        # shift's: after midnight a day shift's open check-in is a missed check-out,
+        # and the new day starts with a fresh check-in.
         for back in range(1, PUNCH_OUT_LOOKBACK_DAYS + 1):
             candidate = record_for(db, org.id, user.id, day - timedelta(days=back))
             if (
                 candidate is not None
                 and candidate.check_in_at is not None
                 and candidate.check_out_at is None
+                and is_night(DayContext(db, org, candidate.date, [user.id]).shifts.shift_for(user.id, candidate.date))
             ):
                 record = candidate
                 break
@@ -916,10 +919,13 @@ def punch_out(
     if note:
         record.note = note
     record.worked_minutes = worked_minutes_between(record.check_in_at, record.check_out_at)
-    # Status is deliberately NOT refined here. D-010 puts the day classification
-    # in the nightly job's hands so that half-day is decided once, against the
-    # shift in force, rather than by whichever punch happened to be last.
     db.flush()
+    # The day is classified as soon as it is closed, with the nightly job's own
+    # rules, so a punch in and straight out reads Absent now rather than Present
+    # until tomorrow. The nightly job still re-derives it against the shift in force.
+    if record.check_in_source != PunchSource.REGULARIZED.value:
+        record.status = classify(DayContext(db, org, record.date, [user.id]), user, record)
+        db.flush()
     return PunchOutcome(record=record, verdict=verdict, enforcement=enforcement)
 
 
@@ -1199,6 +1205,8 @@ class DayContext:
         user_ids: list[uuid.UUID] | None = None,
     ) -> None:
         self.day = day
+        #: The org's local today: a day before it with a check-in never closed is a missed check-out.
+        self.today = local_day(org)
         stmt = select(User).where(User.org_id == org.id, User.is_active.is_(True))
         if user_ids is not None:
             stmt = stmt.where(User.id.in_(user_ids))
@@ -1289,6 +1297,16 @@ class DayContext:
         return self.company_holiday or user.id in self.opted_in
 
 
+def is_night(shift: Shift | None) -> bool:
+    """A shift that runs past midnight, so its check-out lands on the next date."""
+    return shift is not None and (shift.is_night_shift or shift.end_time <= shift.start_time)
+
+
+#: A closed day with less work than this is absent, not a half day: a check-in
+#: followed straight by a check-out is not a day worked.
+ABSENT_BELOW_MINUTES = 30
+
+
 def classify(context: DayContext, user: User, record: AttendanceRecord | None) -> str:
     """The day-status precedence, and the only place it is decided.
 
@@ -1328,22 +1346,25 @@ def classify(context: DayContext, user: User, record: AttendanceRecord | None) -
         return AttendanceStatus.ON_LEAVE.value
 
     if record is not None and record.check_in_at is not None:
-        if record.check_out_at is None:
-            # An open check-in is not a half day. Worked minutes are unknown, not
-            # zero, and classifying "forgot to punch out" as half a day docks
-            # somebody's pay for a clerical error the regularisation flow exists
-            # to fix. ``is_missing_punch`` is what surfaces it in the console.
-            return AttendanceStatus.PRESENT.value
         shift = context.shifts.shift_for(user.id, context.day)
+        if record.check_out_at is None:
+            # Still open today (or a night shift that may yet be closed): present.
+            # A past day never checked out is a missed check-out and reads Half day;
+            # regularisation is how it is corrected, and payroll still applies
+            # "Missing check-out counts as" to it.
+            if context.day < context.today and not is_night(shift):
+                return AttendanceStatus.HALF_DAY.value
+            return AttendanceStatus.PRESENT.value
         threshold = shift.half_day_threshold_minutes if shift else 240
         worked = worked_minutes_between(record.check_in_at, record.check_out_at)
         if worked >= threshold:
             return AttendanceStatus.PRESENT.value
-        if worked > 0:
-            return AttendanceStatus.HALF_DAY.value
-        # Punched in and out inside the same minute. Not present, not absent —
-        # half_day is the only honest cell in a six-value enum, and it is the one
-        # a manager will actually look at.
+        if worked < ABSENT_BELOW_MINUTES:
+            # Punched in and straight out (or nearly): no work was done, so the
+            # day is absent — unless an approved half-day leave covers half of it.
+            if application is not None and application.is_half_day:
+                return AttendanceStatus.HALF_DAY.value
+            return AttendanceStatus.ABSENT.value
         return AttendanceStatus.HALF_DAY.value
 
     if application is not None and application.is_half_day:

@@ -103,7 +103,10 @@ function PunchCard({ today, loading, error, yesterday, settings, offices, tz, gp
   const busy = phase !== null
   // Yesterday's open punch counts as a running night shift only while it is recent; older than
   // 16h it is a forgotten punch-out (fixed by regularisation) and must not block today's punch in.
-  const openNight = yesterday && yesterday.check_in_at && !yesterday.check_out_at && !today?.check_in_at
+  // Only a night shift carries over midnight; a day shift left open yesterday is a missed check-out.
+  const yesterdayNight = Boolean(yesterday?.shift_start_time && yesterday?.shift_end_time
+    && yesterday.shift_end_time <= yesterday.shift_start_time)
+  const openNight = yesterday && yesterday.check_in_at && !yesterday.check_out_at && !today?.check_in_at && yesterdayNight
     && Date.now() - Date.parse(asUTC(yesterday.check_in_at)) < 16 * 3600_000 ? yesterday : null
   const canIn = !manualOff && !today?.check_in_at && !openNight
   const canOut = !manualOff && Boolean((today?.check_in_at && !today.check_out_at) || openNight)

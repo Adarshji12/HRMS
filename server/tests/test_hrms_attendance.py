@@ -345,6 +345,18 @@ def test_duplicate_punch_in_on_the_same_day_is_refused(client, tenants, office):
         assert count == 1
 
 
+def test_punching_in_and_straight_out_is_not_left_present(client, tenants, office):
+    """The day is classified at check-out: no work done is never Present until tomorrow."""
+    acme, _ = tenants
+    assert client.post("/api/v1/attendance/punch/in", json={},
+                       headers=acme.headers(acme.employee_token)).status_code == 201
+    out = client.post("/api/v1/attendance/punch/out", json={}, headers=acme.headers(acme.employee_token))
+    assert out.status_code in (200, 201), out.text
+    with SessionLocal() as db:
+        row = db.scalar(select(AttendanceRecord).where(AttendanceRecord.org_id == acme.id))
+        assert row.status in ("absent", "weekly_off", "holiday")
+
+
 def test_punch_out_without_a_punch_in_is_refused(client, tenants):
     acme, _ = tenants
     response = client.post("/api/v1/attendance/punch/out", json={},
@@ -526,6 +538,21 @@ def test_job_marks_a_non_working_day_weekly_off(tenants, weekday_schedule):
             )
         )
         assert row.status == AttendanceStatus.WEEKLY_OFF.value
+
+
+def test_job_marks_a_punch_in_and_straight_out_absent(tenants, weekday_schedule):
+    acme, _ = tenants
+    four = datetime(2024, 3, 13, 10, 30, tzinfo=timezone.utc)
+    _record(acme.id, acme.employee.id, WORKDAY, check_in_at=four, check_out_at=four + timedelta(minutes=1),
+            check_in_source="web", check_out_source="web")
+    _record(acme.id, acme.owner.id, WORKDAY, check_in_at=four, check_out_at=four + timedelta(hours=1),
+            check_in_source="web", check_out_source="web")
+    _run_job_for(WORKDAY)
+    with SessionLocal() as db:
+        rows = {r.user_id: r for r in db.scalars(select(AttendanceRecord).where(
+            AttendanceRecord.org_id == acme.id, AttendanceRecord.date == WORKDAY)).all()}
+        assert rows[acme.employee.id].status == AttendanceStatus.ABSENT.value
+        assert rows[acme.owner.id].status == AttendanceStatus.HALF_DAY.value
 
 
 def test_job_classifies_a_full_day_present_and_a_short_day_half(tenants, weekday_schedule):
@@ -1020,9 +1047,20 @@ def test_today_is_null_before_the_first_punch_and_a_row_after_it(client, tenants
     assert after.json()["check_in_at"] is not None
 
 
+def _assign_shift(acme, start: str, end: str, night: bool) -> None:
+    with SessionLocal() as db:
+        shift = Shift(id=uuid.uuid4(), org_id=acme.id, name="Rota", start_time=start, end_time=end,
+                      grace_minutes=15, half_day_threshold_minutes=240, is_night_shift=night, is_active=True)
+        db.add(shift)
+        db.add(ShiftAssignment(id=uuid.uuid4(), org_id=acme.id, user_id=acme.employee.id,
+                               shift_id=shift.id, effective_from=date(2024, 1, 1)))
+        db.commit()
+
+
 def test_punch_out_closes_yesterdays_open_night_shift_row(client, tenants):
     """A night shift's attendance day is the date it *started* — see the model."""
     acme, _ = tenants
+    _assign_shift(acme, "22:00", "06:00", night=True)
     yesterday = date.today() - timedelta(days=1)
     _record(
         acme.id, acme.employee.id, yesterday,
@@ -1039,6 +1077,29 @@ def test_punch_out_closes_yesterdays_open_night_shift_row(client, tenants):
         rows = db.scalars(select(AttendanceRecord).where(AttendanceRecord.org_id == acme.id)).all()
         assert len(rows) == 1
         assert rows[0].worked_minutes == pytest.approx(480, abs=2)
+
+
+def test_a_missed_check_out_starts_a_fresh_day_and_reads_half_day(client, tenants, weekday_schedule):
+    """A day shift left open: after midnight the new day checks in afresh, and the missed day is a half day."""
+    acme, _ = tenants
+    yesterday = date.today() - timedelta(days=1)
+    _record(acme.id, acme.employee.id, yesterday,
+            check_in_at=datetime.now(timezone.utc) - timedelta(hours=20), check_in_source="web")
+    # Punch-out does not reach back into yesterday's day shift...
+    out = client.post("/api/v1/attendance/punch/out", json={}, headers=acme.headers(acme.employee_token))
+    assert out.status_code == 409
+    # ...and today checks in as a new day.
+    assert client.post("/api/v1/attendance/punch/in", json={},
+                       headers=acme.headers(acme.employee_token)).status_code == 201
+
+    morning = datetime(2024, 3, 13, 3, 30, tzinfo=timezone.utc)
+    _record(acme.id, acme.employee.id, WORKDAY, check_in_at=morning, check_in_source="web")
+    _run_job_for(WORKDAY)
+    with SessionLocal() as db:
+        row = db.scalar(select(AttendanceRecord).where(
+            AttendanceRecord.org_id == acme.id, AttendanceRecord.user_id == acme.employee.id,
+            AttendanceRecord.date == WORKDAY))
+        assert row.status == AttendanceStatus.HALF_DAY.value
 
 
 def test_recompute_refuses_a_range_that_has_not_ended(client, tenants, weekday_schedule):
