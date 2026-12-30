@@ -714,7 +714,8 @@ _FORM_KEY = r"^[A-Za-z0-9][A-Za-z0-9:_.\-]{0,79}$"
 
 
 def _form_prefs(body: dict) -> dict:
-    """Keep only the two things a form setting is: a mode per field and an order."""
+    """Keep only what a form setting is: a mode per field, an order, and (optionally)
+    the part of the form a field was moved to."""
     modes = body.get("modes")
     order = body.get("order")
     if not isinstance(modes, dict) or not isinstance(order, list):
@@ -723,7 +724,15 @@ def _form_prefs(body: dict) -> dict:
         str(k)[:80]: v for k, v in modes.items() if v in ("show", "mandatory", "hide")
     }
     clean_order = [str(k)[:80] for k in order][:300]
-    return {"modes": clean_modes, "order": clean_order}
+    prefs: dict = {"modes": clean_modes, "order": clean_order}
+    sections = body.get("sections")
+    if isinstance(sections, dict):
+        clean_sections = {
+            str(k)[:80]: str(v)[:80] for k, v in list(sections.items())[:300] if isinstance(v, str) and v
+        }
+        if clean_sections:
+            prefs["sections"] = clean_sections
+    return prefs
 
 
 @router.get("/form-settings/{form_key}")

@@ -28,7 +28,7 @@ import type { HrSettings } from '../../HRMSSettings'
 import { ErrorNote, Loading } from '../../../../components/ui'
 import { Dialog } from '../../../crm/parts'
 import { FieldSettings, useFieldModes } from '../../../../components/ViewSettings'
-import { HIRE_FIELDS, HIRE_SECTIONS, applyFieldModes } from './hireFields'
+import { HIRE_FIELDS, HIRE_SECTIONS, HIRE_MOVE_GROUPS, applyFieldModes } from './hireFields'
 import {
   PROBATION_STATUSES, STEPS, addMonths, changed, compact, countErrors, draftFromEmployee, emptyDraft, fullName, suggestCode, validate,
   type HireDraft, type OnFile, type StepId,
@@ -249,7 +249,7 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
   }, [dirty])
 
   /* What this person has chosen to show, require or hide on the form. */
-  const fields = useFieldModes('employee-form', HIRE_FIELDS)
+  const fields = useFieldModes('employee-form', HIRE_FIELDS, HIRE_MOVE_GROUPS)
   const fieldMode = fields.mode
   const errors = useMemo(() => {
     const e = validate(d)
@@ -276,6 +276,7 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
   }, [d, editing, original, fields.modes, can.people, can.payroll, lookups.data])
   const settingsButton = (
     <FieldSettings defs={HIRE_FIELDS} sections={HIRE_SECTIONS} modes={fields.modes} order={fields.order}
+                   moveGroups={HIRE_MOVE_GROUPS} placed={fields.sections}
                    onSave={fields.save} onReset={fields.reset} />
   )
   const index = STEPS.findIndex((s) => s.id === step)

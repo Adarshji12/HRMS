@@ -335,10 +335,8 @@ function Locked({ children }: { children: ReactNode }) {
 /* ----------------------------------------------------------------- steps --- */
 
 export function BasicStep(p: StepProps) {
-  return (
-    <>
-      {/* Name and work contact share one row: the five fields fit side by side on a wide screen. */}
-      <Part p={p} id={['basic-name', 'basic-contact']} title="Name and work contact" nodes={{
+  // One set of fields for the whole step: a field moved to another part (form Settings) is drawn there.
+  const nodes: Record<string, ReactNode> = {
         first_name: <Text p={p} k="first_name" label="First name" required />,
         middle_name: <Text p={p} k="middle_name" label="Middle name" />,
         last_name: <Text p={p} k="last_name" label="Last name" />,
@@ -347,9 +345,6 @@ export function BasicStep(p: StepProps) {
                 placeholder="name@company.com" disabled={p.editing} />
         ),
         phone: <Text p={p} k="phone" label="Mobile number" type="tel" inputMode="numeric" phone placeholder="98765 43210" />,
-      }} />
-      <JobPosition {...p} />
-      <Part p={p} id="basic-joining" title="Joining" nodes={{
         employee_category_id: (
           <Choice p={p} k="employee_category_id" label="Employee category"
                   empty="General (no category)"
@@ -371,8 +366,19 @@ export function BasicStep(p: StepProps) {
             ? 'They appear in onboarding, not in attendance, until they join.'
             : undefined} />
         ),
-      }} />
-      <JobTerms {...p} />
+        ...positionNodes(p),
+        // Employment terms need the HR records permission, wherever they have been moved to.
+        ...(p.can.people ? termsNodes(p) : {}),
+  }
+  return (
+    <>
+      {/* Name and work contact share one row: the five fields fit side by side on a wide screen. */}
+      <Part p={p} id={['basic-name', 'basic-contact']} title="Name and work contact" nodes={nodes} />
+      <Part p={p} id="job-position" title="Position in the organisation" nodes={nodes} />
+      <Part p={p} id="basic-joining" title="Joining" nodes={nodes} />
+      {p.can.people
+        ? <Part p={p} id="job-terms" title="Employment terms" nodes={nodes} />
+        : <Locked>Employment terms (type, probation, notice) need the “See and edit HR records” permission.</Locked>}
     </>
   )
 }
@@ -381,9 +387,7 @@ export function PersonalStep(p: StepProps) {
   if (!p.can.people) {
     return <Locked>You need the “See and edit HR records” permission to record personal details. The employee can fill these in themselves from My Profile.</Locked>
   }
-  return (
-    <>
-      <Part p={p} id="personal-info" title="Personal information" nodes={{
+  const nodes: Record<string, ReactNode> = {
         date_of_birth: <Text p={p} k="date_of_birth" label="Date of birth" type="date" />,
         gender: (
           <Choice p={p} k="gender" label="Gender" empty="Select" options={[
@@ -415,9 +419,6 @@ export function PersonalStep(p: StepProps) {
             )}
           </>
         ),
-      }} />
-      {/* Personal and emergency contact share one row: the five fields fit side by side on a wide screen. */}
-      <Part p={p} id={['personal-contact', 'personal-emergency']} title="Personal and emergency contact" desc="Personal email is kept apart from work email — it still works after they leave, when payroll needs to send their Form 16." nodes={{
         personal_email: <Text p={p} k="personal_email" label="Personal email" type="email" inputMode="email" />,
         alternate_phone: <Text p={p} k="alternate_phone" label="Alternate phone" type="tel" inputMode="numeric" phone placeholder="98765 43210" />,
         emergency_name: <Text p={p} k="emergency_name" label="Emergency contact name" />,
@@ -426,7 +427,12 @@ export function PersonalStep(p: StepProps) {
                   options={RELATIONSHIPS.map((r) => ({ value: r, label: r }))} />
         ),
         emergency_phone: <Text p={p} k="emergency_phone" label="Emergency phone" type="tel" inputMode="numeric" phone placeholder="98765 43210" />,
-      }} />
+  }
+  return (
+    <>
+      <Part p={p} id="personal-info" title="Personal information" nodes={nodes} />
+      {/* Personal and emergency contact share one row: the five fields fit side by side on a wide screen. */}
+      <Part p={p} id={['personal-contact', 'personal-emergency']} title="Personal and emergency contact" desc="Personal email is kept apart from work email — it still works after they leave, when payroll needs to send their Form 16." nodes={nodes} />
     </>
   )
 }
@@ -541,11 +547,9 @@ export function AddressStep(p: StepProps) {
 }
 
 /** Basic details · Position in the organisation. */
-function JobPosition(p: StepProps) {
+function positionNodes(p: StepProps): Record<string, ReactNode> {
   const { lk } = p
-  return (
-    <>
-      <Part p={p} id="job-position" title="Position in the organisation" nodes={{
+  return {
         department_id: (
           <Choice p={p} k="department_id" label="Department" empty="Unassigned"
                   options={lk.departments.filter((x) => x.is_active).map((x) => ({ value: x.id, label: x.name }))}
@@ -562,17 +566,12 @@ function JobPosition(p: StepProps) {
                     label: x.designation_name ? `${x.full_name} · ${x.designation_name}` : x.full_name,
                   }))} />
         ),
-      }} />
-    </>
-  )
+  }
 }
 
 /** Basic details · Employment terms. */
-function JobTerms(p: StepProps) {
-  return (
-    <>
-      {p.can.people ? (
-        <Part p={p} id="job-terms" title="Employment terms" nodes={{
+function termsNodes(p: StepProps): Record<string, ReactNode> {
+  return {
           employment_type: <Choice p={p} k="employment_type" label="Employment type" options={EMPLOYMENT_TYPES} />,
           grade: <Text p={p} k="grade" label="Grade / band" placeholder="L3" />,
           probation_months: (
@@ -588,12 +587,7 @@ function JobTerms(p: StepProps) {
             <Text p={p} k="notice_period_days" label="Notice period (days)" type="number" />
           ),
           bgv_status: <Choice p={p} k="bgv_status" label="Background verification" empty="Not started" options={BGV_STATUSES} />,
-        }} />
-      ) : (
-        <Locked>Employment terms (type, probation, notice) need the “See and edit HR records” permission.</Locked>
-      )}
-    </>
-  )
+  }
 }
 
 export function AttendanceStep(p: StepProps) {

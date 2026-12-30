@@ -5,8 +5,8 @@
  *
  * Every key is the draft key of the field, so the step components look their
  * mode up by the same name they bind the input to. A step's sub-sections (Name,
- * Work contact, Joining ...) are each their own part of the form: arranging
- * moves a field within its own part and never across the headings.
+ * Work contact, Joining ...) are each their own part of the form; a field can
+ * be moved to another part of the same step (HIRE_MOVE_GROUPS), never across steps.
  *
  * Bespoke parts of a step are not listed and stay as they are: the attendance
  * type cards, the role cards' contents, the pay component picker, the asset and
@@ -35,6 +35,12 @@ export const HIRE_SECTIONS: FieldSection[] = [
   { id: 'pay-statutory', label: 'Salary & statutory · Statutory' },
   { id: 'pay-bank', label: 'Salary & statutory · Bank account' },
   { id: 'access', label: 'Access & role' },
+]
+
+/** Parts of one step a field may be moved between (form Settings → Arrange). */
+export const HIRE_MOVE_GROUPS: string[][] = [
+  ['basic-name', 'basic-contact', 'job-position', 'basic-joining', 'job-terms'],
+  ['personal-info', 'personal-contact', 'personal-emergency'],
 ]
 
 const f = (section: string, key: string, label: string, extra: Partial<FieldDef> = {}): FieldDef =>

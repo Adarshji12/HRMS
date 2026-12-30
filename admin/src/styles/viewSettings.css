@@ -49,6 +49,9 @@
 .vw-arrow { border: 0; background: none; cursor: pointer; font-size: 12px; color: var(--text-secondary); padding: 2px 4px; border-radius: 6px; }
 .vw-arrow:hover:not(:disabled) { background: var(--surface-2, #edf3f6); }
 .vw-arrow:disabled { opacity: .3; cursor: default; }
+.vw-move { width: 26px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; font-size: 12px; color: var(--text-secondary); border-radius: 6px; appearance: none; -webkit-appearance: none; text-align: center; text-align-last: center; }
+.vw-move:hover { background: var(--surface-2, #edf3f6); }
+.vw-col { min-height: 60px; }
 
 /* Form settings drawer: a panel from the right edge. */
 .vw-drawer-wrap { position: fixed; inset: 0; z-index: 2100; }

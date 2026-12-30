@@ -454,3 +454,16 @@ def test_a_match_without_email_or_name_is_refused(client, tenants):
             data={"mapping": mapping if isinstance(mapping, str) else json.dumps(mapping)},
         )
         assert response.status_code == 422, mapping
+
+
+def test_form_settings_keep_a_field_moved_to_another_part(client, tenants):
+    acme, _ = tenants
+    url = "/api/v1/org/form-settings/employee-form"
+    body = {"modes": {}, "order": [], "sections": {"employment_type": "basic-joining", "bad": 5}}
+    response = client.put(url, json=body, headers=acme.headers())
+    assert response.status_code == 200, response.text
+    assert response.json()["sections"] == {"employment_type": "basic-joining"}
+    assert client.get(url, headers=acme.headers()).json()["sections"] == {"employment_type": "basic-joining"}
+    # Without moves the setting stays as it was before: modes and order only.
+    response = client.put(url, json={"modes": {}, "order": []}, headers=acme.headers())
+    assert "sections" not in response.json()

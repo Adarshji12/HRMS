@@ -266,7 +266,23 @@ export interface FieldDef {
   optionalOnly?: boolean
 }
 
-export interface FieldPref { modes: Record<string, FieldMode>; order: string[] }
+export interface FieldPref {
+  modes: Record<string, FieldMode>
+  order: string[]
+  /** A field moved to another part of the form (only forms that allow it): key → part. */
+  sections?: Record<string, string>
+}
+
+/** Where each field sits: the part it was moved to, if that part is still one it may go to, else its own. */
+function settleSections(defs: FieldDef[], saved: Record<string, string> | undefined, groups?: string[][]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const d of defs) {
+    const to = saved?.[d.key]
+    const ok = to && to !== d.section && groups?.some((g) => g.includes(d.section) && g.includes(to))
+    out[d.key] = ok ? to : d.section
+  }
+  return out
+}
 
 /** The saved order laid over today's fields: a field added since appears at the
  *  end of its part, one that no longer exists is dropped. */
@@ -288,7 +304,7 @@ function settleOrder(defs: FieldDef[], saved: string[] | undefined): string[] {
  * is also kept in the browser so the form opens set up rather than flashing the
  * defaults while the server answers.
  */
-export function useFieldModes(formKey: string, defs: FieldDef[]) {
+export function useFieldModes(formKey: string, defs: FieldDef[], moveGroups?: string[][]) {
   const { user } = useAuth()
   const admin = canAdminister(user)
   const path = `/org/form-settings/${encodeURIComponent(formKey)}`
@@ -335,13 +351,14 @@ export function useFieldModes(formKey: string, defs: FieldDef[]) {
     modes[d.key] = d.fixed ? 'mandatory' : d.optionalOnly && chosen === 'mandatory' ? 'show' : chosen
   }
   const order = settleOrder(defs, saved?.order)
+  const sections = settleSections(defs, saved?.sections, moveGroups)
   return {
     mode: (key: string): FieldMode => modes[key] ?? 'show',
     /** The keys of one part of the form, in the order the company arranged them. */
-    orderOf: (section: string): string[] =>
-      order.filter((k) => defs.find((d) => d.key === k)?.section === section),
+    orderOf: (section: string): string[] => order.filter((k) => sections[k] === section),
     modes,
     order,
+    sections,
     save: (next: FieldPref) => {
       const before = saved
       keep(next)
@@ -364,7 +381,7 @@ export function useFieldModes(formKey: string, defs: FieldDef[]) {
 /** The form's field settings: a button, and a drawer from the right with Show /
  *  Hide and Arrange. Nothing changes on the form until Save. */
 export function FieldSettings({
-  defs, sections, modes, order, onSave, onReset, title = 'Form Fields', noArrange,
+  defs, sections, modes, order, onSave, onReset, title = 'Form Fields', noArrange, moveGroups, placed,
 }: {
   defs: FieldDef[]
   sections: FieldSection[]
@@ -375,6 +392,10 @@ export function FieldSettings({
   title?: string
   /** Only Show / Hide: for a form whose layout is fixed. */
   noArrange?: boolean
+  /** Parts of the form a field may be moved between (each list is one set). Without it a field stays in its own part. */
+  moveGroups?: string[][]
+  /** Where each field sits now (useFieldModes().sections). */
+  placed?: Record<string, string>
 }) {
   const admin = canAdminister(useAuth().user)
   const dev = useDeveloperFlags()
@@ -382,6 +403,8 @@ export function FieldSettings({
   const [tab, setTab] = useState<'show' | 'arrange'>('show')
   const [draft, setDraft] = useState(modes)
   const [list, setList] = useState(order)
+  const ownPlace = () => Object.fromEntries(defs.map((d) => [d.key, d.section]))
+  const [place, setPlace] = useState<Record<string, string>>(placed ?? ownPlace())
   const [drag, setDrag] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const byKey = new Map(defs.map((d) => [d.key, d]))
@@ -396,17 +419,39 @@ export function FieldSettings({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [open])
 
+  const sectionOf = (key: string) => place[key] ?? byKey.get(key)?.section
+  /** The other parts a field may be moved to. */
+  const targetsOf = (key: string): FieldSection[] => {
+    const own = byKey.get(key)?.section
+    const group = moveGroups?.find((g) => own && g.includes(own))
+    return group ? sections.filter((s) => group.includes(s.id) && s.id !== sectionOf(key)) : []
+  }
+  /** Move a field into another part: onto a field's place there, or at its end. */
+  function moveTo(key: string, section: string, beforeKey: string | null = null) {
+    if (!targetsOf(key).some((s) => s.id === section)) return
+    const next = list.filter((k) => k !== key)
+    let at = beforeKey ? next.indexOf(beforeKey) : -1
+    if (at < 0) {
+      // After the last field of that part, or where the part's first field would be.
+      const last = next.map((k, i) => (sectionOf(k) === section ? i : -1)).filter((i) => i >= 0).pop()
+      at = last !== undefined ? last + 1 : next.length
+    }
+    next.splice(at, 0, key)
+    setList(next)
+    setPlace({ ...place, [key]: section })
+  }
   /** Move a field within its own part: onto another field's place, or by one step. */
   function move(key: string, toKey: string | null, step = 0) {
-    const section = byKey.get(key)?.section
-    const part = list.filter((k) => byKey.get(k)?.section === section)
+    if (toKey && sectionOf(toKey) !== sectionOf(key)) { moveTo(key, sectionOf(toKey)!, toKey); return }
+    const section = sectionOf(key)
+    const part = list.filter((k) => sectionOf(k) === section)
     const from = part.indexOf(key)
     const to = toKey ? part.indexOf(toKey) : from + step
     if (from < 0 || to < 0 || to >= part.length || to === from) return
     part.splice(to, 0, part.splice(from, 1)[0])
     // Put the part back where its fields were, leaving the other parts alone.
     let i = 0
-    setList(list.map((k) => (byKey.get(k)?.section === section ? part[i++] : k)))
+    setList(list.map((k) => (sectionOf(k) === section ? part[i++] : k)))
   }
 
   const drawer = open
@@ -441,7 +486,7 @@ export function FieldSettings({
                     be made neither optional nor hidden.</>}
                   </p>
                   {sections.map((sec) => {
-                    const rows = defs.filter((d) => d.section === sec.id && (!needle || d.label.toLowerCase().includes(needle)))
+                    const rows = defs.filter((d) => sectionOf(d.key) === sec.id && (!needle || d.label.toLowerCase().includes(needle)))
                     if (rows.length === 0) return null
                     return (
                       <section key={sec.id}>
@@ -473,15 +518,17 @@ export function FieldSettings({
                   <div className="vw-arrange-head">
                     <p className="vw-note">
                       Which field comes first in each part of the form, and the order Tab follows.
-                      Drag a row, or use its arrows.
+                      Drag a row, or use its arrows.{moveGroups && ' A row can be dragged into another part of the same step, or moved with ⇄.'}
                     </p>
-                    <button type="button" className="vw-link" onClick={() => setList(standardOrder)}>Standard order</button>
+                    <button type="button" className="vw-link" onClick={() => { setList(standardOrder); setPlace(ownPlace()) }}>Standard order</button>
                   </div>
                   <div className="vw-cols">
                     {sections.map((sec) => {
-                      const part = list.filter((k) => byKey.get(k)?.section === sec.id)
+                      const part = list.filter((k) => sectionOf(k) === sec.id)
                       return (
-                        <div className="vw-col" key={sec.id}>
+                        <div className="vw-col" key={sec.id}
+                             onDragOver={(e) => { if (drag && targetsOf(drag).some((s) => s.id === sec.id)) e.preventDefault() }}
+                             onDrop={() => { if (drag && sectionOf(drag) !== sec.id) moveTo(drag, sec.id); setDrag(null) }}>
                           <h4 className="vw-sec">{sec.label} <span className="vw-count">{part.length}</span></h4>
                           {part.map((key, i) => {
                             const d = byKey.get(key)!
@@ -489,7 +536,7 @@ export function FieldSettings({
                               <div key={key} className={`vw-card${drag === key ? ' is-dragging' : ''}`} draggable
                                    onDragStart={() => setDrag(key)} onDragEnd={() => setDrag(null)}
                                    onDragOver={(e) => e.preventDefault()}
-                                   onDrop={() => { if (drag && drag !== key) move(drag, key); setDrag(null) }}>
+                                   onDrop={(e) => { e.stopPropagation(); if (drag && drag !== key) move(drag, key); setDrag(null) }}>
                                 <Grip />
                                 <span className="vw-idx">{i + 1}</span>
                                 <span className="vw-card-name">
@@ -501,6 +548,13 @@ export function FieldSettings({
                                         disabled={i === 0} onClick={() => move(key, null, -1)}>↑</button>
                                 <button type="button" className="vw-arrow" aria-label={`Move ${d.label} down`}
                                         disabled={i === part.length - 1} onClick={() => move(key, null, 1)}>↓</button>
+                                {targetsOf(key).length > 0 && (
+                                  <select className="vw-move" aria-label={`Move ${d.label} to another part`} title="Move to another part"
+                                          value="" onChange={(e) => { if (e.target.value) moveTo(key, e.target.value) }}>
+                                    <option value="">⇄</option>
+                                    {targetsOf(key).map((s) => <option key={s.id} value={s.id}>{s.label.split(' · ').pop()}</option>)}
+                                  </select>
+                                )}
                               </div>
                             )
                           })}
@@ -517,7 +571,11 @@ export function FieldSettings({
               <span className="vw-spacer" />
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>Cancel</button>
               <button type="button" className="btn btn-primary btn-sm"
-                      onClick={() => { onSave({ modes: draft, order: list }); setOpen(false) }}>
+                      onClick={() => {
+                        const moved = Object.fromEntries(Object.entries(place).filter(([k, s]) => byKey.get(k)?.section !== s))
+                        onSave({ modes: draft, order: list, ...(moveGroups ? { sections: moved } : {}) })
+                        setOpen(false)
+                      }}>
                 Save
               </button>
             </footer>
@@ -534,7 +592,7 @@ export function FieldSettings({
   return (
     <>
       <button type="button" className={`btn btn-sm vw-btn${open ? ' is-open' : ''}`} aria-haspopup="dialog" aria-expanded={open}
-              onClick={() => { setDraft(modes); setList(order); setTab('show'); setSearch(''); setOpen(true) }}>
+              onClick={() => { setDraft(modes); setList(order); setPlace(placed ?? ownPlace()); setTab('show'); setSearch(''); setOpen(true) }}>
         <IconCog size={14} /> Settings
       </button>
       {drawer}
