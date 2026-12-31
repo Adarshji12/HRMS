@@ -171,7 +171,8 @@ ALL_COLUMNS: tuple[Column, ...] = (
     _c("Employment", "designation", "Designation", 20, "Must match a Designation master by name.",
        field="designation_id"),
     _c("Employment", "manager_email", "Reporting manager", 28,
-       "Their work email: an existing employee, or someone else in this file.", field="manager_id"),
+       "Their Employee ID, work email or full name: an existing employee, or someone else in this file.",
+       field="manager_id"),
     _c("Employment", "project", "Project", 22, "Must match an active project on the Projects page, by name or code.",
        field="project_id", needs=_P),
     _c("Employment", "po_number", "PO Number", 18, needs=_P),
@@ -357,6 +358,8 @@ class Lookups:
     #: Active projects, by name and by code.
     projects: dict[str, Project] = field(default_factory=dict)
     project_names: dict = field(default_factory=dict)
+    #: Everyone already in the company, to find a reporting manager by ID or name.
+    users: list[User] = field(default_factory=list)
 
     @property
     def default_category(self) -> EmployeeCategory | None:
@@ -403,6 +406,7 @@ def lookups(db: Session, org_id) -> Lookups:
         earnings=[c for c in earnings if c.calculation != "fixed"],
         projects={**{_norm(p.code): p for p in projects if p.code}, **{_norm(p.name): p for p in projects}},
         project_names={p.id: p.name for p in all_projects},
+        users=list(users),
     )
 
 
@@ -799,7 +803,10 @@ for _key, _names in {
     "department": ("dept", "department name", "dept name", "division"),
     "designation": ("title", "job title", "position", "post", "job role"),
     "manager_email": ("manager", "reporting to", "reports to", "manager email", "reporting manager email",
-                      "reporting manager email id"),
+                      "reporting manager email id", "reporting manager id", "reporting manager code",
+                      "reporting manager name", "manager id", "manager code", "manager name",
+                      "manager emp id", "manager employee id", "rm", "rm id", "rm code", "rm name",
+                      "reporting officer", "reporting head", "reporting authority"),
     "employment_type": ("emp type", "type of employment", "employee type"),
     "grade": ("band", "level"),
     "probation_months": ("probation", "probation period"),
@@ -1022,13 +1029,23 @@ class Checked:
     shift_id: object = None
     #: The joining salary, made the way the form makes it.
     salary: StructureIn | None = None
+    #: The reporting manager the row names, found by Employee ID, email or name.
     manager_email: str | None = None
+    manager_name: str | None = None
+    #: How the manager was found: "Employee ID", "work email" or "name".
+    manager_via: str | None = None
+    #: An employee already in the company: the row only sets their manager.
+    existing: User | None = None
     #: Set at import when the account was created but a later step failed.
     warnings: list[str] = field(default_factory=list)
 
     @property
     def state(self) -> str:
-        return "skipped" if self.skipped else ("error" if self.errors else "ready")
+        if self.skipped:
+            return "skipped"
+        if self.errors:
+            return "error"
+        return "update" if self.existing is not None else "ready"
 
 
 #: Mandatory fields the form fills in itself, so a blank cell takes the same
@@ -1037,13 +1054,134 @@ class Checked:
 _FORM_FILLS = {"joined_on", "status", "role", "current_country", "permanent_country"}
 
 
+
+# ------------------------------------------------------- reporting manager --
+#
+# The Reporting manager column can hold a manager's Employee ID, work email or
+# full name, and the manager can be an existing employee or a row of the same
+# file. HR Settings decides how it is read: ``auto`` takes an email when there is
+# an @, else an Employee ID, else a full name; or only one of the three.
+
+MANAGER_MATCH = ("auto", "code", "email", "name")
+_VIA_LABEL = {"email": "work email", "code": "Employee ID", "name": "name"}
+
+
+#: What a sheet writes for "no manager": a formula's 0, a dash, NA and the like.
+_NO_MANAGER = {"0", "00", "-", "--", "na", "n/a", "n.a", "n.a.", "nil", "none", "null", "no", "not applicable", "#n/a"}
+
+
+def manager_cell(v: dict) -> str:
+    """The Reporting manager cell, blank when it says there is none."""
+    text = _text(v.get("manager_email"))
+    return "" if text.strip().lower() in _NO_MANAGER else text
+
+
+def _code_key(text: object) -> str:
+    """"LRS 011", "lrs-011" and "LRS011" are one Employee ID."""
+    return re.sub(r"[^a-z0-9]+", "", str(text or "").lower())
+
+
+def _code_loose(text: object) -> str:
+    """The ID with each number's leading zeros dropped, for an Excel that wrote 011 as 11."""
+    return re.sub(r"\d+", lambda m: str(int(m.group())), _code_key(text))
+
+
+def _name_key(text: object) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
+
+
+@dataclass
+class _Person:
+    email: str
+    name: str
+    code: str
+    #: The row of the file they are on; None for someone only in the company.
+    row: int | None = None
+    #: On a row with no Work email: findable, but they cannot be added.
+    no_email: bool = False
+
+
+class ManagerIndex:
+    """Everyone a Reporting manager cell can point at: the company and the file."""
+
+    def __init__(self, lk: Lookups, rows: list[tuple[int, dict]]):
+        people: dict[str, _Person] = {}
+        for u in lk.users:
+            people[u.email.lower()] = _Person(u.email.lower(), u.full_name or "", u.employee_code or "")
+        for number, v in rows:
+            email = _text(v.get("email")).lower()
+            if email == EXAMPLE_EMAIL:
+                continue
+            name = " ".join(p for p in (_text(v.get("first_name")), _text(v.get("middle_name")),
+                                        _text(v.get("last_name"))) if p)
+            if not email:
+                # Kept, so a manager on such a row is named as the reason rather
+                # than reported as missing from a file they are plainly in.
+                people[f"row:{number}"] = _Person(f"row:{number}", name, _text(v.get("employee_code")),
+                                                  row=number, no_email=True)
+                continue
+            known = people.get(email)
+            people[email] = _Person(email, name or (known.name if known else ""),
+                                    _text(v.get("employee_code")) or (known.code if known else ""), row=number)
+        self.by_email = people
+        self.by_code: dict[str, set[str]] = {}
+        self.by_loose: dict[str, set[str]] = {}
+        self.by_name: dict[str, set[str]] = {}
+        for p in people.values():
+            if p.code:
+                self.by_code.setdefault(_code_key(p.code), set()).add(p.email)
+                self.by_loose.setdefault(_code_loose(p.code), set()).add(p.email)
+            if p.name:
+                self.by_name.setdefault(_name_key(p.name), set()).add(p.email)
+
+    def find(self, text: str, mode: str) -> tuple[_Person | None, str, str | None]:
+        """(the manager, how they were found, the error). One of the first and the last is None."""
+        ways = {"auto": ("email", "code", "name") if "@" in text else ("code", "name"),
+                "email": ("email",), "code": ("code",), "name": ("name",)}[mode if mode in MANAGER_MATCH else "auto"]
+        for way in ways:
+            if way == "email":
+                hit = self.by_email.get(text.lower())
+                if hit:
+                    return hit, way, None
+                continue
+            if way == "code":
+                found = self.by_code.get(_code_key(text)) or self.by_loose.get(_code_loose(text)) or set()
+            else:
+                found = self.by_name.get(_name_key(text)) or set()
+            if len(found) == 1:
+                hit = self.by_email[next(iter(found))]
+                if hit.no_email:
+                    return None, way, (f"Reporting manager “{text}” is on row {hit.row} of this file, but that row "
+                                       "has no Work email, so they cannot be added. Fill in their email first.")
+                return hit, way, None
+            if len(found) > 1:
+                what = "Employee ID" if way == "code" else "name"
+                return None, way, (f"Reporting manager “{text}”: {len(found)} people have this {what}. "
+                                   "Use their Employee ID or work email.")
+        looked = " or ".join(_VIA_LABEL[w] for w in ways)
+        return None, "", f"Reporting manager “{text}” is not an employee and is not in this file (looked up by {looked})."
+
 def check(rows: list[tuple[int, dict]], lk: Lookups, cols: tuple[Column, ...] = COLUMNS, *,
-          can_people: bool = True, can_payroll: bool = True) -> list[Checked]:
+          can_people: bool = True, can_payroll: bool = True, manager_match: str = "auto") -> list[Checked]:
     """Every row, resolved and validated. Nothing is written."""
     seen_emails: dict[str, int] = {}
     seen_codes: dict[str, int] = {}
-    in_file = {_text(v.get("email")).lower() for _, v in rows if _text(v.get("email"))}
+    managers = ManagerIndex(lk, rows)
     out: list[Checked] = []
+
+    def manager_of(item: Checked, v: dict, own_email: str) -> None:
+        text = manager_cell(v)
+        if not text:
+            return
+        person, via, error = managers.find(text, manager_match)
+        if error:
+            item.errors.append(error)
+        elif person.email == own_email:
+            item.errors.append("An employee cannot be their own manager.")
+        else:
+            item.manager_email = person.email
+            item.manager_name = person.name or person.email
+            item.manager_via = _VIA_LABEL[via]
 
     for number, v in rows:
         first = _text(v.get("first_name"))
@@ -1067,8 +1205,21 @@ def check(rows: list[tuple[int, dict]], lk: Lookups, cols: tuple[Column, ...] = 
                 _EMAIL.validate_python(email)
             except ValidationError:
                 item.errors.append(f"“{email}” is not a valid email address.")
-            if email in lk.users_by_email:
-                item.errors.append("An employee with this email already exists.")
+            existing = lk.users_by_email.get(email)
+            if existing is not None and email not in seen_emails:
+                # Already an employee: the row can only set their reporting manager.
+                seen_emails[email] = number
+                item.existing = existing
+                if not manager_cell(v):
+                    item.skipped = "Already an employee. No reporting manager in the row, so nothing to change."
+                    continue
+                manager_of(item, v, email)
+                if not item.errors:
+                    current = existing.manager_id
+                    target = lk.users_by_email.get(item.manager_email)
+                    if target is not None and current == target.id:
+                        item.skipped = f"Already an employee, already reporting to {item.manager_name}."
+                continue
             if email in seen_emails:
                 item.errors.append(f"The same email is on row {seen_emails[email]} too.")
             seen_emails.setdefault(email, number)
@@ -1154,13 +1305,7 @@ def check(rows: list[tuple[int, dict]], lk: Lookups, cols: tuple[Column, ...] = 
             else:
                 item.errors.append(f"Role “{role_text}” is not one of this company's roles.")
 
-        manager = _text(v.get("manager_email")).lower()
-        if manager:
-            if manager == email:
-                item.errors.append("An employee cannot be their own manager.")
-            elif manager not in lk.users_by_email and manager not in in_file:
-                item.errors.append(f"Manager {manager} is not an employee and is not in this file.")
-            item.manager_email = manager
+        manager_of(item, v, email)
 
         # The HR record: built and validated with the record's own schemas.
         profile: dict[str, object] = {}
@@ -1274,6 +1419,19 @@ def check(rows: list[tuple[int, dict]], lk: Lookups, cols: tuple[Column, ...] = 
             "schedule_id": schedule.id if schedule else None,
             "timezone": "Asia/Kolkata",
         }
+
+    # A manager whose own row needs fixing is not there to report to yet.
+    failing = {i.email: i.row for i in out if i.state == "error" and i.email and i.existing is None}
+    for item in out:
+        row = failing.get(item.manager_email or "")
+        if row is None or item.state not in ("ready", "update"):
+            continue
+        reason = f"Their reporting manager {item.manager_name} (row {row}) needs fixing first."
+        if item.state == "update":
+            item.errors.append(reason)
+        else:
+            item.warnings.append(f"Will be added without a reporting manager. {reason}")
+        item.manager_email = item.manager_name = item.manager_via = None
     return out
 
 

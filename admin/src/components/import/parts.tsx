@@ -234,7 +234,8 @@ export function MatchColumns({ fileName, rows, columns, fields, mapping, onChang
 
 /* ------------------------------------------------------------ review --- */
 
-export type ReviewState = 'ready' | 'error' | 'skipped' | 'created'
+/** `update` / `updated`: an employee already in the company, whose reporting manager the row sets. */
+export type ReviewState = 'ready' | 'error' | 'skipped' | 'created' | 'update' | 'updated'
 export interface ReviewRow {
   row: number
   state: ReviewState
@@ -251,11 +252,13 @@ export interface ReviewColumn {
 
 export const REVIEW_LABEL: Record<ReviewState, string> = {
   ready: 'Ready', error: 'Needs fixing', skipped: 'Skipped', created: 'Imported',
+  update: 'Update manager', updated: 'Manager updated',
 }
 
 export function reviewCounts(rows: ReviewRow[]) {
   const n = (s: ReviewState) => rows.filter((r) => r.state === s).length
-  return { ready: n('ready'), errors: n('error'), skipped: n('skipped'), created: n('created') }
+  return { ready: n('ready'), errors: n('error'), skipped: n('skipped'), created: n('created'),
+    update: n('update'), updated: n('updated') }
 }
 
 /** Step 3's summary chips and table: one line a row of the file, its status and what is wrong with it. */
@@ -272,8 +275,11 @@ export function ReviewTable({ rows, columns, done, note }: {
     <>
       <div className="ei-summary">
         {done
-          ? <span className={`ei-chip ${c.created ? 'is-good' : 'is-bad'}`}><IconCheck size={14} /> {c.created} imported</span>
-          : <span className="ei-chip is-good">{c.ready} ready</span>}
+          ? (c.created > 0 || c.updated === 0) && <span className={`ei-chip ${c.created ? 'is-good' : 'is-bad'}`}><IconCheck size={14} /> {c.created} imported</span>
+          : (c.ready > 0 || c.update === 0) && <span className="ei-chip is-good">{c.ready} ready</span>}
+        {done
+          ? c.updated > 0 && <span className="ei-chip is-info"><IconCheck size={14} /> {c.updated} manager{c.updated === 1 ? '' : 's'} updated</span>
+          : c.update > 0 && <span className="ei-chip is-info">{c.update} manager update{c.update === 1 ? '' : 's'}</span>}
         {c.errors > 0 && <span className="ei-chip is-bad">{c.errors} {done ? 'not imported' : 'need fixing'}</span>}
         {c.skipped > 0 && <span className="ei-chip">{c.skipped} skipped</span>}
         <span className="ei-summary-note">

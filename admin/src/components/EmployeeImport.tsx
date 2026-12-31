@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, download } from '../lib/api'
 import { Dialog } from '../pages/crm/parts'
 import { ErrorNote } from './ui'
@@ -27,15 +27,30 @@ interface ImportRow {
   department?: string
   designation?: string
   joined_on?: string
+  /** The reporting manager the row names, and how they were found. */
+  manager?: string
+  manager_via?: string
 }
 
 interface ImportResult {
   rows: ImportRow[]
   ready: number
+  /** Employees already in the company whose reporting manager the file sets. */
+  update: number
   errors: number
   skipped: number
   created: number
+  updated: number
 }
+
+/** HR Settings: how the Reporting manager column is read. */
+type ManagerMatch = 'auto' | 'code' | 'email' | 'name'
+const MANAGER_MATCH: Array<{ value: ManagerMatch; label: string }> = [
+  { value: 'auto', label: 'Auto: Employee ID, email or name' },
+  { value: 'code', label: 'Employee ID only' },
+  { value: 'email', label: 'Work email only' },
+  { value: 'name', label: 'Full name only' },
+]
 
 interface FileInfo {
   header_row: number
@@ -78,6 +93,15 @@ const REVIEW_COLUMNS: ReviewColumn[] = [
   { key: 'department', label: 'Department', width: 118 },
   { key: 'designation', label: 'Designation', width: 118 },
   { key: 'joined_on', label: 'Joining', width: 100, render: (r) => (r.values.joined_on ? fmtDate(r.values.joined_on) : <span className="crm-muted">—</span>) },
+  {
+    key: 'manager', label: 'Reporting manager', width: 150,
+    render: (r) => (r.values.manager ? (
+      <div className="eim-who">
+        <b title={r.values.manager}>{r.values.manager}</b>
+        <span>by {r.values.manager_via}</span>
+      </div>
+    ) : <span className="crm-muted">—</span>),
+  },
 ]
 
 const asReview = (r: ImportRow): ReviewRow => ({
@@ -85,6 +109,7 @@ const asReview = (r: ImportRow): ReviewRow => ({
   values: {
     name: r.name, email: r.email, employee_code: r.employee_code ?? '', phone: r.phone ?? '',
     department: r.department ?? '', designation: r.designation ?? '', joined_on: r.joined_on ?? '',
+    manager: r.manager ?? '', manager_via: r.manager_via ?? '',
   },
 })
 
@@ -96,6 +121,30 @@ export default function EmployeeImport({ onClose, onImported }: { onClose: () =>
   const [done, setDone] = useState<ImportResult | null>(null)
   const [busy, setBusy] = useState<'sample' | 'read' | 'check' | 'import' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [match, setMatch] = useState<ManagerMatch>('auto')
+  const [matchSaving, setMatchSaving] = useState(false)
+
+  useEffect(() => {
+    api.get<{ manager_match: ManagerMatch }>('/admin/employees/import/settings')
+      .then((r) => setMatch(r.manager_match))
+      .catch(() => undefined)
+  }, [])
+
+  async function saveMatch(next: ManagerMatch) {
+    const was = match
+    setMatch(next)
+    setMatchSaving(true)
+    setError(null)
+    try {
+      const r = await api.put<{ manager_match: ManagerMatch }>('/admin/employees/import/settings', { manager_match: next })
+      setMatch(r.manager_match)
+    } catch (err) {
+      setMatch(was)
+      setError(err instanceof Error ? err.message : 'The setting could not be saved.')
+    } finally {
+      setMatchSaving(false)
+    }
+  }
 
   const step = checked || done ? 2 : info ? 1 : 0
 
@@ -131,7 +180,7 @@ export default function EmployeeImport({ onClose, onImported }: { onClose: () =>
       const result = await api.upload<ImportResult>(`/admin/employees/import?commit=${commit}`, form)
       if (commit) {
         setDone(result)
-        if (result.created > 0) onImported()
+        if (result.created > 0 || result.updated > 0) onImported()
       } else {
         remember(MEMORY, info.columns, mapping)
         setChecked(result)
@@ -165,14 +214,20 @@ export default function EmployeeImport({ onClose, onImported }: { onClose: () =>
 
   const missing = info ? missingRequired(info.fields, mapping, COVERED) : []
   const result = done ?? checked
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const importLabel = !checked ? '' : checked.ready > 0 && checked.update > 0
+    ? `Import ${plural(checked.ready, 'employee', 'employees')}, update ${plural(checked.update, 'manager', 'managers')}`
+    : checked.update > 0
+      ? `Update ${plural(checked.update, 'manager', 'managers')}`
+      : `Import ${plural(checked.ready, 'employee', 'employees')}`
 
   const footer = done ? (
     <button className="btn btn-primary" onClick={onClose}>Done</button>
   ) : checked ? (
     <>
       <button className="btn" onClick={() => setChecked(null)}>Back to columns</button>
-      <button className="btn btn-primary" disabled={busy !== null || checked.ready === 0} onClick={() => void send(true)}>
-        {busy === 'import' ? 'Importing…' : `Import ${checked.ready} employee${checked.ready === 1 ? '' : 's'}`}
+      <button className="btn btn-primary" disabled={busy !== null || checked.ready + checked.update === 0} onClick={() => void send(true)}>
+        {busy === 'import' ? 'Importing…' : importLabel}
       </button>
     </>
   ) : info ? (
@@ -199,7 +254,17 @@ export default function EmployeeImport({ onClose, onImported }: { onClose: () =>
                         fileName={file?.name} templateBusy={busy === 'sample'}
                         templateText="The sample file has every column, with drop-downs of your departments, designations and roles."
                         hint={<>Needed: <b>Work email</b> and <b>First name</b> (or one <b>Full name</b> column). Leave Employee ID
-                          out to issue IDs from HR Settings. Up to 1,000 employees per file.</>} />
+                          out to issue IDs from HR Settings. <b>Reporting manager</b> can be their Employee ID, email or name;
+                          for people already added, only the manager is updated. Up to 1,000 employees per file.</>} />
+          )}
+
+          {step === 1 && info && file && (
+            <div className="eim-mm">
+              <label htmlFor="eim-mm">Reporting manager matched by</label>
+              <select id="eim-mm" value={match} disabled={matchSaving} onChange={(e) => void saveMatch(e.target.value as ManagerMatch)}>
+                {MANAGER_MATCH.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
           )}
 
           {step === 1 && info && file && (
@@ -211,7 +276,7 @@ export default function EmployeeImport({ onClose, onImported }: { onClose: () =>
           {step === 2 && result && (
             <ReviewTable rows={result.rows.map(asReview)} columns={REVIEW_COLUMNS} done={!!done}
                          note={done
-                           ? done.errors ? 'Fix the rows below in the file and import it again — the imported ones will show as already existing.' : 'Everyone in the file is now on the Employees list.'
+                           ? done.errors ? 'Fix the rows below in the file and import it again. People already added will only get their reporting manager.' : 'Everyone in the file is now on the Employees list.'
                            : undefined} />
           )}
         </div>

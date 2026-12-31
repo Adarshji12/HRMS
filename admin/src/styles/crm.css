@@ -2463,9 +2463,15 @@ a.crm-code, .link-btn.crm-code { color: var(--crm-accent-ink); }
 .crm .ei-state.is-ready,
 .crm .ei-state.is-created { color: color-mix(in srgb, var(--status-good) 82%, var(--text-primary)); background: color-mix(in srgb, var(--status-good) 12%, transparent); }
 .crm .ei-state.is-error { color: color-mix(in srgb, var(--status-critical) 82%, var(--text-primary)); background: color-mix(in srgb, var(--status-critical) 10%, transparent); }
+.crm .ei-state.is-update,
+.crm .ei-state.is-updated,
+.crm .ei-chip.is-info { color: color-mix(in srgb, var(--brand) 85%, var(--text-primary)); background: color-mix(in srgb, var(--brand) 11%, transparent); border-color: transparent; }
 
 /* Employee import, Match columns: a stepper, then every field by section with a drop-down of the file's columns. */
-.crm .eim-dialog.crm-dialog-wide { width: min(1080px, 100%); }
+.crm .eim-dialog.crm-dialog-wide { width: min(1200px, 100%); }
+.crm .eim-mm { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--crm-hair); border-radius: 10px; background: var(--crm-sunken); }
+.crm .eim-mm label { font-size: 13px; font-weight: 650; color: var(--text-primary); white-space: nowrap; }
+.crm .eim-mm select { width: auto; min-width: 260px; height: 32px; font-size: 13px; }
 .crm .eim-stepper { display: flex; align-items: center; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .crm .eim-stepper li {
   display: inline-flex; align-items: center; gap: 8px;

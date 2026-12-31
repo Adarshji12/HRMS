@@ -7,6 +7,7 @@ import io
 import json
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import (
@@ -1455,9 +1456,11 @@ async def import_employees(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
 
     lk = employee_io.lookups(db, admin.org_id)
+    match = hr_settings.get_settings(db, admin.org_id).import_manager_match
     checked = employee_io.check(rows, lk, cols, can_people=corehr_svc.is_people_admin(admin),
-                                can_payroll=payroll_svc.can_manage(admin))
+                                can_payroll=payroll_svc.can_manage(admin), manager_match=match)
     created = 0
+    updated: set[int] = set()
     made: dict[str, User] = {}
 
     if commit:
@@ -1514,35 +1517,87 @@ async def import_employees(
                     message = getattr(exc, "message", None) or str(exc).splitlines()[0]
                     item.warnings.append(f"Created, but the {label} were not saved: {message}")
 
+        # Managers last, once everybody in the file exists: a row can name
+        # someone further down the file. One at a time, so a loop the file
+        # itself would make (A reports to B, B to A) is caught and refused.
         by_email = {**lk.users_by_email, **made}
         for item in checked:
-            user = made.get(item.email)
-            if user is not None and item.manager_email and item.manager_email in by_email:
-                user.manager_id = by_email[item.manager_email].id
+            user = made.get(item.email) or (item.existing if item.state == "update" else None)
+            manager = by_email.get(item.manager_email or "")
+            if user is None or manager is None:
+                continue
+            if hierarchy.would_create_cycle(db, user.id, manager.id):
+                message = f"{item.manager_name} already reports up to {item.name or item.email}, so the reporting line would loop."
+                if item.state == "update":
+                    item.errors.append(message)
+                else:
+                    item.warnings.append(f"Created, but the reporting manager was not set: {message}")
+                continue
+            user.manager_id = manager.id
+            db.flush()
+            if item.state == "update":
+                updated.add(item.row)
         if created:
             audit(db, org_id=admin.org_id, actor=admin, action="employee.imported", request=request,
                   detail={"created": created, "rows": len(checked)})
+        if updated:
+            audit(db, org_id=admin.org_id, actor=admin, action="employee.managers_imported", request=request,
+                  detail={"updated": len(updated), "rows": len(checked)})
         db.commit()
 
     def state(item) -> str:
         if commit and item.state == "ready":
             return "created" if item.email in made else "error"
+        if commit and item.state == "update":
+            return "updated" if item.row in updated else "error"
         return item.state
+
+    def messages(item) -> list[str]:
+        if item.skipped:
+            return [item.skipped]
+        return item.errors or item.warnings
 
     raw = dict(rows)
     out = [
-        {"row": i.row, "name": i.name, "email": i.email, "state": state(i),
-         **employee_io.preview(raw.get(i.row, {})),
-         "messages": [i.skipped] if i.skipped else (i.errors or i.warnings)}
+        {"row": i.row, "name": i.name or (i.existing.full_name if i.existing else ""), "email": i.email,
+         "state": state(i), **employee_io.preview(raw.get(i.row, {})),
+         "manager": i.manager_name or "", "manager_via": i.manager_via or "",
+         "messages": messages(i)}
         for i in checked
     ]
     return {
         "rows": out,
         "ready": sum(1 for r in out if r["state"] == "ready"),
+        "update": sum(1 for r in out if r["state"] == "update"),
         "errors": sum(1 for r in out if r["state"] == "error"),
         "skipped": sum(1 for r in out if r["state"] == "skipped"),
         "created": created,
+        "updated": len(updated),
+        "manager_match": match,
     }
+
+
+class ImportSettingsIn(BaseModel):
+    manager_match: Literal["auto", "code", "email", "name"]
+
+
+@router.get("/employees/import/settings")
+def read_import_settings(admin: AdminUser, db: DbSession) -> dict:
+    """How the employee import reads the Reporting manager column."""
+    out = {"manager_match": hr_settings.get_settings(db, admin.org_id).import_manager_match}
+    db.commit()  # the settings row may have just been created
+    return out
+
+
+@router.put("/employees/import/settings")
+def write_import_settings(payload: ImportSettingsIn, admin: AdminUser, request: Request, db: DbSession) -> dict:
+    row = hr_settings.get_settings(db, admin.org_id)
+    if row.import_manager_match != payload.manager_match:
+        audit(db, org_id=admin.org_id, actor=admin, action="employee.import_settings_changed", request=request,
+              detail={"manager_match": payload.manager_match, "was": row.import_manager_match})
+        row.import_manager_match = payload.manager_match
+    db.commit()
+    return {"manager_match": row.import_manager_match}
 
 
 @router.get("/employees/export.csv")

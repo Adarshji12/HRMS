@@ -250,7 +250,8 @@ def test_duplicates_are_caught_in_the_file_and_against_the_company(client, tenan
     rows = _post(client, acme, content, commit=False).json()["rows"]
     assert rows[0]["state"] == "ready"
     assert "row 2" in rows[1]["messages"][0]
-    assert any("already exists" in m for m in rows[2]["messages"])
+    assert rows[2]["state"] == "skipped"
+    assert any("Already an employee" in m for m in rows[2]["messages"])
 
 
 def test_a_file_without_the_headers_is_refused_whole(client, tenants):
@@ -277,7 +278,8 @@ def test_export_reimports_as_duplicates_not_as_garbage(client, tenants):
     exported = client.get("/api/v1/admin/employees/export.xlsx", headers=acme.headers())
     assert exported.status_code == 200
     rows = _post(client, acme, exported.content, commit=False).json()["rows"]
-    assert rows and all(any("already exists" in m for m in r["messages"]) for r in rows)
+    assert rows and all(r["state"] == "skipped" and any("Already an employee" in m for m in r["messages"])
+                        for r in rows)
 
 
 def test_only_administrators_can_import(client, tenants):
@@ -492,3 +494,139 @@ def test_project_po_and_so_import_and_export(client, tenants):
     row = next(r for r in sheet.iter_rows(min_row=3, values_only=True) if "onproject@acmecorp.com" in r)
     assert (row[heads.index("Project")], row[heads.index("PO Number")], row[heads.index("SO Number")]) == \
         ("ABC Bank", "PO/2026/0045", "SO/2026/0112")
+
+
+# ------------------------------------------------ reporting manager matching --
+
+
+def _people(client, tenant) -> dict:
+    return {u["email"]: u for u in client.get("/api/v1/admin/employees", headers=tenant.headers()).json()}
+
+
+def test_the_manager_can_be_named_by_employee_id_email_or_name(client, tenants):
+    acme, _ = tenants
+    _grant_seats(acme.id)
+    content = _xlsx([
+        {"first_name": "Rahul", "last_name": "Boss", "email": "rahul@acmecorp.com", "employee_code": "LRS 011"},
+        {"first_name": "By", "last_name": "Code", "email": "bycode@acmecorp.com", "manager_email": "lrs011"},
+        {"first_name": "By", "last_name": "Zeros", "email": "byzeros@acmecorp.com", "manager_email": "LRS 11"},
+        {"first_name": "By", "last_name": "Name", "email": "byname@acmecorp.com", "manager_email": "rahul  BOSS"},
+        {"first_name": "By", "last_name": "Mail", "email": "bymail@acmecorp.com", "manager_email": "RAHUL@acmecorp.com"},
+        {"first_name": "Lost", "email": "lost@acmecorp.com", "manager_email": "LRS 999"},
+    ])
+    check = _post(client, acme, content, commit=False).json()
+    rows = {r["email"]: r for r in check["rows"]}
+    assert rows["bycode@acmecorp.com"]["manager_via"] == "Employee ID"
+    assert rows["byname@acmecorp.com"]["manager_via"] == "name"
+    assert rows["bymail@acmecorp.com"]["manager_via"] == "work email"
+    assert rows["bycode@acmecorp.com"]["manager"] == "Rahul Boss"
+    assert rows["lost@acmecorp.com"]["state"] == "error"
+    assert "LRS 999" in rows["lost@acmecorp.com"]["messages"][0]
+
+    assert _post(client, acme, content, commit=True).json()["created"] == 5
+    people = _people(client, acme)
+    boss = people["rahul@acmecorp.com"]["id"]
+    for email in ("bycode", "byzeros", "byname", "bymail"):
+        assert people[f"{email}@acmecorp.com"]["manager_id"] == boss
+
+
+def test_two_people_with_the_same_name_are_not_guessed_between(client, tenants):
+    acme, _ = tenants
+    content = _xlsx([
+        {"first_name": "Amit", "last_name": "Kumar", "email": "amit1@acmecorp.com"},
+        {"first_name": "Amit", "last_name": "Kumar", "email": "amit2@acmecorp.com"},
+        {"first_name": "Report", "email": "report@acmecorp.com", "manager_email": "Amit Kumar"},
+    ])
+    rows = {r["email"]: r for r in _post(client, acme, content, commit=False).json()["rows"]}
+    assert rows["report@acmecorp.com"]["state"] == "error"
+    assert "2 people have this name" in rows["report@acmecorp.com"]["messages"][0]
+
+
+def test_the_setting_limits_how_the_manager_is_read(client, tenants):
+    acme, _ = tenants
+    assert client.get("/api/v1/admin/employees/import/settings",
+                      headers=acme.headers()).json() == {"manager_match": "auto"}
+    response = client.put("/api/v1/admin/employees/import/settings", json={"manager_match": "code"},
+                          headers=acme.headers())
+    assert response.status_code == 200 and response.json() == {"manager_match": "code"}
+    content = _xlsx([
+        {"first_name": "Rahul", "last_name": "Boss", "email": "rahul@acmecorp.com", "employee_code": "LRS 011"},
+        {"first_name": "By", "last_name": "Name", "email": "byname@acmecorp.com", "manager_email": "Rahul Boss"},
+        {"first_name": "By", "last_name": "Code", "email": "bycode@acmecorp.com", "manager_email": "LRS 011"},
+    ])
+    rows = {r["email"]: r for r in _post(client, acme, content, commit=False).json()["rows"]}
+    assert rows["byname@acmecorp.com"]["state"] == "error"
+    assert rows["bycode@acmecorp.com"]["state"] == "ready"
+    assert client.put("/api/v1/admin/employees/import/settings", json={"manager_match": "anything"},
+                      headers=acme.headers()).status_code == 422
+
+
+def test_existing_employees_get_only_their_manager_from_the_file(client, tenants):
+    acme, _ = tenants
+    _grant_seats(acme.id)
+    first = _xlsx([
+        {"first_name": "Boss", "email": "boss@acmecorp.com", "employee_code": "LRS 001"},
+        {"first_name": "Worker", "email": "worker@acmecorp.com", "employee_code": "LRS 002", "phone": "9876543210"},
+    ])
+    assert _post(client, acme, first, commit=True).json()["created"] == 2
+    # The same people again, now with a manager and a different mobile number.
+    again = _xlsx([
+        {"first_name": "Boss", "email": "boss@acmecorp.com", "employee_code": "LRS 001"},
+        {"first_name": "Worker", "email": "worker@acmecorp.com", "employee_code": "LRS 002",
+         "phone": "9000000000", "manager_email": "LRS 001"},
+    ])
+    check = _post(client, acme, again, commit=False).json()
+    rows = {r["email"]: r for r in check["rows"]}
+    assert rows["boss@acmecorp.com"]["state"] == "skipped"
+    assert rows["worker@acmecorp.com"]["state"] == "update"
+    assert check["update"] == 1
+    done = _post(client, acme, again, commit=True).json()
+    assert done["updated"] == 1 and done["created"] == 0
+    people = _people(client, acme)
+    assert people["worker@acmecorp.com"]["manager_id"] == people["boss@acmecorp.com"]["id"]
+    assert people["worker@acmecorp.com"]["phone"] == "9876543210"  # nothing else changed
+    # Running it once more changes nothing.
+    rows = {r["email"]: r for r in _post(client, acme, again, commit=False).json()["rows"]}
+    assert rows["worker@acmecorp.com"]["state"] == "skipped"
+
+
+def test_a_reporting_loop_from_the_file_is_refused(client, tenants):
+    acme, _ = tenants
+    _grant_seats(acme.id)
+    content = _xlsx([
+        {"first_name": "Alpha", "email": "alpha@acmecorp.com", "employee_code": "A1"},
+        {"first_name": "Beta", "email": "beta@acmecorp.com", "employee_code": "B1", "manager_email": "A1"},
+    ])
+    assert _post(client, acme, content, commit=True).json()["created"] == 2
+    loop = _xlsx([{"first_name": "Alpha", "email": "alpha@acmecorp.com", "manager_email": "B1"}])
+    done = _post(client, acme, loop, commit=True).json()
+    assert done["updated"] == 0
+    assert done["rows"][0]["state"] == "error"
+    assert "loop" in done["rows"][0]["messages"][0]
+    assert _people(client, acme)["alpha@acmecorp.com"]["manager_id"] is None
+
+def test_a_zero_or_na_in_the_manager_column_means_no_manager(client, tenants):
+    acme, _ = tenants
+    content = _xlsx([
+        {"first_name": "Top", "email": "top@acmecorp.com", "manager_email": 0},
+        {"first_name": "Next", "email": "next@acmecorp.com", "manager_email": "N/A"},
+        {"first_name": "Dash", "email": "dash@acmecorp.com", "manager_email": "-"},
+    ])
+    rows = _post(client, acme, content, commit=False).json()["rows"]
+    assert [r["state"] for r in rows] == ["ready", "ready", "ready"]
+    assert all(r["manager"] == "" for r in rows)
+
+def test_a_manager_on_a_row_that_needs_fixing_is_named_as_the_reason(client, tenants):
+    acme, _ = tenants
+    content = _xlsx([
+        {"first_name": "Director", "employee_code": "LRS 062"},                       # no email
+        {"first_name": "Report", "email": "report@acmecorp.com", "manager_email": "LRS 062"},
+        {"first_name": "Bad", "email": "not-an-email", "employee_code": "LRS 070"},
+        {"first_name": "Under bad", "email": "under@acmecorp.com", "manager_email": "LRS 070"},
+    ])
+    rows = {r["row"]: r for r in _post(client, acme, content, commit=False).json()["rows"]}
+    report, under = rows[3], rows[5]
+    assert report["state"] == "error"
+    assert "is on row 2 of this file" in report["messages"][0] and "Work email" in report["messages"][0]
+    assert under["state"] == "ready" and under["manager"] == ""
+    assert "row 4" in under["messages"][0]

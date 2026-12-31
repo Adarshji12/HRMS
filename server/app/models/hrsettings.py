@@ -48,6 +48,13 @@ class HrSettings(UUIDMixin, TimestampMixin, Base):
     #: Where the OTP for deleting a pay run is mailed.
     payrun_delete_otp_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
+    # --- employee import -----------------------------------------------------
+    #: How the import's Reporting manager column is read: ``auto`` (an email,
+    #: else an Employee ID, else a full name), or only ``code``, ``email`` or ``name``.
+    import_manager_match: Mapped[str] = mapped_column(
+        String(8), default="auto", server_default="auto", nullable=False
+    )
+
 
 class EmployeeCategory(UUIDMixin, TimestampMixin, Base):
     """A kind of employee with its own ID series: Project ``PRJ-0001``,
