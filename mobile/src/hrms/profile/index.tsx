@@ -184,6 +184,9 @@ function Employment({ p, onEdit, onConfirm }: { p: Profile; onEdit?: () => void;
       <KV label="Employment type" value={title(p.employment_type)} />
       <KV label="Attendance Branch" value={p.work_location} />
       <KV label="Work location" value={p.work_place} />
+      <KV label="Project" value={p.project_name} />
+      <KV label="PO Number" value={p.po_number} />
+      <KV label="SO Number" value={p.so_number} />
       <KV label="Attendance type" value={title(p.attendance_type)} />
       <KV label="Grade / band" value={p.grade} />
       <KV label="Probation (months)" value={p.probation_months ?? ''} />

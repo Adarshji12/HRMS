@@ -399,8 +399,9 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
       }
 
       const employment: Record<string, unknown> = changed(o, d, [
-        'employment_type', 'work_location', 'work_place', 'grade', 'attendance_type', 'bgv_status',
+        'employment_type', 'work_location', 'work_place', 'project_id', 'po_number', 'so_number', 'grade', 'attendance_type', 'bgv_status',
       ])
+      if (employment.project_id === '') employment.project_id = null
       if (d.attendance_methods.join(',') !== o.attendance_methods.join(',')) employment.attendance_methods = d.attendance_methods.join(',')
       if (d.allowed_ips.trim() !== o.allowed_ips.trim()) employment.allowed_ips = d.allowed_ips.trim()
       for (const k of ['probation_months', 'notice_period_days'] as const) {
@@ -472,7 +473,8 @@ export function HireForm({ editId, dialog }: { editId?: string; dialog?: HireDia
     if (can.people) {
       const months = Number(d.probation_months || 0)
       const employment = compact({
-        employment_type: d.employment_type, work_location: d.work_location.trim(), work_place: d.work_place.trim(), grade: d.grade.trim(),
+        employment_type: d.employment_type, work_location: d.work_location.trim(), work_place: d.work_place.trim(),
+        project_id: d.project_id, po_number: d.po_number.trim(), so_number: d.so_number.trim(), grade: d.grade.trim(),
         attendance_type: d.attendance_type,
         attendance_methods: d.attendance_methods.join(','),
         allowed_ips: d.attendance_methods.includes('manual') ? d.allowed_ips.trim() : '',

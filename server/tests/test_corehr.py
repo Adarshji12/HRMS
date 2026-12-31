@@ -230,6 +230,30 @@ def test_an_employee_cannot_confirm_themselves(client, tenants):
     assert response.status_code == 403
 
 
+def test_project_po_and_so_are_kept_on_the_employee(client, tenants):
+    acme, globex = tenants
+    project = client.post("/api/v1/projects", json={"name": "ABC Bank", "code": "ABC"}, headers=acme.headers()).json()
+    options = client.get("/api/v1/people/project-options", headers=acme.headers()).json()
+    assert [o["name"] for o in options] == ["ABC Bank"]
+    body = client.patch(
+        f"/api/v1/people/{acme.employee.id}/employment",
+        json={"project_id": project["id"], "po_number": "PO/2026/0045", "so_number": "SO/2026/0112"},
+        headers=acme.headers(),
+    ).json()
+    assert (body["project_name"], body["po_number"], body["so_number"]) == ("ABC Bank", "PO/2026/0045", "SO/2026/0112")
+    # Another company's project is refused.
+    other = client.post("/api/v1/projects", json={"name": "Globex Site"}, headers=globex.headers()).json()
+    refused = client.patch(f"/api/v1/people/{acme.employee.id}/employment",
+                           json={"project_id": other["id"]}, headers=acme.headers())
+    assert refused.status_code == 422
+    # An employee does not get the list.
+    assert client.get("/api/v1/people/project-options", headers=acme.headers(acme.employee_token)).json() == []
+    # Cleared again.
+    body = client.patch(f"/api/v1/people/{acme.employee.id}/employment",
+                        json={"project_id": None}, headers=acme.headers()).json()
+    assert body["project_id"] is None and body["project_name"] is None
+
+
 def test_work_location_is_kept_apart_from_the_attendance_branch(client, tenants):
     acme, _ = tenants
     body = client.patch(

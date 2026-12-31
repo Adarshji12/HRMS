@@ -428,6 +428,11 @@ class User(UUIDMixin, TimestampMixin, Base):
         return self.profile.work_place if self.profile else None
 
     @property
+    def project_name(self) -> str | None:
+        """The project they are placed on, from their HR record."""
+        return self.profile.project_name if self.profile else None
+
+    @property
     def employment_type(self) -> str | None:
         """Full-time / part-time / contract / intern … from their HR record."""
         return self.profile.employment_type if self.profile else None

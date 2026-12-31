@@ -19,7 +19,7 @@ export interface Profile {
   lwf_applicable: boolean | null
   has_pan: boolean; has_aadhaar: boolean; has_bank_account: boolean
   bank_name: string | null; bank_branch: string | null; bank_ifsc: string | null; bank_account_masked: string | null; bank_account_name: string | null
-  employment_type: string | null; work_location: string | null; work_place: string | null; attendance_type: string | null; attendance_methods: string | null
+  employment_type: string | null; work_location: string | null; work_place: string | null; project_id: string | null; project_name: string | null; po_number: string | null; so_number: string | null; attendance_type: string | null; attendance_methods: string | null
   allowed_ips: string | null; grade: string | null; probation_months: number | null; notice_period_days: number | null
   probation_end_on: string | null; confirmation_status: string; confirmed_on: string | null; confirmation_note: string | null
   bgv_status: string | null; bgv_completed_on: string | null; bgv_agency: string | null; bgv_note: string | null

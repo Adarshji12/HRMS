@@ -188,6 +188,9 @@ class EmploymentIn(BaseModel):
     employment_type: EmploymentType | None = None
     work_location: str | None = Field(default=None, max_length=120)
     work_place: str | None = Field(default=None, max_length=160)
+    project_id: uuid.UUID | None = None
+    po_number: str | None = Field(default=None, max_length=60)
+    so_number: str | None = Field(default=None, max_length=60)
     attendance_type: AttendanceType | None = None
     #: Comma-separated subset of manual, site, biometric; empty = any method.
     attendance_methods: str | None = Field(default=None, pattern=r"^((manual|site|biometric)(,(manual|site|biometric))*)?$", max_length=40)
@@ -310,6 +313,10 @@ class EmployeeProfileOut(ORMModel):
     employment_type: str | None = None
     work_location: str | None = None
     work_place: str | None = None
+    project_id: uuid.UUID | None = None
+    project_name: str | None = None
+    po_number: str | None = None
+    so_number: str | None = None
     attendance_type: str | None = None
     attendance_methods: str | None = None
     allowed_ips: str | None = None

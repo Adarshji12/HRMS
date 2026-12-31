@@ -24,6 +24,7 @@ from contextvars import ContextVar
 import ssl
 from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
+from html import escape
 
 from app.core.config import settings
 from app.services import mailconfig
@@ -229,6 +230,37 @@ def send_invitation(to: str, org_name: str, inviter: str, accept_url: str, hours
         footer="If you were not expecting this, you can ignore this email.",
     )
     return send(to, f"Join {org_name} on {settings.app_name}", body, html, org_id=org_id)
+
+
+def send_login_invite(to: str, name: str, org_name: str, set_url: str, days: int, org_id=None) -> bool:
+    """Welcome to the company's HRMS, with a link to choose a password (Employees → Send login invite)."""
+    body = (
+        f"Dear {name},\n\n"
+        f"Welcome to {org_name}! Your employee account has been created on our HRMS portal.\n\n"
+        f"You can use it to mark attendance, apply for leave, view your payslips and keep your "
+        f"profile up to date.\n\n"
+        f"Set your password: {set_url}\n\n"
+        f"Your login ID: {to}\n"
+        f"This link is valid for {days} days and can be used only once.\n\n"
+        f"If you did not expect this email, please contact the HR team.\n\n"
+        f"Regards,\nHR Team, {org_name}\n"
+    )
+    html = _WRAPPER.format(
+        body=(
+            f"<p>Dear {escape(name)},</p>"
+            f"<p>Welcome to <b>{escape(org_name)}</b>! Your employee account has been created on our "
+            f"HRMS portal.</p>"
+            "<p>You can use it to mark attendance, apply for leave, view your payslips and keep your "
+            "profile up to date.</p>"
+            + _button(set_url, "Set your password")
+            + f"<p>Your login ID: <b>{escape(to)}</b><br>"
+            f"<span style='color:#55526b'>This link is valid for {days} days and can be used only once.</span></p>"
+            "<p style='color:#55526b'>If you did not expect this email, please contact the HR team.</p>"
+            f"<p>Regards,<br>HR Team, {escape(org_name)}</p>"
+        ),
+        footer=f"You received this because an employee account was created for {escape(to)}.",
+    )
+    return send(to, f"Welcome to {org_name}: set up your HRMS account", body, html, org_id=org_id)
 
 
 def send_password_reset(to: str, name: str, reset_url: str, hours: int, org_id=None) -> bool:

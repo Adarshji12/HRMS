@@ -133,6 +133,8 @@ class ForgotPasswordOut(BaseModel):
 class ResetCheckOut(BaseModel):
     email: str
     name: str
+    #: The link came in a login invite: the page says "Set your password", not "reset".
+    invite: bool = False
 
 
 class ResetPasswordIn(BaseModel):
@@ -161,6 +163,18 @@ def _reset_url(request: Request, slug: str | None, token: str) -> str:
         port = f":{settings.public_port}" if settings.public_port else ""
         return f"{settings.public_scheme}://{settings.base_domain}{port}{path}"
     return settings.tenant_url(slug, path)
+
+
+def set_password_link(request: Request, user: User, slug: str) -> tuple[str, int]:
+    """A login invite's link and how many days it lasts. The same single-use token as a
+    reset (it stops working once a password is set), marked as an invite and longer-lived."""
+    hours = settings.invitation_ttl_hours
+    token = create_access_token(
+        str(user.id),
+        {"typ": _RESET_TYP, "org": str(user.org_id), "ph": _fingerprint(user), "inv": True},
+        expires_minutes=hours * 60,
+    )
+    return _reset_url(request, slug, token), max(1, hours // 24)
 
 
 def _user_for_token(db, tenant: Organization | None, token: str) -> User:
@@ -232,7 +246,8 @@ def forgot_password(
 def check_reset_link(token: str, tenant: OptionalTenant, db: DbSession) -> ResetCheckOut:
     """Is this link still good? Lets the page say so before anyone types."""
     user = _user_for_token(db, tenant, token)
-    return ResetCheckOut(email=user.email, name=user.full_name)
+    payload = decode_access_token(token) or {}
+    return ResetCheckOut(email=user.email, name=user.full_name, invite=bool(payload.get("inv")))
 
 
 @router.post("/reset-password", response_model=ForgotPasswordOut)

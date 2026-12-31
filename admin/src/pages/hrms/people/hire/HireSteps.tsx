@@ -137,6 +137,39 @@ function WorkLocationSelect({ p }: { p: StepProps }) {
   )
 }
 
+/** The company's active projects, for the Project field (HR only). */
+export type ProjectOption = { id: string; name: string; code: string | null }
+export const useProjectOptions = () => useQuery<ProjectOption[]>('people-project-options', () => api.get('/people/project-options'))
+
+/** Project: one of the active projects on the Projects page. */
+function ProjectSelect({ p }: { p: StepProps }) {
+  const listQ = useProjectOptions()
+  const mode = p.fm('project_id')
+  if (mode === 'hide') return null
+  const options = (listQ.data ?? []).map((r) => ({ value: r.id, label: r.name, hint: r.code ?? undefined }))
+  return (
+    <Field label="Project" error={shown(p, 'project_id')} required={mode === 'mandatory'}
+           hint={listQ.data && listQ.data.length === 0 ? 'No active projects yet — add one on the Projects page.' : undefined}>
+      <SearchSelect
+        value={p.d.project_id}
+        onChange={(v) => p.set({ project_id: v })}
+        options={[{ value: '', label: 'No project' }, ...options]}
+        placeholder="Select"
+        invalid={Boolean(shown(p, 'project_id'))}
+        label="Project"
+        floating
+        rows={5}
+      />
+    </Field>
+  )
+}
+
+/** The chosen project's name, for the review. */
+function ProjectName({ id }: { id: string }) {
+  const listQ = useProjectOptions()
+  return <>{(listQ.data ?? []).find((r) => r.id === id)?.name ?? ''}</>
+}
+
 /** Work location: picked from Master → Geography → Work Location. */
 function WorkPlaceSelect({ p }: { p: StepProps }) {
   const listQ = useQuery('work-locations', () => crm.masters('work-locations'))
@@ -643,6 +676,9 @@ function positionNodes(p: StepProps): Record<string, ReactNode> {
                     label: x.designation_name ? `${x.full_name} · ${x.designation_name}` : x.full_name,
                   }))} />
         ),
+        project_id: p.can.people ? <ProjectSelect p={p} /> : null,
+        po_number: p.can.people ? <Text p={p} k="po_number" label="PO Number" maxLength={60} placeholder="e.g. PO/2026/0045" /> : null,
+        so_number: p.can.people ? <Text p={p} k="so_number" label="SO Number" maxLength={60} placeholder="e.g. SO/2026/0112" /> : null,
   }
 }
 
@@ -1255,6 +1291,9 @@ export function ReviewStep(p: StepProps & { allErrors: Record<StepId, Errors> })
           <Row label="Department" value={name(lk.departments, d.department_id)} />
           <Row label="Designation" value={name(lk.designations, d.designation_id)} />
           <Row label="Reports to" value={name(lk.people, d.manager_id)} />
+          {d.project_id && <Row label="Project" value={<ProjectName id={d.project_id} />} />}
+          {d.po_number && <Row label="PO Number" value={d.po_number} />}
+          {d.so_number && <Row label="SO Number" value={d.so_number} />}
           <Row label="Type" value={label(EMPLOYMENT_TYPES, d.employment_type)} />
           <Row label="Probation" value={d.probation_months && d.probation_months !== '0' ? `${d.probation_months} months` : 'None'} />
           <Row label="Probation status" value={label(PROBATION_STATUSES, d.probation_status)} />

@@ -209,6 +209,17 @@ class EmployeeProfile(TimestampMixin, Base):
     work_location: Mapped[str | None] = mapped_column(String(120), nullable=True)
     #: Where this person actually works (shown as "Work location"), e.g. "Jaipur – Malviya Nagar site". Free text.
     work_place: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    #: The project they are placed on (Projects page), with the client's PO and our SO for it. Free text numbers.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    po_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    so_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    project = relationship("Project", lazy="select")
+
+    @property
+    def project_name(self) -> str | None:
+        return self.project.name if self.project is not None else None
     # How this person's attendance is expected to be captured — office, remote,
     # hybrid or field. A planning fact HR records at hire, not the per-punch
     # work-mode declaration, which stays on the attendance record.

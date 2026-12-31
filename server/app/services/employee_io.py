@@ -47,6 +47,7 @@ from app.models.attendance import Shift
 from app.models.corehr import EmployeeProfile
 from app.models.hrsettings import EmployeeCategory
 from app.models.payroll import PayComponent, SalaryStructure
+from app.models.project import Project, ProjectStatus
 from app.schemas.corehr import EmployeeProfileIn, EmploymentIn
 from app.schemas.payroll import MAX_MONTHLY_PAISE, StructureIn
 
@@ -171,6 +172,10 @@ ALL_COLUMNS: tuple[Column, ...] = (
        field="designation_id"),
     _c("Employment", "manager_email", "Reporting manager", 28,
        "Their work email: an existing employee, or someone else in this file.", field="manager_id"),
+    _c("Employment", "project", "Project", 22, "Must match an active project on the Projects page, by name or code.",
+       field="project_id", needs=_P),
+    _c("Employment", "po_number", "PO Number", 18, needs=_P),
+    _c("Employment", "so_number", "SO Number", 18, needs=_P),
     _c("Employment", "employment_type", "Employment type", 16, needs=_P),
     _c("Employment", "grade", "Grade / band", 12, needs=_P),
     _c("Employment", "probation_months", "Probation (months)", 16, "0 if they join confirmed; up to 36.", needs=_P),
@@ -274,7 +279,7 @@ _PROFILE_KEYS = (
     "pf_number", "esi_number", "lwf_applicable", "bank_name", "bank_branch", "bank_ifsc",
     "bank_account", "bank_account_name",
 )
-_EMPLOYMENT_KEYS = ("employment_type", "work_location", "work_place", "grade", "attendance_type",
+_EMPLOYMENT_KEYS = ("employment_type", "work_location", "work_place", "po_number", "so_number", "grade", "attendance_type",
                     "attendance_methods", "allowed_ips", "probation_months",
                     "notice_period_days", "bgv_status")
 #: Never written to an export: stored encrypted, shown masked.
@@ -349,6 +354,9 @@ class Lookups:
     schedules: dict[str, WorkSchedule] = field(default_factory=dict)
     #: The active earning pay components a salary from the file is made of.
     earnings: list[PayComponent] = field(default_factory=list)
+    #: Active projects, by name and by code.
+    projects: dict[str, Project] = field(default_factory=dict)
+    project_names: dict = field(default_factory=dict)
 
     @property
     def default_category(self) -> EmployeeCategory | None:
@@ -380,6 +388,8 @@ def lookups(db: Session, org_id) -> Lookups:
                                    PayComponent.kind == "earning")
         .order_by(PayComponent.sort_order, PayComponent.code)
     ).all()
+    all_projects = db.scalars(select(Project).where(Project.org_id == org_id)).all()
+    projects = [p for p in all_projects if p.status == ProjectStatus.ACTIVE.value]
     return Lookups(
         departments=by_name(Department),
         designations=by_name(Designation),
@@ -391,6 +401,8 @@ def lookups(db: Session, org_id) -> Lookups:
         schedules=by_name(WorkSchedule),
         # A fixed component needs a per-person amount the file has no column for.
         earnings=[c for c in earnings if c.calculation != "fixed"],
+        projects={**{_norm(p.code): p for p in projects if p.code}, **{_norm(p.name): p for p in projects}},
+        project_names={p.id: p.name for p in all_projects},
     )
 
 
@@ -488,6 +500,8 @@ def template(lk: Lookups, cols: tuple[Column, ...] = COLUMNS) -> bytes:
         "attendance_type": "Office", "shift": first(lk.shifts),
         "schedule": first(lk.schedules, lk.default_schedule),
         "attendance_methods": "Manual Attendance", "work_location": "Pune office", "work_place": "Pune – Hinjewadi site",
+        "project": next(iter(sorted({p.name for p in lk.projects.values()})), ""),
+        "po_number": "PO/2026/0045", "so_number": "SO/2026/0112",
         "allowed_ips": "192.168.1.10", "gross_monthly": 50000, "salary_from": date.today(),
         "pan": "ABCDE1234F", "aadhaar": "123456789012", "uan": "100200300400",
         "pf_number": "MHPUN00123450000012345", "esi_number": "3100123456", "lwf_applicable": "No",
@@ -511,6 +525,7 @@ def template(lk: Lookups, cols: tuple[Column, ...] = COLUMNS) -> bytes:
         "designation": sorted(d.name for d in lk.designations.values()),
         "shift": sorted(s.name for s in lk.shifts.values()),
         "schedule": sorted(s.name for s in lk.schedules.values()),
+        "project": sorted({p.name for p in lk.projects.values()}),
     }
     n = 0
     for key, values in options.items():
@@ -624,6 +639,7 @@ def _row_values(u: User, lk: Lookups, managers: dict, profile: EmployeeProfile |
         elif isinstance(value, str):
             value = label.get(key, {}).get(value, value)
         values[key] = value
+    values["project"] = lk.project_names.get(getattr(profile, "project_id", None))
     return values
 
 
@@ -790,6 +806,9 @@ for _key, _names in {
     "probation_status": ("confirmation", "confirmation status", "probation state"),
     "notice_period_days": ("notice period", "notice"),
     "work_location": ("attendance branch", "branch", "branch name"),
+    "project": ("project name", "project code", "client project", "project id"),
+    "po_number": ("po", "po no", "po number", "purchase order", "purchase order no", "purchase order number", "client po"),
+    "so_number": ("so", "so no", "so number", "sales order", "sale order", "sales order no", "sale order no"),
     "work_place": ("work location", "location", "work place", "work site", "site", "base location", "posting", "posted at"),
     "gross_monthly": ("salary", "gross", "gross salary", "monthly salary", "monthly gross", "gross pay",
                       "monthly ctc", "ctc per month"),
@@ -1124,6 +1143,7 @@ def check(rows: list[tuple[int, dict]], lk: Lookups, cols: tuple[Column, ...] = 
         designation = pick("designation", lk.designations, "Designation")
         shift = pick("shift", lk.shifts, "Shift")
         schedule = pick("schedule", lk.schedules, "Work schedule")
+        project = pick("project", lk.projects, "Project")
 
         role_text = _text(v.get("role"))
         role = lk.roles.get(_norm(role_text)) if role_text else lk.roles.get("employee")
@@ -1209,6 +1229,8 @@ def check(rows: list[tuple[int, dict]], lk: Lookups, cols: tuple[Column, ...] = 
                     employment[key] = ",".join(m for m, _ in METHODS if m in methods)
             else:
                 employment[key] = text
+        if project is not None:
+            employment["project_id"] = project.id
         # As on the form: the IP check belongs to manual attendance only.
         if "manual" not in str(employment.get("attendance_methods") or "").split(","):
             employment.pop("allowed_ips", None)

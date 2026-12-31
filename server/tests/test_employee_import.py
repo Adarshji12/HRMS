@@ -467,3 +467,28 @@ def test_form_settings_keep_a_field_moved_to_another_part(client, tenants):
     # Without moves the setting stays as it was before: modes and order only.
     response = client.put(url, json={"modes": {}, "order": []}, headers=acme.headers())
     assert "sections" not in response.json()
+
+
+def test_project_po_and_so_import_and_export(client, tenants):
+    acme, _ = tenants
+    _grant_seats(acme.id)
+    client.post("/api/v1/projects", json={"name": "ABC Bank", "code": "ABC"}, headers=acme.headers())
+    content = _xlsx([
+        {"first_name": "Onproject", "email": "onproject@acmecorp.com", "project": "abc",
+         "po_number": "PO/2026/0045", "so_number": "SO/2026/0112"},
+        {"first_name": "Badproject", "email": "badproject@acmecorp.com", "project": "Nowhere"},
+    ])
+    rows = _post(client, acme, content, commit=True).json()["rows"]
+    assert rows[0]["state"] == "created", rows[0]
+    assert rows[1]["state"] == "error" and any("Nowhere" in m for m in rows[1]["messages"])
+    people = {u["email"]: u for u in client.get("/api/v1/admin/employees", headers=acme.headers()).json()}
+    person = people["onproject@acmecorp.com"]
+    assert person["project_name"] == "ABC Bank"
+    profile = client.get(f"/api/v1/people/{person['id']}", headers=acme.headers()).json()
+    assert (profile["po_number"], profile["so_number"]) == ("PO/2026/0045", "SO/2026/0112")
+    sheet = load_workbook(io.BytesIO(
+        client.get("/api/v1/admin/employees/export.xlsx", headers=acme.headers()).content))["Employees"]
+    heads = [c.value for c in sheet[2]]
+    row = next(r for r in sheet.iter_rows(min_row=3, values_only=True) if "onproject@acmecorp.com" in r)
+    assert (row[heads.index("Project")], row[heads.index("PO Number")], row[heads.index("SO Number")]) == \
+        ("ABC Bank", "PO/2026/0045", "SO/2026/0112")

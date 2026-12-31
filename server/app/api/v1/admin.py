@@ -1907,3 +1907,103 @@ def download_agent_bundle(name: str, viewer: CurrentUser) -> FileResponse:
         media_type="application/octet-stream",
         filename=bundle.name,
     )
+
+
+# --------------------------------------------------------------------------- #
+# Login invites (Employees → Send login invite)
+#
+# An imported employee has no password. The administrator picks people and each
+# gets a welcome mail with a single-use link to choose one; the link is the
+# reset-password one, so it stops working as soon as a password is set.
+# --------------------------------------------------------------------------- #
+
+
+class InvitePerson(BaseModel):
+    id: uuid.UUID
+    full_name: str
+    employee_code: str | None
+    email: str
+    has_password: bool
+
+
+class InviteList(BaseModel):
+    #: Whether mail can leave this workspace at all (its own SMTP, or the platform's).
+    mail_ready: bool
+    people: list[InvitePerson]
+
+
+class InviteIn(BaseModel):
+    #: Sent a few at a time by the console, so a long list shows progress and no
+    #: request runs into a timeout.
+    user_ids: list[uuid.UUID] = Field(min_length=1, max_length=25)
+
+
+class InviteResult(BaseModel):
+    user_id: uuid.UUID
+    full_name: str
+    email: str
+    sent: bool
+    error: str | None = None
+    #: Development only, when mail is not set up: the link itself, so the flow can be tried.
+    dev_link: str | None = None
+
+
+def _mail_ready(org_id: uuid.UUID) -> bool:
+    try:
+        return mailconfig.resolve(org_id=org_id).configured
+    except Exception:  # noqa: BLE001 - a stored password that no longer decrypts is "not ready"
+        return False
+
+
+@router.get("/login-invites", response_model=InviteList)
+def login_invite_list(admin: AdminUser, db: DbSession) -> InviteList:
+    people = db.scalars(
+        select(User).where(User.org_id == admin.org_id, User.is_active.is_(True)).order_by(User.full_name)
+    ).all()
+    return InviteList(
+        mail_ready=_mail_ready(admin.org_id),
+        people=[InvitePerson(id=u.id, full_name=u.full_name, employee_code=u.employee_code,
+                             email=u.email, has_password=bool(u.password_hash)) for u in people],
+    )
+
+
+@router.post("/login-invites", response_model=list[InviteResult])
+def send_login_invites(payload: InviteIn, admin: AdminUser, request: Request, db: DbSession) -> list[InviteResult]:
+    from app.api.v1.auth import set_password_link
+    from app.services import email as email_svc
+
+    ready = _mail_ready(admin.org_id)
+    if not ready and settings.is_production:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail={
+            "reason": "mail_not_configured",
+            "message": "Email is not set up. Fill in Settings → Email setup first, then send the invites.",
+        })
+    org = db.get(Organization, admin.org_id)
+    wanted = list(dict.fromkeys(payload.user_ids))
+    users = {u.id: u for u in db.scalars(
+        select(User).where(User.org_id == admin.org_id, User.id.in_(wanted))).all()}
+    out: list[InviteResult] = []
+    for user_id in wanted:
+        user = users.get(user_id)
+        if user is None:
+            continue
+        result = InviteResult(user_id=user.id, full_name=user.full_name, email=user.email, sent=False)
+        if not user.is_active:
+            result.error = "This employee is deactivated."
+        elif not user.email or "@" not in user.email:
+            result.error = "No valid email address."
+        else:
+            link, days = set_password_link(request, user, org.slug)
+            if ready:
+                result.sent = email_svc.send_login_invite(user.email, user.full_name, org.name, link, days,
+                                                          org_id=org.id)
+                if not result.sent:
+                    result.error = email_svc.last_error() or "The mail server did not accept it."
+            else:
+                result.error = "Mail is not set up on this server."
+                result.dev_link = link
+            audit(db, org_id=admin.org_id, actor=admin, action="employee.login_invite_sent", request=request,
+                  target_type="user", target_id=str(user.id), detail={"delivered": result.sent})
+        out.append(result)
+    db.commit()
+    return out

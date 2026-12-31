@@ -140,7 +140,7 @@ function strength(pw: string): { score: number; label: string } {
 export function ResetPassword() {
   const [params] = useSearchParams()
   const token = params.get('token') ?? ''
-  const [who, setWho] = useState<{ email: string; name: string } | null>(null)
+  const [who, setWho] = useState<{ email: string; name: string; invite?: boolean } | null>(null)
   const [linkError, setLinkError] = useState<string | null>(token ? null : 'This reset link is incomplete.')
   const [checking, setChecking] = useState(Boolean(token))
   const [password, setPassword] = useState('')
@@ -155,7 +155,7 @@ export function ResetPassword() {
     // Off a tenant host the signed link names its own company; a workspace
     // remembered from another sign-in would only contradict it.
     if (!slugFromHostname()) setSlug(null)
-    api.get<{ email: string; name: string }>(`/auth/reset-password?token=${encodeURIComponent(token)}`)
+    api.get<{ email: string; name: string; invite?: boolean }>(`/auth/reset-password?token=${encodeURIComponent(token)}`)
       .then(setWho)
       .catch((err) => setLinkError(err instanceof Error ? err.message : 'This reset link is not valid.'))
       .finally(() => setChecking(false))
@@ -206,7 +206,7 @@ export function ResetPassword() {
     return (
       <AuthShell>
         <StatusMark tone="ok" />
-        <h1 className="auth-title">Password updated</h1>
+        <h1 className="auth-title">{who?.invite ? 'Password set' : 'Password updated'}</h1>
         <p className="auth-sub">
           You can now sign in{who ? <> as <strong>{who.email}</strong></> : null} with your new password.
         </p>
@@ -219,9 +219,10 @@ export function ResetPassword() {
 
   return (
     <AuthShell>
-      <h1 className="auth-title">Set a new password</h1>
+      <h1 className="auth-title">{who?.invite ? 'Set your password' : 'Set a new password'}</h1>
       <p className="auth-sub">
-        {who ? <>For <strong>{who.email}</strong>. </> : null}
+        {who?.invite ? <>Welcome, <strong>{who.name}</strong>. Your login ID is <strong>{who.email}</strong>. </>
+          : who ? <>For <strong>{who.email}</strong>. </> : null}
         Use at least 8 characters — a mix of letters, numbers and a symbol is best.
       </p>
 
@@ -261,7 +262,7 @@ export function ResetPassword() {
 
         <button className="auth-submit" disabled={!canSave}>
           {busy && <span className="auth-spinner" aria-hidden />}
-          {busy ? 'Saving…' : 'Update password'}
+          {busy ? 'Saving…' : who?.invite ? 'Set password' : 'Update password'}
         </button>
       </form>
 

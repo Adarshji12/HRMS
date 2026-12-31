@@ -215,7 +215,7 @@ export function StatutoryForm({ profile, onDone }: { profile: Profile; onDone: (
 export function EmploymentForm({ profile, onDone }: { profile: Profile; onDone: () => void }) {
   const p = profile
   const base = {
-    employment_type: p.employment_type ?? '', work_location: p.work_location ?? '', work_place: p.work_place ?? '', attendance_type: p.attendance_type ?? '',
+    employment_type: p.employment_type ?? '', work_location: p.work_location ?? '', work_place: p.work_place ?? '', project_id: p.project_id ?? '', po_number: p.po_number ?? '', so_number: p.so_number ?? '', attendance_type: p.attendance_type ?? '',
     grade: p.grade ?? '', probation_months: p.probation_months === null ? '' : String(p.probation_months),
     notice_period_days: p.notice_period_days === null ? '' : String(p.notice_period_days),
     probation_end_on: p.probation_end_on ?? '', bgv_status: p.bgv_status ?? '', bgv_agency: p.bgv_agency ?? '',
@@ -226,6 +226,13 @@ export function EmploymentForm({ profile, onDone }: { profile: Profile; onDone: 
   const set = (k: keyof Draft, v: string) => setD((prev) => ({ ...prev, [k]: v }))
   const num = (v: string) => v.replace(/\D/g, '').slice(0, 3)
   const places = useLoad(() => api.get<Master[]>('/crm/masters/work-locations'), [])
+  const projects = useLoad(() => api.get<Array<{ id: string; name: string; code: string | null }>>('/people/project-options'), [])
+  const projectOptions = [
+    { value: '', label: 'No project' },
+    ...(d.project_id && !(projects.data ?? []).some((x) => x.id === d.project_id)
+      ? [{ value: d.project_id, label: p.project_name ?? 'Current project' }] : []),
+    ...(projects.data ?? []).map((x) => ({ value: x.id, label: x.code ? `${x.name} · ${x.code}` : x.name })),
+  ]
 
   async function submit() {
     const pm = d.probation_months === '' ? null : Number(d.probation_months)
@@ -235,6 +242,7 @@ export function EmploymentForm({ profile, onDone }: { profile: Profile; onDone: 
     const body: Record<string, unknown> = changed(d, base)
     if ('probation_months' in body) body.probation_months = pm
     if ('notice_period_days' in body) body.notice_period_days = np
+    if (body.project_id === '') body.project_id = null
     if (!Object.keys(body).length) return
     await api.patch(`/people/${p.user_id}/employment`, body)
   }
@@ -246,6 +254,9 @@ export function EmploymentForm({ profile, onDone }: { profile: Profile; onDone: 
         <TextField label="Attendance Branch" placeholder="e.g. Bengaluru HQ" maxLength={120} value={d.work_location} onChange={(v) => set('work_location', v)} />
         <SelectField label="Work location" placeholder="Select work location" value={d.work_place} onChange={(v) => set('work_place', v)}
           options={opts((places.data ?? []).filter((r) => r.is_active).map((r) => r.name), d.work_place, (v) => v)} />
+        <SelectField label="Project" placeholder="Select project" value={d.project_id} onChange={(v) => set('project_id', v)} options={projectOptions} />
+        <TextField label="PO Number" placeholder="e.g. PO/2026/0045" maxLength={60} value={d.po_number} onChange={(v) => set('po_number', v)} />
+        <TextField label="SO Number" placeholder="e.g. SO/2026/0112" maxLength={60} value={d.so_number} onChange={(v) => set('so_number', v)} />
         <SelectField label="Attendance type" placeholder="Select attendance type" value={d.attendance_type} onChange={(v) => set('attendance_type', v)} options={opts(ATTENDANCE, d.attendance_type)} />
         <TextField label="Grade / band" placeholder="e.g. L3" maxLength={40} value={d.grade} onChange={(v) => set('grade', v)} />
         <TextField label="Probation (months)" placeholder="6" inputMode="numeric" value={d.probation_months} onChange={(v) => set('probation_months', num(v))} />

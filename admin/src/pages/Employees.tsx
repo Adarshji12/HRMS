@@ -8,9 +8,10 @@ import { dateTime, shortDate } from '../lib/format'
 import type { Department, Team, User } from '../lib/types'
 import { Avatar, Empty, ErrorNote, Loading } from '../components/ui'
 import AgentInstall from '../components/AgentInstall'
-import { IconClose, IconEdit, IconFilter, IconPlus, IconDownload, IconSearch, IconUpload, IconUsers } from '../components/Icons'
+import { IconClose, IconEdit, IconFilter, IconMail, IconPlus, IconDownload, IconSearch, IconUpload, IconUsers } from '../components/Icons'
 import EmployeeReport from '../components/EmployeeReport'
 import EmployeeImport from '../components/EmployeeImport'
+import LoginInvites from '../components/LoginInvites'
 import { ColumnSettings, useColumns, useFormColumns, type ColumnDef } from '../components/ViewSettings'
 import { HIRE_FIELDS } from './hrms/people/hire/hireFields'
 import { EMPLOYMENT_TYPES } from './hrms/people/hire/hireModel'
@@ -63,6 +64,7 @@ const EMPLOYEE_COLUMNS: EmployeeColumn[] = [
   { key: 'employee_category_id', label: 'Category', td: (employee) => employee.employee_category_name ?? dash },
   { key: 'work_location', label: 'Attendance Branch', td: (employee) => employee.work_location ?? dash },
   { key: 'work_place', label: 'Work location', td: (employee) => employee.work_place ?? dash },
+  { key: 'project_name', label: 'Project', td: (employee) => employee.project_name ?? dash },
   { key: 'manager_id', label: 'Reports to', td: (employee) => employee.manager_name ?? dash },
   { key: 'joined_on', label: 'Joined', className: 'emp-nowrap', td: (employee) => (
     employee.joined_on ? shortDate(employee.joined_on) : dash
@@ -117,6 +119,7 @@ export default function Employees() {
      A user = that person's key filled in, ready to send to them. */
   const [installFor, setInstallFor] = useState<User | null | undefined>(undefined)
   const [importing, setImporting] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [reporting, setReporting] = useState(false)
 
   const [q, setQ] = useState('')
@@ -313,6 +316,16 @@ export default function Employees() {
         </div>
 
         <div className="emp-tools-right">
+          {isAdmin && (
+            <button
+              className="emp-icon-btn"
+              onClick={() => setInviting(true)}
+              title="Send login invite"
+              aria-label="Send login invite"
+            >
+              <IconMail size={17} />
+            </button>
+          )}
           <ColumnSettings defs={employeeColumns} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
           {/* The software itself, next to the people it tracks. */}
@@ -412,6 +425,7 @@ export default function Employees() {
       {reporting && (
         <EmployeeReport people={data ?? []} listedIds={rows.map((r) => r.id)} onClose={() => setReporting(false)} />
       )}
+      {inviting && <LoginInvites onClose={() => setInviting(false)} />}
       {importing && (
         <EmployeeImport onClose={() => setImporting(false)} onImported={reload} />
       )}

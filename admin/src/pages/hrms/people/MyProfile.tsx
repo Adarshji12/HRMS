@@ -30,6 +30,8 @@ import { api } from '../../../lib/api'
 import { useQuery } from '../../../lib/useQuery'
 import { Avatar, ErrorNote, Loading, Meter } from '../../../components/ui'
 import { IconArrowLeft, IconBriefcase, IconBuilding, IconUser } from '../../../components/Icons'
+import { EyeIcon } from '../../../components/AuthShell'
+import { useProjectOptions } from './hire/HireSteps'
 import type { EmployeeProfile } from '../../../lib/types'
 import EmployeeDocuments from './EmployeeDocuments'
 import { crm, type CityRow, type Country, type Master, type StateRow } from '../../crm/api'
@@ -788,43 +790,42 @@ function Secret({
   error?: string
 }) {
   const [shown, setShown] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const reveal = useCallback(async () => {
     setError(null)
+    if (shown !== null) { setOpen((o) => !o); return }
     try {
       const body = await api.post<{ field: string; value: string }>(
         `/people/${userId}/reveal/${field}`,
       )
       setShown(body.value)
+      setOpen(true)
     } catch (caught) {
       setError((caught as Error).message)
     }
-  }, [userId, field])
+  }, [userId, field, shown])
 
+  const eye = present && canReveal
   return (
     <label className="hr-field">
       <span className="hr-field-label">{label}</span>
-      <input
-        value={value}
-        disabled={disabled}
-        placeholder={present ? (shown ?? masked ?? '') : (placeholder ?? '')}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      <span className="hr-field-hint">
-        {present ? (
-          <>
-            {shown ? 'Shown — this view was recorded.' : 'On file.'}
-            {canReveal && !shown && (
-              <button type="button" className="link-btn" onClick={reveal}>Reveal</button>
-            )}
-            {' '}Typing replaces it.
-          </>
-        ) : (
-          'Not on file.'
+      <span className={`hr-secret${eye ? ' has-eye' : ''}`}>
+        <input
+          value={value}
+          disabled={disabled}
+          placeholder={present ? ((open && shown) || masked || '') : (placeholder ?? '')}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        {eye && (
+          <button type="button" className="hr-secret-eye" onClick={(e) => { e.preventDefault(); void reveal() }}
+                  aria-label={open ? `Hide ${label}` : `Show ${label}`} title={open ? 'Hide' : 'Show'}>
+            <EyeIcon open={!open} />
+          </button>
         )}
-        {error && <span className="err-inline"> {error}</span>}
       </span>
+      {error && <span className="hr-field-hint err-inline">{error}</span>}
       {invalid && <span className="hr-field-hint err-inline">{invalid}</span>}
     </label>
   )
@@ -852,6 +853,9 @@ function EmploymentSection({
       employment_type: profile.employment_type ?? '',
       work_location: profile.work_location ?? '',
       work_place: profile.work_place ?? '',
+      project_id: profile.project_id ?? '',
+      po_number: profile.po_number ?? '',
+      so_number: profile.so_number ?? '',
       attendance_type: profile.attendance_type ?? '',
       grade: profile.grade ?? '',
       probation_months: profile.probation_months ?? ('' as number | ''),
@@ -871,7 +875,7 @@ function EmploymentSection({
         Object.entries(body).map(([key, value]) => [
           key,
           // attendance_type is an enum, so '' would 422 the same way.
-          value === '' && (NUMERIC_EMPLOYMENT_FIELDS.has(key) || key === 'attendance_type') ? null : value,
+          value === '' && (NUMERIC_EMPLOYMENT_FIELDS.has(key) || key === 'attendance_type' || key === 'project_id') ? null : value,
         ]),
       )
       await api.patch(`/people/${profile.user_id}/employment`, cleaned)
@@ -881,6 +885,7 @@ function EmploymentSection({
 
   const ro = !editable
   const places = useQuery('work-locations', () => crm.masters('work-locations'))
+  const projects = useProjectOptions()
   return (
     <SectionShell heading="Employment" icon={<IconBriefcase size={20} />} tone="green"
                   blurb="Joining timeline, attendance branch, background verification, and confirmation log."
@@ -905,7 +910,27 @@ function EmploymentSection({
       <Field label="Work location">
         {ro ? <input value={state.draft.work_place} disabled />
           : <SearchSelect value={state.draft.work_place} onChange={(v) => state.set('work_place', v)}
-                          options={workPlaces(places.data, state.draft.work_place)} placeholder="Select" label="Work location" />}
+                          options={workPlaces(places.data, state.draft.work_place)} placeholder="Select" label="Work location"
+                          floating rows={5} />}
+      </Field>
+      <Field label="Project">
+        {ro ? <input value={profile.project_name ?? ''} disabled />
+          : <SearchSelect value={state.draft.project_id} onChange={(v) => state.set('project_id', v)}
+                          options={[
+                            { value: '', label: 'No project' },
+                            ...(state.draft.project_id && !(projects.data ?? []).some((x) => x.id === state.draft.project_id)
+                              ? [{ value: state.draft.project_id, label: profile.project_name ?? 'Current project' }] : []),
+                            ...(projects.data ?? []).map((x) => ({ value: x.id, label: x.name, hint: x.code ?? undefined })),
+                          ]}
+                          placeholder="Select" label="Project" floating rows={5} />}
+      </Field>
+      <Field label="PO Number">
+        <input placeholder="e.g. PO/2026/0045" maxLength={60} value={state.draft.po_number} disabled={ro}
+               onChange={(e) => state.set('po_number', e.target.value)} />
+      </Field>
+      <Field label="SO Number">
+        <input placeholder="e.g. SO/2026/0112" maxLength={60} value={state.draft.so_number} disabled={ro}
+               onChange={(e) => state.set('so_number', e.target.value)} />
       </Field>
       <Field label="Attendance type">
         <select value={state.draft.attendance_type} disabled={ro}

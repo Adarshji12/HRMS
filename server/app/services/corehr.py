@@ -42,6 +42,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import audit
 from app.core.dates import add_months
 from app.core.crypto import decrypt_secret, encrypt_secret, mask_tail
+from app.models.project import Project
 from app.models import (
     ConfirmationStatus,
     Department,
@@ -358,6 +359,10 @@ def update_employment(
     profile = get_or_create_profile(db, subject)
 
     changes = payload.model_dump(exclude_unset=True)
+    if changes.get("project_id") is not None:
+        project = db.get(Project, changes["project_id"])
+        if project is None or project.org_id != subject.org_id:
+            raise CoreHRError("unknown_project", "That project is not in this company.", 422)
     touched = []
     for field, value in changes.items():
         stored = value.value if hasattr(value, "value") else value

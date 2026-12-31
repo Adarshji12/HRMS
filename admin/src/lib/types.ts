@@ -207,6 +207,7 @@ export interface User {
   manager_name?: string | null
   work_location?: string | null
   work_place?: string | null
+  project_name?: string | null
   employment_type?: string | null
 }
 
@@ -546,6 +547,10 @@ export interface EmployeeProfile {
   employment_type: string | null
   work_location: string | null
   work_place: string | null
+  project_id: string | null
+  project_name: string | null
+  po_number: string | null
+  so_number: string | null
   attendance_type?: string | null
   /** Comma-separated manual, site, biometric. Empty = any method. */
   attendance_methods?: string | null
@@ -612,7 +617,6 @@ export interface DirectoryEntry {
   team: string | null
   manager_name: string | null
   work_location: string | null
-  work_place: string | null
   status: string | null
 }
 
@@ -799,7 +803,6 @@ export interface ExpenseClaim {
   user_department?: string | null
   user_location?: string | null
   work_location?: string | null
-  work_place?: string | null
   project_label?: string | null
   line_count: number
 

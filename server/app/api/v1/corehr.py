@@ -80,6 +80,23 @@ def _fail(error: svc.CoreHRError) -> NoReturn:
 # --------------------------------------------------------------------------- #
 
 
+@router.get("/project-options")
+def project_options(viewer: CurrentUser, db: DbSession) -> list[dict]:
+    """The company's active projects, for the Project field on an employee.
+
+    HR picks from it without needing the Projects page itself; only people who
+    may edit employment details get the list. Declared before ``/{user_id}``."""
+    if not svc.is_people_admin(viewer):
+        return []
+    from sqlalchemy import select
+    from app.models.project import Project, ProjectStatus
+    rows = db.scalars(
+        select(Project).where(Project.org_id == viewer.org_id, Project.status == ProjectStatus.ACTIVE.value)
+        .order_by(Project.name)
+    ).all()
+    return [{"id": str(r.id), "name": r.name, "code": r.code} for r in rows]
+
+
 @router.get("/directory", response_model=list[DirectoryEntryOut])
 def directory(
     viewer: CurrentUser,
