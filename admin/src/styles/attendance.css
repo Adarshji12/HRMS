@@ -557,8 +557,18 @@
   border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text-muted);
 }
 .ta-search:focus-within { border-color: var(--brand); background: var(--surface-1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 16%, transparent); }
-.ta-search input { flex: 1; min-width: 0; height: auto; padding: 0; border: 0; background: none; font-size: 13px; color: var(--text-primary); }
-.ta-search input:focus { outline: none; box-shadow: none; }
+.ta-search svg { flex: none; }
+.ta-search input,
+.ta-search input:hover,
+.ta-search input:focus,
+.ta-search input:focus-visible {
+  flex: 1; min-width: 0; height: 100%; min-height: 0; padding: 0; margin: 0;
+  border: 0 !important; outline: 0 !important; box-shadow: none !important; border-radius: 0;
+  background: transparent !important; font: inherit; font-size: 13px; line-height: normal; color: var(--text-primary);
+  -webkit-appearance: none; appearance: none; caret-color: var(--brand);
+}
+.ta-search input::-webkit-search-decoration { -webkit-appearance: none; }
+.ta-search input::-webkit-search-cancel-button { cursor: pointer; }
 .ta-filter { height: 36px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ta-toolbar .ts-toggle { margin-left: auto; }
 
@@ -662,3 +672,30 @@ button.amg-box:hover { filter: brightness(1.08); }
 .tap.tap .tap-log table th { padding: 6px 10px; font-size: 11px; }
 .tap.tap .tap-log table td { padding: 5px 10px; font-size: 13px; }
 @media (max-width: 900px) { .tap-kpis { margin-left: 0; width: 100%; } .tap-kpi:first-child { border-left: 0; padding-left: 0; } }
+
+/* Team attendance toolbar, compact: one slim row between the tiles and the muster. */
+.ta-toolbar { margin-bottom: 10px; padding: 6px 8px; gap: 8px; }
+.ta-toolbar .ta-search { height: 32px; flex-basis: 300px; padding: 0 10px; border-radius: 8px; }
+.ta-toolbar .ta-filter { height: 32px; padding: 0 12px; font-size: 12.5px; border-radius: 8px; }
+.ta-toolbar .ts-toggle { height: 32px; padding: 2px; border-radius: 8px; box-sizing: border-box; }
+.ta-toolbar .ts-toggle-btn { padding: 0 12px; font-size: 12.5px; border-radius: 6px; }
+.ms-tiles { margin-bottom: 10px !important; }
+
+/* Muster: the toolbar sits inside the card head, so it drops its own card look. */
+.ms-card > .card-head.ms-head { gap: 10px; padding: 8px 12px; flex-wrap: wrap; }
+.ms-head-bar { flex: 1 1 auto; min-width: 0; }
+.ms-head-bar .ta-toolbar { margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+.ms-head .att-req-tools { display: flex; align-items: center; gap: 8px; }
+
+/* HRMS attendance / leave: a slimmer tab bar and smaller day tiles. */
+.pnl-workforce > .pnl-bar { padding: 3px; margin-bottom: 10px; }
+.pnl-workforce > .pnl-bar .pnl-tab { height: 30px; padding: 0 11px; font-size: 13px; line-height: 1; }
+.ms-tiles { gap: 10px !important; }
+.ms-tiles .tile { padding: 9px 14px 10px; }
+.ms-tiles .tile-label { margin-bottom: 2px; font-size: 11px; }
+.ms-tiles .tile-value { font-size: 20px; line-height: 1.15; margin-top: 2px; }
+.ms-tiles .tile-meta { margin-top: 1px; font-size: 11.5px; }
+
+/* Month and Corrections: the same toolbar inside their card head. */
+.card-head.ms-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.card-head.ms-head .ms-month { width: auto; height: 32px; font-size: 13px; }

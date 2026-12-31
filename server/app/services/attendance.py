@@ -1204,14 +1204,22 @@ class DayContext:
         org: Organization,
         day: date,
         user_ids: list[uuid.UUID] | None = None,
+        shared: "DayContext | None" = None,
     ) -> None:
+        """``shared``: an earlier day's context for the same people, when walking a
+        range of days. Its people, schedules and shift rota do not change from day
+        to day, so they are reused instead of loaded again; only that day's
+        records, holidays and leave are read."""
         self.day = day
         #: The org's local today: a day before it with a check-in never closed is a missed check-out.
         self.today = local_day(org)
-        stmt = select(User).where(User.org_id == org.id, User.is_active.is_(True))
-        if user_ids is not None:
-            stmt = stmt.where(User.id.in_(user_ids))
-        users = list(db.scalars(stmt).all())
+        if shared is not None:
+            users = shared.users
+        else:
+            stmt = select(User).where(User.org_id == org.id, User.is_active.is_(True))
+            if user_ids is not None:
+                stmt = stmt.where(User.id.in_(user_ids))
+            users = list(db.scalars(stmt).all())
         self.users = users
         user_ids = [u.id for u in users]
 
@@ -1261,6 +1269,11 @@ class DayContext:
             ).all():
                 self.leave[application.user_id] = application
 
+        if shared is not None:
+            self.schedules = shared.schedules
+            self.default_schedule = shared.default_schedule
+            self.shifts = shared.shifts
+            return
         self.schedules = {
             schedule.id: schedule
             for schedule in db.scalars(

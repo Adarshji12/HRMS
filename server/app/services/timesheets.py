@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import Request
 from sqlalchemy import case, func, select
@@ -244,39 +244,47 @@ def build(
         )
 
     # Tracked time, bucketed per calendar day in the employee's own timezone.
-    # Done day by day rather than with a SQL date_trunc: that function is
-    # Postgres-only at a timezone, and this has to run on the SQLite dev
-    # database too. One period is at most 31 small queries.
-    for day, row in rows.items():
-        start_utc, end_utc = reports.day_bounds(day, tz_name)
-        result = db.execute(
-            select(
-                func.coalesce(func.sum(ActivitySegment.duration_s), 0),
-                func.coalesce(func.sum(ActivitySegment.active_s), 0),
-                func.coalesce(func.sum(ActivitySegment.idle_s), 0),
-                func.min(ActivitySegment.started_at),
-                func.max(ActivitySegment.ended_at),
-            ).where(
-                ActivitySegment.user_id == user.id,
-                ActivitySegment.started_at >= start_utc,
-                ActivitySegment.started_at < end_utc,
-            )
-        ).one()
-        row.tracked_minutes = round(int(result[0]) / 60)
-        row.active_minutes = round(int(result[1]) / 60)
-        row.idle_minutes = round(int(result[2]) / 60)
-        row.first_activity = result[3]
-        row.last_activity = result[4]
-
-        billable = db.scalar(
-            select(func.coalesce(func.sum(ActivitySegment.duration_s), 0)).where(
-                ActivitySegment.user_id == user.id,
-                ActivitySegment.started_at >= start_utc,
-                ActivitySegment.started_at < end_utc,
-                ActivitySegment.is_billable.is_(True),
-            )
+    # One query for the whole period, then each segment goes to the local day it
+    # started on, in Python: a SQL date_trunc at a timezone is Postgres-only and
+    # this has to run on the SQLite dev database too. Same days as asking
+    # day_bounds() once per day (those windows are back to back), at one query
+    # instead of two per day, which matters when a report builds this for every
+    # employee.
+    tz = reports.tz_for(tz_name)
+    range_start, range_end = reports.range_bounds(period_start, period_end, tz_name)
+    sums: dict[date, list] = {}
+    for started_at, ended_at, duration_s, active_s, idle_s, is_billable in db.execute(
+        select(
+            ActivitySegment.started_at, ActivitySegment.ended_at, ActivitySegment.duration_s,
+            ActivitySegment.active_s, ActivitySegment.idle_s, ActivitySegment.is_billable,
+        ).where(
+            ActivitySegment.user_id == user.id,
+            ActivitySegment.started_at >= range_start,
+            ActivitySegment.started_at < range_end,
         )
-        row.billable_minutes = round(int(billable or 0) / 60)
+    ):
+        aware = started_at if started_at.tzinfo else started_at.replace(tzinfo=timezone.utc)
+        day = aware.astimezone(tz).date()
+        if day not in rows:
+            continue
+        acc = sums.setdefault(day, [0, 0, 0, None, None, 0])
+        acc[0] += int(duration_s or 0)
+        acc[1] += int(active_s or 0)
+        acc[2] += int(idle_s or 0)
+        if acc[3] is None or started_at < acc[3]:
+            acc[3] = started_at
+        if ended_at is not None and (acc[4] is None or ended_at > acc[4]):
+            acc[4] = ended_at
+        if is_billable:
+            acc[5] += int(duration_s or 0)
+    for day, row in rows.items():
+        acc = sums.get(day, [0, 0, 0, None, None, 0])
+        row.tracked_minutes = round(acc[0] / 60)
+        row.active_minutes = round(acc[1] / 60)
+        row.idle_minutes = round(acc[2] / 60)
+        row.first_activity = acc[3]
+        row.last_activity = acc[4]
+        row.billable_minutes = round(acc[5] / 60)
 
     # Manual entries: one query for the whole period, keyed on entry_date.
     for entry_date, minutes, billable in db.execute(

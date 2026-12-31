@@ -1086,7 +1086,7 @@ const QUEUE_VIEWS: Array<{ id: RegStatus; label: string }> = [
  * `hierarchy.visible_user_ids`, the one answer in this codebase to "whose data
  * may this manager see". Nothing here re-derives it, and nothing here widens it.
  */
-export function RegularizationQueue({ timeZone }: { timeZone: string | undefined }) {
+export function RegularizationQueue({ timeZone, toolbar }: { timeZone: string | undefined; toolbar?: ReactNode }) {
   const { user } = useAuth()
   const [view, setView] = useState<RegStatus>('pending')
   const [reloadKey, setReloadKey] = useState(0)
@@ -1148,7 +1148,7 @@ export function RegularizationQueue({ timeZone }: { timeZone: string | undefined
       </div>
 
       <section className="card">
-        <div className="card-head">
+        <div className={toolbar ? 'card-head ms-head' : 'card-head'}>
           <h2 className="card-title">Attendance corrections</h2>
           <div className="ts-toggle ts-toggle-xs">
             {QUEUE_VIEWS.map((v) => (
@@ -1164,6 +1164,7 @@ export function RegularizationQueue({ timeZone }: { timeZone: string | undefined
               </button>
             ))}
           </div>
+          {toolbar && <div className="ms-head-bar">{toolbar}</div>}
         </div>
 
         {notice && (

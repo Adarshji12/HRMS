@@ -449,18 +449,26 @@ def attendance_report(db: Session, f: Filters) -> Report:
     """
     users = _users(db, f)
     rows = []
+    tz = agg.tz_for(f.tz_name)
+    w0, w1 = f.window
     for user in users:
         sheet = ts.build(db, user, f.start, f.end, "monthly", f.tz_name)
+        # Earliest work-session start per local day: one query per person, not one per day.
+        first_session: dict[date, datetime] = {}
+        for (started_at,) in db.execute(
+            select(WorkSession.started_at).where(
+                WorkSession.user_id == user.id,
+                WorkSession.started_at >= w0, WorkSession.started_at < w1,
+            )
+        ):
+            aware = started_at if started_at.tzinfo else started_at.replace(tzinfo=timezone.utc)
+            day = aware.astimezone(tz).date()
+            if day not in first_session or started_at < first_session[day]:
+                first_session[day] = started_at
         for row in sheet.days:
             if not row.is_working_day and row.worked_minutes == 0:
                 continue
-            d0, d1 = agg.day_bounds(row.day, f.tz_name)
-            session = db.scalar(
-                select(func.min(WorkSession.started_at)).where(
-                    WorkSession.user_id == user.id,
-                    WorkSession.started_at >= d0, WorkSession.started_at < d1,
-                )
-            )
+            session = first_session.get(row.day)
             present = row.worked_minutes > 0
             rows.append({
                 "date": row.day.isoformat(), "employee": user.full_name,

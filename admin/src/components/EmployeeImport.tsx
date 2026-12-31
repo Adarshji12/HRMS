@@ -221,13 +221,18 @@ export default function EmployeeImport({ onClose, onImported }: { onClose: () =>
       ? `Update ${plural(checked.update, 'manager', 'managers')}`
       : `Import ${plural(checked.ready, 'employee', 'employees')}`
 
-  const footer = done ? (
+  const importing = busy === 'import'
+  const importCount = checked ? checked.ready + checked.update : 0
+
+  const footer = importing ? (
+    <button className="btn btn-primary" disabled>Importing…</button>
+  ) : done ? (
     <button className="btn btn-primary" onClick={onClose}>Done</button>
   ) : checked ? (
     <>
       <button className="btn" onClick={() => setChecked(null)}>Back to columns</button>
       <button className="btn btn-primary" disabled={busy !== null || checked.ready + checked.update === 0} onClick={() => void send(true)}>
-        {busy === 'import' ? 'Importing…' : importLabel}
+        {importLabel}
       </button>
     </>
   ) : info ? (
@@ -244,7 +249,7 @@ export default function EmployeeImport({ onClose, onImported }: { onClose: () =>
 
   return (
     <div className="crm">
-      <Dialog title="Import employees" onClose={onClose} footer={footer} wide className="eim-dialog">
+      <Dialog title="Import employees" onClose={importing ? () => undefined : onClose} footer={footer} wide className="eim-dialog">
         <div className="ei">
           <ImportStepper step={step} />
           {error && <ErrorNote>{error}</ErrorNote>}
@@ -273,7 +278,16 @@ export default function EmployeeImport({ onClose, onImported }: { onClose: () =>
                           covered={COVERED} coveredText={{ first_name: 'From Full name' }} />
           )}
 
-          {step === 2 && result && (
+          {importing && (
+            <div className="eim-loading" role="status" aria-live="polite">
+              <span className="eim-spinner" aria-hidden="true" />
+              <p className="eim-loading-title">Importing {plural(importCount, 'employee', 'employees')}…</p>
+              <p className="eim-loading-sub">Please wait, this takes a moment. Don't close this window.</p>
+              <div className="eim-bar" aria-hidden="true"><span /></div>
+            </div>
+          )}
+
+          {!importing && step === 2 && result && (
             <ReviewTable rows={result.rows.map(asReview)} columns={REVIEW_COLUMNS} done={!!done}
                          note={done
                            ? done.errors ? 'Fix the rows below in the file and import it again. People already added will only get their reporting manager.' : 'Everyone in the file is now on the Employees list.'

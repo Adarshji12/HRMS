@@ -116,10 +116,9 @@ export default function TeamAttendance() {
     )
   }
 
-  return (
-    <div>
-      {/* One toolbar, no page title (the tab names the page): find on the left, the Muster / Corrections switch on the right. */}
-      {!subject && (
+  /* One toolbar, no page title (the tab names the page): find on the left, the Muster / Corrections switch on the right.
+     On Muster it sits under the day's tiles; Muster places it. */
+  const toolbar = !subject && (
         <div className="ta-toolbar">
           <div className="ta-tools-left">
             {panel === 'muster' && (
@@ -163,12 +162,15 @@ export default function TeamAttendance() {
             )}
           </div>
         </div>
-      )}
+  )
 
+  /* Each panel puts the toolbar in its own card head, so the page is one card, not two. */
+  return (
+    <div>
       {mayDecide && panel === 'corrections' && !subject ? (
-        <RegularizationQueue timeZone={tz} />
+        <RegularizationQueue timeZone={tz} toolbar={toolbar} />
       ) : panel === 'late' && !subject ? (
-        <LateMonth today={today} onOpen={(id, name) => setSubject({ id, name })} />
+        <LateMonth today={today} toolbar={toolbar} onOpen={(id, name) => setSubject({ id, name })} />
       ) : subject ? (
         <PersonHistory
           userId={subject.id}
@@ -212,6 +214,7 @@ export default function TeamAttendance() {
             status={status}
             q={q}
             timezone={tz}
+            toolbar={toolbar}
             onOpen={(id, name) => setSubject({ id, name })}
           />
         </>
@@ -224,7 +227,7 @@ export default function TeamAttendance() {
 
 const days = (milli: number | null | undefined) => (milli == null ? '—' : `${milli / 1000}`)
 
-function LateMonth({ today, onOpen }: { today: string; onOpen: (id: string, name: string) => void }) {
+function LateMonth({ today, toolbar, onOpen }: { today: string; toolbar: ReactNode; onOpen: (id: string, name: string) => void }) {
   const [month, setMonth] = useState(today.slice(0, 7))
   const [y, m] = month.split('-').map(Number)
   const { data, error, loading, refetching } = useQuery<LateSummary>(`att-team-late:${month}`, () =>
@@ -233,12 +236,36 @@ function LateMonth({ today, onOpen }: { today: string; onOpen: (id: string, name
   const anyOn = Boolean(data && (data.enabled || data.absence_enabled))
   const sum = (a: number | null, b: number | null) => (a == null && b == null ? null : (a ?? 0) + (b ?? 0))
   const { pageRows: lateRows, pager: latePager } = usePaged(data?.rows, month)
+  // The month's totals across everyone, for the tiles above the table (same look as Muster).
+  const totals = useMemo(() => {
+    const t = { absent: 0, half: 0, missing: 0, late: 0, deduction: 0 }
+    for (const r of data?.rows ?? []) {
+      t.absent += r.absent_days
+      t.half += r.half_days
+      t.missing += r.missing_punch_days
+      t.late += r.late_count
+      t.deduction += r.penalty_milli_days + r.attendance_penalty_milli_days
+    }
+    return t
+  }, [data])
 
   return (
-    <section className="card">
-      <div className="card-head">
+    <>
+    {data && anyOn && (
+      <div className="grid grid-tiles ms-tiles" style={{ marginBottom: 12 }}>
+        <StatTile label="Employees" value={String(data.rows.length)} meta={new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })} />
+        {data.absence_enabled && <StatTile label="Absent" value={String(totals.absent)} accent={totals.absent ? 'var(--status-critical)' : undefined} />}
+        {data.absence_enabled && <StatTile label="Half day" value={String(totals.half)} />}
+        {data.absence_enabled && <StatTile label="No check-out" value={String(totals.missing)} />}
+        {data.enabled && <StatTile label="Late / early" value={String(totals.late)} accent={totals.late ? 'var(--status-warn)' : undefined} />}
+        <StatTile label="Deduction (days)" value={days(totals.deduction)} accent={totals.deduction ? 'var(--status-critical)' : undefined} />
+      </div>
+    )}
+    <section className="card ms-card">
+      <div className="card-head ms-head">
         <h2 className="card-title">Month summary</h2>
-        <input type="month" value={month} max={today.slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label="Month" />
+        <input className="ms-month" type="month" value={month} max={today.slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label="Month" />
+        <div className="ms-head-bar">{toolbar}</div>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
       {loading && !data && <Loading />}
@@ -280,6 +307,7 @@ function LateMonth({ today, onOpen }: { today: string; onOpen: (id: string, name
       )}
       {data && anyOn && <Pager pager={latePager} noun="employee" />}
     </section>
+    </>
   )
 }
 
@@ -291,6 +319,7 @@ function Muster({
   status,
   q,
   timezone,
+  toolbar,
   onOpen,
 }: {
   day: string
@@ -298,6 +327,7 @@ function Muster({
   status: string
   q: string
   timezone: string | undefined
+  toolbar: ReactNode
   onOpen: (userId: string, name: string) => void
 }) {
   const columns = useColumns('attendance-muster', MUSTER_COLUMNS)
@@ -328,9 +358,9 @@ function Muster({
   }, [data, status, q])
   const { pageRows, pager } = usePaged(rows, `${day}|${status}|${q}`)
 
-  if (error) return <ErrorNote>{error}</ErrorNote>
-  if (loading && !data) return <Loading />
-  if (!data) return null
+  if (error) return <>{toolbar}<ErrorNote>{error}</ErrorNote></>
+  if (loading && !data) return <>{toolbar}<Loading /></>
+  if (!data) return <>{toolbar}</>
 
   return (
     <div className={refetching ? 'refetching' : undefined}>
@@ -351,13 +381,12 @@ function Muster({
         />
       </div>
 
+      {/* Search, filters and the Muster / Month switch share the muster's own head: one card, not two. */}
       <section className="card ms-card">
-        <div className="card-head">
-          <div className="ms-title">
-            <h2 className="card-title">Muster</h2>
-            {counts.worked > 0 && <span className="ms-chip">{hm(counts.worked)} worked</span>}
-          </div>
+        <div className="card-head ms-head">
+          <div className="ms-head-bar">{toolbar}</div>
           <div className="att-req-tools">
+          {counts.worked > 0 && <span className="ms-chip">{hm(counts.worked)} worked</span>}
           <ColumnSettings defs={MUSTER_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
           </div>

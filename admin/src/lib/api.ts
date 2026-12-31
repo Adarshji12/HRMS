@@ -1,4 +1,5 @@
 import { getSlug } from './tenant'
+import { clearQueryCache } from './useQuery'
 
 const TOKEN_KEY = 'hrdesktimesol.token'
 
@@ -38,6 +39,8 @@ export function getToken(): string | null {
 }
 
 export function setToken(token: string | null): void {
+  // Another person (or a sign-out) must never see the last person's remembered pages.
+  if (token !== localStorage.getItem(TOKEN_KEY)) clearQueryCache()
   if (token) localStorage.setItem(TOKEN_KEY, token)
   else localStorage.removeItem(TOKEN_KEY)
 }

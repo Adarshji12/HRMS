@@ -726,7 +726,7 @@ function NodeCard({
               >
                 Move to top level
               </button>
-              <Link role="menuitem" to={`/employees/${node.id}`} onClick={() => setMenu(false)}>
+              <Link role="menuitem" to={`/people/${node.id}`} onClick={() => setMenu(false)}>
                 Open profile
               </Link>
             </div>

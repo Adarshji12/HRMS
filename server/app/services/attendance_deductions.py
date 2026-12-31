@@ -62,8 +62,10 @@ def scan(db: Session, org: Organization, user_ids: list[uuid.UUID], year: int, m
     first = date(year, month, 1)
     last = min(date(year, month, calendar.monthrange(year, month)[1]), att.local_day(org) - timedelta(days=1))
     day = first
+    context: att.DayContext | None = None
     while day <= last:
-        context = att.DayContext(db, org, day, user_ids)
+        # People, schedules and the shift rota are read once for the month, not per day.
+        context = att.DayContext(db, org, day, user_ids, shared=context)
         for user in context.users:
             if user.joined_on and day < user.joined_on:
                 continue

@@ -5370,3 +5370,13 @@ table.itl tbody tr.itl-click td.itl-c-act { cursor: default; }
 .spr-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .spr-status.is-ready { color: var(--status-warn); background: color-mix(in srgb, var(--status-warn) 12%, transparent); }
 .spr-status.is-collected { color: var(--status-good); background: color-mix(in srgb, var(--status-good) 12%, transparent); }
+
+/* Employee import: shown while the file is being imported. */
+.crm .eim-loading { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 20px 52px; text-align: center; }
+.crm .eim-spinner { width: 44px; height: 44px; margin-bottom: 10px; border-radius: 50%; border: 4px solid var(--surface-2); border-top-color: var(--brand); animation: spin .8s linear infinite; }
+.crm .eim-loading-title { margin: 0; font-size: 16px; font-weight: 650; color: var(--text-primary); }
+.crm .eim-loading-sub { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.crm .eim-bar { position: relative; width: min(360px, 100%); height: 6px; margin-top: 14px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.crm .eim-bar span { position: absolute; top: 0; left: -40%; width: 40%; height: 100%; border-radius: inherit; background: var(--brand); animation: eim-slide 1.3s ease-in-out infinite; }
+@keyframes eim-slide { 0% { left: -40%; } 100% { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .crm .eim-spinner, .crm .eim-bar span { animation-duration: 3s; } }

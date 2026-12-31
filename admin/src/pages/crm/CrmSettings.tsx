@@ -340,7 +340,7 @@ function CsField({ label, aside, hint, children }: { label: string; aside?: Reac
  *  Reads the same roster the pickers do, so the name comes out of cache rather
  *  than a request per chip. */
 function PoolChip({ id, position, onRemove }: { id: string; position: number; onRemove: () => void }) {
-  const team = useQuery<Array<{ id: string; full_name: string }>>('crm-team', () =>
+  const team = useQuery<Array<{ id: string; full_name: string }>>('crm-team-roster', () =>
     api.get<Array<{ id: string; full_name: string }>>('/admin/employees').catch(() => []),
   )
   const name = (team.data ?? []).find((member) => member.id === id)?.full_name ?? 'Unknown user'

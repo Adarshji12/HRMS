@@ -19,6 +19,26 @@ interface QueryState<T> {
   reload: () => void
 }
 
+/* Remembered answers, by query key, for this browser tab. Opening a page again shows
+   the last answer at once (no spinner) while a fresh copy is fetched quietly behind it.
+   Cleared whenever the signed-in person changes (see api.setToken). */
+const cache = new Map<string, { data: unknown; json: string }>()
+
+export function clearQueryCache(): void {
+  cache.clear()
+}
+
+function remember(key: string, data: unknown): unknown {
+  let json: string
+  try { json = JSON.stringify(data) } catch { return data }
+  const was = cache.get(key)
+  // Same answer as before: hand back the object already on screen, so effects that
+  // copy the data into a form do not run again and wipe what someone is typing.
+  if (was && was.json === json) return was.data
+  cache.set(key, { data, json })
+  return data
+}
+
 /**
  * Minimal data hook.
  *
@@ -32,11 +52,13 @@ export function useQuery<T>(
   options: { pollMs?: number; enabled?: boolean } = {},
 ): QueryState<T> {
   const { pollMs, enabled = true } = options
-  const [data, setData] = useState<T | undefined>(undefined)
+  const [data, setData] = useState<T | undefined>(() => (enabled ? cache.get(key)?.data as T | undefined : undefined))
   const [error, setError] = useState<string | null>(null)
   const [cause, setCause] = useState<unknown>(null)
-  const [loading, setLoading] = useState(enabled)
+  const [loading, setLoading] = useState(() => enabled && !cache.has(key))
   const [refetching, setRefetching] = useState(false)
+  const keyRef = useRef(key)
+  keyRef.current = key
 
   const fetcherRef = useRef(fetcher)
   fetcherRef.current = fetcher
@@ -45,14 +67,18 @@ export function useQuery<T>(
   // older search or filter lands last and overwrites the right one.
   const latest = useRef(0)
 
-  const run = useCallback(async () => {
+  /** `quiet`: a remembered answer is already on screen, so no spinner and no dimming. */
+  const run = useCallback(async (quiet = false) => {
     const mine = ++latest.current
-    if (hasData.current) setRefetching(true)
-    else setLoading(true)
+    const forKey = keyRef.current
+    if (!quiet) {
+      if (hasData.current) setRefetching(true)
+      else setLoading(true)
+    }
     try {
       const result = await fetcherRef.current()
       if (mine !== latest.current) return
-      setData(result)
+      setData(remember(forKey, result) as T)
       setError(null)
       setCause(null)
       hasData.current = true
@@ -70,6 +96,16 @@ export function useQuery<T>(
 
   useEffect(() => {
     if (!enabled) return
+    const known = cache.get(key)
+    if (known) {
+      setData(known.data as T)
+      setError(null)
+      setCause(null)
+      setLoading(false)
+      hasData.current = true
+      void run(true)
+      return
+    }
     hasData.current = false
     void run()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -89,5 +125,6 @@ export function useQuery<T>(
     return () => window.clearInterval(id)
   }, [enabled, pollMs, run])
 
-  return { data, error, cause, loading, refetching, reload: run }
+  const reload = useCallback(() => run(), [run])
+  return { data, error, cause, loading, refetching, reload }
 }
