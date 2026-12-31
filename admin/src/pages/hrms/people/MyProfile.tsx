@@ -718,12 +718,12 @@ function StatutorySection({
               onChange={(v) => state.set('aadhaar', v.replace(/\D/g, '').slice(0, 12))}
               placeholder="234567890123" error={err.aadhaar} />
       <Field label="UAN" hint={err.uan || undefined}>
-        <input placeholder="12-digit UAN e.g. 100123456789" value={state.draft.uan} disabled={ro} inputMode="numeric" maxLength={12}
-               onChange={(e) => state.set('uan', e.target.value.replace(/\D/g, '').slice(0, 12))} />
+        <HiddenInput label="UAN" placeholder="12-digit UAN e.g. 100123456789" value={state.draft.uan} disabled={ro} inputMode="numeric" maxLength={12}
+               onChange={(v) => state.set('uan', v.replace(/\D/g, '').slice(0, 12))} />
       </Field>
       <Field label="PF number" hint={err.pf || undefined}>
-        <input placeholder="e.g. MH/BAN/1234567/000/0001234" value={state.draft.pf_number} disabled={ro} maxLength={30}
-               onChange={(e) => state.set('pf_number', e.target.value.toUpperCase().replace(/[^A-Z0-9/-]/g, ''))} />
+        <HiddenInput label="PF number" placeholder="e.g. MH/BAN/1234567/000/0001234" value={state.draft.pf_number} disabled={ro} maxLength={30}
+               onChange={(v) => state.set('pf_number', v.toUpperCase().replace(/[^A-Z0-9/-]/g, ''))} />
       </Field>
       <Field label="ESI number" hint={err.esi || undefined}>
         <input placeholder="17-digit ESI number e.g. 31000123450000999" value={state.draft.esi_number} disabled={ro} inputMode="numeric" maxLength={17}
@@ -748,8 +748,8 @@ function StatutorySection({
                onChange={(e) => state.set('bank_branch', e.target.value)} />
       </Field>
       <Field label="IFSC" hint={err.ifsc || undefined}>
-        <input value={state.draft.bank_ifsc} disabled={ro} placeholder="HDFC0001234" maxLength={11}
-               onChange={(e) => state.set('bank_ifsc', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11))} />
+        <HiddenInput label="IFSC" value={state.draft.bank_ifsc} disabled={ro} placeholder="HDFC0001234" maxLength={11}
+               onChange={(v) => state.set('bank_ifsc', v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11))} />
       </Field>
       <Secret label="Account number" masked={profile.bank_account_masked}
               present={profile.has_bank_account} canReveal={profile.can_reveal}
@@ -762,6 +762,38 @@ function StatutorySection({
                onChange={(e) => state.set('bank_account_name', e.target.value.replace(/[^A-Za-z .'-]/g, ''))} />
       </Field>
     </SectionShell>
+  )
+}
+
+/** A value kept hidden on screen (UAN, PF number, IFSC): only its last four show until
+ *  the eye is pressed. Typing needs it shown first, so nobody edits what they cannot see. */
+function HiddenInput({ label, value, onChange, disabled, placeholder, inputMode, maxLength }: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  disabled?: boolean
+  placeholder?: string
+  inputMode?: 'numeric'
+  maxLength?: number
+}) {
+  const [open, setOpen] = useState(false)
+  const hidden = !open && value !== ''
+  return (
+    <span className={`hr-secret${value ? ' has-eye' : ''}`}>
+      {hidden ? (
+        <input value={'•'.repeat(Math.max(0, value.length - 4)) + value.slice(-4)} readOnly disabled={disabled}
+               onFocus={(e) => e.currentTarget.blur()} aria-label={`${label} (hidden)`} />
+      ) : (
+        <input value={value} disabled={disabled} placeholder={placeholder} inputMode={inputMode} maxLength={maxLength}
+               onChange={(e) => onChange(e.target.value)} />
+      )}
+      {value && (
+        <button type="button" className="hr-secret-eye" onClick={(e) => { e.preventDefault(); setOpen((o) => !o) }}
+                aria-label={open ? `Hide ${label}` : `Show ${label}`} title={open ? 'Hide' : 'Show'}>
+          <EyeIcon open={!open} />
+        </button>
+      )}
+    </span>
   )
 }
 
