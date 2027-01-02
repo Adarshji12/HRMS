@@ -12,7 +12,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, DbSession, visible_user_ids
 from app.models import AttendanceRecord, LocationPing, Organization, User
@@ -90,11 +90,21 @@ def people(viewer: CurrentUser, db: DbSession) -> list[dict]:
 def live(viewer: CurrentUser, db: DbSession) -> dict:
     now = datetime.now(timezone.utc)
     out = []
-    for person in _people(db, viewer):
-        recent = list(db.scalars(
-            select(LocationPing).where(LocationPing.org_id == viewer.org_id, LocationPing.user_id == person.id,
-                                       LocationPing.recorded_at >= now - LOOKBACK)
-            .order_by(LocationPing.recorded_at.desc()).limit(2)))
+    people = _people(db, viewer)
+    # The last two pings of each person, in one query (one per person was seconds for a few hundred people).
+    ranked = (
+        select(LocationPing.id, func.row_number().over(
+            partition_by=LocationPing.user_id, order_by=LocationPing.recorded_at.desc()).label("rn"))
+        .where(LocationPing.org_id == viewer.org_id, LocationPing.recorded_at >= now - LOOKBACK,
+               LocationPing.user_id.in_([u.id for u in people]))
+        .subquery()
+    )
+    latest: dict[uuid.UUID, list[LocationPing]] = {}
+    for ping in db.scalars(select(LocationPing).join(ranked, ranked.c.id == LocationPing.id)
+                           .where(ranked.c.rn <= 2).order_by(LocationPing.recorded_at.desc())):
+        latest.setdefault(ping.user_id, []).append(ping)
+    for person in people:
+        recent = latest.get(person.id)
         if not recent:
             continue
         last = recent[0]

@@ -1,5 +1,5 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import '../styles/org.css'
 import '../styles/timesheets.css'
 import '../styles/reports.css'
@@ -15,8 +15,8 @@ import FilterPopup, { FilterField } from '../components/FilterPopup'
 import { Pager, usePaged } from '../components/Pager'
 import { rupees } from './Projects'
 import {
-  IconBriefcase, IconBuilding, IconCalendar, IconCard, IconChart, IconCheck, IconClock, IconFolder, IconGauge, IconGlobe,
-  IconGrid, IconMonitor, IconPanel, IconPin, IconReturn, IconSearch, IconSheet, IconSliders, IconStar, IconTruck, IconUser,
+  IconArrowLeft, IconBriefcase, IconChevronDown, IconBuilding, IconCalendar, IconCard, IconChart, IconCheck, IconClock, IconFolder, IconGauge, IconGlobe,
+  IconGrid, IconMonitor, IconPin, IconReturn, IconSearch, IconShield, IconSheet, IconSliders, IconStar, IconTruck, IconUser,
   IconUsers,
 } from '../components/Icons'
 import { ReportDashboard, type DashboardData } from '../components/ReportDashboard'
@@ -126,7 +126,93 @@ const TILE_ICON: Record<string, ReactNode> = {
   number: <IconChart size={16} />, percent: <IconGauge size={16} />,
 }
 
-const RAIL_KEY = 'reports.rail.shut'
+/** One line under each report's name on the report cards. */
+const BLURB: Record<string, string> = {
+  time: 'Tracked working time per employee, day by day.',
+  activity: 'Active and idle time from the desk agent.',
+  attendance: 'When each device was busy, first to last activity.',
+  idle: 'Idle stretches and how long they lasted.',
+  timesheet: 'Worked against expected hours, with overtime.',
+  productivity: 'Productive, neutral and unproductive time.',
+  application: 'Time spent in each application.',
+  website: 'Time spent on each website.',
+  screenshot: 'Screenshots captured per employee and day.',
+  employee: 'One line per employee with their totals.',
+  team: 'Totals rolled up for each team.',
+  project: 'Time logged against each project.',
+  coding: 'Time in editors and coding tools.',
+  late_early: 'Late arrivals and early leaving, day by day.',
+  regularization: 'Attendance corrections raised and their status.',
+  leave_balance: 'Leave left for each employee as of today.',
+  leave_applications: 'Every leave request and its approval.',
+  holiday_utilization: 'Holidays taken against the calendar.',
+  asset_register: 'Every asset with its holder and condition.',
+  asset_history: 'Who held each asset, and when.',
+  onboarding_status: 'New joiners and their onboarding progress.',
+  crm_leads: 'Every lead with its owner, source and stage.',
+  crm_lead_summary: 'Leads won, lost and open for each owner.',
+  crm_follow_ups: 'Follow-ups due, done and missed.',
+  crm_visits: 'Customer visits with place and outcome.',
+  crm_quotations: 'Quotations sent and their value.',
+  crm_customers: 'All customers with contact details.',
+  crm_support_calls: 'Support calls logged and their status.',
+  dispatch_stock_summary: 'Stock on hand at each location.',
+  dispatch_register: 'Every dispatch with courier and status.',
+  dispatch_return_pending: 'Returns still waiting to be picked up.',
+  dispatch_trc_pending: 'Items waiting at the repair centre.',
+  dispatch_trc_status: 'Repair outcome for each item sent.',
+  dispatch_trc_tat: 'How long repairs took, item by item.',
+  erp_sales_register: 'Every sale invoice for the period.',
+  erp_sales_orders: 'Sale orders and what is still pending.',
+  erp_receivables: 'What customers still owe, as of today.',
+  erp_purchase_orders: 'Purchase orders raised to vendors.',
+  erp_purchase_bills: 'Every purchase bill for the period.',
+  erp_stock_summary: 'Stock quantity and value for each item.',
+  erp_vouchers: 'Money received and paid out.',
+  hr_employee_list: 'Every employee with department and manager.',
+  hr_headcount: 'How many people work in each department.',
+  hr_new_joiners: 'Employees who joined in the period.',
+  hr_probation: 'Probations ending soon or overdue.',
+  hr_exits: 'Employees who left, with reason.',
+  hr_attendance_summary: 'Present, absent and leave days per month.',
+  payroll_salary_register: 'Salary paid to each employee, head by head.',
+  payroll_run_summary: 'Totals for each pay run.',
+  payroll_components: 'Earnings and deductions, component by component.',
+  payroll_statutory: 'PF, ESI, PT and TDS deducted.',
+  payroll_loans: 'Loans and advances given.',
+  payroll_loan_recovery: 'Instalments due and recovered.',
+}
+
+/** An icon for each report group, by its name; a group not listed takes its first report's icon. */
+const GROUP_ICON: Array<[RegExp, ReactNode]> = [
+  [/^sales/i, <IconSheet size={16} />], [/purchase/i, <IconBriefcase size={16} />],
+  [/inventory|stock|asset/i, <IconFolder size={16} />], [/account|salary/i, <IconCard size={16} />],
+  [/attendance|time/i, <IconClock size={16} />], [/leave/i, <IconCalendar size={16} />],
+  [/onboarding/i, <IconCheck size={16} />], [/employee|people|customer/i, <IconUsers size={16} />],
+  [/statutory/i, <IconShield size={16} />], [/loan/i, <IconReturn size={16} />],
+  [/lead/i, <IconStar size={16} />], [/activity/i, <IconPin size={16} />],
+  [/dispatch/i, <IconTruck size={16} />], [/return/i, <IconReturn size={16} />],
+  [/trc/i, <IconSliders size={16} />], [/productiv/i, <IconGauge size={16} />],
+  [/work/i, <IconBuilding size={16} />],
+]
+const groupIcon = (group: string, first: CatalogueEntry) =>
+  GROUP_ICON.find(([re]) => re.test(group))?.[1] ?? iconFor(first)
+
+/** The Reports heads down the side of the report cards, in menu order. */
+const HEAD_LINKS: Array<{ head: string; to: string; label: string; icon: ReactNode; tone: string }> = [
+  { head: 'hr', to: '/reports/hr', label: 'HR', icon: <IconUsers size={15} />, tone: 'blue' },
+  { head: 'payroll', to: '/reports/payroll', label: 'Payroll', icon: <IconCard size={15} />, tone: 'violet' },
+  { head: 'crm', to: '/reports/crm', label: 'CRM', icon: <IconStar size={15} />, tone: 'pink' },
+  { head: 'erp', to: '/reports/erp', label: 'ERP', icon: <IconSheet size={15} />, tone: 'teal' },
+  { head: 'dispatch', to: '/reports/dispatch', label: 'Dispatch', icon: <IconTruck size={15} />, tone: 'orange' },
+  { head: 'assets', to: '/reports/assets', label: 'Assets', icon: <IconBuilding size={15} />, tone: 'green' },
+  { head: 'desk', to: '/reports', label: 'Desk Monitor', icon: <IconGauge size={15} />, tone: 'slate' },
+]
+
+const groupAnchor = (group: string) => `rptc-g-${group.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+
+/** Card colours, one per group in turn. */
+const GROUP_TONES = ['blue', 'violet', 'teal', 'orange', 'green', 'pink', 'slate']
 
 const fmtDay = (iso?: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '')
@@ -143,11 +229,12 @@ export default function Reports({ head = 'desk' }: { head?: string }) {
   )
   const asked = urlParams.get('r')
   const entries = catalogue.data ?? []
-  /* The head's dashboard opens first; a report opens from its chip, a tile or a chart. */
-  const onDash = !asked || asked === 'dashboard' || (!!catalogue.data && !entries.some((e) => e.key === asked))
-  const selected = onDash ? '' : (asked as string)
+  /* No report named: the report cards. "dashboard" is the head's dashboard; anything else a report. */
+  const onDash = asked === 'dashboard'
+  const onList = !asked || (!onDash && !!catalogue.data && !entries.some((e) => e.key === asked))
+  const selected = onDash || onList ? '' : (asked as string)
   const people = PEOPLE_HEADS.has(head)
-  const setSelected = (key: string) => setUrlParams({ r: key }, { replace: true })
+  const setSelected = (key: string) => setUrlParams(key ? { r: key } : {})
   const [range, setRange] = useState<Range>({
     start: daysAgoISO(29),
     end: todayISO(),
@@ -157,8 +244,20 @@ export default function Reports({ head = 'desk' }: { head?: string }) {
   const [teamId, setTeamId] = useState('')
   const [departmentId, setDepartmentId] = useState('')
   const [search, setSearch] = useState('')
-  const [railShut, setRailShut] = useState(() => localStorage.getItem(RAIL_KEY) === '1')
-  const toggleRail = () => setRailShut((v) => { localStorage.setItem(RAIL_KEY, v ? '0' : '1'); return !v })
+  /* Every head this person may open, for the list down the side; the server leaves out the rest. */
+  const allReports = useQuery<CatalogueEntry[]>('report-catalogue:all', () => api.get<CatalogueEntry[]>('/reports/catalogue'))
+  const headCount = (h: string) => (allReports.data ?? []).filter((e) => e.head === h).length
+  /** A head's groups in catalogue order, each with how many reports it holds. */
+  const groupsOf = (h: string) => {
+    const source = h === head && catalogue.data ? catalogue.data : (allReports.data ?? []).filter((e) => e.head === h)
+    const out = new Map<string, number>()
+    for (const e of source) out.set(e.group, (out.get(e.group) ?? 0) + 1)
+    return [...out.entries()]
+  }
+  /* Heads folded shut in the side list; every head starts open. */
+  const [shutHeads, setShutHeads] = useState<string[]>([])
+  const toggleHead = (h: string) => setShutHeads((list) => (list.includes(h) ? list.filter((x) => x !== h) : [...list, h]))
+  const groupAsked = urlParams.get('g') ?? ''
 
   const employees = useQuery<User[]>('employees', () => api.get<User[]>('/admin/employees'))
   const teams = useQuery<Team[]>('teams', () => api.get<Team[]>('/org/teams'))
@@ -203,6 +302,11 @@ export default function Reports({ head = 'desk' }: { head?: string }) {
     }
     return [...map.entries()]
   }, [catalogue.data])
+  /* A group picked in the side list scrolls its cards into view. */
+  useEffect(() => {
+    if (!onList || !groupAsked || !catalogue.data) return
+    document.getElementById(groupAnchor(groupAsked))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [onList, groupAsked, catalogue.data, head])
   const current = entries.find((e) => e.key === selected)
   const dated = onDash || current?.dated !== false
 
@@ -221,50 +325,98 @@ export default function Reports({ head = 'desk' }: { head?: string }) {
   }, [data, rows.length])
 
   return (
-    <div className={`rpt rpt-split${railShut ? ' rail-shut' : ''}`}>
-      <nav className={`rpt-rail${railShut ? ' is-shut' : ''}`} aria-label="Reports">
-        <div className="rpt-rail-top">
-          <span className="rpt-rail-head">Overview</span>
-          <button
-            type="button"
-            className="rpt-rail-toggle"
-            onClick={toggleRail}
-            title={railShut ? 'Expand' : 'Collapse'}
-            aria-label={railShut ? 'Expand' : 'Collapse'}
-          >
-            <IconPanel size={14} />
-          </button>
-        </div>
-        <button
-          type="button"
-          className={`rpt-link${onDash ? ' is-on' : ''}`}
-          onClick={() => setSelected('dashboard')}
-          aria-current={onDash ? 'true' : undefined}
-          title="Dashboard"
-        >
-          <IconGrid size={16} /> <span>Dashboard</span>
-        </button>
-        {groups.map(([group, list]) => (
-          <div key={group} className="rpt-rail-group">
-            <span className="rpt-rail-head">{group}</span>
-            {list.map((entry) => (
-              <button
-                key={entry.key}
-                type="button"
-                className={`rpt-link${selected === entry.key ? ' is-on' : ''}`}
-                onClick={() => setSelected(entry.key)}
-                aria-current={selected === entry.key ? 'true' : undefined}
-                title={entry.title}
-              >
-                {iconFor(entry)} <span>{entry.title}</span>
-              </button>
+    <div className="rpt">
+      {onList ? (
+        <div className="rptc-layout">
+        {catalogue.data && entries.length > 0 && (
+          <nav className="rptc-side" aria-label="Reports">
+            {HEAD_LINKS.filter((l) => l.head === head || headCount(l.head) > 0).map((l) => (
+              <div key={l.head} className={`rptc-side-head tone-${l.tone}`}>
+                <div className="rptc-side-row">
+                  <Link to={l.to}
+                        className={`rptc-side-item tone-${l.tone}${l.head === head ? ' is-on' : ''}`}
+                        aria-current={l.head === head && !groupAsked ? 'page' : undefined}>
+                    <span className="rptc-side-icon" aria-hidden>{l.icon}</span>
+                    <span className="rptc-side-name" title={`${l.label} reports`}>{l.label}</span>
+                    <span className="rptc-side-count">{l.head === head ? entries.length : headCount(l.head)}</span>
+                  </Link>
+                  <button type="button" className={`rptc-side-fold${shutHeads.includes(l.head) ? ' is-shut' : ''}`}
+                          onClick={() => toggleHead(l.head)}
+                          aria-expanded={!shutHeads.includes(l.head)}
+                          aria-label={`${shutHeads.includes(l.head) ? 'Show' : 'Hide'} ${l.label} groups`}>
+                    <IconChevronDown size={14} />
+                  </button>
+                </div>
+                {!shutHeads.includes(l.head) && (
+                  <div className="rptc-side-sub">
+                    {groupsOf(l.head).map(([g, n]) => {
+                      const on = l.head === head && groupAsked === g
+                      return (
+                        <Link key={g} to={`${l.to}?g=${encodeURIComponent(g)}`}
+                              className={`rptc-side-subitem${on ? ' is-on' : ''}`} aria-current={on ? 'true' : undefined}>
+                          <span className="rptc-side-dot" aria-hidden />
+                          <span className="rptc-side-name">{g}</span>
+                          <span className="rptc-side-subcount">{n}</span>
+                        </Link>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
             ))}
-          </div>
-        ))}
-      </nav>
-
+          </nav>
+        )}
+        <div className="rptc">
+          {catalogue.error && <ErrorNote>{catalogue.error}</ErrorNote>}
+          {!catalogue.data && !catalogue.error && <Loading label="Loading reports…" />}
+          {catalogue.data && (
+            <section className="rptc-group tone-blue">
+              <header className="rptc-group-head">
+                <span className="rptc-group-icon" aria-hidden><IconGrid size={17} /></span>
+                <h2>Overview</h2>
+                <span className="rptc-group-sub">Key figures and charts at a glance</span>
+              </header>
+              <div className="rptc-grid">
+                <button type="button" className="rptc-card" onClick={() => setSelected('dashboard')}>
+                  <span className="rptc-card-icon" aria-hidden><IconGrid size={17} /></span>
+                  <span className="rptc-card-text">
+                    <b>Dashboard</b>
+                    <span>Headline numbers and charts for the period.</span>
+                  </span>
+                </button>
+              </div>
+            </section>
+          )}
+          {groups.map(([group, list], gi) => (
+            <section key={group} id={groupAnchor(group)} className={`rptc-group${groupAsked === group ? ' is-asked' : ''} tone-${GROUP_TONES[(gi + 1) % GROUP_TONES.length]}`}>
+              <header className="rptc-group-head">
+                <span className="rptc-group-icon" aria-hidden>{groupIcon(group, list[0])}</span>
+                <h2>{group}</h2>
+                <span className="rptc-group-count">{list.length} report{list.length === 1 ? '' : 's'}</span>
+              </header>
+              <div className="rptc-grid">
+                {list.map((entry) => (
+                  <button key={entry.key} type="button" className="rptc-card" onClick={() => setSelected(entry.key)}>
+                    <span className="rptc-card-icon" aria-hidden>{iconFor(entry)}</span>
+                    <span className="rptc-card-text">
+                      <b>{entry.title}</b>
+                      <span>{BLURB[entry.key] ?? `${entry.group} report.`}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+          {catalogue.data && entries.length === 0 && <p className="empty">No reports available.</p>}
+        </div>
+        </div>
+      ) : (
       <div className="rpt-main">
         <section className="rpt-head">
+          <button type="button" className="rpt-back-btn" onClick={() => setSelected('')}
+                  title="All reports" aria-label="Back to all reports">
+            <IconArrowLeft size={16} />
+          </button>
           <div className="rpt-titles">
             <span className="rpt-eyebrow">{onDash ? 'Overview' : current?.group ?? 'Reports'}</span>
             <h2 className="rpt-title">{onDash ? dash.data?.title ?? 'Dashboard' : current?.title ?? data?.title ?? 'Report'}</h2>
@@ -401,6 +553,7 @@ export default function Reports({ head = 'desk' }: { head?: string }) {
         </section>
         </>)}
       </div>
+      )}
     </div>
   )
 }

@@ -399,6 +399,8 @@ export function DayFlags({ day }: { day: AttendanceDay }) {
 /** Short on purpose: a permission prompt nobody answers must not strand the
     button, and an unverified punch is a perfectly good punch. */
 const GEO_TIMEOUT_MS = 8000
+/** A reading this close is taken at once; a vaguer one waits for a better one. */
+const GEO_GOOD_ENOUGH_M = 50
 
 interface Fix {
   lat: number
@@ -418,14 +420,28 @@ const GEO_REASON: Record<number, string> = {
   3: 'finding your location took too long',
 }
 
+function toFix(position: GeolocationPosition): Fix {
+  const accuracy = position.coords.accuracy
+  return {
+    lat: position.coords.latitude,
+    lng: position.coords.longitude,
+    // The server widens the fence by this, so it must stay inside the
+    // schema's 0…100000 bound rather than arriving as Infinity.
+    accuracy_m: Number.isFinite(accuracy) ? Math.min(100000, Math.max(0, Math.round(accuracy))) : null,
+  }
+}
+
 /**
  * Ask the browser where we are, and give up quickly.
  *
+ * The first reading a browser gives is often a rough network guess, kilometres
+ * off; sharper ones follow within seconds. So it watches for a few seconds and
+ * keeps the most accurate reading, stopping early once one is within
+ * GEO_GOOD_ENOUGH_M. A reading cached over 15 s ago is not accepted.
+ *
  * Resolves rather than rejects: denial is the *normal* path, and the caller
  * punches either way. `PunchIn.lat`/`lng` are optional server-side for exactly
- * this reason. The extra `setTimeout` is belt and braces — some browsers call
- * neither callback while an unanswered permission prompt sits on screen, and
- * the promise would otherwise never settle.
+ * this reason.
  */
 function requestFix(): Promise<GeoAttempt> {
   return new Promise((resolve) => {
@@ -433,39 +449,34 @@ function requestFix(): Promise<GeoAttempt> {
       resolve({ fix: null, why: 'this browser cannot report a location' })
       return
     }
+    let best: GeolocationPosition | null = null
     let settled = false
+    let watch = -1
+    let lastError = 3
     const finish = (attempt: GeoAttempt) => {
       if (settled) return
       settled = true
+      window.clearTimeout(timer)
+      if (watch !== -1) navigator.geolocation.clearWatch(watch)
       resolve(attempt)
     }
-    const guard = window.setTimeout(
-      () => finish({ fix: null, why: 'finding your location took too long' }),
-      GEO_TIMEOUT_MS + 1500,
+    const timer = window.setTimeout(
+      () => finish(best ? { fix: toFix(best), why: null } : { fix: null, why: GEO_REASON[lastError] ?? 'finding your location took too long' }),
+      GEO_TIMEOUT_MS,
     )
-    navigator.geolocation.getCurrentPosition(
+    watch = navigator.geolocation.watchPosition(
       (position) => {
-        window.clearTimeout(guard)
-        const accuracy = position.coords.accuracy
-        finish({
-          fix: {
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-            // The server widens the fence by this, so it must stay inside the
-            // schema's 0…100000 bound rather than arriving as Infinity.
-            accuracy_m: Number.isFinite(accuracy)
-              ? Math.min(100000, Math.max(0, Math.round(accuracy)))
-              : null,
-          },
-          why: null,
-        })
+        if (!best || position.coords.accuracy < best.coords.accuracy) best = position
+        if (position.coords.accuracy <= GEO_GOOD_ENOUGH_M) finish({ fix: toFix(position), why: null })
       },
+      // Refused: stop now. Anything else can pass (a reading is not ready yet); keep waiting until the timer.
       (err) => {
-        window.clearTimeout(guard)
-        finish({ fix: null, why: GEO_REASON[err.code] ?? 'your location was not available' })
+        lastError = err.code
+        if (err.code === 1) finish({ fix: null, why: GEO_REASON[1] })
       },
-      { enableHighAccuracy: true, timeout: GEO_TIMEOUT_MS, maximumAge: 60_000 },
+      { enableHighAccuracy: true, timeout: GEO_TIMEOUT_MS, maximumAge: 15_000 },
     )
+    if (settled) navigator.geolocation.clearWatch(watch)
   })
 }
 

@@ -58,6 +58,7 @@ from app.schemas.common import (
     UserOut,
     UserUpdate,
     UserWithKeyOut,
+    EmployeeRowOut,
 )
 from app.services import hrsettings as hr_settings
 from app.services import agentdist, eventmail, hierarchy, mailconfig, reports, storage
@@ -535,7 +536,7 @@ def employee_day(
 # --------------------------------------------------------------------------- #
 
 
-@router.get("/employees", response_model=list[UserWithKeyOut])
+@router.get("/employees", response_model=list[EmployeeRowOut])
 def list_employees(viewer: CurrentUser, db: DbSession) -> list[User]:
     # The roster shows names, not ids: load what they come from in one go.
     stmt = (select(User).where(User.org_id == viewer.org_id).order_by(User.full_name)

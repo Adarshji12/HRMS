@@ -74,6 +74,8 @@ import {
   MasterSelect,
   OwnerSelect,
   StateText,
+  showNoAssign,
+  useMayAssignCustomers,
 } from './parts'
 import {
   ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns,
@@ -1017,6 +1019,16 @@ function CustomerForm({
   const [pincode, setPincode] = useState(customer?.pincode ?? '')
   const [address, setAddress] = useState(customer?.address ?? '')
   const [managerId, setManagerId] = useState(customer?.manager_id ?? '')
+  const mayReassign = useMayAssignCustomers()
+  // Without the reassign right (CRM Setting > Customer Access) the account stays where it is, or with the person adding it.
+  const pickManager = (v: string) => {
+    const keepsIt = v === managerId || (!customer && (v === '' || v === me?.id))
+    if (!mayReassign && !keepsIt) {
+      showNoAssign('customer')
+      return
+    }
+    setManagerId(v)
+  }
   const { user: me } = useAuth()
   const [status, setStatus] = useState(customer?.status ?? 'active')
   const [notes, setNotes] = useState(customer?.notes ?? '')
@@ -1220,7 +1232,7 @@ function CustomerForm({
               <OwnerSelect value={managerId} onChange={setManagerId} disabled
                 only={customer.manager_id ? { id: customer.manager_id, full_name: customer.manager_name ?? 'Assigned' } : undefined} placeholder="Unassigned" />
             ) : (
-              <OwnerSelect ownOnly={!customer} value={managerId} onChange={setManagerId} placeholder="You" />
+              <OwnerSelect ownOnly={!customer} value={managerId} onChange={pickManager} placeholder="You" />
             )}
           </LfField>
         ),

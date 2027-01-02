@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api } from '../lib/api'
+import { api, openPrintable } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useQuery } from '../lib/useQuery'
 import { IconAlert, IconBell, IconCheck, IconInfo } from './Icons'
@@ -35,6 +35,11 @@ interface Subscription {
   }
 }
 
+interface MyLetter { id: string; user_id: string; template_name: string | null; subject: string | null; reference_no: string | null; status: string; issued_on: string | null }
+
+/** A letter issued in the last month is news until it is opened from here. */
+const LETTER_NEWS_DAYS = 30
+
 type Tone = 'info' | 'warn' | 'critical'
 
 interface Note {
@@ -44,6 +49,8 @@ interface Note {
   title: string
   body: string
   to: string
+  /** Opens this printable document instead of going to `to`. */
+  print?: string
 }
 
 const READ_KEY = 'hrdesktimesol.notes-read'
@@ -65,8 +72,21 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-function build(team: TeamSheet | undefined, sub: Subscription | undefined): Note[] {
+function build(team: TeamSheet | undefined, sub: Subscription | undefined, letters: MyLetter[] | undefined, me: string | undefined): Note[] {
   const notes: Note[] = []
+
+  for (const l of letters ?? []) {
+    if (l.user_id !== me || l.status !== 'issued' || !l.issued_on) continue
+    if (Date.now() - new Date(`${l.issued_on.slice(0, 10)}T00:00:00`).getTime() > LETTER_NEWS_DAYS * 86_400_000) continue
+    notes.push({
+      id: `letter:${l.id}`,
+      tone: 'info',
+      title: `New letter: ${l.template_name || l.subject || 'Letter'}`,
+      body: `HR issued you a letter${l.reference_no ? ` (${l.reference_no})` : ''}. Click to open it.`,
+      to: '/',
+      print: `/letters/${l.id}/print`,
+    })
+  }
 
   if (team && team.pending_approvals > 0) {
     notes.push({
@@ -157,9 +177,16 @@ export default function Notifications({ isAdmin }: { isAdmin: boolean }) {
     { enabled: isAdmin, pollMs: 300_000 },
   )
 
+  // Letters issued to me: every signed-in person can read their own.
+  const letters = useQuery<MyLetter[]>(
+    'notes:letters',
+    () => api.get<MyLetter[]>('/letters'),
+    { enabled: !!user, pollMs: 300_000 },
+  )
+
   const notes = useMemo(
-    () => build(team.data, subscription.data),
-    [team.data, subscription.data],
+    () => build(team.data, subscription.data, letters.data, user?.id),
+    [team.data, subscription.data, letters.data, user?.id],
   )
   const unread = notes.filter((note) => !read.has(note.id))
 
@@ -191,7 +218,8 @@ export default function Notifications({ isAdmin }: { isAdmin: boolean }) {
     setRead(next)
     localStorage.setItem(READ_KEY, JSON.stringify([...next]))
     setOpen(false)
-    navigate(note.to)
+    if (note.print) void openPrintable(note.print).catch(() => navigate(note.to))
+    else navigate(note.to)
   }
 
   const label = unread.length
@@ -224,7 +252,7 @@ export default function Notifications({ isAdmin }: { isAdmin: boolean }) {
 
           {notes.length === 0 ? (
             <p className="notes-empty">
-              Nothing needs attention. Approvals, seat limits and billing show up here.
+              Nothing needs attention. New letters, approvals, seat limits and billing show up here.
             </p>
           ) : (
             <ul className="notes-list">

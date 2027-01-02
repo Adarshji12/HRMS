@@ -338,6 +338,17 @@ export interface QuotationLine {
 export type QuotationStatus =
   | 'draft' | 'sent' | 'failed' | 'accepted' | 'rejected' | 'expired'
 
+/** What a quotation is tied to, for the delete warning. */
+export interface QuotationLinks {
+  number: string
+  status: QuotationStatus
+  grand_total: string
+  line_count: number
+  lead_name: string | null
+  customer_name: string | null
+  sales_orders: string[]
+}
+
 export interface QuotationRow {
   id: string
   number: string
@@ -679,7 +690,7 @@ export const crm = {
   settings: () => api.get<CrmSettings>('/crm/settings'),
   emailQuotation: (id: string, body: { to: string; cc: string | null; subject: string; message: string }) =>
     api.post<void>(`/crm/quotations/${id}/email`, body),
-  leadDefaults: () => api.get<{ owner_id: string | null; rule: string }>('/crm/lead-defaults'),
+  leadDefaults: () => api.get<{ owner_id: string | null; rule: string; may_assign: boolean; may_assign_customers: boolean }>('/crm/lead-defaults'),
   quotationDefaults: () => api.get<QuotationDefaults>('/crm/quotation-defaults'),
   saveSettings: (body: Partial<CrmSettings>) => api.put<CrmSettings>('/crm/settings', body),
   rotateIntake: () => api.post<CrmSettings>('/crm/settings/intake-token'),
@@ -715,7 +726,7 @@ export const crm = {
   removeOpportunityFile: (id: string, which: OpportunityFile) =>
     api.del<Opportunity>(`/crm/opportunities/${id}/files/${which}`),
   moveLead: (id: string, body: unknown) => api.post<Lead>(`/crm/leads/${id}/status`, body),
-  deleteLead: (id: string) => api.del(`/crm/leads/${id}`),
+  deleteLead: (id: string, reason?: string) => api.del(`/crm/leads/${id}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`),
   deleteCustomer: (id: string) => api.del(`/crm/customers/${id}`),
   addActivity: (id: string, body: unknown) =>
     api.post<Activity>(`/crm/leads/${id}/activities`, body),
@@ -770,8 +781,8 @@ export const crm = {
   issueOtp: (id: string) => api.post<{ otp: string }>(`/crm/visits/${id}/otp`),
   startVisit: (id: string, body: unknown) => api.post<Visit>(`/crm/visits/${id}/start`, body),
   closeVisit: (id: string, body: unknown) => api.post<Visit>(`/crm/visits/${id}/close`, body),
-  cancelVisit: (id: string) => api.post<Visit>(`/crm/visits/${id}/cancel`),
-  deleteVisit: (id: string) => api.del(`/crm/visits/${id}`),
+  cancelVisit: (id: string, reason?: string) => api.post<Visit>(`/crm/visits/${id}/cancel`, { reason: reason || null }),
+  deleteVisit: (id: string, reason?: string) => api.del(`/crm/visits/${id}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`),
 
   quotations: (params: Record<string, string | undefined>) =>
     api.get<QuotationRow[]>(`/crm/quotations${qs(params)}`),
@@ -785,7 +796,8 @@ export const crm = {
   setQuotationStatus: (id: string, body: unknown) =>
     api.post<Quotation>(`/crm/quotations/${id}/status`, body),
   duplicateQuotation: (id: string) => api.post<Quotation>(`/crm/quotations/${id}/duplicate`),
-  deleteQuotation: (id: string) => api.del(`/crm/quotations/${id}`),
+  deleteQuotation: (id: string, reason?: string) => api.del(`/crm/quotations/${id}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`),
+  quotationLinks: (id: string) => api.get<QuotationLinks>(`/crm/quotations/${id}/links`),
 
   reminders: () => api.get<Reminder[]>('/crm/reminders'),
   reminderHistory: () => api.get<ReminderRun[]>('/crm/reminders/history'),

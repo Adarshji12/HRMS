@@ -25,6 +25,8 @@ import { IconDownload } from '../../components/Icons'
 import { useQuery } from '../../lib/useQuery'
 import { EmptyState, ErrorNote, Loading } from '../../components/ui'
 import CompleteVisitDialog from './CompleteVisitDialog'
+import CancelVisitDialog from './CancelVisitDialog'
+import DeleteVisitDialog from './DeleteVisitDialog'
 import {
   IconAlert,
   IconCalendar,
@@ -208,6 +210,8 @@ export default function MyVisits() {
   const [exporting, setExporting] = useState(false)
   const [editing, setEditing] = useState<Visit | null>(null)
   const [closing, setClosing] = useState<Visit | null>(null)
+  const [cancelling, setCancelling] = useState<Visit | null>(null)
+  const [deleting, setDeleting] = useState<Visit | null>(null)
   const [checkingIn, setCheckingIn] = useState<Visit | null>(null)
   const [rowError, setRowError] = useState<string | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
@@ -252,29 +256,6 @@ export default function MyVisits() {
     setEmployeeId('')
     setFrom('')
     setTo('')
-  }
-
-  async function cancel(visit: Visit) {
-    setRowError(null)
-    try {
-      await crm.cancelVisit(visit.id)
-      visits.reload()
-      summary.reload()
-    } catch (err) {
-      setRowError(crmError(err, 'That visit could not be cancelled'))
-    }
-  }
-
-  async function remove(visit: Visit) {
-    if (!window.confirm(`Delete visit ${visit.visit_no}? This cannot be undone.`)) return
-    setRowError(null)
-    try {
-      await crm.deleteVisit(visit.id)
-      visits.reload()
-      summary.reload()
-    } catch (err) {
-      setRowError(crmError(err, 'That visit could not be deleted'))
-    }
   }
 
   async function start(visit: Visit) {
@@ -520,9 +501,9 @@ export default function MyVisits() {
                               },
                               visit.status === 'scheduled' && { label: 'Start visit', icon: <IconPin size={14} />, onClick: () => start(visit) },
                               visit.status === 'in_progress' && { label: 'Close', icon: <IconCheck size={14} />, onClick: () => setClosing(visit) },
-                              (visit.status === 'scheduled' || visit.status === 'in_progress') && { label: 'Cancel visit', icon: <IconClose size={14} />, onClick: () => cancel(visit) },
+                              (visit.status === 'scheduled' || visit.status === 'in_progress') && { label: 'Cancel visit', icon: <IconClose size={14} />, onClick: () => { setRowError(null); setCancelling(visit) } },
                               { label: 'Edit', icon: <IconEdit size={14} />, onClick: () => setEditing(visit) },
-                              { label: 'Delete', icon: <IconTrash size={14} />, danger: true, onClick: () => remove(visit) },
+                              { label: 'Delete', icon: <IconTrash size={14} />, danger: true, onClick: () => { setRowError(null); setDeleting(visit) } },
                             ].filter((x): x is Exclude<typeof x, false | null | undefined> => Boolean(x))} />
                           </div>
                         </td>
@@ -560,6 +541,30 @@ export default function MyVisits() {
           onClose={() => setCheckingIn(null)}
           onDone={() => {
             setCheckingIn(null)
+            visits.reload()
+            summary.reload()
+          }}
+        />
+      )}
+
+      {deleting && (
+        <DeleteVisitDialog
+          visit={deleting}
+          onClose={() => setDeleting(null)}
+          onDone={() => {
+            setDeleting(null)
+            visits.reload()
+            summary.reload()
+          }}
+        />
+      )}
+
+      {cancelling && (
+        <CancelVisitDialog
+          visit={cancelling}
+          onClose={() => setCancelling(null)}
+          onDone={() => {
+            setCancelling(null)
             visits.reload()
             summary.reload()
           }}

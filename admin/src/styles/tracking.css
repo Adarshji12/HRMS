@@ -43,6 +43,27 @@
 .lm-good, .lm-start { background: #007392; }
 .lm-warn, .lm-end { background: #e5484d; }
 .lm-muted { background: #8b95a1; }
+.lm-in { background: #1f9d55; }
+.lm-out { background: #e5484d; }
+.lm-tip { padding: 2px 7px; font-size: 11.5px; font-weight: 600; }
+.lm-badge { display: grid; place-items: center; width: 34px; height: 34px; border: 3px solid #fff; border-radius: 50%; color: #fff;
+  font-size: 12px; font-weight: 700; letter-spacing: .02em; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.lm-badge.lm-good { background: #007392; }
+.lm-badge.lm-muted { background: #7b8794; }
+.lm-card { display: grid; gap: 3px; min-width: 170px; font-size: 12.5px; color: #4a5561; }
+.lm-card b { font-size: 13.5px; color: #1c2530; }
+.lm-card a { margin-top: 6px; font-weight: 600; color: #007392; text-decoration: none; }
+.lm-map .leaflet-control-layers { border: 0; border-radius: 10px; box-shadow: 0 1px 5px rgba(0,0,0,.2); font-size: 12.5px; }
+.lm-map .leaflet-control-layers-expanded { padding: 6px 10px; }
+.lm-map .leaflet-control-layers-base label { margin: 2px 0; cursor: pointer; }
+/* Route History: the day's punches under the map. */
+.tk-punches { margin: 0; padding: 8px 20px 14px; list-style: none; border-top: 1px solid var(--border); }
+.tk-punches li { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13px; }
+.tk-punches li + li { border-top: 1px dashed var(--border); }
+.tk-punches .lm-pin { width: 12px; height: 12px; border-width: 2px; flex: none; }
+.tk-punches b { min-width: 86px; }
+.tk-punches .tk-coord { flex: 1; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tk-punches a, .tk-punches button { border: 0; background: none; padding: 0; color: var(--action, #007392); font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; }
 
 .ls-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; margin-bottom: 14px; }
 .ls-card p { margin: 2px 0 0; }
@@ -67,3 +88,24 @@
 .tk-stat b { font-size: 18px; }
 .tk-stat span, .tk-who .muted-sm, .tk-list { font-size: 12.5px; }
 .tk-who b { font-size: 13px; }
+
+/* ---- Fitted to the window: the page never scrolls; the map takes what is left, lists scroll inside ---- */
+.tk { display: flex; flex-direction: column; }
+.tk-tabs { align-self: flex-start; margin-bottom: 12px; }
+.tk-stats { margin-bottom: 12px; }
+.tk-stat { padding: 10px 16px; }
+.tk-stat b { font-size: 19px; }
+.tk-fit { align-items: stretch; min-height: 0; }
+.tk-fit > .card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; margin: 0; }
+.tk-fit .tk-filter-body { overflow: auto; }
+.tk-fit .tk-list { flex: 1; max-height: none; min-height: 0; }
+.tk-fit .tk-empty { flex: 1; }
+.tk-map-fill { flex: 1; min-height: 0; padding: 0 14px 14px; }
+.tk-map-fill .lm-map { border-radius: 10px; overflow: hidden; }
+.tk-fit .tk-card-head { flex: none; }
+.tk-fit .tk-punches { flex: none; padding: 4px 18px 10px; }
+.tk-fit .tk-punches li { padding: 5px 0; }
+.tk-split.tk-fit { grid-template-columns: 300px minmax(0, 1fr); gap: 14px; }
+.tk-split.tk-fit .tk-filters { align-self: start; max-height: 100%; }
+.tk-live.tk-fit { gap: 14px; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); }
+@media (max-width: 900px) { .tk-fit { height: auto !important; } .tk-map-fill { height: 420px; flex: none; } }

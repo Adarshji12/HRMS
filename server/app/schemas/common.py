@@ -159,6 +159,20 @@ class UserWithKeyOut(UserOut):
     enrollment_key: str
 
 
+class EmployeeRowOut(UserWithKeyOut):
+    """One row of the employee roster.
+
+    The same as ``UserWithKeyOut`` without ``menu_rights``: that dict is the
+    whole menu tree of the person's role, copied onto every row, and was four
+    fifths of the roster's bytes (about 7 KB a person) while nothing that lists
+    employees reads it. The signed-in person still gets theirs from /auth/me.
+    The alias points at an attribute that does not exist, so it is never even
+    worked out.
+    """
+
+    menu_rights: None = Field(default=None, exclude=True, validation_alias="_roster_has_no_menu_rights")
+
+
 class UserCreate(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=200)

@@ -6,9 +6,9 @@ import { useQuery } from '../lib/useQuery'
 import { useAuth } from '../lib/auth'
 import { todayISO } from '../lib/format'
 import type { Project } from '../lib/types'
-import { Loading, ErrorNote, StatTile } from '../components/ui'
+import { Loading, ErrorNote } from '../components/ui'
 import { RowMenu } from '../components/RowMenu'
-import { IconChevronRight, IconTrash } from '../components/Icons'
+import { IconAlert, IconCalendar, IconCheck, IconChevronRight, IconClock, IconPlus, IconStar, IconTrash } from '../components/Icons'
 import { ExportButton } from '../components/ExportButton'
 import { Pager, usePaged } from '../components/Pager'
 import {
@@ -99,9 +99,10 @@ interface TeamSheet {
 export function hm(minutes: number): string {
   const m = Math.max(0, Math.round(minutes))
   if (m === 0) return '—'
-  const h = Math.floor(m / 60)
+  const hours = Math.floor(m / 60)
+  const h = hours.toLocaleString('en-IN')
   const rest = m % 60
-  if (h === 0) return `${rest}m`
+  if (hours === 0) return `${rest}m`
   if (rest === 0) return `${h}h`
   return `${h}h ${rest}m`
 }
@@ -123,6 +124,47 @@ const STATUS_TEXT: Record<Approval['status'], string> = {
 
 export function ApprovalPill({ status }: { status: Approval['status'] }) {
   return <span className={`ts-pill ts-${status}`}>{STATUS_TEXT[status]}</span>
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** "2026-12-28" → "28 Dec 2026" (year left off when it is not wanted). */
+function niceDate(iso: string, withYear = true): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${d} ${MONTHS[(m || 1) - 1]}${withYear ? ` ${y}` : ''}`
+}
+function periodLabel(start: string, end: string): string {
+  if (start === end) return niceDate(start)
+  return `${niceDate(start, start.slice(0, 4) !== end.slice(0, 4))} – ${niceDate(end)}`
+}
+/** "AMAN CHOURASIA" → "Aman Chourasia"; names typed in mixed case are left alone. */
+export function displayName(name: string): string {
+  if (name !== name.toUpperCase()) return name
+  return name.toLowerCase().replace(/(^|[\s.'-])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase())
+}
+export const initials = (name: string) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'
+/** Summary cards read better with "0h" than a dash. */
+const hm0 = (minutes: number) => (Math.round(minutes) > 0 ? hm(minutes) : '0h')
+const pctOf = (part: number, whole: number) => (whole > 0 ? Math.min(100, Math.round((part / whole) * 100)) : 0)
+
+export function Kpi({ tone, icon, label, value, meta, bar }: {
+  tone: string; icon: ReactNode; label: string; value: string; meta?: ReactNode; bar?: number
+}) {
+  return (
+    <div className={`ts-kpi tone-${tone}`}>
+      <div className="ts-kpi-head">
+        <span className="ts-kpi-icon" aria-hidden>{icon}</span>
+        <span className="ts-kpi-label">{label}</span>
+      </div>
+      <div className="ts-kpi-value">{value}</div>
+      {bar !== undefined && (
+        <div className="ts-kpi-bar" role="progressbar" aria-valuenow={bar} aria-valuemin={0} aria-valuemax={100}>
+          <i style={{ width: `${bar}%` }} />
+        </div>
+      )}
+      {meta && <div className="ts-kpi-meta">{meta}</div>}
+    </div>
+  )
 }
 
 /** The period on screen, as the dates the export endpoint wants.
@@ -149,19 +191,34 @@ type TeamColumn = ColumnDef & { td: (row: TeamRow, ctx: { onOpen: (userId: strin
 
 const TEAM_COLUMNS: TeamColumn[] = [
   { key: 'employee', label: 'Employee', locked: true, td: (row, ctx) => (
-    <>
-      <button className="link-btn" onClick={() => ctx.onOpen(row.user_id)}>
-        {row.full_name}
-      </button>
-      <div className="muted-sm">{row.email}</div>
-    </>
+    <div className="ts-emp">
+      <span className="ts-avatar is-sm" aria-hidden>{initials(row.full_name)}</span>
+      <span className="ts-emp-text">
+        <button className="ts-emp-name" onClick={(e) => { e.stopPropagation(); ctx.onOpen(row.user_id) }}>
+          {displayName(row.full_name)}
+        </button>
+        <span className="ts-emp-mail">{row.email}</span>
+      </span>
+    </div>
   ) },
   { key: 'tracked', label: 'Tracked', className: 'num', thClass: 'num', td: (row) => hm(row.totals.tracked_minutes) },
   { key: 'entered', label: 'Entered', className: 'num', thClass: 'num', td: (row) => hm(row.totals.entered_minutes) },
-  { key: 'worked', label: 'Worked', className: 'num', thClass: 'num', td: (row) => <b>{hm(row.totals.worked_minutes)}</b> },
+  { key: 'worked', label: 'Worked', className: 'ts-col-progress', thClass: 'ts-col-progress', td: (row) => {
+    const pct = pctOf(row.totals.worked_minutes, row.totals.expected_minutes)
+    return (
+      <div className="ts-progress">
+        <b>{hm(row.totals.worked_minutes)}</b>
+        {row.totals.expected_minutes > 0 && (
+          <span className={`ts-meter${pct >= 100 ? ' is-full' : ''}`} title={`${pct}% of expected`}><i style={{ width: `${pct}%` }} /></span>
+        )}
+      </div>
+    )
+  } },
   { key: 'expected', label: 'Expected', className: 'num', thClass: 'num', td: (row) => hm(row.totals.expected_minutes) },
   { key: 'overtime', label: 'Overtime', className: 'num', thClass: 'num', td: (row) => (
-    <span className={row.totals.overtime_minutes > 0 ? 'ts-over' : undefined}>{hm(row.totals.overtime_minutes)}</span>
+    row.totals.overtime_minutes > 0
+      ? <span className="ts-chip ts-chip-over">+{hm(row.totals.overtime_minutes)}</span>
+      : <span className="muted-sm">—</span>
   ) },
   { key: 'billable', label: 'Billable', className: 'num', thClass: 'num', td: (row) => hm(row.totals.billable_minutes) },
   { key: 'status', label: 'Status', td: (row) => <ApprovalPill status={row.approval.status} /> },
@@ -189,9 +246,9 @@ export default function Timesheets() {
   const [subject, setSubject] = useState<string>('')
   const bounds = periodBounds(day, period)
 
-  return (
-    <div>
-      <div className="ts-toolbar">
+  // The filters sit inside the table card's head, under the summary cards.
+  const toolbar = (
+      <div className="ts-toolbar is-inline">
         {canSeeTeam && (
           <div className="ts-toggle" role="group" aria-label="View">
             {(['team', 'mine'] as const).map((v) => (
@@ -239,11 +296,15 @@ export default function Timesheets() {
           />
         </div>
       </div>
+  )
 
+  return (
+    <div>
       {view === 'team' && !subject ? (
-        <TeamView period={period} day={day} onOpen={setSubject} />
+        <TeamView period={period} day={day} onOpen={setSubject} toolbar={toolbar} />
       ) : (
         <PersonView
+          toolbar={toolbar}
           period={period}
           day={day}
           userId={view === 'team' ? subject : undefined}
@@ -260,10 +321,12 @@ function TeamView({
   period,
   day,
   onOpen,
+  toolbar,
 }: {
   period: Period
   day: string
   onOpen: (userId: string) => void
+  toolbar: ReactNode
 }) {
   const columns = useColumns('timesheet-team', TEAM_COLUMNS)
   const { data, error, loading, refetching } = useQuery<TeamSheet>(
@@ -272,31 +335,40 @@ function TeamView({
   )
   const { pageRows, pager } = usePaged(data?.rows, `${period}|${day}`)
 
-  if (error) return <ErrorNote>{error}</ErrorNote>
-  if (loading || !data) return <Loading />
+  if (error || loading || !data) {
+    return (
+      <section className="card ts-team-card">
+        <div className="card-head ts-card-head">{toolbar}</div>
+        {error ? <ErrorNote>{error}</ErrorNote> : <Loading />}
+      </section>
+    )
+  }
 
   return (
     <div className={refetching ? 'refetching' : undefined}>
-      <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
-        <StatTile label="Worked" value={hm(data.totals.worked_minutes)} meta={`${data.period_start} → ${data.period_end}`} />
-        <StatTile label="Expected" value={hm(data.totals.expected_minutes)} />
-        <StatTile label="Billable" value={hm(data.totals.billable_minutes)} accent="var(--prod)" />
-        <StatTile label="Overtime" value={hm(data.totals.overtime_minutes)} accent={data.totals.overtime_minutes > 0 ? 'var(--unprod)' : undefined} />
-        <StatTile
-          label="Awaiting approval"
-          value={String(data.pending_approvals)}
-          meta={data.pending_approvals ? 'needs your review' : 'nothing pending'}
-        />
+      <div className="ts-kpis">
+        <Kpi tone="blue" icon={<IconClock size={15} />} label="Worked" value={hm0(data.totals.worked_minutes)}
+          bar={pctOf(data.totals.worked_minutes, data.totals.expected_minutes)}
+          meta={`${pctOf(data.totals.worked_minutes, data.totals.expected_minutes)}% of expected`} />
+        <Kpi tone="slate" icon={<IconCalendar size={15} />} label="Expected" value={hm0(data.totals.expected_minutes)}
+          meta={`${data.rows.length} employee${data.rows.length === 1 ? '' : 's'} · ${periodLabel(data.period_start, data.period_end)}`} />
+        <Kpi tone="green" icon={<IconStar size={15} />} label="Billable" value={hm0(data.totals.billable_minutes)}
+          meta={`${pctOf(data.totals.billable_minutes, data.totals.worked_minutes)}% of worked`} />
+        <Kpi tone="orange" icon={<IconPlus size={15} />} label="Overtime" value={hm0(data.totals.overtime_minutes)}
+          meta={data.totals.overtime_minutes > 0 ? 'Beyond expected hours' : 'No overtime'} />
+        <Kpi tone="violet" icon={<IconCheck size={15} />} label="Awaiting approval" value={String(data.pending_approvals)}
+          meta={data.pending_approvals ? 'Needs your review' : 'Nothing pending'} />
       </div>
 
-      <section className="card">
-        <div className="card-head">
-          <h2 className="card-title">Team</h2>
+      <section className="card ts-team-card">
+        <div className="card-head ts-card-head">
+          <h2 className="card-title">Team <span className="ts-count">{data.rows.length}</span></h2>
+          {toolbar}
           <ColumnSettings defs={TEAM_COLUMNS} order={columns.pref.order} hidden={columns.pref.hidden}
                           onSave={columns.save} onReset={columns.reset} />
         </div>
         <div className="table-wrap">
-          <table>
+          <table className="ts-team">
             <thead>
               <tr>
                 {columns.visible.map((col) => (
@@ -306,7 +378,7 @@ function TeamView({
             </thead>
             <tbody>
               {pageRows.map((row) => (
-                <tr key={row.user_id}>
+                <tr key={row.user_id} className="ts-team-row" onClick={() => onOpen(row.user_id)}>
                   {columns.visible.map((col) => (
                     <td key={col.key} className={(col as TeamColumn).className}>
                       {(col as TeamColumn).td(row, { onOpen })}
@@ -333,11 +405,13 @@ function PersonView({
   day,
   userId,
   onBack,
+  toolbar,
 }: {
   period: Period
   day: string
   userId?: string
   onBack?: () => void
+  toolbar: ReactNode
 }) {
   const query = `day=${day}&period=${period}${userId ? `&user_id=${userId}` : ''}`
   const { data, error, loading, reload } = useQuery<Sheet>(`ts:${query}`, () =>
@@ -349,8 +423,14 @@ function PersonView({
   const [actionError, setActionError] = useState<string | null>(null)
   const { pageRows: entryRows, pager: entryPager } = usePaged(data?.entries, query)
 
-  if (error) return <ErrorNote>{error}</ErrorNote>
-  if (loading || !data) return <Loading />
+  if (error || loading || !data) {
+    return (
+      <section className="card ts-team-card">
+        <div className="card-head ts-card-head">{toolbar}</div>
+        {error ? <ErrorNote>{error}</ErrorNote> : <Loading />}
+      </section>
+    )
+  }
 
   const { totals, approval } = data
   const locked = approval.status === 'submitted' || approval.status === 'approved'
@@ -376,14 +456,33 @@ function PersonView({
         <button className="ts-back" onClick={onBack}>← Back to team</button>
       )}
 
-      <div className="page-head" style={{ marginBottom: 14 }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 650 }}>{data.full_name}</h2>
-          <p className="page-sub">
-            {data.period_start} → {data.period_end} · {data.timezone}
-          </p>
+      <div className="ts-kpis">
+        <Kpi tone="blue" icon={<IconClock size={16} />} label="Worked" value={hm0(totals.worked_minutes)}
+          bar={pctOf(totals.worked_minutes, totals.expected_minutes)}
+          meta={<>{hm0(totals.tracked_minutes)} tracked · {hm0(totals.entered_minutes)} entered</>} />
+        <Kpi tone="slate" icon={<IconCalendar size={16} />} label="Expected" value={hm0(totals.expected_minutes)}
+          meta={`${totals.working_days} working day${totals.working_days === 1 ? '' : 's'}`} />
+        <Kpi tone="orange" icon={<IconPlus size={16} />} label="Overtime" value={hm0(totals.overtime_minutes)}
+          meta={totals.overtime_minutes > 0 ? 'Beyond expected hours' : 'No overtime'} />
+        <Kpi tone="red" icon={<IconAlert size={16} />} label="Shortfall" value={hm0(totals.shortfall_minutes)}
+          meta={totals.shortfall_minutes > 0 ? `${pctOf(totals.shortfall_minutes, totals.expected_minutes)}% of expected` : 'On target'} />
+        <Kpi tone="green" icon={<IconStar size={16} />} label="Billable" value={hm0(totals.billable_minutes)}
+          meta={`${pctOf(totals.billable_minutes, totals.worked_minutes)}% of worked`} />
+      </div>
+
+      <div className="ts-person">
+        <div className="ts-person-id">
+          <span className="ts-avatar" aria-hidden>{initials(data.full_name)}</span>
+          <div className="ts-person-text">
+            <h2>{displayName(data.full_name)}</h2>
+            <p>
+              <span><IconCalendar size={13} /> {periodLabel(data.period_start, data.period_end)}</span>
+              <span className="ts-dot" aria-hidden />
+              <span><IconClock size={13} /> {data.timezone}</span>
+            </p>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="ts-person-actions">
           <ApprovalPill status={approval.status} />
           {!locked && (
             <button
@@ -453,65 +552,83 @@ function PersonView({
         </div>
       )}
 
-      <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
-        <StatTile
-          label="Worked"
-          value={hm(totals.worked_minutes)}
-          meta={`${hm(totals.tracked_minutes)} tracked + ${hm(totals.entered_minutes)} entered`}
-        />
-        <StatTile label="Expected" value={hm(totals.expected_minutes)} meta={`${totals.working_days} working days`} />
-        <StatTile
-          label="Overtime"
-          value={hm(totals.overtime_minutes)}
-          accent={totals.overtime_minutes > 0 ? 'var(--unprod)' : undefined}
-        />
-        <StatTile label="Shortfall" value={hm(totals.shortfall_minutes)} />
-        <StatTile label="Billable" value={hm(totals.billable_minutes)} accent="var(--prod)" />
-      </div>
 
-      <section className="card" style={{ marginBottom: 14 }}>
-        <div className="card-head">
-          <h2 className="card-title">Days</h2>
-          <span className="card-note">{totals.days_worked} of {totals.working_days} worked</span>
+      <section className="card ts-team-card" style={{ marginBottom: 14 }}>
+        <div className="card-head ts-card-head">
+          <h2 className="card-title">Days <span className="ts-count">{totals.days_worked} of {totals.working_days} worked</span></h2>
+          {toolbar}
         </div>
         <div className="table-wrap">
-          <table>
+          <table className="ts-days">
             <thead>
               <tr>
-                <th>Day</th><th className="num">Tracked</th><th className="num">Entered</th>
-                <th className="num">Worked</th><th className="num">Expected</th>
-                <th className="num">Over/short</th><th className="num">Idle</th><th>Span</th>
+                <th>Day</th><th className="ts-col-progress">Worked</th><th className="num">Tracked</th>
+                <th className="num">Entered</th><th className="num">Expected</th>
+                <th className="num">Over / short</th><th className="num">Idle</th><th>Span</th>
               </tr>
             </thead>
             <tbody>
-              {data.days.map((row) => (
-                <tr key={row.date} className={!row.is_working_day ? 'ts-offday' : undefined}>
-                  <td>
-                    <b>{row.weekday}</b> <span className="muted-sm">{row.date.slice(5)}</span>
-                    {!row.is_working_day && <span className="badge" style={{ marginLeft: 8 }}>off</span>}
-                  </td>
-                  <td className="num">{hm(row.tracked_minutes)}</td>
-                  <td className="num">{hm(row.entered_minutes)}</td>
-                  <td className="num"><b>{hm(row.worked_minutes)}</b></td>
-                  <td className="num muted-sm">{hm(row.expected_minutes)}</td>
-                  <td className="num">
-                    {row.overtime_minutes > 0 ? (
-                      <span className="ts-over">+{hm(row.overtime_minutes)}</span>
-                    ) : row.shortfall_minutes > 0 ? (
-                      <span className="ts-short">−{hm(row.shortfall_minutes)}</span>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="num muted-sm">{hm(row.idle_minutes)}</td>
-                  <td className="muted-sm">
-                    {row.first_activity
-                      ? `${row.first_activity.slice(11, 16)}–${(row.last_activity ?? '').slice(11, 16)}`
-                      : '—'}
-                  </td>
-                </tr>
-              ))}
+              {data.days.map((row) => {
+                const today = row.date === todayISO()
+                const pct = pctOf(row.worked_minutes, row.expected_minutes)
+                return (
+                  <tr key={row.date} className={[!row.is_working_day && 'ts-offday', today && 'ts-today-row'].filter(Boolean).join(' ') || undefined}>
+                    <td>
+                      <div className="ts-day">
+                        <span className="ts-day-dow">{row.weekday}</span>
+                        <span className="ts-day-date">{niceDate(row.date, false)}</span>
+                        {today && <span className="ts-tag ts-tag-today">Today</span>}
+                        {!row.is_working_day && <span className="ts-tag">Week off</span>}
+                      </div>
+                    </td>
+                    <td className="ts-col-progress">
+                      <div className="ts-progress">
+                        <b>{hm(row.worked_minutes)}</b>
+                        {row.expected_minutes > 0 && (
+                          <span className={`ts-meter${pct >= 100 ? ' is-full' : ''}`}><i style={{ width: `${pct}%` }} /></span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="num">{hm(row.tracked_minutes)}</td>
+                    <td className="num">{hm(row.entered_minutes)}</td>
+                    <td className="num muted-sm">{hm(row.expected_minutes)}</td>
+                    <td className="num">
+                      {row.overtime_minutes > 0 ? (
+                        <span className="ts-chip ts-chip-over">+{hm(row.overtime_minutes)}</span>
+                      ) : row.shortfall_minutes > 0 ? (
+                        <span className="ts-chip ts-chip-short">−{hm(row.shortfall_minutes)}</span>
+                      ) : row.worked_minutes > 0 ? (
+                        <span className="ts-chip ts-chip-ok"><IconCheck size={12} /> On time</span>
+                      ) : (
+                        <span className="muted-sm">—</span>
+                      )}
+                    </td>
+                    <td className="num muted-sm">{hm(row.idle_minutes)}</td>
+                    <td className="muted-sm ts-span">
+                      {row.first_activity
+                        ? `${row.first_activity.slice(11, 16)} – ${(row.last_activity ?? '').slice(11, 16)}`
+                        : '—'}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
+            <tfoot>
+              <tr>
+                <td>Total</td>
+                <td className="ts-col-progress"><b>{hm0(totals.worked_minutes)}</b></td>
+                <td className="num">{hm(totals.tracked_minutes)}</td>
+                <td className="num">{hm(totals.entered_minutes)}</td>
+                <td className="num">{hm(totals.expected_minutes)}</td>
+                <td className="num">
+                  {totals.overtime_minutes > 0 && <span className="ts-chip ts-chip-over">+{hm(totals.overtime_minutes)}</span>}
+                  {totals.shortfall_minutes > 0 && <span className="ts-chip ts-chip-short">−{hm(totals.shortfall_minutes)}</span>}
+                  {!totals.overtime_minutes && !totals.shortfall_minutes && '—'}
+                </td>
+                <td className="num">{hm(totals.idle_minutes)}</td>
+                <td />
+              </tr>
+            </tfoot>
           </table>
         </div>
       </section>
@@ -542,10 +659,11 @@ function PersonView({
         )}
 
         {data.entries.length === 0 ? (
-          <p className="empty">
-            Nothing entered by hand. Use this for work the agent cannot see — client meetings,
-            phone calls, time on site.
-          </p>
+          <div className="ts-empty">
+            <span className="ts-empty-icon" aria-hidden><IconClock size={20} /></span>
+            <b>No manual entries</b>
+            <span>Client meetings, calls or time on site can be added here.</span>
+          </div>
         ) : (
           <div className="table-wrap">
             <table>

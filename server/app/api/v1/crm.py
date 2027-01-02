@@ -316,7 +316,13 @@ def lead_defaults(viewer: CurrentUser, db: DbSession) -> dict:
     row = svc.get_settings(db, viewer.org_id)
     db.commit()
     owner_id = row.default_owner_id if row.assignment_rule == "fixed" else None
-    return {"owner_id": str(owner_id) if owner_id else None, "rule": row.assignment_rule}
+    return {
+        "owner_id": str(owner_id) if owner_id else None,
+        "rule": row.assignment_rule,
+        # Whether this person may hand a lead to somebody else, so the form can say so the moment they try.
+        "may_assign": svc.may_assign(db, viewer, "lead"),
+        "may_assign_customers": svc.may_assign(db, viewer, "customer"),
+    }
 
 
 @router.get("/quotation-defaults", response_model=S.QuotationDefaults)
@@ -611,9 +617,10 @@ def convert_lead(
 
 @router.delete("/leads/{lead_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 def delete_lead(
-    lead_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Request
+    lead_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Request,
+    reason: str | None = Query(default=None, max_length=500),
 ) -> None:
-    svc.delete_lead(db, viewer, lead_id, request=request)
+    svc.delete_lead(db, viewer, lead_id, request=request, reason=reason)
 
 
 # --------------------------------------------------------------------------- #
@@ -904,13 +911,18 @@ def close_visit(
 
 
 @router.delete("/visits/{visit_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
-def delete_visit(visit_id: uuid.UUID, viewer: CurrentUser, db: DbSession) -> None:
-    svc.delete_visit(db, viewer, visit_id)
+def delete_visit(
+    visit_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Request,
+    reason: str | None = Query(default=None, max_length=500),
+) -> None:
+    svc.delete_visit(db, viewer, visit_id, reason, request.client.host if request.client else None)
 
 
 @router.post("/visits/{visit_id}/cancel", response_model=S.VisitOut)
-def cancel_visit(visit_id: uuid.UUID, viewer: CurrentUser, db: DbSession) -> S.VisitOut:
-    return svc.cancel_visit(db, viewer, visit_id)
+def cancel_visit(
+    visit_id: uuid.UUID, viewer: CurrentUser, db: DbSession, payload: S.VisitCancelIn | None = None
+) -> S.VisitOut:
+    return svc.cancel_visit(db, viewer, visit_id, payload.reason if payload else None)
 
 
 # --------------------------------------------------------------------------- #
@@ -981,8 +993,16 @@ def duplicate_quotation(
 
 
 @router.delete("/quotations/{quotation_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
-def delete_quotation(quotation_id: uuid.UUID, viewer: CurrentUser, db: DbSession) -> None:
-    svc.delete_quotation(db, viewer, quotation_id)
+def delete_quotation(
+    quotation_id: uuid.UUID, viewer: CurrentUser, db: DbSession, request: Request,
+    reason: str | None = Query(default=None, max_length=500),
+) -> None:
+    svc.delete_quotation(db, viewer, quotation_id, reason, request.client.host if request.client else None)
+
+
+@router.get("/quotations/{quotation_id}/links", response_model=S.QuotationLinksOut)
+def quotation_links(quotation_id: uuid.UUID, viewer: CurrentUser, db: DbSession) -> S.QuotationLinksOut:
+    return svc.quotation_links(db, viewer, quotation_id)
 
 
 # --------------------------------------------------------------------------- #

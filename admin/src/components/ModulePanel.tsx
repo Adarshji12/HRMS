@@ -22,7 +22,8 @@ import '../styles/panel.css'
  * it keeps the title and the explanatory line it always had. This supplies only
  * the way in.
  */
-export default function ModulePanel({ group }: { group: NavGroup }) {
+/** `hideBar`: the page draws its own list of the module's pages (Reports does, down its side), so no tab bar. */
+export default function ModulePanel({ group, hideBar = false }: { group: NavGroup; hideBar?: boolean }) {
   const { user } = useAuth()
   const access = {
     isAdmin: canAdminister(user),
@@ -44,6 +45,13 @@ export default function ModulePanel({ group }: { group: NavGroup }) {
      narrows to the self-service rows only because the admin ones are filtered
      out. Below two, render the page and let it speak for itself. */
   if (total <= 1) return <Outlet />
+  if (hideBar) {
+    return (
+      <div className="page pnl-shell">
+        <div className="pnl-body"><Outlet /></div>
+      </div>
+    )
+  }
 
   return (
     <div className={`page pnl-shell${group.key === 'crm' ? ' pnl-crm-shell' : ''}${group.key === 'payroll' ? ' pnl-grid' : ''}${group.key === 'workforce' ? ' pnl-workforce' : ''}`}>

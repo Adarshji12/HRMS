@@ -42,6 +42,7 @@ import {
   type QuotationRow,
 } from './api'
 import { CrmPage, StateText } from './parts'
+import DeleteQuotationDialog from './DeleteQuotationDialog'
 import { ColumnSettings, useColumns, type ColumnDef } from '../../components/ViewSettings'
 
 const FILTERS: Array<{ key: string; label: string }> = [
@@ -101,6 +102,7 @@ function QuotationList() {
   const [status, setStatus] = useState('')
   const [q, setQ] = useState('')
   const [rowError, setRowError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<QuotationRow | null>(null)
   const [showFilters, setShowFilters] = useState(false)
   const filterRef = useRef<HTMLDivElement>(null)
   /* The Filters popover closes on a click outside it or on Escape. */
@@ -123,15 +125,9 @@ function QuotationList() {
   const countOf = (key: string) =>
     key ? (all.data ?? []).filter((row) => row.status === key).length : (all.data ?? []).length
 
-  async function remove(row: QuotationRow) {
+  function remove(row: QuotationRow) {
     setRowError(null)
-    try {
-      await crm.deleteQuotation(row.id)
-      all.reload()
-      summary.reload()
-    } catch (err) {
-      setRowError(crmError(err, 'That quotation could not be deleted'))
-    }
+    setDeleting(row)
   }
 
   async function duplicate(row: QuotationRow) {
@@ -286,7 +282,7 @@ function QuotationList() {
                             <RowMenu vertical label={`More actions for ${row.number}`} items={[
                               { label: 'Open', icon: <IconEdit size={14} />, onClick: () => navigate(`/crm/quotations/${row.id}`) },
                               { label: 'Copy', icon: <IconCopy size={14} />, onClick: () => duplicate(row) },
-                              row.status === 'draft' && { label: 'Delete', icon: <IconTrash size={14} />, danger: true, onClick: () => remove(row) },
+                              { label: 'Delete', icon: <IconTrash size={14} />, danger: true, onClick: () => remove(row) },
                             ].filter((x): x is Exclude<typeof x, false | null | undefined> => Boolean(x))} />
                           </div>
                         </td>
@@ -300,6 +296,17 @@ function QuotationList() {
           </>
         )}
       </section>
+      {deleting && (
+        <DeleteQuotationDialog
+          quotation={deleting}
+          onClose={() => setDeleting(null)}
+          onDone={() => {
+            setDeleting(null)
+            all.reload()
+            summary.reload()
+          }}
+        />
+      )}
     </div>
   )
 }

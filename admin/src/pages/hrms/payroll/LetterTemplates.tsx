@@ -16,6 +16,8 @@ export default function LetterTemplates() {
   const [view, setView] = useState<LetterTemplate | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [toDelete, setToDelete] = useState<LetterTemplate | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   async function seed() {
     setBusy(true); setError(null)
@@ -25,8 +27,10 @@ export default function LetterTemplates() {
     try { await api.patch(`/letters/templates/${t.id}`, { is_active: !t.is_active }); q.reload() } catch (caught) { setError((caught as Error).message) }
   }
   async function remove(t: LetterTemplate) {
-    if (!window.confirm(`Delete “${t.name}”? Letters already issued from it are not affected.`)) return
-    try { await api.del(`/letters/templates/${t.id}`); q.reload() } catch (caught) { setError((caught as Error).message) }
+    setDeleting(true); setError(null)
+    try { await api.del(`/letters/templates/${t.id}`); setToDelete(null); q.reload() }
+    catch (caught) { setToDelete(null); setError((caught as Error).message) }
+    finally { setDeleting(false) }
   }
 
   return (
@@ -46,7 +50,7 @@ export default function LetterTemplates() {
         {q.loading && !q.data ? <Loading /> : q.error ? <ErrorNote>{q.error}</ErrorNote> : !q.data?.length ? (
           <Empty>
             <b>No templates yet</b>
-            <span className="muted-sm" style={{ display: "block" }}>Start from the eleven starter templates, or write your own.</span>
+            <span className="muted-sm" style={{ display: "block" }}>Start from the eight starter templates, or write your own.</span>
             <button className="btn btn-primary" disabled={busy} onClick={() => void seed()}>{busy ? 'Adding…' : 'Add starter templates'}</button>
           </Empty>
         ) : (
@@ -64,13 +68,30 @@ export default function LetterTemplates() {
                   <button className="btn small" onClick={() => setDlg(t)}>Edit</button>
                   <button className="btn small" onClick={() => setView(t)}>Preview</button>
                   <button className="btn small" onClick={() => void toggle(t)}>{t.is_active ? 'Deactivate' : 'Activate'}</button>
-                  <button className="btn small danger" onClick={() => void remove(t)}>Delete</button>
+                  <button className="btn small danger" onClick={() => setToDelete(t)}>Delete</button>
                 </div>
               </article>
             ))}
           </div>
         )}
       </section>
+      {toDelete && (
+        <Dialog title="Delete this template?" narrow onClose={() => { if (!deleting) setToDelete(null) }}
+                footer={(
+                  <>
+                    <button className="btn" disabled={deleting} onClick={() => setToDelete(null)}>Cancel</button>
+                    <button className="btn btn-danger" disabled={deleting} onClick={() => void remove(toDelete)}>{deleting ? 'Deleting…' : 'Delete'}</button>
+                  </>
+                )}>
+          <div className="lt-del">
+            <span className="lt-del-ic" aria-hidden>!</span>
+            <div>
+              <p><b>“{toDelete.name}”</b> will be deleted permanently. This cannot be undone.</p>
+              <p className="muted-sm">Letters already issued from it keep their text. To stop using it but keep it, choose Deactivate instead.</p>
+            </div>
+          </div>
+        </Dialog>
+      )}
       {view && (
         <Dialog title={view.name} subtitle={view.subject ?? undefined} wide onClose={() => setView(null)}
                 footer={<button className="btn" onClick={() => setView(null)}>Close</button>}>

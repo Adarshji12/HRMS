@@ -39,12 +39,13 @@ from typing import Any, Iterable, Sequence
 
 from fastapi import HTTPException, Request
 from fastapi import status as http_status
-from sqlalchemy import Select, and_, delete, func, or_, select, true
+from sqlalchemy import Select, and_, delete, func, or_, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import audit
 from app.models import (
+    AuditLog,
     CrmAccess,
     CrmActivity,
     CrmCity,
@@ -169,15 +170,32 @@ def access_scope(db: Session, viewer: User, kind: str | None) -> str | None:
     return row.lead_scope if kind == "lead" else row.customer_scope
 
 
+def may_assign(db: Session, viewer: User, kind: str) -> bool:
+    """Whether this person may hand leads or customers to somebody else.
+
+    An administrator always may. Anybody Settings > Access has set gets exactly that
+    setting — only "+ Assign" allows it, even for a role that ticks Master or CRM Setting.
+    Anybody not set there keeps what their role gave: a CRM administrator may, others may not.
+    """
+    if viewer.sees_others and viewer.role_enum.can_administer:
+        return True
+    chosen = access_scope(db, viewer, kind)
+    if chosen is not None:
+        return chosen == "all_assign"
+    return can_administer_crm(viewer)
+
+
 def require_may_assign(db: Session, viewer: User, kind: str) -> None:
     """Handing leads or customers to somebody else needs the assign right.
 
     Administrators always have it, and so does anybody nobody has configured —
     the rule only bites once Settings > Access has set that person to something.
     """
-    if can_administer_crm(viewer):
+    if viewer.sees_others and viewer.role_enum.can_administer:
         return
     chosen = access_scope(db, viewer, kind)
+    if chosen is None and can_administer_crm(viewer):
+        return
     if chosen is not None and chosen != "all_assign":
         what = "leads" if kind == "lead" else "customers"
         raise HTTPException(
@@ -196,6 +214,14 @@ def _scoped(stmt: Select, column, scope: set[uuid.UUID] | None) -> Select:
     if scope is None:
         return stmt
     return stmt.where(or_(column.in_(scope), column.is_(None)))
+
+
+def _lead_scoped(stmt: Select, scope: set[uuid.UUID] | None) -> Select:
+    """Apply a lead scope. Unlike ``_scoped``, a lead with no owner is left out:
+    only an administrator (or somebody set to All Leads) sees the unassigned pool."""
+    if scope is None:
+        return stmt
+    return stmt.where(CrmLead.owner_id.in_(scope))
 
 
 def can_administer_crm(user: User) -> bool:
@@ -1017,7 +1043,7 @@ def get_lead(db: Session, org_id: uuid.UUID, lead_id: uuid.UUID) -> CrmLead:
 def _readable_lead(db: Session, viewer: User, lead_id: uuid.UUID) -> CrmLead:
     lead = get_lead(db, viewer.org_id, lead_id)
     scope = visible_owner_ids(db, viewer, "lead")
-    if scope is not None and lead.owner_id is not None and lead.owner_id not in scope:
+    if scope is not None and lead.owner_id not in scope:
         raise HTTPException(http_status.HTTP_404_NOT_FOUND, "Lead not found")
     return lead
 
@@ -1060,7 +1086,7 @@ def find_lead_by_mobile(
     if lead is None:
         return {"exists": False}
     scope = visible_owner_ids(db, viewer, "lead")
-    visible = scope is None or lead.owner_id is None or lead.owner_id in scope
+    visible = scope is None or lead.owner_id in scope
     owner = db.get(User, lead.owner_id) if lead.owner_id else None
     return {
         "exists": True,
@@ -1133,7 +1159,7 @@ def list_leads(
     """
     scope = visible_owner_ids(db, viewer, "lead")
     stmt = select(CrmLead).where(CrmLead.org_id == viewer.org_id)
-    stmt = _scoped(stmt, CrmLead.owner_id, scope)
+    stmt = _lead_scoped(stmt, scope)
 
     if q:
         needle = f"%{q.strip().lower()}%"
@@ -1393,7 +1419,7 @@ def bulk_assign(
     stmt = select(CrmLead).where(
         CrmLead.org_id == viewer.org_id, CrmLead.id.in_(payload.lead_ids)
     )
-    leads = db.scalars(_scoped(stmt, CrmLead.owner_id, scope)).all()
+    leads = db.scalars(_lead_scoped(stmt, scope)).all()
     owner = db.get(User, payload.owner_id) if payload.owner_id else None
     if payload.owner_id and (owner is None or owner.org_id != viewer.org_id):
         raise HTTPException(http_status.HTTP_404_NOT_FOUND, "That person is not in this workspace")
@@ -1414,7 +1440,9 @@ def bulk_assign(
     return moved
 
 
-def delete_lead(db: Session, viewer: User, lead_id: uuid.UUID, *, request: Request | None = None) -> None:
+def delete_lead(
+    db: Session, viewer: User, lead_id: uuid.UUID, *, request: Request | None = None, reason: str | None = None
+) -> None:
     lead = _readable_lead(db, viewer, lead_id)
     if lead.customer_id:
         raise HTTPException(
@@ -1429,7 +1457,8 @@ def delete_lead(db: Session, viewer: User, lead_id: uuid.UUID, *, request: Reque
         )
     if request is not None:
         audit(db, org_id=viewer.org_id, actor=viewer, action="crm.lead.delete", request=request,
-              target_type="crm_lead", target_id=str(lead.id), detail={"code": lead.code})
+              target_type="crm_lead", target_id=str(lead.id),
+              detail={"code": lead.code, "name": lead.name, "reason": (reason or "").strip() or None})
     db.delete(lead)
     db.commit()
 
@@ -1553,7 +1582,7 @@ def _new_lead_owner(db: Session, viewer: User, picked: uuid.UUID | None) -> uuid
     An administrator, or somebody with the assign right, may name anybody. Everyone else owns the lead they add:
     on the employee side the owner is the person logged in, whatever the form sent.
     """
-    if not can_administer_crm(viewer) and access_scope(db, viewer, "lead") != "all_assign":
+    if not may_assign(db, viewer, "lead"):
         return viewer.id
     return picked or _pick_owner(db, viewer.org_id, get_settings(db, viewer.org_id))
 
@@ -1585,6 +1614,8 @@ def import_leads(
         teammates[person.full_name.strip().lower()] = person
         teammates[person.email.strip().lower()] = person
     settings = get_settings(db, org_id)
+    # Somebody without the assign right imports leads into their own name, whatever the file or the form says.
+    assigner = may_assign(db, viewer, "lead")
     states, cities = _cache(CrmState), _cache(CrmCity)
     from app.models.erp import ErpItem
 
@@ -1641,7 +1672,9 @@ def import_leads(
         savepoint = db.begin_nested()
         try:
             owner_id = payload.owner_id
-            if row.owner and row.owner.strip():
+            if not assigner:
+                owner_id = viewer.id
+            elif row.owner and row.owner.strip():
                 person = teammates.get(row.owner.strip().lower())
                 if person is None:
                     raise ValueError(f"nobody called \u201c{row.owner.strip()}\u201d works here")
@@ -2127,7 +2160,8 @@ def _readable_customer(db: Session, viewer: User, customer_id: uuid.UUID) -> Crm
     if row is None or row.org_id != viewer.org_id:
         raise HTTPException(http_status.HTTP_404_NOT_FOUND, "Customer not found")
     scope = visible_owner_ids(db, viewer, "customer")
-    if scope is not None and row.manager_id is not None and row.manager_id not in scope:
+    # A customer nobody manages is the administrator's to hand out: a scoped reader does not see it.
+    if scope is not None and row.manager_id not in scope:
         raise HTTPException(http_status.HTTP_404_NOT_FOUND, "Customer not found")
     return row
 
@@ -2152,7 +2186,9 @@ def list_customers(
         .where(CrmCustomer.org_id == viewer.org_id)
         .options(*_CUSTOMER_LOADERS)
     )
-    stmt = _scoped(stmt, CrmCustomer.manager_id, scope)
+    if scope is not None:
+        # Unlike the other books, a customer with no manager is left out: only an administrator sees those.
+        stmt = stmt.where(CrmCustomer.manager_id.in_(scope))
     if status:
         stmt = stmt.where(CrmCustomer.status == status)
     if manager_id:
@@ -2237,7 +2273,10 @@ def create_customer(
         customer_type=payload.customer_type, industry_id=payload.industry_id,
         source_id=payload.source_id, gstin=payload.gstin, country_id=payload.country_id,
         state_id=payload.state_id, city_id=payload.city_id, pincode=payload.pincode,
-        address=payload.address, manager_id=payload.manager_id or viewer.id, created_by=viewer.id,
+        address=payload.address,
+        # Somebody without the reassign right keeps a new account themselves, whoever the form named.
+        manager_id=(payload.manager_id if may_assign(db, viewer, "customer") else None) or viewer.id,
+        created_by=viewer.id,
         status=payload.status or CustomerStatus.ACTIVE.value, notes=payload.notes,
     )
     db.add(row)
@@ -2849,15 +2888,29 @@ def close_visit(db: Session, viewer: User, visit_id: uuid.UUID, payload: S.Visit
     return _visit_out(row)
 
 
-def delete_visit(db: Session, viewer: User, visit_id: uuid.UUID) -> None:
+def delete_visit(
+    db: Session, viewer: User, visit_id: uuid.UUID, reason: str | None = None, ip: str | None = None
+) -> None:
+    """Gone for good, so who deleted it and why is kept in the audit log."""
     row = _readable_visit(db, viewer, visit_id)
+    db.add(AuditLog(
+        org_id=viewer.org_id, actor_user_id=viewer.id, action="crm.visit_deleted",
+        target_type="crm_visit", target_id=str(row.id), ip=ip,
+        detail={"visit_no": row.visit_no, "customer": (row.customer or row.lead).name if (row.customer or row.lead) else None, "status": row.status,
+                "reason": (reason or "").strip() or None},
+    ))
     db.delete(row)
     db.commit()
 
 
-def cancel_visit(db: Session, viewer: User, visit_id: uuid.UUID) -> S.VisitOut:
+def cancel_visit(
+    db: Session, viewer: User, visit_id: uuid.UUID, reason: str | None = None
+) -> S.VisitOut:
     row = _readable_visit(db, viewer, visit_id)
     row.status = VisitStatus.CANCELLED.value
+    reason = (reason or "").strip()
+    if reason:
+        row.notes = "\n".join(filter(None, [row.notes, f"Cancelled: {reason}"]))
     db.commit()
     db.refresh(row)
     return _visit_out(row)
@@ -3299,15 +3352,47 @@ def duplicate_quotation(db: Session, viewer: User, quotation_id: uuid.UUID) -> S
     return create_quotation(db, viewer, payload)
 
 
-def delete_quotation(db: Session, viewer: User, quotation_id: uuid.UUID) -> None:
+def quotation_links(db: Session, viewer: User, quotation_id: uuid.UUID) -> S.QuotationLinksOut:
+    """Everything a quotation is tied to, so the delete warning can name it."""
+    from app.models.erp import ErpSalesOrder
+
     row = _readable_quotation(db, viewer, quotation_id)
-    if row.status_enum is not QuotationStatus.DRAFT:
-        raise HTTPException(
-            http_status.HTTP_409_CONFLICT,
-            detail={
-                "reason": "not_a_draft",
-                "message": "Only a draft can be deleted. Mark this one rejected or expired instead.",
-            },
+    lead = db.get(CrmLead, row.lead_id) if row.lead_id else None
+    customer = db.get(CrmCustomer, row.customer_id) if row.customer_id else None
+    orders = db.scalars(
+        select(ErpSalesOrder.number).where(
+            ErpSalesOrder.org_id == row.org_id, ErpSalesOrder.quotation_id == row.id
+        ).order_by(ErpSalesOrder.number)
+    ).all()
+    return S.QuotationLinksOut(
+        number=row.number, status=row.status, grand_total=row.grand_total,
+        line_count=len(row.lines),
+        lead_name=lead.name if lead else None, customer_name=customer.name if customer else None,
+        sales_orders=list(orders),
+    )
+
+
+def delete_quotation(
+    db: Session, viewer: User, quotation_id: uuid.UUID, reason: str | None = None, ip: str | None = None
+) -> None:
+    """Any status can go; a sales order made from it stays, losing only the link.
+    Who deleted it and why is kept in the audit log."""
+    links = quotation_links(db, viewer, quotation_id)
+    row = _readable_quotation(db, viewer, quotation_id)
+    db.add(AuditLog(
+        org_id=viewer.org_id, actor_user_id=viewer.id, action="crm.quotation_deleted",
+        target_type="crm_quotation", target_id=str(row.id), ip=ip,
+        detail={"number": row.number, "status": row.status, "grand_total": str(row.grand_total),
+                "party": row.customer_name, "sales_orders": links.sales_orders,
+                "reason": (reason or "").strip() or None},
+    ))
+    if links.sales_orders:
+        from app.models.erp import ErpSalesOrder
+
+        db.execute(
+            update(ErpSalesOrder)
+            .where(ErpSalesOrder.org_id == row.org_id, ErpSalesOrder.quotation_id == row.id)
+            .values(quotation_id=None)
         )
     db.delete(row)
     db.commit()
@@ -3493,7 +3578,7 @@ def dashboard(
         .where(CrmLead.org_id == viewer.org_id)
         .options(selectinload(CrmLead.status), selectinload(CrmLead.source), selectinload(CrmLead.owner))
     )
-    stmt = _scoped(stmt, CrmLead.owner_id, scope)
+    stmt = _lead_scoped(stmt, scope)
     if owner_id:
         stmt = stmt.where(CrmLead.owner_id == owner_id)
     if source_id:

@@ -10,11 +10,13 @@ import '../../styles/crm.css'
 import '../../styles/visits.css'
 import { useQuery } from '../../lib/useQuery'
 import { ErrorNote, Loading } from '../../components/ui'
-import { IconArrowLeft, IconCheck, IconClose, IconEdit, IconPlus } from '../../components/Icons'
+import { IconArrowLeft, IconCheck, IconClose, IconDownload, IconEdit, IconPlus } from '../../components/Icons'
 import { crm, crmError, isoToLocalInput, localToISO, type Visit } from './api'
 import { CrmPage, Dialog, Field } from './parts'
 import { CheckInDialog } from './MyVisits'
 import CompleteVisitDialog from './CompleteVisitDialog'
+import VisitReport from './VisitReport'
+import CancelVisitDialog from './CancelVisitDialog'
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
 const STATUS: Record<Visit['status'], string> = { scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' }
@@ -37,7 +39,7 @@ export default function VisitDetail() {
   const { id = '' } = useParams()
   const nav = useNavigate()
   const list = useQuery<Visit[]>(`crm-visit-${id}`, () => crm.visits({}))
-  const [dialog, setDialog] = useState<null | 'start' | 'complete' | 'move' | 'activity' | 'follow'>(null)
+  const [dialog, setDialog] = useState<null | 'start' | 'complete' | 'move' | 'activity' | 'follow' | 'report' | 'cancel'>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const v = list.data?.find((x) => x.id === id)
@@ -67,8 +69,9 @@ export default function VisitDetail() {
           <div className="vd-actions">
             {v.status === 'scheduled' && <button className="btn btn-primary" disabled={busy} onClick={() => (v.otp_required ? setDialog('start') : void act(() => crm.startVisit(v.id, {}), 'The visit could not be started'))}>Start visit</button>}
             {v.status === 'in_progress' && <button className="btn btn-primary" onClick={() => setDialog('complete')}><IconCheck size={14} /> Complete Visit</button>}
+            {v.status === 'completed' && <button className="btn" onClick={() => setDialog('report')}><IconDownload size={14} /> Visit Report</button>}
             {open && <button className="btn" onClick={() => setDialog('move')}>Reschedule</button>}
-            {open && <button className="btn" disabled={busy} onClick={() => { if (window.confirm('Cancel this visit?')) void act(() => crm.cancelVisit(v.id), 'The visit could not be cancelled') }}><IconClose size={13} /> Cancel</button>}
+            {open && <button className="btn" disabled={busy} onClick={() => setDialog('cancel')}><IconClose size={13} /> Cancel</button>}
           </div>
         </section>
         {error && <ErrorNote>{error}</ErrorNote>}
@@ -139,6 +142,8 @@ export default function VisitDetail() {
       {dialog === 'complete' && <CompleteVisitDialog visit={v} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'move' && <MoveDialog visit={v} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'activity' && <ActivityDialog visit={v} onClose={() => setDialog(null)} onDone={done} />}
+      {dialog === 'cancel' && <CancelVisitDialog visit={v} onClose={() => setDialog(null)} onDone={done} />}
+      {dialog === 'report' && <VisitReport visit={v} onClose={() => setDialog(null)} />}
       {dialog === 'follow' && <FollowDialog visit={v} onClose={() => setDialog(null)} onDone={done} />}
     </CrmPage>
   )

@@ -13,7 +13,8 @@ import {
   type ReactNode,
 } from 'react'
 import { Link } from 'react-router-dom'
-import { IconCheck, IconChevronDown, IconClose, IconSearch } from '../../components/Icons'
+import { createRoot } from 'react-dom/client'
+import { IconCheck, IconChevronDown, IconClose, IconSearch, IconShield } from '../../components/Icons'
 import { api } from '../../lib/api'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { useQuery } from '../../lib/useQuery'
@@ -517,6 +518,59 @@ export function useTeam() {
   return useQuery<Array<{ id: string; full_name: string }>>('crm-team', () =>
     api.get<Array<{ id: string; full_name: string }>>('/crm/assignees').catch(() => []),
   )
+}
+
+export const NO_LEAD_ASSIGN =
+  'You can see leads but not hand them to somebody else. Ask an administrator for the assign right.'
+
+export const NO_CUSTOMER_ASSIGN =
+  'You can see customers but not hand them to somebody else. Ask an administrator for the reassign right.'
+
+/** Whether the person logged in may move a customer to another account manager (CRM Setting > Customer Access). */
+export function useMayAssignCustomers(): boolean {
+  const defaults = useQuery('crm-lead-defaults', () => crm.leadDefaults())
+  return defaults.data?.may_assign_customers ?? true
+}
+
+/** Tell the person they may not assign, in a small popup of the app's own look (not the browser's alert box). */
+export function showNoAssign(kind: 'lead' | 'customer' = 'lead') {
+  const title = kind === 'lead' ? "You can't assign leads" : "You can't reassign customers"
+  const message = kind === 'lead' ? NO_LEAD_ASSIGN : NO_CUSTOMER_ASSIGN
+  if (document.querySelector('.crm-notice-backdrop')) return
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const close = () => {
+    root.unmount()
+    host.remove()
+  }
+  root.render(<AssignNotice title={title} message={message} onClose={close} />)
+}
+
+function AssignNotice({ title, message, onClose }: { title: string; message: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' || event.key === 'Enter') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="crm-notice-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <div className="crm-notice" role="alertdialog" aria-modal="true" aria-labelledby="crm-notice-title">
+        <span className="crm-notice-icon" aria-hidden><IconShield size={22} /></span>
+        <h3 id="crm-notice-title">{title}</h3>
+        <p>{message}</p>
+        <button type="button" className="btn btn-primary" autoFocus onClick={onClose}>OK, got it</button>
+      </div>
+    </div>
+  )
+}
+
+/** Whether the person logged in may hand a lead to somebody else (CRM Setting > Lead Access). */
+export function useMayAssignLeads(): boolean {
+  const defaults = useQuery('crm-lead-defaults', () => crm.leadDefaults())
+  return defaults.data?.may_assign ?? true
 }
 
 export function OwnerSelect({

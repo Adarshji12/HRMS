@@ -1112,3 +1112,49 @@ tr.is-off td { opacity: 0.55; }
 .prl-del-otp > .btn { justify-self: start; }
 .prl-del-otp-row { display: flex; gap: 8px; }
 .prl-del-otp-row input { flex: 0 0 160px; letter-spacing: .3em; font-size: 15px; font-weight: 600; }
+
+/* Letter template delete warning */
+.lt-del { display: flex; gap: 14px; align-items: flex-start; padding: 4px 24px 6px; }
+.lt-del p { margin: 0 0 6px; line-height: 1.5; }
+.lt-del-ic { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; font-weight: 800; font-size: 18px;
+  color: var(--status-critical, #d93025); background: color-mix(in srgb, var(--status-critical, #d93025) 12%, transparent); }
+
+/* Issued Letters: a compact register. */
+.card.ltr-card { padding: 0 !important; overflow: hidden; }
+.ltr-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+}
+.ltr-titles .card-title { margin: 0; font-size: 14.5px; }
+.ltr-titles .muted-sm { margin: 2px 0 0; font-size: 12px; }
+.ltr-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ltr-tools select { height: 34px; min-height: 0; padding-top: 0; padding-bottom: 0; width: 180px; font-size: 13px; }
+.ltr-tools .btn { height: 34px; padding: 0 14px; font-size: 13px; }
+.ltr-search {
+  display: flex; align-items: center; gap: 6px; height: 34px; width: 240px; padding: 0 10px; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); color: var(--text-muted);
+}
+.ltr-search:focus-within { border-color: var(--brand); }
+.ltr-search input,
+.ltr-search input:focus,
+.ltr-search input:focus-visible {
+  flex: 1; min-width: 0; height: 100%; min-height: 0; margin: 0; padding: 0;
+  border: 0 !important; outline: 0 !important; box-shadow: none !important; border-radius: 0;
+  background: transparent !important; font: inherit; font-size: 13px; color: var(--text-primary);
+}
+.card.ltr-card .table-wrap { margin: 0 !important; border: 0; border-radius: 0; }
+.ltr-table { width: 100%; }
+.ltr-table th, .ltr-table td { padding: 8px 12px; font-size: 13px; vertical-align: middle; }
+.ltr-table th { font-size: 11px; letter-spacing: .05em; }
+.ltr-table .ltr-check { width: 36px; padding-left: 16px; padding-right: 4px; }
+.ltr-table .ltr-ref { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.ltr-table .ltr-name { font-weight: 600; color: var(--text-primary); }
+.ltr-table .ltr-act { width: 72px; text-align: right; padding-right: 16px; }
+.ltr-table .pr-status { font-size: 10.5px; padding: 2px 9px; }
+.card.ltr-card .app-pager { margin: 0 !important; border-radius: 0; padding: 8px 16px; }
+@media (max-width: 760px) {
+  .ltr-tools, .ltr-search { width: 100%; }
+  .ltr-tools select { flex: 1; width: auto; }
+}
+.ltr-table .ltr-row { cursor: pointer; }
+.ltr-table .ltr-row:hover td { background: var(--surface-2); }

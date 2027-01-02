@@ -24,7 +24,7 @@ import { Donut, type Slice } from '../../../components/charts'
 import { useTooltip } from '../../../components/Tooltip'
 import {
   IconAlert, IconCheck, IconChevronRight, IconClock, IconLifebuoy,
-  IconChart, IconPlus, IconReturn, IconUsers, IconCalendar, IconSheet, IconCard, IconBriefcase,
+  IconChart, IconPlus, IconReturn, IconUsers, IconCalendar, IconSheet, IconCard, IconBriefcase, IconStar, IconUser,
 } from '../../../components/Icons'
 
 /* ------------------------------------------------------------- shapes --- */
@@ -109,6 +109,10 @@ export default function HrDashboard() {
   const moments = useQuery('hrd-moments', soft(() => api.get<Moments>('/people/reports/moments')))
   const exitsData = moments.data?.exits ?? null
   const hrView = !!moments.data && moments.data.exits !== null
+  /* Role scope "Only themselves": the page is about them alone. */
+  const selfView = !!moments.data && !hrView && !team
+  const me = useQuery(`hrd-me-${selfView}`, soft(() =>
+    selfView ? api.get<MyRecord>('/people/me') : Promise.resolve(null)))
   const payruns = useQuery('hrd-payruns', soft(() =>
     admin ? api.get<PayRun[]>('/payruns') : Promise.resolve(null)))
   const tickets = useQuery('hrd-tickets', soft(() =>
@@ -366,7 +370,115 @@ export default function HrDashboard() {
       </div>
 
       {/* ------------------------------------------------- people updates */}
-      {moments.data && <PeopleCards today={today} data={moments.data} canAdd={admin} />}
+      {selfView
+        ? <MySnapshot today={today} me={me.data ?? null} fallback={user} />
+        : moments.data && <PeopleCards today={today} data={moments.data} canAdd={admin} />}
+    </div>
+  )
+}
+
+/* ------------------------------------------------- self-only snapshot --- */
+
+interface MyRecord {
+  full_name: string | null
+  employee_code: string | null
+  joined_on: string | null
+  designation: string | null
+  department: string | null
+  manager_name: string | null
+  date_of_birth: string | null
+}
+
+/** The next time a yearly date comes round, today included. */
+function nextYearly(iso: string, today: string): string {
+  const [, m, d] = iso.split('-').map(Number)
+  const y = Number(today.slice(0, 4))
+  for (const year of [y, y + 1]) {
+    const day = m === 2 && d === 29 && !(year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 28 : d
+    const next = `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    if (next >= today) return next
+  }
+  return iso
+}
+
+function tenure(joined: string, today: string): string {
+  const [jy, jm, jd] = joined.split('-').map(Number)
+  const [ty, tm, td] = today.split('-').map(Number)
+  let months = (ty - jy) * 12 + (tm - jm) - (td < jd ? 1 : 0)
+  if (months < 0) months = 0
+  const y = Math.floor(months / 12), m = months % 12
+  if (!y && !m) return 'Less than a month'
+  return [y && `${y} yr${y === 1 ? '' : 's'}`, m && `${m} mo${m === 1 ? '' : 's'}`].filter(Boolean).join(' ')
+}
+
+/**
+ * What a person whose role scope is "Only themselves" sees in place of the
+ * company's people cards: their own record, dates and shortcuts.
+ */
+function MySnapshot({ today, me, fallback }: { today: string; me: MyRecord | null; fallback: User | null }) {
+  const name = me?.full_name ?? fallback?.full_name ?? 'You'
+  const joined = me?.joined_on ?? fallback?.joined_on ?? null
+  const role = [me?.designation, me?.department].filter(Boolean).join(' · ')
+
+  const anniversary = joined ? nextYearly(joined, today) : null
+  const years = anniversary && joined ? Number(anniversary.slice(0, 4)) - Number(joined.slice(0, 4)) : 0
+  const birthday = me?.date_of_birth ? nextYearly(me.date_of_birth, today) : null
+
+  const tiles: Array<{ key: string; icon: ReactNode; label: string; value: string; hint: string; hot?: boolean }> = [
+    { key: 'tenure', icon: <IconBriefcase size={16} />, label: 'With the company', value: joined ? tenure(joined, today) : '—',
+      hint: joined ? `Since ${longDate(joined)}` : 'Joining date not set' },
+    { key: 'anniv', icon: <IconStar size={16} />, label: 'Work anniversary',
+      value: anniversary && years >= 1 ? shortDate(anniversary) : '—',
+      hint: anniversary && years >= 1 ? `${ahead(dayDiff(today, anniversary))} · ${years} year${years === 1 ? '' : 's'}` : 'First one after a year',
+      hot: anniversary === today && years >= 1 },
+    { key: 'bday', icon: <IconCalendar size={16} />, label: 'Birthday', value: birthday ? shortDate(birthday) : '—',
+      hint: birthday ? ahead(dayDiff(today, birthday)) : 'Add it in My profile', hot: birthday === today },
+  ]
+
+  const links = [
+    { to: '/attendance', label: 'My attendance', icon: <IconClock size={15} /> },
+    { to: '/leave', label: 'Leave', icon: <IconReturn size={15} /> },
+    { to: '/payslips', label: 'Payslips', icon: <IconCard size={15} /> },
+    { to: '/profile', label: 'My profile', icon: <IconUser size={15} /> },
+  ]
+
+  return (
+    <div className="hrd-me">
+      <section className="hrd-panel hrd-me-card">
+        <div className="hrd-me-id">
+          <Avatar name={name} />
+          <div className="hrd-me-who">
+            <h2>{name}</h2>
+            <span>{role || 'Employee'}</span>
+          </div>
+        </div>
+        <dl className="hrd-me-facts">
+          <div><dt>Employee ID</dt><dd>{me?.employee_code ?? fallback?.employee_code ?? '—'}</dd></div>
+          <div><dt>Reporting manager</dt><dd>{me?.manager_name ?? '—'}</dd></div>
+          <div><dt>Date of joining</dt><dd>{joined ? longDate(joined) : '—'}</dd></div>
+        </dl>
+      </section>
+
+      <div className="hrd-me-tiles">
+        {tiles.map((t) => (
+          <div key={t.key} className={`hrd-panel hrd-me-tile${t.hot ? ' is-hot' : ''}`}>
+            <span className="hrd-me-icon" aria-hidden>{t.icon}</span>
+            <span className="hrd-me-label">{t.label}</span>
+            <b>{t.value}</b>
+            <small>{t.hot ? (t.key === 'bday' ? 'Happy birthday!' : 'Happy work anniversary!') : t.hint}</small>
+          </div>
+        ))}
+      </div>
+
+      <nav className="hrd-panel hrd-me-links" aria-label="Shortcuts">
+        {links.map((l) => (
+          <Link key={l.to} to={l.to} className="hrd-me-link">
+            <span className="hrd-me-icon" aria-hidden>{l.icon}</span>
+            {l.label}
+            <IconChevronRight size={14} />
+          </Link>
+        ))}
+      </nav>
     </div>
   )
 }

@@ -8,7 +8,9 @@ import type { Department, OrgSettings, ScreenshotItem, Team, User } from '../lib
 import { DatePresets, type Range } from '../components/DatePresets'
 import { AuthedImage } from '../components/AuthedImage'
 import { EmptyState, ErrorNote, Loading, ProductivityBadge } from '../components/ui'
-import { IconCamera } from '../components/Icons'
+import { IconCalendar, IconCamera, IconClock, IconUsers } from '../components/Icons'
+import '../styles/timesheets.css'
+import { Kpi } from './Timesheets'
 import { ExportButton } from '../components/ExportButton'
 import { Pager, usePaged } from '../components/Pager'
 
@@ -92,7 +94,32 @@ export default function Screenshots() {
         </div>
       )}
 
-      <div className="sc-bar">
+      <div className="ts-kpis is-4">
+        <Kpi tone="blue" icon={<IconCamera size={15} />} label="Captures" value={data ? data.total.toLocaleString('en-IN') : '—'}
+          meta={from === to ? 'For the selected day' : 'For the selected dates'} />
+        <Kpi tone="violet" icon={<IconUsers size={15} />} label="Employees captured"
+          value={data ? String(new Set(data.items.map((i) => i.user_id)).size) : '—'}
+          meta={data ? `${data.items.filter((i) => i.blurred).length} blurred` : ''} />
+        <Kpi tone="green" icon={<IconClock size={15} />} label="Capture every"
+          value={settings.data ? `${Math.round(settings.data.screenshot_interval_s / 60)} min` : '—'}
+          meta={settings.data ? (settings.data.screenshot_enabled ? 'Capture is on' : 'Capture is off') : ''} />
+        <Kpi tone="slate" icon={<IconCalendar size={15} />} label="Kept for"
+          value={settings.data ? `${settings.data.screenshot_retention_days} days` : '—'}
+          meta="Older captures are deleted" />
+      </div>
+
+      <section className="card ts-team-card sc-card">
+      <div className="card-head ts-card-head sc-head">
+        <h2 className="card-title">Screenshots {data && <span className="ts-count">{data.total.toLocaleString('en-IN')}</span>}</h2>
+        {/* Metadata, not the images: a CSV cannot carry JPEGs. */}
+        <ExportButton
+          href={`/admin/screenshots/export.csv?${qs}`}
+          filename={`screenshots-${from}-to-${to}.csv`}
+          disabled={!data || data.total === 0}
+        />
+      </div>
+      <div className="sc-filters">
+        <div className="sc-dates">
         {/* The shared control, like every other date-scoped page. It was raw
             From/To inputs cross-constrained with min/max, which locked the page
             shut: both start on today, so the To field's min was today, and a
@@ -113,8 +140,9 @@ export default function Screenshots() {
             rendered a chooser labelled "Everyone" with one entry, which reads
             as a broken feature rather than an absent one. The server refuses
             the request either way. */}
+        </div>
         {canViewTeam(user) && (
-          <>
+          <div className="sc-selects">
             <select value={userFilter} onChange={(e) => setParam('user', e.target.value)} aria-label="Employee">
               <option value="">All employees</option>
               {employees.data?.map((employee) => (
@@ -139,7 +167,7 @@ export default function Screenshots() {
               <option value="">All departments</option>
               {departments.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
-          </>
+          </div>
         )}
         {filtered && (
           <button
@@ -149,41 +177,21 @@ export default function Screenshots() {
             Clear filters
           </button>
         )}
-        <div className="sc-bar-right">
-          {settings.data && (
-            <>
-              <span className="sc-chip" title="Capture interval">
-                <IconCamera size={12} /> {Math.round(settings.data.screenshot_interval_s / 60)} min
-              </span>
-              <span className="sc-chip" title="Kept for">{settings.data.screenshot_retention_days} days</span>
-            </>
-          )}
-          {/* Metadata, not the images: a CSV cannot carry JPEGs. */}
-          <ExportButton
-            href={`/admin/screenshots/export.csv?${qs}`}
-            filename={`screenshots-${from}-to-${to}.csv`}
-            label="Export index"
-            disabled={!data || data.total === 0}
-          />
-        </div>
       </div>
 
       {error && <ErrorNote>{error}</ErrorNote>}
       {loading && <Loading />}
 
       {data && data.items.length === 0 && (
-        <section className="card">
           <EmptyState
             icon={<IconCamera size={22} />}
             title="No screenshots for this period"
             body="Try another date or employee."
           />
-        </section>
       )}
 
       {data && data.items.length > 0 && (
         <>
-          <div className="sc-count"><b>{data.total}</b> captures</div>
           <div className="shot-grid">
             {shotRows.map((shot) => (
               <button className="shot-card" key={shot.id} onClick={() => setActive(shot)}>
@@ -207,6 +215,7 @@ export default function Screenshots() {
           <Pager pager={pager} noun="capture" />
         </>
       )}
+      </section>
 
       {active && (
         <div className="lightbox" onClick={() => setActive(null)} role="dialog" aria-modal="true">

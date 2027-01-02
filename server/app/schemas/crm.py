@@ -1247,6 +1247,24 @@ class VisitCloseIn(CrmBase):
     next_follow_up_at: datetime | None = None
 
 
+class QuotationLinksOut(BaseModel):
+    """What a quotation is tied to, for the delete warning."""
+
+    number: str
+    status: str
+    grand_total: Decimal
+    line_count: int
+    lead_name: str | None = None
+    customer_name: str | None = None
+    #: Numbers of the sales orders converted from it; they stay, unlinked.
+    sales_orders: list[str] = []
+
+
+class VisitCancelIn(CrmBase):
+    #: Why the visit is off. Kept in the visit's notes, so the history shows it.
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class VisitSummary(BaseModel):
     today: int
     pending: int

@@ -5,6 +5,7 @@ import { fetchBlobUrl } from '../../api'
 import { ActionBar, Badge, Bar, Btn, Confirm, IconBtn, KV, SelectField, Section, Tabs, TextArea, useToast, type Tone } from '../../kit'
 import { useNav } from '../../nav'
 import { Empty, ErrorBox, Spinner, fmtDate, fmtDateTime, useLoad } from '../../ui'
+import DeleteWithReason from '../DeleteWithReason'
 import {
   crmError, inr, leadCalls, toDate,
   type FollowUp, type LeadDetailData, type Opportunity, type OpportunityStage,
@@ -252,10 +253,9 @@ export default function LeadDetail({ id, onChanged }: { id: string; onChanged?: 
           onConfirm={async () => { close(); await act('deal', () => leadCalls.deleteOpportunity(dlg.dropDeal.id), 'Opportunity deleted') }} />
       )}
       {dlg === 'delete' && (
-        <Confirm title="Delete lead" message={`Delete the lead “${lead.name}”? This cannot be undone.`} confirmLabel="Delete" danger onClose={close}
-          onConfirm={async () => {
-            try { await leadCalls.deleteLead(lead.id); toast('Lead deleted'); onChanged?.(); pop() } catch (e) { close(); setErr(crmError(e)) }
-          }} />
+        <DeleteWithReason title="Delete lead" placeholder="Why is this lead being deleted?"
+          warning={`The lead “${lead.name}”, with its activity history, follow-ups, visits and opportunities, will be removed from all lists and reports. Quotations made for it are kept.`} onDelete={(reason) => leadCalls.deleteLead(lead.id, reason)}
+          onClose={close} onDone={() => { toast('Lead deleted'); onChanged?.(); pop() }} />
       )}
     </>
   )

@@ -15,7 +15,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException, Request
 from fastapi import status as http_status
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import audit
@@ -201,7 +201,7 @@ def list_all(
         if grant is True:
             scope = None  # an approver the role names sees the whole queue
     if scope is not None:
-        query = query.where(or_(CrmLead.owner_id.is_(None), CrmLead.owner_id.in_(scope)))
+        query = query.where(CrmLead.owner_id.in_(scope))
     if costsheet_status == "requested":
         # Anything that was sent: waiting, approved or rejected.
         query = query.where(CrmOpportunity.costsheet_status != "none")

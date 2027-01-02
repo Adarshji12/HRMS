@@ -1,12 +1,13 @@
 /* CRM > Quotation list: summary, search, status/date/sort filters, paging, add/copy/delete. */
 import { useMemo, useState } from 'react'
-import { Badge, Bar, Btn, Chips, Confirm, DateField, Fab, IconBtn, LoadMore, RecordCard, SearchBar, SelectField, useAsync, useDebounced, useToast } from '../kit'
+import { Badge, Bar, Btn, Chips, DateField, Fab, IconBtn, LoadMore, RecordCard, SearchBar, SelectField, useAsync, useDebounced, useToast } from '../kit'
 import { Empty, ErrorBox, Sheet, Spinner, fmtDate, useLoad } from '../ui'
 import { useNav } from '../nav'
 import './quotations.css'
 import { STATUSES, crmq, isOpen, rs, rsShort, statusLabel, statusTone, type QuotationRow } from './quotations/model'
 import QuotationDetail from './quotations/Detail'
 import QuotationEditor from './quotations/Editor'
+import DeleteQuotation from './quotations/DeleteQuotation'
 import CostsheetApprovals from './quotations/Costsheets'
 import { accessFor, todayLocal } from '../approvals/model'
 import { useMe } from './leads/pickers'
@@ -95,7 +96,7 @@ export default function Quotations() {
                   foot={<div className="actions" onClick={(e) => e.stopPropagation()}>
                     <button className="btn sm" onClick={() => push(<QuotationDetail id={r.id} onChanged={reload} />)}>Open</button>
                     <button className="btn sm" onClick={() => void copy(r)}>Copy</button>
-                    {r.status === 'draft' && <button className="btn sm danger" onClick={() => setDel(r)}>Delete</button>}
+                    <button className="btn sm danger" onClick={() => setDel(r)}>Delete</button>
                   </div>} />
               ))}
               <LoadMore shown={Math.min(shown, list.length)} total={list.length} onMore={() => setShown((n) => n + PAGE)} />
@@ -116,8 +117,7 @@ export default function Quotations() {
           </div>
         </Sheet>
       )}
-      {del && <Confirm title="Delete quotation" danger confirmLabel="Delete" message={`Delete draft ${del.number}? This cannot be undone.`} onClose={() => setDel(null)}
-        onConfirm={async () => { if (await run(() => crmq.remove(del.id), 'Deleted')) { setDel(null); reload() } }} />}
+      {del && <DeleteQuotation q={del} onClose={() => setDel(null)} onDone={() => { setDel(null); toast('Quotation deleted'); reload() }} />}
     </>
   )
 }

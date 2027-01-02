@@ -145,12 +145,14 @@ def test_an_employee_sees_only_their_own_pipeline(client, acme):
     ).status_code == 200
 
 
-def test_unassigned_leads_stay_visible_to_everyone(client, acme):
-    """The unassigned pool is work waiting to be picked up, not somebody's."""
+def test_unassigned_leads_are_shown_only_to_the_admin(client, acme):
+    """A lead with no owner is the administrator's to hand out: an employee does not see it."""
     _new_lead(client, acme, name="Nobody's yet")
     rows = client.get(
         "/api/v1/crm/leads", headers=acme.headers(acme.employee_token)
     ).json()["rows"]
+    assert rows == []
+    rows = client.get("/api/v1/crm/leads", headers=acme.headers()).json()["rows"]
     assert [r["name"] for r in rows] == ["Nobody's yet"]
 
 
@@ -349,6 +351,17 @@ def test_a_converted_lead_cannot_be_deleted(client, acme):
     response = client.delete(f"/api/v1/crm/leads/{lead['id']}", headers=acme.headers())
     assert response.status_code == 409
     assert response.json()["detail"]["reason"] == "lead_converted"
+
+
+def test_deleting_a_lead_keeps_the_reason_in_the_audit_log(client, acme):
+    lead = _new_lead(client, acme)
+    gone = client.delete(f"/api/v1/crm/leads/{lead['id']}", params={"reason": "Duplicate entry"}, headers=acme.headers())
+    assert gone.status_code == 204
+    from app.db.session import SessionLocal
+    from app.models import AuditLog
+    with SessionLocal() as db:
+        log = db.query(AuditLog).filter_by(action="crm.lead.delete", target_id=lead["id"]).one()
+        assert log.detail["reason"] == "Duplicate entry" and log.detail["name"] == lead["name"]
 
 
 # --------------------------------------------------------------------------- #
@@ -641,15 +654,24 @@ def test_duplicate_copies_the_lines_into_a_fresh_draft(client, acme):
     assert [line["name"] for line in copy["lines"]] == ["Bizinteract"]
 
 
-def test_only_a_draft_can_be_deleted(client, acme):
+def test_a_sent_quotation_can_be_deleted_with_a_reason(client, acme):
     quote = _quotation(client, acme, [])
     client.post(
         f"/api/v1/crm/quotations/{quote['id']}/status",
         json={"status": "sent"},
         headers=acme.headers(),
     )
-    refused = client.delete(f"/api/v1/crm/quotations/{quote['id']}", headers=acme.headers())
-    assert refused.status_code == 409
+    links = client.get(f"/api/v1/crm/quotations/{quote['id']}/links", headers=acme.headers())
+    assert links.status_code == 200, links.text
+    assert links.json()["number"] == quote["number"] and links.json()["sales_orders"] == []
+    gone = client.delete(f"/api/v1/crm/quotations/{quote['id']}", params={"reason": "Wrong rates"}, headers=acme.headers())
+    assert gone.status_code == 204
+    assert client.get(f"/api/v1/crm/quotations/{quote['id']}", headers=acme.headers()).status_code == 404
+    from app.db.session import SessionLocal
+    from app.models import AuditLog
+    with SessionLocal() as db:
+        log = db.query(AuditLog).filter_by(action="crm.quotation_deleted", target_id=quote["id"]).one()
+        assert log.detail["reason"] == "Wrong rates" and log.detail["status"] == "sent"
 
 
 def test_quotations_do_not_cross_the_tenant_boundary(client, acme, globex):
@@ -965,10 +987,41 @@ def test_visit_can_be_deleted(client, acme):
               "scheduled_at": _iso(datetime.now(timezone.utc) + timedelta(days=1))},
         headers=acme.headers(),
     ).json()
-    assert client.delete(f"/api/v1/crm/visits/{visit['id']}", headers=acme.headers()).status_code == 204
+    gone = client.delete(f"/api/v1/crm/visits/{visit['id']}", params={"reason": "Booked twice"}, headers=acme.headers())
+    assert gone.status_code == 204
     rows = client.get("/api/v1/crm/visits", headers=acme.headers()).json()
     assert all(r["id"] != visit["id"] for r in rows)
+    from app.db.session import SessionLocal
+    from app.models import AuditLog
+    with SessionLocal() as db:
+        log = db.query(AuditLog).filter_by(action="crm.visit_deleted", target_id=visit["id"]).one()
+        assert log.detail["reason"] == "Booked twice" and log.detail["visit_no"] == visit["visit_no"]
 
+
+
+def test_cancelling_a_visit_keeps_the_reason_in_its_notes(client, acme):
+    customer = _customer(client, acme)
+    service = next(v for v in _masters(client, acme, "visit-types") if v["name"] == "Service Visit")
+    visit = client.post(
+        "/api/v1/crm/visits",
+        json={"customer_id": customer["id"], "visit_type_id": service["id"], "notes": "Bring the ladder",
+              "scheduled_at": _iso(datetime.now(timezone.utc) + timedelta(days=1))},
+        headers=acme.headers(),
+    ).json()
+    done = client.post(f"/api/v1/crm/visits/{visit['id']}/cancel", json={"reason": "  Customer is out of town "},
+                       headers=acme.headers())
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "cancelled"
+    assert done.json()["notes"] == "Bring the ladder\nCancelled: Customer is out of town"
+    # Older apps send no body at all; that still cancels.
+    other = client.post(
+        "/api/v1/crm/visits",
+        json={"customer_id": customer["id"], "visit_type_id": service["id"],
+              "scheduled_at": _iso(datetime.now(timezone.utc) + timedelta(days=2))},
+        headers=acme.headers(),
+    ).json()
+    bare = client.post(f"/api/v1/crm/visits/{other['id']}/cancel", headers=acme.headers())
+    assert bare.status_code == 200 and bare.json()["status"] == "cancelled" and bare.json()["notes"] is None
 
 def test_item_categories_are_a_master_list(client, acme):
     created = client.post(

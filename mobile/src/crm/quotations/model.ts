@@ -137,6 +137,17 @@ export interface Opportunity {
   costsheet: { name: string; size: number | null } | null; created_at: string
 }
 
+/** What a quotation is tied to, for the delete warning. */
+export interface QuotationLinks {
+  number: string
+  status: string
+  grand_total: string
+  line_count: number
+  lead_name: string | null
+  customer_name: string | null
+  sales_orders: string[]
+}
+
 export const crmq = {
   list: (p: Record<string, string | undefined>) => api.get<QuotationRow[]>(`/crm/quotations${qs(p)}`),
   summary: () => api.get<Summary>('/crm/quotations/summary'),
@@ -145,7 +156,8 @@ export const crmq = {
   update: (id: string, body: unknown) => api.put<Quotation>(`/crm/quotations/${id}`, body),
   setStatus: (id: string, status: string) => api.post<Quotation>(`/crm/quotations/${id}/status`, { status }),
   duplicate: (id: string) => api.post<Quotation>(`/crm/quotations/${id}/duplicate`),
-  remove: (id: string) => api.del(`/crm/quotations/${id}`),
+  remove: (id: string, reason?: string) => api.del(`/crm/quotations/${id}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`),
+  links: (id: string) => api.get<QuotationLinks>(`/crm/quotations/${id}/links`),
   email: (id: string, body: { to: string; cc: string | null; subject: string; message: string }) =>
     api.post<void>(`/crm/quotations/${id}/email`, body),
   defaults: () => api.get<QuotationDefaults>('/crm/quotation-defaults'),

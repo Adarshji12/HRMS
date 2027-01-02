@@ -33,7 +33,7 @@ import {
   IconTrash,
 } from '../../components/Icons'
 import { crm, crmError, localToISO, type FollowUp, type LeadDetail as Detail, type Opportunity } from './api'
-import { Assignee, MasterSelect, OwnerSelect, StagePill } from './parts'
+import { Assignee, MasterSelect, OwnerSelect, StagePill, showNoAssign, useMayAssignLeads } from './parts'
 import { ConvertDialog, LeadForm } from './MyLeads'
 
 export default function LeadDetail() {
@@ -42,6 +42,7 @@ export default function LeadDetail() {
   const [editing, setEditing] = useState(false)
   const [converting, setConverting] = useState(false)
   const [assignError, setAssignError] = useState<string | null>(null)
+  const mayAssign = useMayAssignLeads()
   const opportunities = useQuery<Opportunity[]>(
     `crm-lead-opportunities-${leadId}`,
     () => crm.opportunities(leadId),
@@ -82,6 +83,10 @@ export default function LeadDetail() {
               placeholder="Unassigned"
               onChange={async (owner) => {
                 setAssignError(null)
+                if (!mayAssign) {
+                  showNoAssign()
+                  return
+                }
                 try {
                   await crm.patchLead(lead.id, { owner_id: owner || null })
                   detail.reload()

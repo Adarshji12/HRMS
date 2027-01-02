@@ -1,0 +1,10 @@
+/* Delete dialogs: the warning above the reason */
+.vx-danger { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; margin-bottom: 4px; border: 1px solid color-mix(in srgb, var(--status-critical) 30%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--status-critical) 7%, #fff); color: var(--status-critical); }
+.vx-danger > svg { flex: none; margin-top: 1px; }
+.vx-danger b { display: block; font-size: 13.5px; margin-bottom: 2px; }
+.vx-danger .vx-text { display: block; font-size: 12.5px; line-height: 1.5; color: #5b2a2a; }
+.vx-danger .vx-text em { font-style: normal; font-weight: 600; }
+.vx-danger ul { margin: 6px 0 6px; padding-left: 18px; }
+.vx-danger li { margin: 3px 0; }
+.vx-danger .vx-loading { color: #8a5a5a; }
+.vx-danger .vx-text b { display: inline; font-size: inherit; margin: 0; }

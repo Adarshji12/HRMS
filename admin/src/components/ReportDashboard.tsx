@@ -89,11 +89,12 @@ function Spark({ values }: { values: number[] }) {
   const W = 96
   const H = 30
   const max = Math.max(...values, 1)
-  const step = W / (values.length - 1)
-  const pts = values.map((v, i) => `${(i * step).toFixed(1)},${(H - 2 - (v / max) * (H - 4)).toFixed(1)}`)
+  const PAD = 2 // keeps the round line ends inside the box
+  const step = (W - PAD * 2) / (values.length - 1)
+  const pts = values.map((v, i) => `${(PAD + i * step).toFixed(1)},${(H - 2 - (v / max) * (H - 4)).toFixed(1)}`)
   return (
-    <svg className="rd-spark" viewBox={`0 0 ${W} ${H}`} aria-hidden>
-      <polyline points={`0,${H} ${pts.join(' ')} ${W},${H}`} className="rd-spark-area" />
+    <svg className="rd-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMaxYMax meet" aria-hidden>
+      <polyline points={`${PAD},${H} ${pts.join(' ')} ${W - PAD},${H}`} className="rd-spark-area" />
       <polyline points={pts.join(' ')} className="rd-spark-line" />
     </svg>
   )

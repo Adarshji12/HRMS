@@ -1,9 +1,10 @@
 import { Icon } from '../Icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchBlobUrl, qs } from '../api'
-import { Bar, Btn, Chips, Confirm, Fab, IconBtn, LoadMore, RecordCard, SearchBar, Section, useAsync, useDebounced, useToast } from '../kit'
+import { Bar, Btn, Chips, Fab, IconBtn, LoadMore, RecordCard, SearchBar, Section, useAsync, useDebounced, useToast } from '../kit'
 import { useNav } from '../nav'
 import { Empty, ErrorBox, Spinner, fmtDate, fmtDateTime } from '../ui'
+import DeleteWithReason from './DeleteWithReason'
 import { crmError, leadCalls, toDate, todayISO, whatsappLink, type Lead, type LeadStatus } from './leads/data'
 import LeadDetail, { StatusBadge } from './leads/LeadDetail'
 import LeadForm from './leads/LeadForm'
@@ -61,9 +62,6 @@ export default function Leads() {
       const url = await fetchBlobUrl(`/crm/leads/export${qs(params)}`)
       await saveUrl(url, `leads-${todayISO()}.csv`)
     }, 'Export downloaded')
-  }
-  async function remove(l: Lead) {
-    if (await run(() => leadCalls.deleteLead(l.id), 'Lead deleted')) { setSheet(null); reload() }
   }
 
   function card(l: Lead) {
@@ -149,8 +147,9 @@ export default function Leads() {
           onSubmit={async (owner) => { const r = await leadCalls.assignLeads({ lead_ids: [...picked], owner_id: owner }); toast(`${r.moved} lead${r.moved === 1 ? '' : 's'} reassigned.`); setPicked(new Set()); setSelecting(false); reload() }} />
       )}
       {sheet && typeof sheet === 'object' && 'email' in sheet && <EmailSheet lead={sheet.email} onClose={() => setSheet(null)} onDone={reload} />}
-      {sheet && typeof sheet === 'object' && 'del' in sheet && <Confirm title="Delete lead" danger confirmLabel="Delete"
-        message={`Delete the lead “${sheet.del.name}”? This cannot be undone.`} onClose={() => setSheet(null)} onConfirm={() => remove(sheet.del)} />}
+      {sheet && typeof sheet === 'object' && 'del' in sheet && <DeleteWithReason title="Delete lead" placeholder="Why is this lead being deleted?"
+        warning={`The lead “${sheet.del.name}”, with its activity history, follow-ups, visits and opportunities, will be removed from all lists and reports. Quotations made for it are kept.`} onDelete={(reason) => leadCalls.deleteLead(sheet.del.id, reason)}
+        onClose={() => setSheet(null)} onDone={() => { setSheet(null); toast('Lead deleted'); reload() }} />}
       {sheet && typeof sheet === 'object' && 'status' in sheet && <StatusSheet lead={sheet.status} onClose={() => setSheet(null)} onDone={reload} />}
     </>
   )

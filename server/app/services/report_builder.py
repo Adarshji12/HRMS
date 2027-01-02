@@ -363,8 +363,10 @@ def screenshot_report(db: Session, f: Filters) -> Report:
 
 def timesheet_report(db: Session, f: Filters) -> Report:
     rows = []
-    for user in _users(db, f):
-        sheet = ts.build(db, user, f.start, f.end, "monthly", f.tz_name).as_dict()
+    users = list(_users(db, f))
+    sheets = ts.build_many(db, users, f.start, f.end, "monthly", f.tz_name)
+    for user in users:
+        sheet = sheets[user.id].as_dict()
         t = sheet["totals"]
         rows.append({
             "employee": user.full_name,
@@ -451,20 +453,26 @@ def attendance_report(db: Session, f: Filters) -> Report:
     rows = []
     tz = agg.tz_for(f.tz_name)
     w0, w1 = f.window
-    for user in users:
-        sheet = ts.build(db, user, f.start, f.end, "monthly", f.tz_name)
-        # Earliest work-session start per local day: one query per person, not one per day.
-        first_session: dict[date, datetime] = {}
-        for (started_at,) in db.execute(
-            select(WorkSession.started_at).where(
-                WorkSession.user_id == user.id,
+    users = list(users)
+    sheets = ts.build_many(db, users, f.start, f.end, "monthly", f.tz_name)
+    # Earliest work-session start per person and local day: one query for everybody.
+    first_by_user: dict[uuid.UUID, dict[date, datetime]] = {}
+    ids = [u.id for u in users]
+    for i in range(0, len(ids), 500):
+        for user_id, started_at in db.execute(
+            select(WorkSession.user_id, WorkSession.started_at).where(
+                WorkSession.user_id.in_(ids[i:i + 500]),
                 WorkSession.started_at >= w0, WorkSession.started_at < w1,
             )
         ):
             aware = started_at if started_at.tzinfo else started_at.replace(tzinfo=timezone.utc)
             day = aware.astimezone(tz).date()
+            first_session = first_by_user.setdefault(user_id, {})
             if day not in first_session or started_at < first_session[day]:
                 first_session[day] = started_at
+    for user in users:
+        sheet = sheets[user.id]
+        first_session = first_by_user.get(user.id, {})
         for row in sheet.days:
             if not row.is_working_day and row.worked_minutes == 0:
                 continue
@@ -1158,11 +1166,44 @@ def head_of(key: str) -> str | None:
     return next((e["head"] for e in CATALOGUE if e["key"] == key), None)
 
 
+def _local_text(value, tz) -> object:
+    """A full timestamp as the company's wall clock; anything else (a bare date, "14:30", a month) as it is.
+
+    Timestamps are stored in UTC, and the reports used to hand them out that way,
+    so a 14:58 punch in India read "09:28" under In and the Late By beside it
+    looked impossible. The result has no offset on purpose: the console and the
+    spreadsheets read the clock off the text, and it is now the local one.
+    """
+    if isinstance(value, datetime):
+        moment = value
+    elif isinstance(value, str) and len(value) >= 16 and value[10] in "T ":
+        try:
+            moment = datetime.fromisoformat(value)
+        except ValueError:
+            return value
+    else:
+        return value
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(tz).replace(tzinfo=None).isoformat(timespec="seconds")
+
+
 def build(db: Session, key: str, f: Filters) -> Report:
     builder = BUILDERS.get(key)
     if builder is None:
         raise KeyError(key)
-    return builder(db, f)
+    report = builder(db, f)
+    # Every time and date column in the company's timezone, in one place, so no
+    # report, export or dashboard can show UTC by forgetting to convert.
+    clock = [c.key for c in report.columns if c.type in ("time", "date")]
+    if clock and report.rows:
+        tz = agg.tz_for(f.tz_name)
+        for row in report.rows:
+            for k in clock:
+                v = row.get(k)
+                if v is not None:
+                    row[k] = _local_text(v, tz)
+    return report
 
 
 def org_timezone(db: Session, org_id: uuid.UUID) -> str:

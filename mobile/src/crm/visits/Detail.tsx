@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { api } from '../../api'
-import { Badge, Bar, Btn, Confirm, DateField, IconBtn, KV, Section, TextArea, TextField, useAsync, useToast, type Tone } from '../../kit'
+import { Badge, Bar, Btn, DateField, IconBtn, KV, Section, TextArea, TextField, useAsync, useToast, type Tone } from '../../kit'
 import { useNav } from '../../nav'
 import { ActionMenu, Sheet } from '../../ui'
 import { fmtWhen, isoToLocalInput, localToISO, telLink, waLink, type Visit } from '../followups/common'
 import Complete from './Complete'
 import VisitForm from './Form'
+import DeleteWithReason from '../DeleteWithReason'
 import '../visits.css'
 
 export const VS_TONE: Record<Visit['status'], Tone> = { scheduled: 'info', in_progress: 'warn', completed: 'good', cancelled: 'mute' }
@@ -116,10 +117,10 @@ export default function VisitDetail({ initial, onChanged }: { initial: Visit; on
       {dlg === 'move' && <Move visit={v} onClose={() => setDlg(null)} onDone={() => { setDlg(null); toast('Visit rescheduled'); reloadSafe() }} />}
       {dlg === 'activity' && <Activity visit={v} onClose={() => setDlg(null)} onDone={() => { setDlg(null); toast('Activity saved'); reloadSafe() }} />}
       {dlg === 'follow' && <Follow visit={v} onClose={() => setDlg(null)} onDone={() => { setDlg(null); toast('Follow-up booked'); reloadSafe() }} />}
-      {dlg === 'cancel' && <Confirm title="Cancel visit" message="Cancel this visit?" confirmLabel="Cancel visit" danger onClose={() => setDlg(null)}
-        onConfirm={async () => { if (await run(() => api.post(`/crm/visits/${v.id}/cancel`), 'Visit cancelled')) { setDlg(null); await run(reload) } }} />}
-      {dlg === 'delete' && <Confirm title="Delete visit" message={`Delete visit ${v.visit_no}? This cannot be undone.`} confirmLabel="Delete" danger onClose={() => setDlg(null)}
-        onConfirm={async () => { if (await run(() => api.del(`/crm/visits/${v.id}`), 'Visit deleted')) { setDlg(null); onChanged(); pop() } }} />}
+      {dlg === 'cancel' && <CancelVisit visit={v} onClose={() => setDlg(null)} onDone={() => { setDlg(null); toast('Visit cancelled'); reloadSafe() }} />}
+      {dlg === 'delete' && <DeleteWithReason title="Delete visit" placeholder="Why is this visit being deleted?"
+        warning={`Visit ${v.visit_no}${v.customer_name ? ` for ${v.customer_name}` : ''}, with its check-in details, activity and notes, will be removed from all lists and reports.`}
+        onDelete={(reason) => api.del(`/crm/visits/${v.id}?reason=${encodeURIComponent(reason)}`)} onClose={() => setDlg(null)} onDone={() => { setDlg(null); toast('Visit deleted'); onChanged(); pop() }} />}
     </>
   )
 }
@@ -183,6 +184,19 @@ function Activity({ visit, onClose, onDone }: P) {
       <TextArea label="Work / Activity Details" required rows={5} value={text} onChange={setText} placeholder="What was actually done at the customer's place" />
       <div className="two"><Btn onClick={onClose}>Cancel</Btn>
         <Btn kind="primary" busy={busy} disabled={!text.trim()} onClick={() => void save(() => api.patch(`/crm/visits/${visit.id}`, { outcome: text.trim() }))}>Save activity</Btn></div>
+    </Sheet>
+  )
+}
+
+function CancelVisit({ visit, onClose, onDone }: P) {
+  const [reason, setReason] = useState('')
+  const { busy, error, save } = useSave(onDone)
+  return (
+    <Sheet title="Cancel visit" onClose={onClose}>
+      {error && <div className="err">{error}</div>}
+      <TextArea label="Why are you cancelling this visit?" required rows={4} value={reason} onChange={setReason} placeholder="Reason for cancelling" />
+      <div className="two"><Btn onClick={onClose}>Keep visit</Btn>
+        <Btn kind="danger" busy={busy} disabled={!reason.trim()} onClick={() => void save(() => api.post(`/crm/visits/${visit.id}/cancel`, { reason: reason.trim() }))}>Cancel visit</Btn></div>
     </Sheet>
   )
 }

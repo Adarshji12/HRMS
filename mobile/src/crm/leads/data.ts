@@ -60,7 +60,7 @@ export const leadCalls = {
   lead: (id: string) => api.get<LeadDetailData>(`/crm/leads/${id}`),
   createLead: (body: unknown) => api.post<Lead>('/crm/leads', body),
   patchLead: (id: string, body: unknown) => api.patch<Lead>(`/crm/leads/${id}`, body),
-  deleteLead: (id: string) => api.del(`/crm/leads/${id}`),
+  deleteLead: (id: string, reason?: string) => api.del(`/crm/leads/${id}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`),
   moveLead: (id: string, body: { status_id: string; note?: string | null }) => api.post<Lead>(`/crm/leads/${id}/status`, body),
   checkMobile: (mobile: string, excludeId?: string) =>
     api.get<{ exists: boolean; code?: string; name?: string | null; owner_name?: string | null }>(

@@ -12,17 +12,27 @@ import { dutyTrackingSupported, openLocationSettings, syncDutyTracking, useDutyS
 interface Fix { lat: number; lng: number; accuracy_m: number | null }
 const GEO_REASON: Record<number, string> = { 1: 'you did not allow location access', 2: 'your device could not work out where it is', 3: 'finding your location took too long' }
 const GEO_TIMEOUT = 8000
+const GEO_GOOD_ENOUGH_M = 50
+const toFix = (p: GeolocationPosition): Fix => { const a = p.coords.accuracy; return { lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: Number.isFinite(a) ? Math.min(100000, Math.max(0, Math.round(a))) : null } }
 
+/** The first reading is often a rough network guess; watch a few seconds and keep the most accurate one (same as desktop). */
 function requestFix(): Promise<{ fix: Fix | null; why: string | null }> {
   return new Promise((resolve) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return resolve({ fix: null, why: 'this device cannot report a location' })
+    let best: GeolocationPosition | null = null
     let done = false
-    const finish = (v: { fix: Fix | null; why: string | null }) => { if (!done) { done = true; resolve(v) } }
-    const guard = window.setTimeout(() => finish({ fix: null, why: 'finding your location took too long' }), GEO_TIMEOUT + 1500)
-    navigator.geolocation.getCurrentPosition(
-      (p) => { window.clearTimeout(guard); const a = p.coords.accuracy; finish({ fix: { lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: Number.isFinite(a) ? Math.min(100000, Math.max(0, Math.round(a))) : null }, why: null }) },
-      (e) => { window.clearTimeout(guard); finish({ fix: null, why: GEO_REASON[e.code] ?? 'your location was not available' }) },
-      { enableHighAccuracy: true, timeout: GEO_TIMEOUT, maximumAge: 60000 })
+    let watch = -1
+    let lastError = 3
+    const finish = (v: { fix: Fix | null; why: string | null }) => {
+      if (done) return
+      done = true; window.clearTimeout(timer); if (watch !== -1) navigator.geolocation.clearWatch(watch); resolve(v)
+    }
+    const timer = window.setTimeout(() => finish(best ? { fix: toFix(best), why: null } : { fix: null, why: GEO_REASON[lastError] ?? 'finding your location took too long' }), GEO_TIMEOUT)
+    watch = navigator.geolocation.watchPosition(
+      (p) => { if (!best || p.coords.accuracy < best.coords.accuracy) best = p; if (p.coords.accuracy <= GEO_GOOD_ENOUGH_M) finish({ fix: toFix(p), why: null }) },
+      (e) => { lastError = e.code; if (e.code === 1) finish({ fix: null, why: GEO_REASON[1] }) },
+      { enableHighAccuracy: true, timeout: GEO_TIMEOUT, maximumAge: 15000 })
+    if (done) navigator.geolocation.clearWatch(watch)
   })
 }
 

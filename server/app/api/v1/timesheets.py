@@ -159,9 +159,9 @@ def team_timesheets(
     users = db.scalars(stmt.order_by(User.full_name)).all()
 
     rows = []
+    sheets = ts.build_many(db, list(users), start, end, period, tz_name)
     for user in users:
-        sheet = ts.build(db, user, start, end, period, tz_name)
-        data = sheet.as_dict()
+        data = sheets[user.id].as_dict()
         rows.append(
             {
                 "user_id": data["user_id"],
@@ -432,8 +432,9 @@ def export_csv(
          "first_activity", "last_activity"]
     )
 
+    sheets = ts.build_many(db, list(users), start, end, "monthly", tz_name)
     for user in users:
-        sheet = ts.build(db, user, start, end, "monthly", tz_name)
+        sheet = sheets[user.id]
         for row in sheet.days:
             writer.writerow(
                 [

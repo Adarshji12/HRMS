@@ -27,12 +27,14 @@ const HOURLY_LEGEND = [
 
 export { HOURLY_LEGEND }
 
-export function HourlyChart({ data }: { data: HourBucket[] }) {
+/** `width`/`height`, when given, are the real pixel size of the box, so the text stays at its
+ *  normal size on a wide screen instead of scaling up with the drawing. */
+export function HourlyChart({ data, width, height }: { data: HourBucket[]; width?: number; height?: number }) {
   const tooltip = useTooltip()
   const clipId = useId()
 
-  const W = 720
-  const H = 170
+  const W = width && width > 200 ? width : 720
+  const H = height ?? 170
   const padL = 34
   const padR = 6
   const padT = 8
@@ -43,7 +45,7 @@ export function HourlyChart({ data }: { data: HourBucket[] }) {
   const totals = data.map((d) => d.productive_s + d.unproductive_s + Math.max(0, neutralOf(d)))
   const max = Math.max(600, ...totals)
   const slot = plotW / 24
-  const barW = Math.max(6, slot - 6)
+  const barW = width ? Math.max(6, Math.min(slot - 8, 26)) : Math.max(6, slot - 6)
 
   const ticks = [0, max / 2, max]
 

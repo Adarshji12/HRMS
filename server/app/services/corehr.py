@@ -1045,10 +1045,11 @@ def moments(db: Session, viewer: User) -> dict:
     """The HR dashboard's people cards, for any signed-in person.
 
     Birthdays, joining anniversaries (next 7 days) and new joiners (last 30
-    days) are company-wide and carry only a name, an ID and a date — never a
-    year of birth. Confirmations due (next 30 days) and exits (last 12 months)
-    are HR data: an administrator sees the company, a manager their own scope,
-    and somebody whose scope is only themselves gets ``None`` for both.
+    days) carry only a name, an ID and a date — never a year of birth. They are
+    company-wide for anyone who sees more than themselves; somebody whose role
+    scope is only themselves gets only their own rows. Confirmations due (next
+    30 days) and exits (last 12 months) are HR data: an administrator sees the
+    company, a manager their own scope, and a self-only person ``None`` for both.
     """
     from app.api.deps import visible_user_ids
     from app.models import OffboardingRequest
@@ -1096,6 +1097,12 @@ def moments(db: Session, viewer: User) -> dict:
 
     allowed = visible_user_ids(db, viewer)
     hr_view = allowed is None or allowed != [viewer.id]
+    if not hr_view:
+        # "Only themselves": other people's birthdays and joining dates are not theirs to see.
+        me = str(viewer.id)
+        birthdays = [r for r in birthdays if r["user_id"] == me]
+        anniversaries = [r for r in anniversaries if r["user_id"] == me]
+        joiners = [r for r in joiners if r["user_id"] == me]
     confirmations = exits = None
     if hr_view:
         names = {uid: (name, code) for uid, name, code, *_ in people}

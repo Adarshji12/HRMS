@@ -97,3 +97,19 @@ def test_a_quotation_for_a_lead_makes_the_lead_the_customer_when_the_order_is_bo
     assert so["customer_name"] and so["customer_id"]
     after = client.get(f"/api/v1/crm/leads/{lead['id']}", headers=acme.headers()).json()
     assert after["customer_id"] == so["customer_id"]
+
+
+def test_deleting_a_quotation_keeps_its_sales_order(client, acme):
+    customer = _customer(client, acme)
+    quote = client.post("/api/v1/crm/quotations", json={
+        "quote_date": date.today().isoformat(), "customer_id": customer["id"], "customer_name": customer["name"],
+        "lines": [{"name": "Thing", "rate": "100", "quantity": "1"}],
+    }, headers=acme.headers()).json()
+    client.post(f"/api/v1/crm/quotations/{quote['id']}/status", json={"status": "accepted"}, headers=acme.headers())
+    so = ok(client.post(f"{API}/sales-orders/from-quotation", json={"quotation_id": quote["id"]}, headers=acme.headers()), 201)
+    links = ok(client.get(f"/api/v1/crm/quotations/{quote['id']}/links", headers=acme.headers()))
+    assert links["sales_orders"] == [so["number"]] and links["customer_name"] == customer["name"]
+    assert client.delete(f"/api/v1/crm/quotations/{quote['id']}", params={"reason": "Re-issued"},
+                         headers=acme.headers()).status_code == 204
+    kept = ok(client.get(f"{API}/sales-orders/{so['id']}", headers=acme.headers()))
+    assert kept["number"] == so["number"] and kept.get("quotation_id") is None

@@ -995,7 +995,7 @@ function Shell() {
               403 — the admin register is a different page, not a locked door. */}
           {/* Reports by head. Each page is the same report screen showing that head's reports; the server
               also refuses a head this person may not open. */}
-          <Route element={<ModulePanel group={mod('reports')} />}>
+          <Route element={<ModulePanel group={mod('reports')} hideBar />}>
             <Route path="/reports" element={page('reports', <Reports head="desk" />)} />
             {(['hr', 'payroll', 'crm', 'erp', 'dispatch', 'assets'] as const).map((h) => (
               <Route key={h} path={`/reports/${h}`}

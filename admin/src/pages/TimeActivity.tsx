@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import '../styles/org.css'
 import '../styles/timesheets.css'
@@ -8,7 +8,9 @@ import { clockTime, duration, todayISO } from '../lib/format'
 import type { Dashboard as DashboardData } from '../lib/types'
 import { ChartCard } from '../components/ChartCard'
 import { HourlyChart, HOURLY_LEGEND, RankedBars, TimelineStrip } from '../components/charts'
-import { Loading, ErrorNote, OnlineBadge, StatTile } from '../components/ui'
+import { Loading, ErrorNote, OnlineBadge } from '../components/ui'
+import { IconAlert, IconCheck, IconClock, IconGauge, IconMonitor } from '../components/Icons'
+import { Kpi, displayName, initials } from './Timesheets'
 import { ExportButton } from '../components/ExportButton'
 import { Pager, usePaged } from '../components/Pager'
 import { BreakdownTable } from './Dashboard'
@@ -65,41 +67,76 @@ export default function TimeActivity() {
     { enabled: Boolean(subject) },
   )
 
+  // The date filter sits in the head of the page's main card, under the summary cards.
+  const toolbar = (
+    <div className="ts-toolbar is-inline">
+      <div className="ts-tools-left">
+        <DatePresets value={range} onChange={(next) => setRange(next)} singleDay />
+      </div>
+      <ExportButton
+        href={`/admin/reports/export.csv?start=${range.end}&end=${range.end}${
+          subject ? `&user_id=${subject}` : ''
+        }`}
+        filename={`time-activity-${range.end}.csv`}
+        disabled={!dashboard.data || dashboard.data.totals.tracked_s === 0}
+      />
+    </div>
+  )
+  const waiting = (error: string | null) => (
+    <section className="card ts-team-card">
+      <div className="card-head ts-card-head">{toolbar}</div>
+      {error ? <ErrorNote>{error}</ErrorNote> : <Loading />}
+    </section>
+  )
+
   return (
     <div>
-      <div className="ts-toolbar">
-        <div className="ts-tools-left">
-          <DatePresets value={range} onChange={(next) => setRange(next)} singleDay />
-          {subject && (
-            <button className="btn btn-sm" onClick={() => setSubject('')}>
-              ← Back to everyone
-            </button>
-          )}
-        </div>
-        <ExportButton
-          href={`/admin/reports/export.csv?start=${range.end}&end=${range.end}${
-            subject ? `&user_id=${subject}` : ''
-          }`}
-          filename={`time-activity-${range.end}.csv`}
-          label="Export day"
-          disabled={!dashboard.data || dashboard.data.totals.tracked_s === 0}
-        />
-      </div>
-
       {subject ? (
-        day.error ? (
-          <ErrorNote>{day.error}</ErrorNote>
-        ) : day.loading || !day.data ? (
-          <Loading />
-        ) : (
-          <PersonDay data={day.data} />
+        day.error || day.loading || !day.data ? waiting(day.error) : (
+          <PersonDay data={day.data} toolbar={toolbar} onBack={() => setSubject('')} />
         )
-      ) : dashboard.error ? (
-        <ErrorNote>{dashboard.error}</ErrorNote>
-      ) : dashboard.loading || !dashboard.data ? (
-        <Loading />
-      ) : (
-        <Overview data={dashboard.data} onPick={setSubject} />
+      ) : dashboard.error || dashboard.loading || !dashboard.data ? waiting(dashboard.error) : (
+        <Overview data={dashboard.data} onPick={setSubject} toolbar={toolbar} />
+      )}
+    </div>
+  )
+}
+
+const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0)
+const niceDay = (iso: string) =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+
+/** The hourly chart drawn at the card's real width, so its labels stay a normal size. */
+function FluidHourly({ data }: { data: DashboardData['hourly'] }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = () => setWidth(Math.round(el.clientWidth))
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return <div ref={box} className="ta-hourly">{width > 0 && <HourlyChart data={data} width={width} height={190} />}</div>
+}
+
+function ActivityKpis({ totals, extra }: { totals: DashboardData['totals']; extra?: ReactNode }) {
+  return (
+    <div className="ts-kpis">
+      <Kpi tone="blue" icon={<IconClock size={15} />} label="Working time" value={duration(totals.tracked_s)}
+        meta="Tracked by the agent" />
+      <Kpi tone="violet" icon={<IconGauge size={15} />} label="Active" value={duration(totals.active_s)}
+        bar={Math.min(100, totals.efficiency_pct)} meta={`${totals.efficiency_pct}% of tracked`} />
+      <Kpi tone="slate" icon={<IconMonitor size={15} />} label="Idle" value={duration(totals.idle_s)}
+        meta={`${pct(totals.idle_s, totals.tracked_s)}% of tracked`} />
+      <Kpi tone="green" icon={<IconCheck size={15} />} label="Productive" value={duration(totals.productive_s)}
+        meta={`${pct(totals.productive_s, totals.tracked_s)}% of tracked`} />
+      {extra ?? (
+        <Kpi tone="red" icon={<IconAlert size={15} />} label="Unproductive" value={duration(totals.unproductive_s)}
+          meta={`${pct(totals.unproductive_s, totals.tracked_s)}% of tracked`} />
       )}
     </div>
   )
@@ -108,29 +145,80 @@ export default function TimeActivity() {
 function Overview({
   data,
   onPick,
+  toolbar,
 }: {
   data: DashboardData
   onPick: (userId: string) => void
+  toolbar: ReactNode
 }) {
   const { totals } = data
   const { pageRows, pager } = usePaged(data.employees, data.date)
+  const online = data.employees.filter((e) => e.is_online).length
   return (
     <>
-      <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
-        <StatTile label="Working time" value={duration(totals.tracked_s)} />
-        <StatTile label="Active" value={duration(totals.active_s)} meta={`${totals.efficiency_pct}% of tracked`} />
-        <StatTile label="Idle" value={duration(totals.idle_s)} />
-        <StatTile label="Productive" value={duration(totals.productive_s)} accent="var(--prod)" />
-        <StatTile label="Unproductive" value={duration(totals.unproductive_s)} accent="var(--unprod)" />
-      </div>
+      <ActivityKpis totals={totals} />
 
-      <div style={{ marginBottom: 14 }}>
-        <ChartCard title="Activity by hour" note={data.date} legend={HOURLY_LEGEND}>
-          <HourlyChart data={data.hourly} />
+      <section className="card ts-team-card ta-card">
+        <div className="card-head ts-card-head">
+          <h2 className="card-title">Employees <span className="ts-count">{data.employees.length}</span></h2>
+          {toolbar}
+        </div>
+        <div className="table-wrap">
+          <table className="ts-team">
+            <thead>
+              <tr>
+                <th>Employee</th><th>Status</th>
+                <th className="num">Working</th><th className="num">Active</th>
+                <th className="num">Idle</th><th className="ta-col-prod">Productivity</th>
+                <th className="num">First seen</th><th className="num">Last seen</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pageRows.map((row) => (
+                <tr key={row.user_id} className="ts-team-row" onClick={() => onPick(row.user_id)}>
+                  <td>
+                    <div className="ts-emp">
+                      <span className="ts-avatar is-sm" aria-hidden>{initials(row.full_name)}</span>
+                      <span className="ts-emp-text">
+                        <button className="ts-emp-name" onClick={(e) => { e.stopPropagation(); onPick(row.user_id) }}>
+                          {displayName(row.full_name)}
+                        </button>
+                        <span className="ts-emp-mail">{row.team ?? 'No team'}</span>
+                      </span>
+                    </div>
+                  </td>
+                  <td><OnlineBadge online={row.is_online} /></td>
+                  <td className="num"><b>{duration(row.tracked_s)}</b></td>
+                  <td className="num">{duration(row.active_s)}</td>
+                  <td className="num muted-sm">{duration(row.idle_s)}</td>
+                  <td className="ta-col-prod">
+                    <div className="ts-progress">
+                      <b>{row.productivity_pct}%</b>
+                      <span className={`ts-meter${row.productivity_pct >= 70 ? ' is-full' : ''}`}>
+                        <i style={{ width: `${Math.min(100, row.productivity_pct)}%` }} />
+                      </span>
+                    </div>
+                  </td>
+                  <td className="num muted-sm">{clockTime(row.first_activity, data.timezone)}</td>
+                  <td className="num muted-sm">{clockTime(row.last_activity, data.timezone)}</td>
+                </tr>
+              ))}
+              {data.employees.length === 0 && (
+                <tr><td colSpan={8} className="empty">Nobody tracked on this day.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <Pager pager={pager} noun="employee" />
+      </section>
+
+      <div className="ta-block">
+        <ChartCard title="Activity by hour" note={`${niceDay(data.date)} · ${online} online now`} legend={HOURLY_LEGEND}>
+          <FluidHourly data={data.hourly} />
         </ChartCard>
       </div>
 
-      <div className="grid grid-2" style={{ marginBottom: 14 }}>
+      <div className="grid grid-2 ta-block">
         <ChartCard
           title="Top applications"
           legend={HOURLY_LEGEND}
@@ -147,71 +235,36 @@ function Overview({
         </ChartCard>
       </div>
 
-      <section className="card">
-        <div className="card-head">
-          <h2 className="card-title">Employees</h2>
-          <span className="card-note">pick someone to see their timeline</span>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Employee</th><th>Team</th><th>Status</th>
-                <th className="num">Working</th><th className="num">Active</th>
-                <th className="num">Idle</th><th className="num">Productivity</th>
-                <th className="num">First seen</th><th className="num">Last seen</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageRows.map((row) => (
-                <tr key={row.user_id}>
-                  <td>
-                    <button className="link-btn" onClick={() => onPick(row.user_id)}>
-                      {row.full_name}
-                    </button>
-                  </td>
-                  <td className="muted-sm">{row.team ?? '—'}</td>
-                  <td><OnlineBadge online={row.is_online} /></td>
-                  <td className="num">{duration(row.tracked_s)}</td>
-                  <td className="num">{duration(row.active_s)}</td>
-                  <td className="num">{duration(row.idle_s)}</td>
-                  <td className="num">{row.productivity_pct}%</td>
-                  <td className="num">{clockTime(row.first_activity, data.timezone)}</td>
-                  <td className="num">{clockTime(row.last_activity, data.timezone)}</td>
-                </tr>
-              ))}
-              {data.employees.length === 0 && (
-                <tr><td colSpan={9} className="empty">Nobody tracked on this day.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <Pager pager={pager} noun="employee" />
-      </section>
     </>
   )
 }
 
-function PersonDay({ data }: { data: EmployeeDayData }) {
+function PersonDay({ data, toolbar, onBack }: { data: EmployeeDayData; toolbar: ReactNode; onBack: () => void }) {
   const { totals } = data
   const { pageRows, pager } = usePaged(data.timeline, `${data.employee.full_name}|${data.date}`)
   return (
     <>
-      <div className="page-head" style={{ marginBottom: 14 }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 650 }}>{data.employee.full_name}</h2>
-          <p className="page-sub">{data.date} · {data.timezone}</p>
+      <button className="ts-back" onClick={onBack}>← Back to everyone</button>
+
+      <ActivityKpis totals={totals} extra={
+        <Kpi tone="red" icon={<IconAlert size={15} />} label="Productivity" value={`${totals.productivity_pct}%`}
+          bar={Math.min(100, totals.productivity_pct)} meta={`${duration(totals.unproductive_s)} unproductive`} />
+      } />
+
+      <section className="card ts-team-card ta-card">
+        <div className="card-head ts-card-head">
+          <div className="ts-emp">
+            <span className="ts-avatar" aria-hidden>{initials(data.employee.full_name)}</span>
+            <span className="ts-emp-text">
+              <span className="ta-person-name">{displayName(data.employee.full_name)}</span>
+              <span className="ts-emp-mail">{niceDay(data.date)} · {data.timezone}</span>
+            </span>
+          </div>
+          {toolbar}
         </div>
-      </div>
+      </section>
 
-      <div className="grid grid-tiles" style={{ marginBottom: 14 }}>
-        <StatTile label="Working time" value={duration(totals.tracked_s)} />
-        <StatTile label="Active" value={duration(totals.active_s)} meta={`${totals.efficiency_pct}% of tracked`} />
-        <StatTile label="Idle" value={duration(totals.idle_s)} />
-        <StatTile label="Productivity" value={`${totals.productivity_pct}%`} accent="var(--prod)" />
-      </div>
-
-      <div style={{ marginBottom: 14 }}>
+      <div className="ta-block">
         <ChartCard
           title="Day timeline"
           note="each block is one focused window"
@@ -221,7 +274,7 @@ function PersonDay({ data }: { data: EmployeeDayData }) {
         </ChartCard>
       </div>
 
-      <section className="card" style={{ marginBottom: 14 }}>
+      <section className="card ts-team-card ta-block">
         <div className="card-head">
           <h2 className="card-title">Login / logout</h2>
           <span className="card-note">agent start and stop</span>
@@ -230,7 +283,7 @@ function PersonDay({ data }: { data: EmployeeDayData }) {
           <p className="empty">The agent did not run on this day.</p>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="ts-team">
               <thead>
                 <tr><th>Started</th><th>Ended</th><th className="num">Duration</th><th>Close</th></tr>
               </thead>
@@ -249,13 +302,13 @@ function PersonDay({ data }: { data: EmployeeDayData }) {
         )}
       </section>
 
-      <section className="card">
+      <section className="card ts-team-card">
         <div className="card-head">
-          <h2 className="card-title">Usage detail</h2>
+          <h2 className="card-title">Usage detail <span className="ts-count">{data.timeline.length}</span></h2>
           <Link className="btn btn-sm" to="/apps">Open full log</Link>
         </div>
         <div className="table-wrap">
-          <table>
+          <table className="ts-team">
             <thead>
               <tr>
                 <th>Start</th><th>Application</th><th>Website / window</th>
@@ -273,7 +326,8 @@ function PersonDay({ data }: { data: EmployeeDayData }) {
                   <td className="num">{duration(row.duration_s)}</td>
                   <td className="num">{duration(row.idle_s)}</td>
                   <td>
-                    {row.is_idle ? <span className="badge">Idle</span> : row.productivity}
+                    {row.is_idle ? <span className="ts-tag">Idle</span>
+                      : <span className={`ts-chip ta-class-${row.productivity}`}>{row.productivity[0].toUpperCase() + row.productivity.slice(1)}</span>}
                   </td>
                 </tr>
               ))}

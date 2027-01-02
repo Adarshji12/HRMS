@@ -22,7 +22,9 @@ import { useQuery } from '../../lib/useQuery'
 import { canAdminister, useAuth } from '../../lib/auth'
 import { Avatar, EmptyState, ErrorNote, Loading } from '../../components/ui'
 import {
+  IconClose,
   IconGear,
+  IconSearch,
   IconSheet,
   IconShield,
   IconUsers,
@@ -395,6 +397,7 @@ function PeopleAccessPanel({ kind }: { kind: 'lead' | 'customer' }) {
   const people = useQuery<AccessMember[]>('crm-access', () => crm.access())
   const [saving, setSaving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const words = SCOPE_WORDS[kind]
 
   if (people.error) return <ErrorNote>{people.error}</ErrorNote>
@@ -403,7 +406,7 @@ function PeopleAccessPanel({ kind }: { kind: 'lead' | 'customer' }) {
   const scopeOf = (person: AccessMember) => (kind === 'lead' ? person.lead_scope : person.customer_scope)
   const seeAll = people.data.filter((p) => p.is_admin || scopeOf(p) === 'all' || scopeOf(p) === 'all_assign').length
 
-  async function choose(person: AccessMember, scope: AccessScope) {
+  async function choose(person: AccessMember, scope: AccessScope | null) {
     setSaving(person.user_id)
     setError(null)
     try {
@@ -416,6 +419,11 @@ function PeopleAccessPanel({ kind }: { kind: 'lead' | 'customer' }) {
     }
   }
 
+  const q = query.trim().toLowerCase()
+  const shown = q
+    ? people.data.filter((p) => [p.name, p.email, p.team].some((v) => v?.toLowerCase().includes(q)))
+    : people.data
+
   const everyOption: Array<[AccessScope, string]> = [['own', words.own], ['all', words.all], ['all_assign', words.assign]]
 
   return (
@@ -423,7 +431,19 @@ function PeopleAccessPanel({ kind }: { kind: 'lead' | 'customer' }) {
       <CardHead
         icon={kind === 'lead' ? <IconShield size={16} /> : <IconUsers size={16} />}
         title={`${kind === 'lead' ? 'Lead' : 'Customer'} Access`}
-        badge={<span className="muted">{seeAll} of {people.data.length} see all {words.plural}</span>}
+        badge={
+          <div className="cs-access-tools">
+            <label className="cs-access-search">
+              <IconSearch size={14} />
+              <input value={query} onChange={(event) => setQuery(event.target.value)}
+                     placeholder="Search name, email, team…" aria-label="Search members" />
+              {query && (
+                <button type="button" onClick={() => setQuery('')} aria-label="Clear search"><IconClose size={12} /></button>
+              )}
+            </label>
+            <span className="muted">{seeAll} of {people.data.length} see all {words.plural}</span>
+          </div>
+        }
       />
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="table-wrap">
@@ -437,7 +457,10 @@ function PeopleAccessPanel({ kind }: { kind: 'lead' | 'customer' }) {
             </tr>
           </thead>
           <tbody>
-            {people.data.map((person) => {
+            {shown.length === 0 && (
+              <tr><td colSpan={4} className="muted c">No member matches “{query.trim()}”</td></tr>
+            )}
+            {shown.map((person) => {
               const scope = scopeOf(person)
               return (
                 <tr key={person.user_id}>
@@ -456,7 +479,8 @@ function PeopleAccessPanel({ kind }: { kind: 'lead' | 'customer' }) {
                           {everyOption.map(([value, label]) => (
                             <button key={value} type="button" role="radio" aria-checked={scope === value}
                                     className={scope === value ? 'is-on' : ''} disabled={saving === person.user_id}
-                                    onClick={() => scope !== value && choose(person, value)}>
+                                    title={scope === value ? 'Click again to clear' : undefined}
+                                    onClick={() => choose(person, scope === value ? null : value)}>
                               {label}
                             </button>
                           ))}

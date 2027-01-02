@@ -49,6 +49,9 @@ export default function HrDashboard({ user }: { user: User }) {
   const settled = !hrs.loading
   const documents = useLoad(soft(() => (admin && settled ? api.get<Doc[]>(`/people/reports/documents-expiring?within_days=${docWin}`) : Promise.resolve(null))), [settled, docWin])
   const moments = useLoad(soft(() => api.get<Moments>('/people/reports/moments')), [])
+  // Role scope "Only themselves": their own record in place of the company people cards.
+  const selfView = !!moments.data && moments.data.exits === null && !team
+  const me = useLoad(soft(() => (selfView ? api.get<MyRecord>('/people/me') : Promise.resolve(null))), [selfView])
   const payruns = useLoad(soft(() => (admin ? api.get<PayRun[]>('/payruns') : Promise.resolve(null))), [])
   const tickets = useLoad(soft(() => (team ? api.get<Ticket[]>('/helpdesk/staff/tickets?open_only=true') : Promise.resolve(null))), [])
 
@@ -182,7 +185,8 @@ export default function HrDashboard({ user }: { user: User }) {
           </Section>
         )}
 
-        {moments.data && <PeopleCards today={today} data={moments.data} />}
+        {selfView ? <MySnapshot today={today} me={me.data ?? null} user={user} />
+          : moments.data && <PeopleCards today={today} data={moments.data} />}
       </div>
     </>
   )
@@ -324,6 +328,57 @@ function JoinExit({ today, people, exits }: { today: string; people: Emp[]; exit
         })}
       </svg>
       <div className="hd-key"><span><i className="join" />Joined</span><span><i className="left" />Left</span></div>
+    </Section>
+  )
+}
+
+/* ---------------------------------------------------- self-only snapshot --- */
+
+interface MyRecord { full_name: string | null; employee_code: string | null; joined_on: string | null; designation: string | null; department: string | null; manager_name: string | null; date_of_birth: string | null }
+
+function nextYearly(iso: string, today: string): string {
+  const [, m, d] = iso.split('-').map(Number)
+  const y = Number(today.slice(0, 4))
+  for (const year of [y, y + 1]) {
+    const day = m === 2 && d === 29 && !(year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 28 : d
+    const next = `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    if (next >= today) return next
+  }
+  return iso
+}
+
+function tenure(joined: string, today: string): string {
+  const [jy, jm, jd] = joined.split('-').map(Number)
+  const [ty, tm, td] = today.split('-').map(Number)
+  const months = Math.max(0, (ty - jy) * 12 + (tm - jm) - (td < jd ? 1 : 0))
+  const y = Math.floor(months / 12), m = months % 12
+  if (!y && !m) return 'Less than a month'
+  return [y && `${y} yr${y === 1 ? '' : 's'}`, m && `${m} mo${m === 1 ? '' : 's'}`].filter(Boolean).join(' ')
+}
+
+function MySnapshot({ today, me, user }: { today: string; me: MyRecord | null; user: User }) {
+  const name = me?.full_name ?? user.full_name
+  const joined = me?.joined_on ?? null
+  const anniv = joined ? nextYearly(joined, today) : null
+  const years = anniv && joined ? Number(anniv.slice(0, 4)) - Number(joined.slice(0, 4)) : 0
+  const bday = me?.date_of_birth ? nextYearly(me.date_of_birth, today) : null
+  const facts: [string, string][] = [
+    ['Employee ID', me?.employee_code ?? '—'],
+    ['Reporting manager', me?.manager_name ?? '—'],
+    ['Date of joining', joined ? longDate(joined) : '—'],
+    ['With the company', joined ? tenure(joined, today) : '—'],
+    ['Work anniversary', anniv && years >= 1 ? `${longDate(anniv)} · ${ahead(dayDiff(today, anniv))}` : '—'],
+    ['Birthday', bday ? `${longDate(bday).slice(0, 6)} · ${ahead(dayDiff(today, bday))}` : '—'],
+  ]
+  return (
+    <Section title="My snapshot">
+      <div className="hd-item">
+        <span className="hd-av">{name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
+        <span className="m"><b>{name}</b><small>{[me?.designation, me?.department].filter(Boolean).join(' · ') || 'Employee'}</small></span>
+      </div>
+      {facts.map(([k, v]) => (
+        <div className="hd-item hd-kv" key={k}><span className="m"><small>{k}</small></span><b>{v}</b></div>
+      ))}
     </Section>
   )
 }

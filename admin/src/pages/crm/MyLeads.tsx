@@ -79,6 +79,8 @@ import {
   MasterSelect,
   OwnerSelect,
   StagePill,
+  showNoAssign,
+  useMayAssignLeads,
   useSelection,
   ThCaret,
   nationalDigits,
@@ -89,6 +91,7 @@ import { leadDetailsText } from './LeadWhatsApp'
 import ColumnExport, { withColumns } from '../../components/ColumnExport'
 import { RowMenu } from '../../components/RowMenu'
 import { LeadEmailDialog } from './LeadEmail'
+import DeleteWithReason from './DeleteWithReason'
 import { ColumnSettings, FieldSettings, useColumns, useFieldModes, useFormColumns, type ColumnDef, type FieldDef, type FieldSection } from '../../components/ViewSettings'
 
 const PAGE_SIZES = [10, 25, 50, 100]
@@ -196,6 +199,7 @@ export default function MyLeads() {
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Lead | null>(null)
   const [emailing, setEmailing] = useState<Lead | null>(null)
+  const [deleting, setDeleting] = useState<Lead | null>(null)
   const navigate = useNavigate()
   const [importing, setImporting] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -300,15 +304,9 @@ export default function MyLeads() {
       )
   }
 
-  async function remove(lead: Lead) {
-    if (!window.confirm(`Delete the lead “${lead.name}”? This cannot be undone.`)) return
+  function remove(lead: Lead) {
     setRowError(null)
-    try {
-      await crm.deleteLead(lead.id)
-      leads.reload()
-    } catch (err) {
-      setRowError(crmError(err, 'That lead could not be deleted'))
-    }
+    setDeleting(lead)
   }
 
   if (leads.error && !leads.data) {
@@ -653,6 +651,21 @@ export default function MyLeads() {
         />
       )}
 
+      {deleting && (
+        <DeleteWithReason
+          title="Delete Lead"
+          subtitle={[deleting.code, deleting.name].filter(Boolean).join(' · ')}
+          warning={`The lead “${deleting.name}”, along with its activity history, follow-ups, visits and opportunities, will be removed from all lists and reports. Quotations made for it are kept.`}
+          placeholder="Why is this lead being deleted?"
+          onDelete={(reason) => crm.deleteLead(deleting.id, reason)}
+          onClose={() => setDeleting(null)}
+          onDone={() => {
+            setDeleting(null)
+            leads.reload()
+          }}
+        />
+      )}
+
       {emailing && (
         <LeadEmailDialog
           lead={emailing}
@@ -691,11 +704,13 @@ function BulkBar({
   onClear: () => void
 }) {
   const [owner, setOwner] = useState('')
+  const mayAssign = useMayAssignLeads()
   return (
     <div className="crm-selection">
       <strong>{count}</strong> selected
-      <OwnerSelect value={owner} onChange={setOwner} placeholder="Return to the unassigned pool" />
-      <button className="btn btn-sm btn-primary" onClick={() => onAssign(owner)}>
+      <OwnerSelect value={owner} placeholder="Return to the unassigned pool"
+                   onChange={(v) => (mayAssign ? setOwner(v) : showNoAssign())} />
+      <button className="btn btn-sm btn-primary" onClick={() => (mayAssign ? onAssign(owner) : showNoAssign())}>
         Assign
       </button>
       <button className="link-btn" onClick={onClear}>
@@ -861,9 +876,14 @@ export function LeadForm({
   const [productId, setProductId] = useState(lead?.product_id ?? '')
   const { user: me } = useAuth()
   // On the employee side a new lead is owned by the person logged in, and the owner cannot be changed on the form.
-  const ownOnly = !lead && !canAdminister(me)
+  // Somebody CRM Setting > Lead Access does not let assign also owns the new lead themselves.
+  const defaults = useQuery('crm-lead-defaults', () => crm.leadDefaults())
+  const mayAssign = defaults.data?.may_assign ?? true
+  const ownOnly = !lead && (!canAdminister(me) || !mayAssign)
   const [ownerId, setOwnerId] = useState(lead?.owner_id ?? (ownOnly ? me?.id ?? '' : ''))
-  const defaults = useQuery<{ owner_id: string | null; rule: string }>('crm-lead-defaults', () => crm.leadDefaults())
+  useEffect(() => {
+    if (ownOnly && me?.id) setOwnerId(me.id)
+  }, [ownOnly, me?.id])
   // A new lead starts with the owner CRM Setting names, until the person picks somebody else.
   const ownerTouched = useRef(false)
   useEffect(() => {
@@ -1203,7 +1223,10 @@ export function LeadForm({
           ),
     owner: fm('owner') !== 'hide' && (
           <LfField label="Lead owner" required={rq('owner')}>
-            <OwnerSelect value={ownerId} disabled={ownOnly} only={ownOnly && me ? { id: me.id, full_name: me.full_name } : undefined} onChange={(v) => { ownerTouched.current = true; setOwnerId(v) }} />
+            <OwnerSelect value={ownerId} disabled={ownOnly} only={ownOnly && me ? { id: me.id, full_name: me.full_name } : undefined} onChange={(v) => {
+              if (!mayAssign && v !== ownerId) { showNoAssign(); return }
+              ownerTouched.current = true; setOwnerId(v)
+            }} />
           </LfField>
           ),
     industry: fm('industry') !== 'hide' && (

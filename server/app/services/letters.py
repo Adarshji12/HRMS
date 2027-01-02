@@ -664,7 +664,7 @@ def request_letter(
 # --------------------------------------------------------------------------- #
 
 #: Seeded on request, not automatically. A company that already wrote its own
-#: templates should not find five of ours appearing beside them, and a company
+#: templates should not find ours appearing beside them, and a company
 #: starting out should not have to write an experience letter from scratch to
 #: discover what merge fields exist.
 STARTERS: tuple[dict, ...] = (
@@ -749,13 +749,71 @@ STARTERS: tuple[dict, ...] = (
             "For {{org.legal_name}},"
         ),
     },
+    {
+        # Issued after the new designation is saved on the employee's record, so the
+        # merge field already reads the new title.
+        "name": "Promotion letter",
+        "letter_type": LetterType.CUSTOM,
+        "subject": "Promotion — {{employee.designation}}",
+        "body": (
+            "Dear {{employee.full_name}},\n\n"
+            "We are pleased to inform you that, in recognition of your performance "
+            "and contribution, you have been promoted to the position of "
+            "{{employee.designation}} in the {{employee.department}} department, "
+            "with effect from {{letter.date}}.\n\n"
+            "You will continue to report to {{employee.manager}}. The revised "
+            "compensation applicable to your new role will be communicated to you "
+            "separately. All other terms and conditions of your employment remain "
+            "unchanged.\n\n"
+            "Congratulations on this well-deserved promotion. We look forward to "
+            "your continued success with {{org.name}}.\n\n"
+            "Yours sincerely,"
+        ),
+    },
+    {
+        # Issued after the new branch is saved on the employee's record.
+        "name": "Transfer letter",
+        "letter_type": LetterType.CUSTOM,
+        "subject": "Transfer of Posting",
+        "body": (
+            "Dear {{employee.full_name}},\n\n"
+            "This is to inform you that, owing to business requirements, you have "
+            "been transferred to our {{employee.work_location}} location with effect "
+            "from {{letter.date}}. You will continue in your present role as "
+            "{{employee.designation}} and will report to {{employee.manager}}.\n\n"
+            "Please complete the handover of your current responsibilities before "
+            "you move, and report to the {{employee.work_location}} office on the "
+            "effective date. All other terms and conditions of your employment "
+            "remain unchanged.\n\n"
+            "We wish you every success in your new location.\n\n"
+            "Yours sincerely,"
+        ),
+    },
+    {
+        "name": "Warning letter",
+        "letter_type": LetterType.WARNING,
+        "subject": "Written Warning",
+        "body": (
+            "Dear {{employee.full_name}},\n\n"
+            "This letter is a formal written warning regarding [describe the "
+            "conduct or performance concern, with dates].\n\n"
+            "This is not in keeping with the standards expected of you as "
+            "{{employee.designation}} at {{org.name}}, and it has been discussed "
+            "with you earlier. You are advised to improve immediately and to "
+            "follow company policy at all times. Any repetition may lead to "
+            "further disciplinary action, as per company policy.\n\n"
+            "Please sign and return a copy of this letter as acknowledgement of "
+            "receipt.\n\n"
+            "For {{org.legal_name}},"
+        ),
+    },
 )
 
 
 def seed_starters(
     db: Session, viewer: User, *, request: Request | None = None
 ) -> list[LetterTemplate]:
-    """Add the standard five, skipping any name that already exists.
+    """Add the standard starters, skipping any name that already exists.
 
     Idempotent on the name so pressing the button twice does not produce ten
     templates — the likeliest way this gets used is somebody clicking it, not

@@ -1,6 +1,6 @@
 /* Quotation detail: the document as the customer receives it, plus actions. */
 import { useEffect, useState } from 'react'
-import { Bar, Badge, Btn, Confirm, IconBtn, Section, KV, useAsync, useToast } from '../../kit'
+import { Bar, Badge, Btn, IconBtn, Section, KV, useAsync, useToast } from '../../kit'
 import { ActionMenu, ErrorBox, Sheet, Spinner, fmtDate, fmtDateTime, useLoad } from '../../ui'
 import { fetchBlobUrl } from '../../api'
 import { useNav } from '../../nav'
@@ -8,6 +8,7 @@ import '../quotations.css'
 import { crmq, isDecided, plain, rs, statusLabel, statusTone, STATUSES, type Quotation, type QuotationSetup } from './model'
 import QuotationEditor from './Editor'
 import QuotationEmail from './Email'
+import DeleteQuotation from './DeleteQuotation'
 import { whatsappLink } from '../leads/data'
 
 function useImage(kind: 'logo' | 'stamp', present?: boolean, version?: string | null) {
@@ -65,7 +66,7 @@ export default function QuotationDetail({ id, onChanged }: { id: string; onChang
               <Btn onClick={() => setSheet('email')} icon="mail">Email</Btn>
               <Btn onClick={() => setSheet('status')}>Mark as…</Btn>
               <Btn onClick={() => void copy()}>Copy</Btn>
-              {d.status === 'draft' && <Btn kind="danger" onClick={() => setSheet('delete')}>Delete</Btn>}
+              <Btn kind="danger" onClick={() => setSheet('delete')}>Delete</Btn>
             </ActionMenu>
           </span>
         </div>
@@ -93,8 +94,7 @@ export default function QuotationDetail({ id, onChanged }: { id: string; onChang
         </Sheet>
       )}
       {sheet === 'email' && <QuotationEmail quotation={d} onClose={() => setSheet(null)} onSent={() => void emailed()} />}
-      {sheet === 'delete' && <Confirm title="Delete quotation" danger confirmLabel="Delete" message={`Delete draft ${d.number}? This cannot be undone.`} onClose={() => setSheet(null)}
-        onConfirm={async () => { if (await run(() => crmq.remove(d.id), 'Deleted')) { setSheet(null); onChanged?.(); pop() } }} />}
+      {sheet === 'delete' && <DeleteQuotation q={d} onClose={() => setSheet(null)} onDone={() => { setSheet(null); toast('Quotation deleted'); onChanged?.(); pop() }} />}
     </>
   )
 }
